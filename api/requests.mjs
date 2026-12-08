@@ -478,6 +478,19 @@ export default async function handler(req, res) {
         return res.status(200).json(result);
       }
       // 🔍 AI check before sending (CV maker, design studio, QR poster): a list of things to fix, check or improve.
+      // ✨ AI layout draft for the design editor: editable text, shapes and photo spots (filled with the order's photos).
+      if (body.action === "editor_ai") {
+        const { aiLayouts } = await import("./_lib/layout-ai.mjs");
+        const r = body.id ? await getRequest(Number(body.id)) : null;
+        if (body.id && !r) return res.status(404).json({ error: "Not found" });
+        const files = r ? [...String(r.details || "").matchAll(/^• (.+?): (https?:\/\/\S+)$/gm)].map((m) => ({ name: m[1], url: m[2] })).filter((f) => /\.(jpe?g|png|webp)(\?|$)/i.test(f.name) || /\.(jpe?g|png|webp)(\?|$)/i.test(f.url)) : [];
+        const logo = files.find((f) => /logo/i.test(f.name));
+        const result = await aiLayouts({ r, brief: body.brief, size: String(body.size || ""), sample: body.sample, count: body.count,
+          photos: files.filter((f) => f !== logo).map((f) => f.url), logo: logo ? logo.url : null }, FUNCTION_BUDGET_MS() - 2000);
+        if (!result.ok) throw new Bad(result.error);
+        await logStaff(me, "Made an AI design draft", Number(body.id) || null);
+        return res.status(200).json(result);
+      }
       // 🖌️ Free design editor: saved designs (optionally linked to an order) and the pictures used in them.
       if (/^editor_(list|get|save|duplicate|delete|upload)$/.test(body.action || "")) {
         const ed = await import("./_lib/editor.mjs");

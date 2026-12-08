@@ -16,7 +16,7 @@
     logo: { w: 1000, h: 1000, label: 'Logo', tpl: 'logo' }
   };
   var FONTS = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'DM Serif Display', 'Bebas Neue', 'Oswald', 'Lora', 'Great Vibes', 'Fredoka', 'Cinzel', 'Cormorant Garamond'];
-  var PROPS = ['name', 'locked', 'ai', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
+  var PROPS = ['name', 'locked', 'ai', 'slot', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
   var SWATCHES = ['#111111', '#FFFFFF', '#13254F', '#E8B230', '#B91C1C', '#C2410C', '#15803D', '#1D4ED8', '#6D28D9', '#DB2777', '#7C4A21', '#F7EFDC'];
 
   function el(tag, attrs, kids) {
@@ -200,6 +200,7 @@
       var grid = el('div', { class: 'ed-tpls' });
       body.appendChild(grid);
       grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank', type: 'button', onclick: function () { startBlank(sizeKey); } }, [el('span', { text: '＋' }), el('b', { text: 'Blank canvas' })]));
+      grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank ed-tpl--ai', type: 'button', onclick: function () { aiForm(sizeKey); } }, [el('span', { text: '✨' }), el('b', { text: 'AI draft from a description' }), el('small', { text: 'Their words and sample → an editable layout' })]));
       if (!z.tpl || !window.SirStudio) { body.appendChild(el('p', { class: 'admin-hint', text: z.tpl ? '' : 'Ready-made starts aren\'t available for this size yet: start blank.' })); return; }
       var od = o.order || {};
       var info = { business: od.business || od.name || 'Your Business', words: od.words || 'Your headline here\nA short line about your offer\n20% OFF this week\n0800 000 0000', colours: od.colours || '', photos: od.photos || [], service: od.interest || '' };
@@ -220,6 +221,87 @@
           setTimeout(function () { next(i + 1); }, 30);
         }).catch(function () { next(i + 1); });
       })(0);
+    }
+    // ----- ✨ AI draft: what the customer wants (and their sample) → editable layouts -----
+    function aiForm(sizeKey) {
+      var z = SIZES[sizeKey], od = o.order || {};
+      box.textContent = '';
+      box.appendChild(el('div', { class: 'st-top' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: function () { starts(sizeKey); } }), el('b', { text: '✨ AI draft · ' + z.label }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]));
+      var body = el('div', { class: 'ed-home ed-ai' });
+      box.appendChild(body);
+      var brief = el('textarea', { rows: '8', maxlength: '4000', placeholder: 'e.g. Christmas promo for Kassy Treats: 20% off all cakes till 31 Dec. Call 0800 000 0000. Gold and black, luxury feel, big cake photo.' });
+      brief.value = o.order ? [od.business ? 'Business: ' + od.business : '', od.interest ? 'Design: ' + od.interest : '', od.words || '', od.colours ? 'Colours: ' + od.colours : ''].filter(Boolean).join('\n') : '';
+      var sample = null, sampleBox = el('div', { class: 'asst-files' });
+      var pick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: function () {
+        var f = pick.files[0]; pick.value = ''; if (!f) return;
+        prepImage(f, 1400).then(function (p) { sample = 'data:' + p.type + ';base64,' + p.data; sampleBox.textContent = ''; sampleBox.appendChild(el('span', { class: 'asst-chip' }, [el('img', { src: sample, alt: '' }), f.name, el('button', { type: 'button', text: '✕', 'aria-label': 'Remove sample', onclick: function () { sample = null; sampleBox.textContent = ''; } })])); });
+      } });
+      var count = el('select', null, [el('option', { value: '1', text: '1 option' }), el('option', { value: '2', text: '2 options', selected: true }), el('option', { value: '3', text: '3 options' })]);
+      var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make the draft' });
+      var out = el('div', { class: 'ed-tpls' }), note = el('p', { class: 'admin-hint', role: 'status', 'aria-live': 'polite' });
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Type or paste what the customer wants: their words, prices, phone number, colours and style. Add their sample if they sent one. The AI plans the layout; every word stays real text you can change, and ' + ((od.photos || []).length ? 'the order\'s photos go into the photo spots.' : 'photo spots are left for you to fill (tap one, then "Put a picture here").') }));
+      body.appendChild(el('label', { class: 'st-field' }, ['What the customer wants', brief]));
+      body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🖼 Add their sample (optional)', onclick: function () { pick.click(); } }), pick, count, go]));
+      body.appendChild(sampleBox); body.appendChild(note); body.appendChild(out);
+      go.onclick = function () {
+        go.disabled = true; out.textContent = ''; note.textContent = '✨ Planning the layout… (up to a minute)';
+        api({ action: 'editor_ai', id: od.id, size: sizeKey, brief: brief.value, sample: sample, count: Number(count.value) }).then(function (j) {
+          note.textContent = 'Pick one to open it in the editor.' + (j.missing && j.missing.length ? ' ⚠ Not on the draft yet: ' + j.missing.join(', ') + ' (add it in the editor).' : '') + ' AI drafts today: ' + j.used + ' of ' + j.limit + '.';
+          j.designs.forEach(function (d) {
+            var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.name })]);
+            out.appendChild(tile);
+            prepareDraft(d.data, z.w, z.h).then(function (ready) {
+              var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
+              tile.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open in editor', onclick: function () { startDraft({ size: sizeKey, title: (od.business || 'AI draft') + ' · ' + d.name, data: ready.data }); } }));
+            }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; });
+          });
+        }).catch(function (e) { note.textContent = '⚠ ' + e.message; }).then(function () { go.disabled = false; });
+      };
+    }
+    // Draws a draft off-screen: photos go into their spots (cropped to fill), words that don't fit are made smaller.
+    // Returns the finished design (the editor's format) and a small picture of it.
+    function prepareDraft(data, W, H) {
+      var k = Math.min(1, 300 / W), el2 = document.createElement('canvas');
+      var sc = new fabric.StaticCanvas(el2, { width: Math.round(W * k), height: Math.round(H * k), renderOnAddRemove: false, enableRetinaScaling: false });
+      var d = JSON.parse(JSON.stringify(data));
+      (d.objects || []).forEach(function (x) { if (x.slot && x.slot.url) x.slot.url = local(x.slot.url); });
+      var widths = (d.objects || []).map(function (x) { return x.width; });
+      return sc.loadFromJSON(d).then(function () {
+        sc.setZoom(k);
+        fitTexts(sc, widths, W, H);
+        return fillSlots(sc);
+      }).then(function () {
+        sc.renderAll();
+        var res = { data: sc.toObject(PROPS), thumb: sc.toDataURL({ format: 'jpeg', quality: 0.8 }) };
+        sc.dispose(); return res;
+      });
+    }
+    function fitTexts(c, widths, W, H) {
+      c.getObjects().forEach(function (x, i) {
+        if (!(x instanceof fabric.Textbox)) return;
+        var want = widths[i] || x.width, n = 0;
+        while (n++ < 40 && x.fontSize > 8 && (x.dynamicMinWidth > want + 1 || x.top + x.height * (x.scaleY || 1) > H * 0.985)) { x.set({ fontSize: x.fontSize * 0.94, width: want }); x.initDimensions(); }
+        x.set('width', want); x.initDimensions(); x.setCoords();
+      });
+    }
+    // Puts a picture in a photo or logo spot (an AI draft's grey box): cropped to fill it, or whole for a logo.
+    function fillSpot(c, r, url) {
+      return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
+        if (!img.width) return;
+        var bw = r.width * (r.scaleX || 1), bh = r.height * (r.scaleY || 1), contain = r.slot && r.slot.shape === 'contain';
+        var k = contain ? Math.min(bw / img.width, bh / img.height) : Math.max(bw / img.width, bh / img.height);
+        if (!contain) { var cw = bw / k, ch = bh / k; img.set({ cropX: (img.width - cw) / 2, cropY: (img.height - ch) / 2, width: cw, height: ch }); }
+        var ctr = r.getCenterPoint();
+        img.set({ originX: 'center', originY: 'center', left: ctr.x, top: ctr.y, scaleX: k, scaleY: k, angle: r.angle || 0, opacity: r.opacity == null ? 1 : r.opacity, name: contain ? 'Logo' : 'Photo' });
+        var shape = r.slot && r.slot.shape, m = Math.min(img.width, img.height);
+        if (shape === 'circle') img.set('clipPath', new fabric.Circle({ radius: m / 2, originX: 'center', originY: 'center' }));
+        if (shape === 'rounded') img.set('clipPath', new fabric.Rect({ width: img.width, height: img.height, rx: m * 0.08, ry: m * 0.08, originX: 'center', originY: 'center' }));
+        var i = c.getObjects().indexOf(r); c.remove(r); c.insertAt(i, img); img.setCoords();
+        return img;
+      });
+    }
+    function fillSlots(c) {
+      return Promise.all(c.getObjects().filter(function (x) { return x.slot && x.slot.url; }).map(function (r) { return fillSpot(c, r, r.slot.url).catch(function () {}); }));
     }
     function startBlank(sizeKey) { build(sizeKey); canvas.backgroundColor = '#FFFFFF'; canvas.requestRenderAll(); snapshot(true); S.dirty = false; }
     function startTemplate(sizeKey, info, look) {
@@ -373,7 +455,13 @@
           .catch(function (e) { status(e.message, true); });
       })(0);
     }
+    var spotTarget = null;
     function addImage(url, name) {
+      if (spotTarget && canvas.getObjects().indexOf(spotTarget) >= 0) {
+        var r = spotTarget; spotTarget = null; closeSheet();
+        return fillSpot(canvas, r, url).then(function (img) { if (img) { canvas.setActiveObject(img); canvas.requestRenderAll(); changed(); props(); } });
+      }
+      spotTarget = null;
       return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
         if (!img.width) throw new Error('That picture could not be opened.');
         var k = Math.min(S.W * 0.6 / img.width, S.H * 0.6 / img.height);
@@ -476,6 +564,7 @@
         panel.appendChild(field('Fill', colour(typeof a.fill === 'string' ? a.fill : '#E8B230', function (c) { set('fill', c); })));
         panel.appendChild(el('div', { class: 'ed-row' }, [field('Border', colour(a.stroke || '#111111', function (c) { set('stroke', c); if (!a.strokeWidth) set('strokeWidth', 6); })),
           field('Border width', num(a.strokeWidth || 0, 0, 200, 1, function (v) { set('strokeWidth', v); }))]));
+        if (a.slot) panel.appendChild(el('div', { class: 'admin-actions' }, [btn('🖼 Put a picture here', function () { spotTarget = a; fileInput.click(); })].concat((o.order && (o.order.photos || []).length) ? [btn('📎 From the order', function () { spotTarget = a; orderFiles(); })] : [])));
         if (K === 'rect') panel.appendChild(field('Round corners', range(a.rx || 0, 0, Math.min(a.width, a.height) / 2, 1, function (v) { a.set({ rx: v, ry: v }); })));
         if (many) panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Group', function () { var objs = canvas.getActiveObjects(); canvas.discardActiveObject(); objs.forEach(function (x) { canvas.remove(x); }); var g = new fabric.Group(objs, { name: 'Group' }); place(g); })]));
       }

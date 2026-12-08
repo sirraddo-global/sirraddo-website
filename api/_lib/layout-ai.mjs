@@ -33,6 +33,7 @@ Plan ${count} clearly different design option(s) as JSON. The page is ${W} x ${H
 Rules for a professional result:
 - Use the customer's own words EXACTLY for the business name, phone numbers, prices, dates, times and addresses. Never invent a price, phone number, address or date. You may shorten or polish the other wording, and write a short headline from what they want.
 - Clear hierarchy: one big headline, then the offer or key detail, then contact. Keep 5-7% margins; nothing outside the page. Text boxes must not overlap each other.
+- Never put a phone number inside a small badge or circle: give it its own box or line.
 - Every box, circle and badge must clearly stand out from what is behind it (never gold on gold or a slightly darker shade of the same colour).
 - Words must sit fully INSIDE the box, circle or badge they are on (with padding; a circle is narrower near its top and bottom), and no shape may cover any word. A badge or circle must not overlap a text unless the text is meant to be inside it.
 - Words must NEVER overlap other words. Leave room for every line: one line of text is about size x ${(W/H).toFixed(2)} x lineHeight percent of the page HEIGHT tall, and a text wider than its box wraps onto more lines (each character is roughly 0.55 x size percent of the width; capitals and bold wider). Put the next text below the previous one's last line with a small gap. Keep headlines short enough to fit the lines you planned.
@@ -161,7 +162,7 @@ export function fixShapes(objects, background, W, H) {
     const under = colourAt(objects, i, cx, cy, background); if (!under) return;
     const sc = rgb(o.stroke);
     if (sc && o.strokeWidth >= W * 0.003 && contrast(sc, under) >= 2) return;
-    if (contrast(fc, under) >= 1.6) return;
+    if (contrast(fc, under) >= 1.6 || Math.hypot(fc[0] - under[0], fc[1] - under[1], fc[2] - under[2]) >= 110) return; // brighter/darker, or clearly another colour (red on green)
     const best = palette.map((c) => ({ c, r: contrast(rgb(c), under) })).filter((x) => x.c !== toHex(fc)).sort((a, b) => b.r - a.r)[0];
     o.fill = best && best.r >= 1.6 ? best.c : (lumOf(under) > 0.4 ? "#1F2937" : "#FFFFFF");
   });

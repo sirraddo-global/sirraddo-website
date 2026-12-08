@@ -147,3 +147,9 @@ test("shadows stay only under light words, and are tight so the letters stay sha
   assert.equal(dark.shadow, null, "no shadow under dark words");
   assert.ok(light.shadow && light.shadow.blur <= light.fontSize * 0.1, "a light word keeps a tight shadow");
 });
+
+test("a red shape on green is clearly another colour: kept", () => {
+  const d = layoutToEditor({ background: "#14532D", parts: [{ type: "rect", x: 20, y: 50, w: 60, h: 18, fill: "#C8102E" }, { type: "circle", x: 50, y: 17, r: 9, fill: "#C8102E" }] }, 1080, 1350);
+  assert.equal(d.objects[0].fill, "#C8102E");
+  assert.equal(d.objects[1].fill, "#C8102E");
+});

@@ -33,6 +33,7 @@ Plan ${count} clearly different design option(s) as JSON. The page is ${W} x ${H
 Rules for a professional result:
 - Use the customer's own words EXACTLY for the business name, phone numbers, prices, dates, times and addresses. Never invent a price, phone number, address or date. You may shorten or polish the other wording, and write a short headline from what they want.
 - Clear hierarchy: one big headline, then the offer or key detail, then contact. Keep 5-7% margins; nothing outside the page. Text boxes must not overlap each other.
+- Circles and badges must fit fully on the page and must not be cut by boxes. Their r is a percent of the WIDTH: on a wide, short page (a business card) keep r under ${Math.round(40 * H / W)} so the circle fits the height.
 - Never put a phone number inside a small badge or circle: give it its own box or line.
 - Every box, circle and badge must clearly stand out from what is behind it (never gold on gold or a slightly darker shade of the same colour).
 - Words must sit fully INSIDE the box, circle or badge they are on (with padding; a circle is narrower near its top and bottom), and no shape may cover any word. A badge or circle must not overlap a text unless the text is meant to be inside it.

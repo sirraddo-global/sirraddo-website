@@ -283,6 +283,34 @@
         while (n++ < 40 && x.fontSize > 8 && (x.dynamicMinWidth > want + 1 || x.top + x.height * (x.scaleY || 1) > H * 0.985)) { x.set({ fontSize: x.fontSize * 0.94, width: want }); x.initDimensions(); }
         x.set('width', want); x.initDimensions(); x.setCoords();
       });
+      unOverlap(c, H);
+    }
+    // Words must never sit on top of other words. Measured for real (a long line wraps and grows taller than the AI
+    // planned): a text that runs into the one below is made smaller (down to 55%), and if that isn't enough the texts
+    // below it move down. Shapes and boxes stay where they are.
+    function unOverlap(c, H) {
+      var texts = c.getObjects().filter(function (x) { return x instanceof fabric.Textbox; });
+      var gap = H * 0.008;
+      function box(x) { x.setCoords(); return x.getBoundingRect(); }
+      function across(a, b) { return a.left < b.left + b.width && b.left < a.left + a.width; }
+      texts.forEach(function (x) { x._fs0 = x.fontSize; });
+      for (var pass = 0; pass < 3; pass++) {
+        texts.sort(function (a, b) { return box(a).top - box(b).top; });
+        for (var i = 0; i < texts.length; i++) {
+          var a = texts[i];
+          for (var j = i + 1; j < texts.length; j++) {
+            var b = texts[j], ra = box(a), rb = box(b);
+            if (!across(ra, rb) || rb.top >= ra.top + ra.height + gap) continue;
+            if (rb.top <= ra.top + 1) continue; // side by side at the same height
+            var n = 0;
+            while (n++ < 30 && a.fontSize > a._fs0 * 0.55 && box(a).top + box(a).height + gap > rb.top) { a.set('fontSize', a.fontSize * 0.95); a.initDimensions(); }
+            ra = box(a);
+            var push = ra.top + ra.height + gap - rb.top;
+            if (push > 0) { b.set('top', b.top + push); b.setCoords(); }
+          }
+        }
+      }
+      texts.forEach(function (x) { delete x._fs0; });
     }
     // Puts a picture in a photo or logo spot (an AI draft's grey box): cropped to fill it, or whole for a logo.
     function fillSpot(c, r, url) {

@@ -131,22 +131,6 @@ export async function dailyDesk(all, now = new Date()) {
     const line = (r) => `<li><b>${r.name.replace(/</g, "&lt;")}</b> · ${r.interest} · ${r.deliver_by < today ? `<b style="color:#C62828">LATE (was due ${r.deliver_by})</b>` : r.deliver_by === today ? "due TODAY" : "due tomorrow"}${unpaid(r) ? " · unpaid" : ""}</li>`;
     if (await alert("deadline", `${soon.length} order${soon.length === 1 ? "" : "s"} due within 24 hours`, `<ul>${soon.map(line).join("")}</ul><p><a href="${SITE()}/admin">Open the Orders board</a></p>`).catch(() => false)) out.deadlines = soon.length;
   }
-  if (!customerEmailConfigured()) return out;
-  const { customerHtml } = await import("./automation.mjs");
-  for (let r of all) {
-    if (!isQuick(r.interest) || r.status === "lost" || r.job_stage === "done" || !unpaid(r)) continue;
-    if (Date.parse(r.created_at) > now.getTime() - 86400000) continue;
-    const sent = r.desk?.pay_reminders || [];
-    if (sent.length >= 2 || (sent.length && Date.parse(sent[sent.length - 1]) > now.getTime() - 2 * 86400000)) continue;
-    const to = customerEmail(r); if (!to) continue;
-    if (!r.doc_token) r = (await ensureDocToken(r.id)) || r;
-    await sendCustomerEmail(to, `A gentle reminder about your ${r.interest} (${reference(r.id)})`, customerHtml(r, [
-      `Your ${r.interest} is waiting for payment of ₦${(balance(r) || 0).toLocaleString("en-NG")}. We start (or deliver) as soon as it's paid.`,
-      "Already paid? Thank you, and please ignore this. If you have any question, just reply or message us on WhatsApp.",
-    ], { url: `${SITE()}/track?t=${r.doc_token}`, label: "See your order and pay" })).catch((e) => console.error("payment reminder failed", r.id, e.message));
-    await setDesk(r.id, { pay_reminders: [...sent, now.toISOString()] });
-    await addHistory(r.id, { what: "reminder", by: "System", text: `Payment reminder ${sent.length + 1} emailed` });
-    out.paymentReminders++;
-  }
+  // Payment reminders now come from the follow-up schedule (api/_lib/followup.mjs, every hour).
   return out;
 }

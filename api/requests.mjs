@@ -869,6 +869,18 @@ export default async function handler(req, res) {
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // Follow-up on unpaid orders and orders waiting on the customer.
+      if (/^fu_(settings|settings_save|list|remind|stop)$/.test(body.action || "")) {
+        const F = await import("./_lib/followup.mjs");
+        try {
+          if (body.action === "fu_settings") return res.status(200).json({ settings: await F.followupSettings() });
+          if (body.action === "fu_settings_save") { if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ settings: await F.saveFollowup(body.settings || {}) }); }
+          if (body.action === "fu_list") return res.status(200).json(await F.followupList());
+          if (body.action === "fu_stop") { await F.setStopped(Number(body.id), body.on !== false, me?.name || "Owner"); return res.status(200).json(await F.followupList()); }
+          const out = await F.remind(Number(body.id), { channel: body.channel === "whatsapp" ? "whatsapp" : "email", by: me?.name || "Owner", force: true });
+          return res.status(200).json({ ...out, ...(await F.followupList()) });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // Packages → Prices & add-ons (owner): the price of each quick service and the add-ons at checkout.
       if (body.action === "catalog_get" || body.action === "catalog_save") {
         if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });

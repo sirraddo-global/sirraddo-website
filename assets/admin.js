@@ -3177,7 +3177,8 @@
     rows.forEach(function (r) { counts[boardCol(r)]++; var c = countdown(r); if (c && c.late) late++; });
     var chips = el('div', { class: 'admin-tabs admin-subtabs board-cols' }, BOARD.map(function (b) {
       return el('button', { type: 'button', 'aria-pressed': String(state.boardCol === b[0]), onclick: function () { state.boardCol = b[0]; render(); } }, [b[1] + ' ', el('b', { text: String(counts[b[0]]) })]);
-    }));
+    }).concat([el('button', { type: 'button', 'aria-pressed': String(state.boardCol === 'followup'), onclick: function () { state.boardCol = 'followup'; render(); } }, ['💸 Unpaid & waiting'])]));
+    if (state.boardCol === 'followup') { view.appendChild(chips); view.appendChild(followupView()); return; }
     view.appendChild(el('div', { class: 'admin-card' }, [search, late ? el('p', { class: 'admin-error', text: '⏰ ' + late + ' order(s) overdue. Our on-time promise: 20% off their next order when we are late.' }) : null]));
     view.appendChild(chips);
     var list = el('div', { class: 'board-list' }); view.appendChild(list);
@@ -3195,6 +3196,60 @@
     var t; search.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { state.boardQ = search.value; draw(); }, 200); });
     draw();
     clearInterval(state.boardTimer); state.boardTimer = setInterval(function () { if (state.tab === 'board' && document.activeElement !== search) draw(); else if (state.tab !== 'board') clearInterval(state.boardTimer); }, 60000);
+  }
+  // 💸 Unpaid orders and orders waiting on the customer: reminders sent, the next one, and "Remind now".
+  function followupView() {
+    var box = el('div', { class: 'board-list' });
+    box.appendChild(el('p', { class: 'admin-meta', text: 'Loading…' }));
+    function draw(j) {
+      box.textContent = '';
+      var S = j.settings;
+      box.appendChild(el('p', { class: 'admin-hint', text: 'Reminders after ' + S.hours.map(function (h) { return h < 24 ? h + 'h' : Math.round(h / 24) + ' day' + (h >= 48 ? 's' : ''); }).join(', ') + ' (3 at most per order), by ' + (S.channel === 'both' ? 'email (sent by itself) and WhatsApp (one tap here)' : S.channel === 'email' ? 'email (sent by itself)' : 'WhatsApp (one tap here)') + '. Never to anyone who paid, cancelled or said stop. Change it in Settings → Order desk.' + (S.on ? '' : ' ⚠ Follow-up is switched off.') }));
+      if (!j.list.length) { box.appendChild(el('p', { class: 'admin-empty', text: 'Nothing unpaid or waiting 👍' })); return; }
+      j.list.forEach(function (x) {
+        var num = waNumber(x.contact);
+        var card = el('div', { class: 'admin-card board-card' + (x.due && !x.stopped ? ' is-due' : '') }, [
+          el('div', { class: 'board-top' }, [el('b', { text: x.name }), badge(x.kind === 'unpaid' ? 'Unpaid · ' + naira(x.amount) : 'Waiting for them', x.kind === 'unpaid' ? 'is-due' : 'is-new')]),
+          el('p', { class: 'admin-meta', text: x.interest + ' · SGL-' + String(x.id).padStart(4, '0') + ' · started ' + when(x.created_at) }),
+          el('p', { class: 'admin-meta', text: x.stopped ? '🔕 Asked for no reminders' : (x.sent + ' of 3 reminders sent' + (x.last ? ' (last ' + when(x.last) + ')' : '') + (x.next ? ' · next ' + (x.due ? 'due now' : when(x.next)) : x.sent >= 3 ? ' · no more' : '')) })]);
+        var acts = el('div', { class: 'admin-actions' });
+        if (!x.stopped && x.sent < 3) {
+          if (num) acts.appendChild(el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: 'Remind now (WhatsApp)', onclick: function (e) {
+            var b = e.currentTarget; b.disabled = true;
+            api('POST', { action: 'fu_remind', id: x.id, channel: 'whatsapp' }).then(function (k) {
+              var a = el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(k.whatsapp), target: '_blank', rel: 'noopener', text: 'Open WhatsApp to send ↗' });
+              b.replaceWith(a); flash('Ready: tap to send on WhatsApp');
+            }).catch(function (er) { b.disabled = false; fail(er); });
+          } }));
+          if (x.email) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Email now', onclick: function (e) {
+            e.currentTarget.disabled = true; api('POST', { action: 'fu_remind', id: x.id, channel: 'email' }).then(function (k) { flash('Reminder emailed'); draw(k); }).catch(fail);
+          } }));
+        }
+        acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: x.stopped ? 'Allow reminders' : 'Stop reminders', onclick: function () { api('POST', { action: 'fu_stop', id: x.id, on: !x.stopped }).then(draw).catch(fail); } }));
+        var r = state.requests.filter(function (q) { return q.id === x.id; })[0];
+        if (r) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Open', onclick: function () { openOrder(r); } }));
+        card.appendChild(acts);
+        box.appendChild(card);
+      });
+    }
+    api('POST', { action: 'fu_list' }).then(draw).catch(function (e) { box.textContent = ''; fail(e); });
+    return box;
+  }
+  function followupCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '💸 Follow-up on unpaid orders' }), el('p', { class: 'admin-intro', text: 'Orders with a price that isn’t paid, and orders on "Waiting for customer", get a polite reminder after the hours below (3 at most per order). Each has a button to that order’s own payment page and a "stop reminders" link. Email is sent by itself; WhatsApp is one tap from Orders → 💸 Unpaid & waiting. Nobody who paid, cancelled or said stop is ever messaged.' })]);
+    var out = el('div'); card.appendChild(out);
+    api('POST', { action: 'fu_settings' }).then(function (j) {
+      var S = j.settings, on = el('input', { type: 'checkbox' }), hrs = el('input', { value: S.hours.join(', '), placeholder: '1, 24, 72' }), ch = select([['both', 'Email and WhatsApp'], ['email', 'Email only'], ['whatsapp', 'WhatsApp only (one tap)']], S.channel), w = el('input', { type: 'checkbox' });
+      on.checked = S.on; w.checked = S.waiting_on;
+      out.appendChild(el('label', { class: 'admin-check' }, [on, ' Follow-up is on']));
+      out.appendChild(field('Hours after the order (up to 3)', hrs, 'e.g. 1, 24, 72 = after 1 hour, 1 day and 3 days'));
+      out.appendChild(field('How', ch));
+      out.appendChild(el('label', { class: 'admin-check' }, [w, ' Also remind orders waiting on the customer (lists what is missing)']));
+      out.appendChild(el('button', { class: 'btn btn--navy', type: 'button', text: 'Save follow-up', onclick: function () {
+        api('POST', { action: 'fu_settings_save', settings: { on: on.checked, hours: hrs.value, channel: ch.value, waiting_on: w.checked } }).then(function () { flash('Follow-up saved'); }).catch(fail);
+      } }));
+    }).catch(fail);
+    return card;
   }
   function boardCard(r) {
     var col = boardCol(r), cd = countdown(r), i = BOARD.map(function (b) { return b[0]; }).indexOf(col), next = BOARD[i + 1];
@@ -4932,6 +4987,7 @@
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));
         f.appendChild(text('backup_keep_days', 'Keep daily backups for (days)', '14'));
       }, function (v) { return (v.free_revisions && !/^\d{1,2}$/.test(v.free_revisions)) || (v.delivery_days && !/^\d{1,3}$/.test(v.delivery_days)) || (v.backup_keep_days && !/^\d{1,3}$/.test(v.backup_keep_days)) ? 'Use whole numbers.' : ''; }));
+      view.appendChild(followupCard());
       view.appendChild(quickRepliesCard());
       view.appendChild(alertsCard());
       view.appendChild(backupsCard());

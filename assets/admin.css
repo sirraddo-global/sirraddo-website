@@ -645,3 +645,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .alert-ticks { display: grid; gap: 8px; }
 .catalog-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #E1E6EF); }
 .catalog-svcs { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
+.board-card.is-due { border-left-color: #B45309; }

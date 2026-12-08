@@ -504,6 +504,36 @@ export default async function handler(req, res) {
         await logStaff(me, "Made an AI design draft", Number(body.id) || null);
         return res.status(200).json(result);
       }
+      // 💬 Change with chat: designs in the editor (edits to the layout) and websites (edits shown on a preview; Publish puts them live).
+      if (body.action === "design_chat") {
+        const ce = await import("./_lib/chat-edit.mjs");
+        try {
+          const out = await ce.designChat(body, FUNCTION_BUDGET_MS() - 2000);
+          const parts = Array.isArray(body.parts) ? body.parts : [];
+          for (const o of out.ops) if (o.op === "picture") o.picture_id = await ce.pictureIdFor(parts[o.i]?.src);
+          return res.status(200).json(out);
+        } catch (e) { throw new Bad(e.message); }
+      }
+      if (/^site_(chat|chat_publish|chat_discard|versions|restore)$/.test(body.action || "")) {
+        const id = Number(body.id);
+        const row = Number.isInteger(id) && id > 0 ? await getRequest(id) : null;
+        if (!row) return res.status(404).json({ error: "Not found" });
+        const ce = await import("./_lib/chat-edit.mjs");
+        const { listVersions, restoreVersion } = await import("./_lib/ai-change.mjs");
+        try {
+          if (body.action === "site_versions") return res.status(200).json({ versions: await listVersions(id), usage: await ce.chatUsage() });
+          if (body.action === "site_chat") {
+            const out = await ce.siteChat(row, { message: body.message, feedback: Boolean(body.feedback), files: body.files });
+            await logStaff(me, "Change with chat (website)", id);
+            return res.status(200).json(out);
+          }
+          if (body.action === "site_chat_publish") { const out = await ce.sitePublish(id, Number(body.change_id)); await logStaff(me, "Published a chat change", id); return res.status(200).json(out); }
+          if (body.action === "site_chat_discard") { await ce.siteDiscard(id, Number(body.change_id)); return res.status(200).json({ ok: true }); }
+          const out = await restoreVersion(id, Number(body.version));
+          await logStaff(me, "Restored website version " + Number(body.version), id);
+          return res.status(200).json(out);
+        } catch (e) { if (e.status === 404) return res.status(404).json({ error: "Not found" }); throw new Bad(e.message); }
+      }
       // 🖌️ Free design editor: saved designs (optionally linked to an order) and the pictures used in them.
       if (/^editor_(list|get|save|duplicate|delete|upload)$/.test(body.action || "")) {
         const ed = await import("./_lib/editor.mjs");

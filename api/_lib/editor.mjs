@@ -30,13 +30,14 @@ async function schema() {
       source TEXT NOT NULL DEFAULT 'editor', by_name TEXT NOT NULL DEFAULT '',
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await q(`CREATE INDEX IF NOT EXISTS editor_designs_req ON editor_designs (request_id, updated_at DESC)`);
+    await q(`ALTER TABLE editor_designs ADD COLUMN IF NOT EXISTS versions JSONB NOT NULL DEFAULT '[]'::jsonb`);
   })().catch((e) => { ready = null; throw e; });
   await ready;
 }
 
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
 const row = (r) => r && ({ id: r.id, request_id: r.request_id, title: r.title, size: r.size, width: r.width, height: r.height, thumb: r.thumb, source: r.source, by: r.by_name,
-  created_at: r.created_at, updated_at: r.updated_at, ...(r.data !== undefined ? { data: r.data } : {}) });
+  created_at: r.created_at, updated_at: r.updated_at, ...(r.data !== undefined ? { data: r.data, versions: r.versions || [] } : {}) });
 
 // Checks the editor JSON: an object with a list of objects, no pasted pictures (they must be uploaded first).
 export function cleanDesignData(data) {
@@ -73,9 +74,22 @@ export async function getDesign(id) {
   return row(rows[0]) || null;
 }
 // New design (no id) or an update. Returns the saved design (without its JSON, which the browser already has).
+// Versions (Change with chat and restore points): newest kept, at most 15 and about 1.2 MB in all.
+export function cleanVersions(list) {
+  const out = []; let size = 0;
+  for (const v of (Array.isArray(list) ? list : []).slice(-15).reverse()) {
+    try {
+      const data = cleanDesignData(v?.data); const n = JSON.stringify(data).length;
+      if (size + n > 1_200_000) break;
+      size += n; out.unshift({ label: clip(v.label, 160) || "Version", at: clip(v.at, 40) || new Date().toISOString(), data });
+    } catch { /* a version that can't be read is dropped */ }
+  }
+  return out;
+}
 export async function saveEditorDesign(d, by = "") {
   await schema();
   const data = cleanDesignData(d.data);
+  const versions = d.versions === undefined ? null : cleanVersions(d.versions);
   const { size, w, h } = sizeOf(d.size, d.width, d.height);
   const title = clip(d.title, 100) || "Untitled design";
   const reqId = Number.isInteger(Number(d.request_id)) && Number(d.request_id) > 0 ? Number(d.request_id) : null;
@@ -83,20 +97,20 @@ export async function saveEditorDesign(d, by = "") {
   const source = ["editor", "template", "ai"].includes(d.source) ? d.source : "editor";
   if (d.id) {
     const rows = await q(`UPDATE editor_designs SET title = $2, size = $3, width = $4, height = $5, data = $6, thumb = CASE WHEN $7 = '' THEN thumb ELSE $7 END,
-      request_id = $8, by_name = $9, updated_at = now() WHERE id = $1 RETURNING *`, [Number(d.id), title, size, w, h, JSON.stringify(data), thumb, reqId, clip(by, 60)]);
+      request_id = $8, by_name = $9, versions = COALESCE($10::jsonb, versions), updated_at = now() WHERE id = $1 RETURNING *`, [Number(d.id), title, size, w, h, JSON.stringify(data), thumb, reqId, clip(by, 60), versions ? JSON.stringify(versions) : null]);
     if (!rows[0]) throw new Error("That design was deleted. Save it as a new one.");
-    return row({ ...rows[0], data: undefined });
+    return row({ ...rows[0], data: undefined, versions: undefined });
   }
-  const rows = await q(`INSERT INTO editor_designs (request_id, title, size, width, height, data, thumb, source, by_name)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`, [reqId, title, size, w, h, JSON.stringify(data), thumb, source, clip(by, 60)]);
-  return row({ ...rows[0], data: undefined });
+  const rows = await q(`INSERT INTO editor_designs (request_id, title, size, width, height, data, thumb, source, by_name, versions)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb) RETURNING *`, [reqId, title, size, w, h, JSON.stringify(data), thumb, source, clip(by, 60), JSON.stringify(versions || [])]);
+  return row({ ...rows[0], data: undefined, versions: undefined });
 }
 export async function duplicateDesign(id, by = "") {
   await schema();
   const rows = await q(`INSERT INTO editor_designs (request_id, title, size, width, height, data, thumb, source, by_name)
     SELECT request_id, left('Copy of ' || title, 100), size, width, height, data, thumb, source, $2 FROM editor_designs WHERE id = $1 RETURNING *`, [Number(id), clip(by, 60)]);
   if (!rows[0]) throw new Error("That design no longer exists.");
-  return row({ ...rows[0], data: undefined });
+  return row({ ...rows[0], data: undefined, versions: undefined });
 }
 export async function deleteEditorDesign(id) {
   await schema();

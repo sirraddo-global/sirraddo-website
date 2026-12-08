@@ -131,6 +131,7 @@ export default async function handler(req, res) {
   }
   try {
     if (query.c) {
+      res.setHeader("X-Frame-Options", "SAMEORIGIN"); // admin shows it inside Change with chat (same site only)
       const { changePreview } = await import("./_lib/ai-change.mjs");
       const ctoken = String(query.c);
       const view = await changePreview(ctoken);

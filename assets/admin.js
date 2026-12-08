@@ -3626,7 +3626,7 @@
   }
 
   // A tap-to-open section of a client card. The block's own heading moves into the bar, beside its status.
-  var FOLD_PERM = { golive: 'build', handover: 'build', store: 'owner', services: 'money', referral: 'marketing', after: 'changes', manage: 'changes', brief: 'customers' };
+  var FOLD_PERM = { chat: 'changes', golive: 'build', handover: 'build', store: 'owner', services: 'money', referral: 'marketing', after: 'changes', manage: 'changes', brief: 'customers' };
   function fold(r, key, title, block, status, attention) {
     if (FOLD_PERM[key] && !canDo(FOLD_PERM[key])) return document.createTextNode('');
     state.folds = state.folds || {};
@@ -3639,6 +3639,89 @@
     d.appendChild(el('summary', null, [el('span', { class: 'admin-fold-title', text: title }), status ? badge(status[0], status[1]) : null]));
     d.appendChild(block);
     return d;
+  }
+
+  // 💬 Change with chat (websites): say what to change, or paste the customer's message. The AI makes exact edits and
+  // shows them on a preview; nothing goes live until Publish. Every published change is a version you can go back to.
+  function siteChatBlock(r) {
+    state.siteChat = state.siteChat || {};
+    var S = state.siteChat[r.id] = state.siteChat[r.id] || { log: [], files: [], versions: null };
+    var box = el('div', { class: 'admin-golive site-chat' });
+    box.appendChild(el('p', { class: 'admin-hint', text: 'Describe a change in plain words ("make the phone number bigger on the home page", "add a Christmas notice", "change the price of meat pie to ₦1,500", "use green and gold") or paste what the customer sent. You see a preview first; the live site changes only when you tap Publish. New layouts or fonts are done with a new design option instead.' }));
+    var log = el('div', { class: 'site-chat-log' });
+    box.appendChild(log);
+    function entry(e) {
+      var d = el('div', { class: 'site-chat-item' }, [el('p', { class: 'asst-msg asst-msg--user', text: (e.feedback ? '📨 Customer: ' : '') + e.message })]);
+      if (e.error) { d.appendChild(el('p', { class: 'admin-error', text: e.error })); return d; }
+      if (e.busy) { d.appendChild(el('p', { class: 'admin-hint', text: '✨ Working out the changes and making a preview… (up to a minute)' })); return d; }
+      var p = e.plan || {};
+      if (p.understood) d.appendChild(el('p', { class: 'admin-meta', text: 'AI understood: ' + p.understood }));
+      if ((p.lines || []).length) d.appendChild(el('ul', { class: 'admin-ai-list' }, p.lines.map(function (t) { return el('li', { text: t }); })));
+      else d.appendChild(el('p', { class: 'admin-hint', text: 'No edits found that the AI can make for this. Try saying it another way.' }));
+      if ((p.not_done || []).length) d.appendChild(el('ul', { class: 'admin-ai-list' }, p.not_done.map(function (t) { return el('li', { class: 'is-skip', text: 'Not done: ' + t }); })));
+      if (e.state === 'published') d.appendChild(el('p', { class: 'admin-status', text: '✓ Published. Live site: ' + (e.live || 'updated') }));
+      else if (e.state === 'discarded') d.appendChild(el('p', { class: 'admin-hint', text: 'Not used.' }));
+      else if (e.preview_url) {
+        d.appendChild(el('iframe', { class: 'site-chat-frame', src: e.preview_url, title: 'Preview of the changes', loading: 'lazy' }));
+        d.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🚀 Publish (put it live)', onclick: function (ev) {
+            var b = ev.currentTarget; b.disabled = true; b.textContent = 'Publishing…';
+            api('POST', { action: 'site_chat_publish', id: r.id, change_id: e.change_id }).then(function (j) { e.state = 'published'; e.live = j.live; S.versions = j.versions; S.pending = false; flash('Published'); draw(); }).catch(function (er) { b.disabled = false; b.textContent = '🚀 Publish (put it live)'; fail(er); });
+          } }),
+          el('a', { class: 'admin-btn', href: e.preview_url, target: '_blank', rel: 'noopener', text: 'Open preview' }),
+          el('button', { class: 'admin-btn', type: 'button', text: 'Discard', onclick: function () {
+            api('POST', { action: 'site_chat_discard', id: r.id, change_id: e.change_id }).then(function () { e.state = 'discarded'; S.pending = false; draw(); }).catch(fail);
+          } })
+        ]));
+      }
+      return d;
+    }
+    var vbox = el('div', { class: 'site-chat-versions' });
+    function drawVersions() {
+      vbox.textContent = '';
+      if (!S.versions) { vbox.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '🕘 Versions (undo / go back)', onclick: function (ev) { ev.currentTarget.disabled = true; api('POST', { action: 'site_versions', id: r.id }).then(function (j) { S.versions = j.versions; S.usage = j.usage; draw(); }).catch(fail); } })); return; }
+      var vs = S.versions;
+      vbox.appendChild(el('h4', { text: '🕘 Versions' }));
+      if (!vs.length) { vbox.appendChild(el('p', { class: 'admin-hint', text: 'No AI changes have been published yet.' })); return; }
+      function restore(n, label) {
+        if (!confirm('Put the website back to ' + label + '? Later changes are undone and the live site is updated.')) return;
+        api('POST', { action: 'site_restore', id: r.id, version: n }).then(function (j) { S.versions = j.versions; flash('Website is back to ' + label + '. Live site: ' + j.live); draw(); }).catch(fail);
+      }
+      vbox.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '↶ Undo the last change', onclick: function () { restore(vs.length - 1, vs.length - 1 ? 'version ' + (vs.length - 1) : 'how it was before AI changes'); } })]));
+      var ol = el('ol', { class: 'site-chat-vlist', start: '0' }, [el('li', null, [el('b', { text: 'Before AI changes' }), ' ', el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Restore', onclick: function () { restore(0, 'how it was before AI changes'); } })])]);
+      vs.forEach(function (v, i) {
+        ol.appendChild(el('li', null, [el('b', { text: 'Version ' + v.n }), ' · ' + when(v.at) + (v.by ? ' · ' + v.by : '') + ': ' + v.said,
+          i === vs.length - 1 ? el('span', { class: 'admin-meta', text: ' (current)' }) : el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Restore version ' + v.n, onclick: function () { restore(v.n, 'version ' + v.n); } })]));
+      });
+      vbox.appendChild(ol);
+    }
+    var input = el('textarea', { rows: '3', maxlength: '3500', placeholder: 'e.g. Make the opening hours 8am–6pm and add "Free delivery in Ibadan" to the home page' });
+    var fb = el('input', { type: 'checkbox' });
+    var chips = el('div', { class: 'asst-files' });
+    function drawChips() { chips.textContent = ''; S.files.forEach(function (f, i) { chips.appendChild(el('span', { class: 'asst-chip' }, [f.thumb ? el('img', { src: f.thumb, alt: '' }) : '🖼', f.name, el('button', { type: 'button', text: '✕', 'aria-label': 'Remove ' + f.name, onclick: function () { S.files.splice(i, 1); drawChips(); } })])); }); }
+    var pick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true, onchange: function () {
+      var list = Array.prototype.slice.call(pick.files || []); pick.value = '';
+      Promise.all(list.map(readAttachment)).then(function (got) { got.forEach(function (f) { if (f.error) setError(f.error); else if (S.files.length < 3) S.files.push(f); }); drawChips(); });
+    } });
+    var usage = el('span', { class: 'admin-meta' });
+    var send = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make the change' });
+    send.onclick = function () {
+      var text = input.value.trim(); if (text.length < 3) { setError('Type what should change first.'); return; }
+      var e = { message: text, feedback: fb.checked, busy: true }; S.log.push(e); input.value = ''; var files = S.files; S.files = []; drawChips(); draw();
+      api('POST', { action: 'site_chat', id: r.id, message: text, feedback: e.feedback, files: files.map(function (f) { return { name: f.name, type: f.mime, data: f.data }; }) }).then(function (j) {
+        e.busy = false; e.plan = j.plan; e.change_id = j.change_id; e.preview_url = j.preview_url ? (function (u) { try { var x = new URL(u); return location.origin + x.pathname + x.search; } catch (er) { return u; } })(j.preview_url) : null; S.usage = j.usage; S.pending = !!j.preview_url; draw();
+      }).catch(function (er) { e.busy = false; e.error = er.message; draw(); });
+    };
+    var form = el('div', { class: 'site-chat-form' }, [input, chips, pick, el('label', { class: 'admin-check' }, [fb, ' This is the customer\'s message (turn their feedback into changes)']),
+      el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn', type: 'button', text: '📎 Attach picture', onclick: function () { pick.click(); } }), usage])]);
+    box.appendChild(form); box.appendChild(vbox);
+    function draw() {
+      log.textContent = ''; S.log.forEach(function (e) { log.appendChild(entry(e)); });
+      usage.textContent = S.usage ? 'Chat changes today: ' + S.usage.used + ' of ' + S.usage.limit : '';
+      drawVersions();
+    }
+    draw();
+    return box;
   }
 
   // After launch: the customer's change requests and their visitor numbers.
@@ -4186,6 +4269,7 @@
         h.pausedAt ? ['Paused', 'is-due'] : h.lastError ? ['Problem', 'is-due'] : changed ? ['Changes not published', 'is-new'] : h.publishedAt ? [h.attached ? 'Live on ' + h.domain : 'Published', 'is-won'] : ['Not published', ''],
         Boolean(h.pausedAt || h.lastError || changed)));
     }
+    if (r.has_draft) card.appendChild(fold(r, 'chat', '💬 Change with chat', siteChatBlock(r), (state.siteChat && state.siteChat[r.id] && state.siteChat[r.id].pending) ? ['Preview waiting', 'is-new'] : null, false));
     if (r.interest === 'Online Store' && (r.has_draft || r.brief_submitted_at)) {
       card.appendChild(fold(r, 'store', 'Store payments', storeBlock(r), r.shop && r.shop.online ? ['Pay online ON', 'is-won'] : ['WhatsApp orders only', ''], false));
     }

@@ -163,7 +163,8 @@ export default async function handler(req, res) {
     const g = await import("./_lib/graphics.mjs");
     const { getSettings } = await import("./_lib/store.mjs");
     const on = new Set(g.visibleKeys(await getSettings()));
-    const lines = g.QUICK_SERVICES.filter((x) => on.has(x.key)).map((x) => `- ${x.interest}: ₦${x.price.toLocaleString("en-NG")}${x.recurring ? `, then ₦${x.recurring.amount.toLocaleString("en-NG")} ${x.recurring.period === "monthly" ? "a month" : "a year"}` : ""} (${x.what}; ${x.days}). Order at sirraddo.com.ng/${x.page === "design" ? "design" : "services"}`);
+    const cat = await import("./_lib/catalog.mjs").then((m) => m.getCatalog()).catch(() => null);
+    const lines = g.QUICK_SERVICES.filter((x) => on.has(x.key)).map((x) => ({ ...x, price: cat?.prices?.[x.key] ?? x.price })).map((x) => `- ${x.interest}: ₦${x.price.toLocaleString("en-NG")}${x.recurring ? `, then ₦${x.recurring.amount.toLocaleString("en-NG")} ${x.recurring.period === "monthly" ? "a month" : "a year"}` : ""} (${x.what}; ${x.days}). Order at sirraddo.com.ng/${x.page === "design" ? "design" : "services"}`);
     system += `\n\nSIDE SERVICES AVAILABLE NOW:\n${lines.length ? lines.join("\n") : "(none right now)"}`;
   } catch { /* the chat still works without the list */ }
   // A special offer running now (Admin → Marketing → Offer): the assistant mentions it when it fits.

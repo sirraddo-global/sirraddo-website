@@ -2,6 +2,8 @@
 // Uses inline styles so the same HTML looks right in email apps.
 import { esc } from "./store.mjs";
 import { emailAllowance } from "./brief-schema.mjs";
+import { QUICK_NAMES } from "./graphics.mjs";
+const QUICK_NAMES_SET = new Set(QUICK_NAMES);
 
 // Looking after a Google Business Profile: a guide the owner follows themselves (WhatsApp from the checklist,
 // and in the handover pack). We guide them; we don't ask to be added as a Manager.
@@ -189,7 +191,10 @@ export function buildDoc(r, type, settings = {}) {
     if (r.quote_amount == null) return { error: "Add a quote first" };
     title = "INVOICE";
     number = `SGL-INV-${year}-${num}`;
-    rows.push([`${r.interest} — design and setup, first year of domain, hosting, SSL and business email included`, r.quote_amount]);
+    // Quick orders: the service and each add-on (and any discount) on its own line; websites: the package line.
+    const L = Array.isArray(r.desk?.lines) && r.desk.lines.length ? r.desk.lines : null;
+    if (L) for (const l of L) rows.push([l.label, l.amount]);
+    else rows.push([QUICK_NAMES_SET.has(r.interest) ? r.interest : `${r.interest} — design and setup, first year of domain, hosting, SSL and business email included`, r.quote_amount]);
     totals.push(["Total", r.quote_amount]);
     const pp = projectPaid(r);
     if (!pp) totals.push([`Deposit to start (${depositPct(r)}%)`, depositOf(r)]);
@@ -216,7 +221,7 @@ export function buildDoc(r, type, settings = {}) {
     number = `SGL-RCT-${year}-${num}-${payments(r).length}`;
     for (const p of payments(r)) {
       const svcName = p.kind === "service" ? ((Array.isArray(r.services) ? r.services : []).find((x) => x.id === p.service_id)?.name || "Service") : "";
-      rows.push([`${niceDate(p.date)} — ${p.refund ? "Refund paid back to you" : p.kind === "renewal" ? "Renewal payment" : p.kind === "service" ? `${svcName} payment` : `Payment for ${r.interest}`}${p.note ? ` (${p.note})` : ""}`, p.amount]);
+      rows.push([`${niceDate(p.date)} — ${p.refund ? "Refund paid back to you" : p.kind === "renewal" ? "Renewal payment" : p.kind === "service" ? `${svcName} payment` : `Payment for ${r.interest}${Array.isArray(r.desk?.lines) && r.desk.lines.length > 1 ? ` (${r.desk.lines.map((l) => l.label).join(" + ")})` : ""}`}${p.note ? ` (${p.note})` : ""}`, p.amount]);
     }
     totals.push(["Total received", paid(r)]);
     if (r.quote_amount != null) totals.push(["Project balance", balance(r)]);

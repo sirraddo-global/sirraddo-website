@@ -306,13 +306,15 @@ export default async function handler(req, res) {
       for (const r of requests) if (r.status === "won") r.review_link = await clientReviewUrl(r.id);
       const email_usage = await emailUsage(14).catch(() => null);
       const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms };
+      const QUICK_LIVE = await import("./_lib/catalog.mjs").then(async (C) => { const cat = await C.getCatalog(); return QUICK_SERVICES.map((q0) => ({ ...q0, price: C.priceOf(q0, cat), extras: C.addonsFor(q0.key, cat).map((a) => a.id) })); }).catch(() => QUICK_SERVICES);
+      const EXTRAS_LIVE = await import("./_lib/catalog.mjs").then(async (C) => Object.fromEntries((await C.getCatalog()).addons.map((a) => [a.id, { label: a.label, price: a.price, note: a.note }]))).catch(() => EXTRAS);
       if (me.role === "staff") {
         // Staff see customers and jobs, not the money totals, setup details or email usage unless they have Money.
         return res.status(200).json({ me: meOut, requests: can(me, "money") ? requests : requests.map((r) => ({ ...r, payments: [], quote_amount: null, renewal_amount: null, services: [] })),
-          quick: QUICK_SERVICES, quick_extras: EXTRAS, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings: Object.fromEntries(Object.entries(settings).filter(([k]) => !/^(pkg_|custom_|neon_plan|vercel_pro_at)/.test(k) && (can(me, "money") || !/^(bank_name|account_name|account_number)$/.test(k)))), setup: [], totals: can(me, "money") ? totals : null, email_usage: null, statuses: STATUSES, stages: STAGES,
+          quick: QUICK_LIVE, quick_extras: EXTRAS_LIVE, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings: Object.fromEntries(Object.entries(settings).filter(([k]) => !/^(pkg_|custom_|neon_plan|vercel_pro_at)/.test(k) && (can(me, "money") || !/^(bank_name|account_name|account_number)$/.test(k)))), setup: [], totals: can(me, "money") ? totals : null, email_usage: null, statuses: STATUSES, stages: STAGES,
           can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
       }
-      return res.status(200).json({ me: meOut, requests, quick: QUICK_SERVICES, quick_extras: EXTRAS, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings, setup, totals, email_usage, statuses: STATUSES, stages: STAGES, can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
+      return res.status(200).json({ me: meOut, requests, quick: QUICK_LIVE, quick_extras: EXTRAS_LIVE, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings, setup, totals, email_usage, statuses: STATUSES, stages: STAGES, can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
     }
 
     if (req.method === "PATCH") {
@@ -866,6 +868,13 @@ export default async function handler(req, res) {
           if (body.run) return res.status(200).json({ made: await B.dailyLocalBackup(new Date(), Number((await getSettings()).backup_keep_days) || 14), ...(await B.listLocalBackups()) });
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // Packages → Prices & add-ons (owner): the price of each quick service and the add-ons at checkout.
+      if (body.action === "catalog_get" || body.action === "catalog_save") {
+        if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const C = await import("./_lib/catalog.mjs");
+        try { return res.status(200).json(body.action === "catalog_get" ? await C.getCatalog() : await C.saveCatalog(body.catalog || {})); }
+        catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       // Order desk: one tap on the board moves an order to another column.
       if (body.action === "desk_move") {

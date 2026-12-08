@@ -190,6 +190,46 @@ export const QUICK_SERVICES = [
     ],
   },
   {
+    key: "ads", workdays: 3, extras: [], interest: "Social media ad setup", page: "services", on: false, price: 15000, days: "2–3 working days",
+    what: "Your first paid ad set up and running, aimed at the right people near you",
+    includes: ["Business ad account set up in your name (you own it)", "2 ad designs and the ad words", "Who sees it: area, age and interests", "Budget and how to read the results"],
+    ask: ["About the ad", "e.g. What you want to promote, your area (city or radius), who buys from you, how much a day you want to spend (the ad money is paid by you, separately), and your page or WhatsApp number"],
+    files: "Logo and photos of the product or shop",
+    guide: [
+      "Ask for admin access to their business page (they stay the owner) or set it up on a call with them.",
+      "Make 2 ad designs in the design studio (square and story) and write 2 short versions of the ad text: what it is, the price or offer, where, and the WhatsApp button.",
+      "Audience: their city or a radius around the shop, the age range of their buyers, 2–4 interests. Keep it simple and local.",
+      "Budget: what they chose (start small, e.g. ₦1,000–2,000 a day for 5–7 days). They pay the platform themselves with their own card.",
+      "Send screenshots of what is set up, and after 3 days a short note on the results (people reached, messages) and one improvement.",
+    ],
+  },
+  {
+    key: "catalog", workdays: 2, extras: [], interest: "WhatsApp catalog setup", page: "services", on: false, price: 7000, days: "1–2 working days",
+    what: "Your products in a neat WhatsApp catalog, with photos and prices",
+    includes: ["Up to 30 products with photos, prices and short descriptions", "Grouped into collections", "Cover photo and catalog link to share", "A status design announcing it"],
+    ask: ["Your products", "e.g. Each product: name, price, size or colours, and a short description (or send a list or photo of your price list)"],
+    files: "Product photos (clear, on a plain background if possible)",
+    guide: [
+      "They need the WhatsApp Business app. Arrange a short call or ask them to add you to set it up together (never ask for their WhatsApp code).",
+      "Clean up the product photos in the design studio (Remove background, Auto-enhance) and make them square.",
+      "Add each product: name, price, short description, link if any. Group them into collections (e.g. Cakes, Small chops).",
+      "Share the catalog link and make one status design announcing it. Mark Done.",
+    ],
+  },
+  {
+    key: "mplan", workdays: 5, extras: [], interest: "Monthly marketing plan", page: "services", on: false, price: 30000, recurring: { amount: 30000, period: "monthly" }, days: "Plan in 5 working days, then every month",
+    what: "A simple monthly plan and the content to go with it",
+    includes: ["A one-page plan: goals, offers and dates for the month", "12 post designs with captions", "2 WhatsApp status designs a week", "A short monthly report and next month's ideas"],
+    ask: ["About your business and goals", "e.g. What you sell, your best sellers, any offers or events this month, who your customers are, and what you want more of (calls, visits, orders)"],
+    files: "Logo, product and shop photos",
+    guide: [
+      "Ask what worked before and what they want more of. Pick 2–3 simple goals for the month.",
+      "Write the one-page plan: 4 weekly themes, the offers and dates, and when to post.",
+      "Make the 12 post designs (Social media designs flow) and the status designs; write the captions.",
+      "Send the plan and the first week's posts; the rest weekly. At the month's end, a short report and next month's ideas.",
+    ],
+  },
+  {
     key: "cv", workdays: 2, extras: ["express"], interest: "CV design", page: "services", on: false, price: 3000, days: "1–2 working days",
     what: "A clean, professional CV, 2 layouts to choose from",
     ask: ["About you", "e.g. The job you want, education, work experience (company, role, dates, what you did), skills, phone and email"],
@@ -370,7 +410,8 @@ export function setOrderInfo(details, info = {}) {
   return lines.join("\n");
 }
 const OPTIONAL_WORDS = new Set(["card", "logo", "brand"]);
-export function cleanOrder(body = {}, allowed = QUICK_KEYS) {
+// cat: the price list from admin (api/_lib/catalog.mjs); without it the built-in prices and extras are used.
+export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
   const svc = quickByInterest(body.service);
   if (!svc) throw Object.assign(new Error("Please choose a service."), { status: 400 });
   if (!allowed.includes(svc.key)) throw Object.assign(new Error("That service isn't available right now. Please message us on WhatsApp."), { status: 400 });
@@ -388,14 +429,24 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS) {
   const files = (Array.isArray(body.files) ? body.files : []).slice(0, 6)
     .map((f) => ({ url: str(f?.url, 400), name: str(f?.name, 60) || "file" }))
     .filter((f) => /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/.test(f.url));
-  const { chosen, total } = orderTotal(svc, body.extras);
+  let chosen, total, extraLabels, base = svc.price, priceLines = null, rushDays = null, extraRevisions = 0;
+  if (cat) {
+    const { priceService } = CATALOG;
+    const p = priceService(svc, body.extras, cat);
+    base = p.base; total = p.total; chosen = p.chosen.map((a) => a.id); priceLines = p.lines; rushDays = p.rushDays; extraRevisions = p.extraRevisions;
+    extraLabels = p.chosen.map((a) => `${a.label} (+${naira(a.price)})`);
+  } else {
+    ({ chosen, total } = orderTotal(svc, body.extras));
+    extraLabels = chosen.map((x) => `${EXTRAS[x].label} (+${naira(EXTRAS[x].price)})`);
+    priceLines = [{ label: svc.interest, amount: svc.price }, ...chosen.map((x) => ({ label: EXTRAS[x].label, amount: EXTRAS[x].price, addon: x }))];
+  }
   // Samples of a design they like: used for the style only (lines start with ◦ so the studio doesn't treat them as photos).
   const samples = (Array.isArray(body.samples) ? body.samples : []).slice(0, 2)
     .map((f) => ({ url: str(f?.url, 400), name: str(f?.name, 60) || "sample" }))
     .filter((f) => /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/.test(f.url));
   const lines = [
-    `ORDER: ${svc.interest} (${naira(svc.price)}${svc.recurring ? `, then ${naira(svc.recurring.amount)} ${svc.recurring.period === "monthly" ? "a month" : "a year"}` : ""})`,
-    chosen.length ? `Extras: ${chosen.map((x) => `${EXTRAS[x].label} (+${naira(EXTRAS[x].price)})`).join(", ")} · Total ${naira(total)}` : null,
+    `ORDER: ${svc.interest} (${naira(base)}${svc.recurring ? `, then ${naira(svc.recurring.amount)} ${svc.recurring.period === "monthly" ? "a month" : "a year"}` : ""})`,
+    chosen.length ? `Extras: ${extraLabels.join(", ")} · Total ${naira(total)}` : null,
     size && `Size / where it's used: ${size}`,
     deadline && `Needed by: ${deadline}`,
     colours && `Colours: ${colours}`,
@@ -412,6 +463,8 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS) {
     samples.length ? `Style samples they like (${samples.length}): match the look, never copy their words, logos or pictures` : null,
     ...samples.map((f) => `◦ ${f.name}: ${f.url}`),
   ].filter((x) => x !== null && x !== false);
-  return { svc, samples, extras: chosen, total, service: svc.interest, size, deadline, details: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 3800), files };
+  return { svc, samples, extras: chosen, total, lines: priceLines, rushDays, extraRevisions, service: svc.interest, size, deadline, details: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 3800), files };
 }
 export const cleanDesignOrder = (body) => cleanOrder(body);
+// Filled in by catalog.mjs (it imports this file, so it can't be imported back here).
+export const CATALOG = {};

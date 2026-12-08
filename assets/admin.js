@@ -1204,7 +1204,51 @@
     box.appendChild(raw);
     return box;
   }
+  // Packages → Prices & add-ons: every quick-service price and the add-ons offered at checkout (all editable here).
+  function catalogCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '💰 Prices & add-ons' }),
+      el('p', { class: 'admin-hint', text: 'The website, the order form, the chat and invoices use these. The server works out every total from this list (never from the browser). Add-ons show on the services you tick; a rush add-on changes the promised date (0 = same day if paid by 12 noon, 1 = next working day).' })]);
+    var out = el('div'); card.appendChild(out);
+    api('POST', { action: 'catalog_get' }).then(function (cat) { draw(cat); }).catch(fail);
+    function draw(cat) {
+      out.textContent = '';
+      var quick = state.quick || [], prices = {};
+      var pBox = el('details', { class: 'admin-fold' }, [el('summary', null, [el('span', { class: 'admin-fold-title', text: 'Service prices (' + quick.length + ')' })])]);
+      quick.forEach(function (q) { prices[q.key] = el('input', { value: String(cat.prices[q.key] != null ? cat.prices[q.key] : q.price), inputmode: 'numeric', 'aria-label': 'Price of ' + q.interest, style: 'max-width:120px' });
+        pBox.appendChild(el('label', { class: 'catalog-row' }, [el('span', { text: q.interest + (q.recurring ? ' (then ' + naira(q.recurring.amount) + ' ' + q.recurring.period + ')' : '') }), prices[q.key]])); });
+      out.appendChild(pBox);
+      var rows = cat.addons.map(function (a) { return Object.assign({}, a); });
+      var aBox = el('div');
+      function drawAddons() {
+        aBox.textContent = '';
+        rows.forEach(function (a, i) {
+          var on = el('input', { type: 'checkbox' }); on.checked = a.on !== false; on.addEventListener('change', function () { a.on = on.checked; });
+          var lab = el('input', { value: a.label, maxlength: '80' }); lab.addEventListener('input', function () { a.label = lab.value; });
+          var note = el('input', { value: a.note || '', maxlength: '160', placeholder: 'Short note for customers' }); note.addEventListener('input', function () { a.note = note.value; });
+          var price = el('input', { value: String(a.price), inputmode: 'numeric', style: 'max-width:110px' }); price.addEventListener('input', function () { a.price = price.value; });
+          var rush = el('input', { value: a.rush_days == null ? '' : String(a.rush_days), inputmode: 'numeric', placeholder: 'not rush', style: 'max-width:90px' }); rush.addEventListener('input', function () { a.rush_days = rush.value; });
+          var rev = el('input', { value: a.extra_revisions ? String(a.extra_revisions) : '', inputmode: 'numeric', placeholder: '0', style: 'max-width:70px' }); rev.addEventListener('input', function () { a.extra_revisions = rev.value; });
+          var svcs = el('div', { class: 'catalog-svcs' }, quick.map(function (q) { var c = el('input', { type: 'checkbox' }); c.checked = (a.services || []).indexOf(q.key) !== -1;
+            c.addEventListener('change', function () { a.services = (a.services || []).filter(function (k) { return k !== q.key; }); if (c.checked) a.services.push(q.key); }); return el('label', { class: 'admin-check' }, [c, ' ' + q.interest]); }));
+          aBox.appendChild(el('details', { class: 'admin-fold' }, [el('summary', null, [el('span', { class: 'admin-fold-title', text: a.label + ' · ' + naira(a.price) }), badge(a.on !== false ? 'On' : 'Off', a.on !== false ? 'is-won' : '')]),
+            el('label', { class: 'admin-check' }, [on, ' Offered at checkout']), field('Name', lab), field('Note', note), el('div', { class: 'admin-grid' }, [field('Price (₦)', price), field('Rush: deadline in working days', rush), field('Extra revisions', rev)]),
+            el('details', { class: 'admin-more' }, [el('summary', { text: 'Shows on (' + (a.services || []).length + ' services)' }), svcs]),
+            el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: 'Delete add-on', onclick: function () { if (window.confirm('Delete ' + a.label + '? Orders already made keep it.')) { rows.splice(i, 1); drawAddons(); } } })]));
+        });
+      }
+      drawAddons();
+      out.appendChild(el('h3', { text: 'Add-ons at checkout' })); out.appendChild(aBox);
+      out.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ New add-on', onclick: function () { rows.push({ label: 'New add-on', price: 1000, on: false, services: [] }); drawAddons(); aBox.lastChild.open = true; } }),
+        el('button', { class: 'btn btn--navy', type: 'button', text: 'Save prices & add-ons', onclick: function () {
+          var p = {}; Object.keys(prices).forEach(function (k) { p[k] = prices[k].value; });
+          api('POST', { action: 'catalog_save', catalog: { prices: p, addons: rows } }).then(function (c) { flash('Saved: the website uses the new prices now'); draw(c); return load(); }).catch(fail);
+        } })]));
+    }
+    return card;
+  }
   function pkgQuick(view) {
+    if (isOwner()) view.appendChild(catalogCard());
     var list = state.quick || [];
     var vis = quickVisible();
     view.appendChild(el('div', { class: 'admin-card' }, [
@@ -3097,7 +3141,7 @@
     var col = boardCol(r), cd = countdown(r), i = BOARD.map(function (b) { return b[0]; }).indexOf(col), next = BOARD[i + 1];
     var unpaid = isUnpaid(r);
     var card = el('div', { class: 'admin-card board-card' + (cd && cd.late ? ' is-late' : '') }, [
-      el('div', { class: 'board-top' }, [el('b', { text: r.name }), unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
+      el('div', { class: 'board-top' }, [el('b', { text: r.name }), (r.desk || {}).rush ? badge('⚡ Rush', 'is-due') : null, unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
       el('p', { class: 'admin-meta', text: r.interest + ' · SGL-' + String(r.id).padStart(4, '0') + (r.business ? ' · ' + r.business : '') }),
       cd ? el('p', { class: 'board-due' + (cd.late ? ' is-late' : cd.soon ? ' is-soon' : ''), text: (cd.late ? '🔴 ' : cd.soon ? '🟠 ' : '🕒 ') + cd.text }) : null,
       (r.desk || {}).waiting ? el('p', { class: 'admin-meta', text: '⏳ Waiting for the customer since ' + when(r.desk.waiting_since) }) : null,

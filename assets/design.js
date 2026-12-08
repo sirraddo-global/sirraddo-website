@@ -46,10 +46,27 @@
   }
 
   // Paid extras (same-day delivery, animated status) for the chosen service, and the running total.
+  // Add-ons at checkout: label, price, note. The live list (and prices) comes from admin below; the server works out the real total.
   var EXTRAS = {
     express: ['Same-day delivery', 2000, 'Order and pay by 12 noon, get your options the same day'],
     animated: ['Animated WhatsApp status version', 3000, 'A 10–15 second moving version for your status'],
   };
+  function applyCatalog(c) {
+    if (!c || !c.prices) return;
+    EXTRAS = {}; (c.addons || []).forEach(function (a) { EXTRAS[a.id] = [a.label, a.price, a.note || '']; });
+    Array.prototype.slice.call(sel.options).forEach(function (o) {
+      var k = o.getAttribute('data-svc'); if (!k || !(k in c.prices)) return;
+      var p = c.prices[k];
+      o.setAttribute('data-price', String(p));
+      o.setAttribute('data-extras', (c.addons || []).filter(function (a) { return (a.services || []).indexOf(k) !== -1; }).map(function (a) { return a.id; }).join(','));
+      if (p) o.textContent = o.textContent.replace(/₦[\d,]+/, naira(p));
+    });
+    document.querySelectorAll('article[data-svc]').forEach(function (card) {
+      var k = card.getAttribute('data-svc'), pe = card.querySelector('.price');
+      if (pe && k in c.prices && c.prices[k] && /₦/.test(pe.textContent)) pe.textContent = pe.textContent.replace(/₦[\d,]+/, naira(c.prices[k]));
+    });
+    drawExtras();
+  }
   var naira = function (n) { return '₦' + Number(n).toLocaleString('en-NG'); };
   var extrasBox = $('ds-extras'), totalLine = $('ds-total');
   function chosenExtras() {
@@ -106,6 +123,7 @@
   fetch('/api/order').then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
     if (!j || !Array.isArray(j.visible)) return;
     showPortfolio(j.gallery || []); showReviews(j.reviews || [], j.google || {});
+    applyCatalog(j.catalog);
     var on = {}; j.visible.forEach(function (k) { on[k] = 1; });
     var shown = 0;
     document.querySelectorAll('article[data-svc]').forEach(function (c) { var v = !!on[c.getAttribute('data-svc')]; c.hidden = !v; if (v) shown++; });

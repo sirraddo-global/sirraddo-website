@@ -91,6 +91,20 @@ async function whoIs(req) {
   return staffFromCredential(given).catch(() => null);
 }
 const CHANGE_FIRST = "Choose your new password first.";
+// Files attached to a question for the admin assistant: pictures and PDFs go to the AI as they are; text files
+// (txt, csv, md, json) are added to the question. Each is checked and size-limited.
+const ASSIST_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
+function assistantFiles(files) {
+  const out = { images: [], text: "" };
+  for (const f of (Array.isArray(files) ? files : []).slice(0, 4)) {
+    const name = String(f?.name || "file").replace(/[^\w.\- ]+/g, "_").slice(0, 60);
+    const mime = String(f?.mime || "");
+    const data = String(f?.data || "");
+    if (ASSIST_TYPES.includes(mime) && /^[A-Za-z0-9+/=]+$/.test(data) && data.length <= 5_600_000) out.images.push({ mime, data });
+    else if (/^text\/|^application\/json$/.test(mime) && typeof f?.text === "string") out.text += `\n\n[Attached file: ${name}]\n${f.text.slice(0, 20000)}`;
+  }
+  return out;
+}
 const NOT_ALLOWED = "Your account can't do this. Ask the owner (Ridwan) to do it, or to give your account access.";
 
 class Bad extends Error {}
@@ -464,6 +478,19 @@ export default async function handler(req, res) {
         return res.status(200).json(result);
       }
       // 🔍 AI check before sending (CV maker, design studio, QR poster): a list of things to fix, check or improve.
+      // 🖌️ Free design editor: saved designs (optionally linked to an order) and the pictures used in them.
+      if (/^editor_(list|get|save|duplicate|delete|upload)$/.test(body.action || "")) {
+        const ed = await import("./_lib/editor.mjs");
+        try {
+          if (body.action === "editor_list") return res.status(200).json({ designs: await ed.listDesigns({ requestId: Number(body.id) || null }), sizes: ed.EDITOR_SIZES });
+          if (body.action === "editor_get") { const d = await ed.getDesign(body.design_id); if (!d) return res.status(404).json({ error: "That design no longer exists." }); return res.status(200).json({ design: d }); }
+          if (body.action === "editor_upload") return res.status(200).json(await ed.uploadEditorFile(body));
+          if (body.action === "editor_delete") { await ed.deleteEditorDesign(body.design_id); return res.status(200).json({ ok: true }); }
+          if (body.action === "editor_duplicate") return res.status(200).json({ design: await ed.duplicateDesign(body.design_id, me.name || "") });
+          const design = await ed.saveEditorDesign(body.design || {}, me.role === "staff" ? me.name : "Owner");
+          return res.status(200).json({ design });
+        } catch (e) { throw new Bad(e.message); }
+      }
       if (body.action === "review_work") {
         const { reviewWork } = await import("./_lib/review.mjs");
         const r = body.id ? await getRequest(Number(body.id)) : null;
@@ -560,9 +587,14 @@ export default async function handler(req, res) {
         for (const m of raw) {
           if (!m || (m.role !== "user" && m.role !== "assistant") || typeof m.content !== "string" || !m.content.trim()) continue;
           const content = m.content.trim().slice(0, 4000);
-          if (msgs.length && msgs[msgs.length - 1].role === m.role) msgs[msgs.length - 1].content += "\n" + content;
-          else msgs.push({ role: m.role, content });
+          const att = m.role === "user" ? assistantFiles(m.files) : { images: [], text: "" };
+          const full = content + att.text;
+          if (msgs.length && msgs[msgs.length - 1].role === m.role) { msgs[msgs.length - 1].content += "\n" + full; msgs[msgs.length - 1].images.push(...att.images); }
+          else msgs.push({ role: m.role, content: full, images: att.images });
         }
+        // Pictures and PDFs cost the AI the most: keep only the newest 4 across the conversation.
+        let keep = 4;
+        for (let i = msgs.length - 1; i >= 0; i--) { msgs[i].images = keep > 0 ? msgs[i].images.slice(-keep) : []; keep -= msgs[i].images.length; }
         while (msgs.length && msgs[0].role !== "user") msgs.shift();
         if (!msgs.length || msgs[msgs.length - 1].role !== "user") throw new Bad("Ask a question");
         await ensureAiBackup();

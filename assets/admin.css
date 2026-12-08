@@ -539,3 +539,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
   .ed-sheet { top: auto; bottom: 12px; }
 }
 :root[data-theme="dark"] .ed-size-shape { border-color: #E8B230; background: #222B3D; }
+.ed-tpl--ai { border-color: #E8B230; border-style: solid; }
+.ed-tpl--ai small, .ed-tpl small { color: var(--muted, #5B6475); font-size: 11px; font-weight: 400; }
+.ed-ai textarea { width: 100%; box-sizing: border-box; }
+.ed-ai .ed-tpls { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+.ed-ai .admin-actions select { width: auto; flex: 0 0 auto; }

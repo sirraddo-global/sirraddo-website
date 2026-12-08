@@ -150,6 +150,8 @@
       fabric.InteractiveFabricObject.ownDefaults.padding = 4;
       if (o.designId) return loadSaved(o.designId);
       if (o.draft) return startDraft(o.draft);
+      if (o.flat) return startFlat(o.flat);
+      if (o.logo) return startLogo('logo', o.logo);
       home();
     }).catch(function (e) { box.textContent = ''; box.appendChild(el('div', { class: 'ed-home' }, [el('p', { class: 'admin-error', text: e.message }), el('button', { class: 'admin-btn', type: 'button', text: 'Close', onclick: close })])); });
 
@@ -493,6 +495,23 @@
             quiet = false; canvas.requestRenderAll(); snapshot(true); S.dirty = true; props();
             status('Tap any word to change it. The background is locked: tap it and press 🔓 to move it.');
           });
+        });
+      }).catch(function (e) { status(e.message, true); });
+    }
+    // A finished draft from the Design studio or the QR poster maker: the picture (without its words) becomes a locked
+    // background and every word becomes editable text, so the editor (and its chat) can change it.
+    // fl: { size, title, background: JPEG data URL, texts: captured words, k: editor width / the drawn canvas width }
+    function startFlat(fl) {
+      var z = SIZES[fl.size in SIZES ? fl.size : 'post'];
+      busy('Making the editable copy…');
+      api({ action: 'editor_upload', name: 'draft', type: 'image/jpeg', data: String(fl.background).split(',')[1] }).then(function (up) {
+        build(fl.size in SIZES ? fl.size : 'post'); S.title = fl.title || 'Design'; S.source = 'template'; titleInput.value = S.title;
+        return fabric.FabricImage.fromURL(local(up.url), { crossOrigin: 'anonymous' }).then(function (img) {
+          img.set({ left: 0, top: 0, originX: 'left', originY: 'top', scaleX: z.w / img.width, scaleY: z.h / img.height, name: 'Background' });
+          quiet = true; canvas.add(img); lockObj(img, true);
+          textsToObjects(fl.texts || [], fl.k || 1).forEach(function (t) { canvas.add(t); });
+          quiet = false; canvas.requestRenderAll(); snapshot(true); S.dirty = true; props();
+          status('Tap any word to change it, or 💬 Change with chat. The picture behind is locked: tap it and press 🔓 to move it.');
         });
       }).catch(function (e) { status(e.message, true); });
     }

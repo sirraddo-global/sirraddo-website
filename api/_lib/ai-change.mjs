@@ -120,7 +120,9 @@ Rules:
 - A request can add AND remove AND change things at once: return an edit for each part.
 - Attached files are A1, A2…; match photos to products by what the request says, the file name and what the photo shows.
 - For wording changes use replace_text with the smallest exact piece of current text. Never invent facts (prices, years, awards).
-- New colours: {"op":"set_info","field":"colours","value":"<the colours they asked, e.g. navy and gold>"}. Fonts, layout or "a new design" can't be done with these edits: put them in not_done ("needs a new design").
+- New colours: {"op":"set_info","field":"colours","value":"<the colours they asked, e.g. navy and gold>"}.
+- Fonts, layout, style or a new/fresher look (bigger headings, rounder buttons, a darker header, more modern, more spacing…): ONE edit
+  {"op":"restyle","describe":"<exactly what should look different, in plain words>"}. It changes only the look, never words, prices or photos.
 - If something is unclear (e.g. which product they mean), don't guess: put it in not_done.
 - If nothing can be done, return "ops": [].`;
 
@@ -131,7 +133,7 @@ function parseJson(text) {
   return JSON.parse(s.slice(a, z + 1));
 }
 
-const OPS = ["add_product", "update_product", "remove_product", "add_service", "update_service", "remove_service", "set_info", "replace_text", "add_page", "remove_page", "add_photo", "remove_photo", "set_logo"];
+const OPS = ["add_product", "update_product", "remove_product", "add_service", "update_service", "remove_service", "set_info", "replace_text", "add_page", "remove_page", "add_photo", "remove_photo", "set_logo", "restyle"];
 
 // Plain-words line for one edit (shown before applying).
 export function describeOp(o, row) {
@@ -154,13 +156,14 @@ export function describeOp(o, row) {
     case "add_photo": return `Add photo ${o.photo} to the website${o.first ? " (as the big top photo)" : ""}`;
     case "remove_photo": return `Remove website photo ${o.photo} (${(row.brief_files?.photos || []).filter(isImg)[Number(String(o.photo).slice(1)) - 1]?.name || "?"})`;
     case "set_logo": return `New logo: photo ${o.photo}`;
+    case "restyle": return `🎨 New look: ${o.describe || "restyled"}`;
     default: return o.op;
   }
 }
 
 async function loadRow(id) {
   await ensureSchema();
-  const rows = await q(`SELECT id, name, business, contact, interest, brief, brief_files, draft_md, hosting FROM customer_requests WHERE id = $1`, [id]);
+  const rows = await q(`SELECT id, name, business, contact, interest, brief, brief_files, draft_md, design_css, hosting FROM customer_requests WHERE id = $1`, [id]);
   return rows[0] || null;
 }
 async function loadChange(id, changeId) {
@@ -190,18 +193,36 @@ ${c.body}
 ${c.plan?.customer?.text ? `\nTHEY LOOKED AT A PREVIEW OF YOUR LAST ATTEMPT AND SAID (follow this; it wins over the request above where they differ):\n${c.plan.customer.text}\n` : ""}
 ATTACHED FILES
 ${files.length ? files.map((f, i) => `A${i + 1}. ${f.name}${isImg(f) ? " (photo)" : " (not a photo)"}`).join("\n") : "(none)"}${seen.length ? `\n(Attached for you to look at, in this order: ${seen.join(", ")}.)` : ""}`;
+  const deadline = Date.now() + budgetMs;
   let out;
   try {
     out = await provider.call(provider.start([{ role: "user", content: prompt, images }]), "You edit websites precisely and reply with JSON only.", [], budgetMs, { maxTokens: 4000, attemptMs: Math.max(8000, budgetMs - 1500) });
   } catch (e) { throw new Error(friendlyAiError(e)); }
   const j = parseJson(out.text);
-  const ops = (Array.isArray(j.ops) ? j.ops : []).filter((o) => o && OPS.includes(o.op)).slice(0, 80);
+  let ops = (Array.isArray(j.ops) ? j.ops : []).filter((o) => o && OPS.includes(o.op)).slice(0, 80);
+  const notDone = (Array.isArray(j.not_done) ? j.not_done : []).map((s) => one(s, 300)).filter(Boolean).slice(0, 10);
+  // A new look: the AI restyles the current design (CSS only) now, so the preview shows it.
+  const rs = ops.filter((o) => o.op === "restyle");
+  if (rs.length) {
+    const describe = one(rs.map((o) => o.describe).filter(Boolean).join("; "), 600) || one(c.body, 600);
+    ops = ops.filter((o) => o.op !== "restyle");
+    const old = (c.plan?.ops || []).find((o) => o.op === "restyle" && o.describe === describe && o.css);
+    const left = deadline - Date.now() - 1000;
+    if (old) ops.push(old);
+    else if (left < 12000) notDone.push(`New look (${describe}): there wasn't enough time to make it. Send it again on its own.`);
+    else {
+      try {
+        const { restyleCss } = await import("./design.mjs");
+        ops.push({ op: "restyle", describe, css: await restyleCss(await getPreviewById(id), describe, left, images) });
+      } catch (e) { notDone.push(`New look (${describe}): ${one(e.message, 200)}`); }
+    }
+  }
   const plan = {
     view_token: c.plan?.view_token || randomBytes(18).toString("base64url"), // the preview link stays the same
     understood: one(j.understood, 400),
     ops,
     lines: ops.map((o) => describeOp(o, row)),
-    not_done: (Array.isArray(j.not_done) ? j.not_done : []).map((s) => one(s, 300)).filter(Boolean).slice(0, 10),
+    not_done: notDone,
     at: new Date().toISOString(),
     by: provider.name,
   };
@@ -230,6 +251,7 @@ export function applyOps(row, ops, attachments) {
   const services = (brief.services = brief.services || []);
   const gone = { products: new Set(), services: new Set() }; // removed at the end, so numbers stay right
   const pageList = brief.pages_10 ? "pages_10" : "pages";
+  let css; // a new look (restyle): the complete new CSS
 
   for (const o of ops) {
     const line = describeOp(o, row);
@@ -338,6 +360,9 @@ export function applyOps(row, ops, attachments) {
         if (!f) { skip("photo not found"); continue; }
         files.photos = (files.photos || []).filter((x) => x.url !== f.url);
         ok();
+      } else if (o.op === "restyle") {
+        if (!o.css) throw new Error("no new look was made");
+        css = o.css; ok();
       } else skip("unknown edit");
     } catch (e) { skip(e.message); }
   }
@@ -345,7 +370,7 @@ export function applyOps(row, ops, attachments) {
   brief.services = services.filter((_, i) => !gone.services.has(i));
   if (!brief.products.length && !(row.brief || {}).products) delete brief.products;
   if (!brief.services.length && !(row.brief || {}).services) delete brief.services;
-  return { brief, files, md: joinDraft(d), results };
+  return { brief, files, md: joinDraft(d), results, css };
 }
 
 // Step 2: apply the saved plan, update the live site, mark the request done and tell the customer.
@@ -356,12 +381,14 @@ export async function applyChange(id, changeId, { tell = true, by = "admin" } = 
   const plan = c.plan;
   if (!plan?.ops) throw new Error('Tap "Do it with AI" first.');
   if (plan.applied_at) throw new Error("This was already applied. Use Undo first if you want to apply it again.");
-  const { brief, files, md, results } = applyOps(row, plan.ops, c.files || []);
+  const { brief, files, md, results, css } = applyOps(row, plan.ops, c.files || []);
   const done = results.filter((r) => r.ok);
   if (!done.length) throw new Error("None of the edits could be made: " + results.map((r) => r.text).join("; "));
   const before = { brief: row.brief, brief_files: row.brief_files, draft_md: row.draft_md };
+  if (css !== undefined) before.design_css = row.design_css || null;
   await q(`UPDATE customer_requests SET brief = $1::jsonb, brief_files = $2::jsonb, draft_md = $3, updated_at = now() WHERE id = $4`,
     [JSON.stringify(brief), JSON.stringify(files), md, id]);
+  if (css !== undefined) await setLook(id, css);
   const live = await republish(id, row);
   const saved = { ...plan, applied_at: new Date().toISOString(), applied_by: by, results, live, before };
   await q(`UPDATE change_requests SET plan = $1::jsonb WHERE id = $2`, [JSON.stringify(saved), c.id]);
@@ -380,11 +407,16 @@ export async function undoChange(id, changeId) {
   if (!b) throw new Error("Nothing to undo.");
   await q(`UPDATE customer_requests SET brief = $1::jsonb, brief_files = $2::jsonb, draft_md = $3, updated_at = now() WHERE id = $4`,
     [JSON.stringify(b.brief || {}), JSON.stringify(b.brief_files || {}), b.draft_md, id]);
+  if ("design_css" in b) await setLook(id, b.design_css);
   const live = await republish(id, await loadRow(id));
   const { before, applied_at, results, ...rest } = c.plan;
   await q(`UPDATE change_requests SET plan = $1::jsonb, status = 'open', done_at = NULL WHERE id = $2`, [JSON.stringify({ ...rest, undone_at: new Date().toISOString() }), c.id]);
   return { live };
 }
+
+// The website's look (custom CSS) after a chat/AI "new look", or back to what it was (null = the standard look).
+const setLook = (id, css) => q(`UPDATE customer_requests SET design_css = $1, design_by = CASE WHEN $1::text IS NULL THEN NULL ELSE 'Chat change' END,
+  design_at = CASE WHEN $1::text IS NULL THEN NULL ELSE now() END, design_error = NULL, updated_at = now() WHERE id = $2`, [css || null, id]);
 
 async function republish(id, row) {
   const h = row?.hosting || {};
@@ -413,8 +445,8 @@ export async function changePreview(token) {
   if (!row?.draft_md) return null;
   row.reviews = await shownReviews(row.id).catch(() => null);
   if (c.plan.applied_at) return { c, row, results: c.plan.results || [] }; // already live: show the site as it is now
-  const { brief, files, md, results } = applyOps(row, c.plan.ops, c.files || []);
-  return { c, row: { ...row, brief, brief_files: files, draft_md: md }, results };
+  const { brief, files, md, results, css } = applyOps(row, c.plan.ops, c.files || []);
+  return { c, row: { ...row, brief, brief_files: files, draft_md: md, ...(css !== undefined ? { design_css: css } : {}) }, results };
 }
 
 // Emails the customer (our direct customer) the preview link. WhatsApp is sent from admin.
@@ -484,8 +516,11 @@ export async function restoreVersion(id, n) {
   const b = first.plan.before;
   await q(`UPDATE customer_requests SET brief = $1::jsonb, brief_files = $2::jsonb, draft_md = $3, updated_at = now() WHERE id = $4`,
     [JSON.stringify(b.brief || {}), JSON.stringify(b.brief_files || {}), b.draft_md, id]);
+  let look = "design_css" in b; if (look) await setLook(id, b.design_css);
   for (const v of later) {
     const c = await loadChange(id, v.change_id);
+    // The look goes back to what it was before the first later change that changed it.
+    if (!look && c.plan.before && "design_css" in c.plan.before) { look = true; await setLook(id, c.plan.before.design_css); }
     const { before, applied_at, results, ...rest } = c.plan;
     await q(`UPDATE change_requests SET plan = $1::jsonb WHERE id = $2`, [JSON.stringify({ ...rest, undone_at: new Date().toISOString(), undone_to: n }), c.id]);
   }

@@ -1657,6 +1657,21 @@
   }
   // ---------- Quick preview for the public order form: 3 small drafts from what the customer typed ----------
   var prevCache = {};
+  // Draws with fn(ctx) on cv while keeping the words apart: they are recorded (for the editor) instead of painted.
+  function captureTexts(cv, fn) {
+    var texts = [], pf = CanvasRenderingContext2D.prototype, oFill = pf.fillText, oStroke = pf.strokeText;
+    var grab = function (kind) { return function (txt, x, y, maxW) {
+      if (this.canvas !== cv) return (kind === 'fill' ? oFill : oStroke).apply(this, arguments);
+      var m = this.getTransform(), fs = typeof this.fillStyle === 'string' ? this.fillStyle : null, ss = typeof this.strokeStyle === 'string' ? this.strokeStyle : null, last = texts[texts.length - 1];
+      var rec = { text: String(txt), x: x, y: y, maxW: maxW, m: [m.a, m.b, m.c, m.d, m.e, m.f], font: this.font, align: this.textAlign, base: this.textBaseline, alpha: this.globalAlpha,
+        fill: kind === 'fill' ? fs : null, stroke: kind === 'stroke' ? ss : null, lw: this.lineWidth, shadow: this.shadowBlur ? { c: this.shadowColor, b: this.shadowBlur, x: this.shadowOffsetX, y: this.shadowOffsetY } : null };
+      if (last && last.text === rec.text && last.x === x && last.y === y && last.font === rec.font && String(last.m) === String(rec.m)) { if (rec.fill) last.fill = rec.fill; if (rec.stroke) { last.stroke = rec.stroke; last.lw = rec.lw; } return; }
+      texts.push(rec);
+    }; };
+    pf.fillText = grab('fill'); pf.strokeText = grab('stroke');
+    try { fn(cv.getContext('2d')); } finally { pf.fillText = oFill; pf.strokeText = oStroke; }
+    return texts;
+  }
   function previewDesigns(o, width) {
     o = o || {}; width = width || 300;
     // A social media pack is a set of separate posts (one per line), never a menu, however many lines they typed.
@@ -2152,6 +2167,7 @@
           el('figcaption', { text: 'Option ' + (i + 1) + ': ' + l.name }),
           o.logoOnly ? el('label', { class: 'st-check st-pick' }, [el('input', { type: 'checkbox', checked: l.pick ? '' : null, onchange: function (e) { l.pick = e.target.checked; sendChoices(); if (l.pick) sendWhich.value = 'ticked'; } }), ' Send this']) : null,
           el('div', { class: 'admin-actions' }, [
+            o.editApi ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Edit', title: 'Open this logo in the design editor', onclick: function () { o.editApi({ logo: { name: (f.business.value || 'Logo') + ' · ' + l.name, svg: logoSvg(l) } }); } }) : null,
             el('button', { class: 'admin-btn', type: 'button', text: 'SVG', onclick: function () { save(new Blob([logoSvg(l)], { type: 'image/svg+xml' }), slug + '.svg'); } }),
             el('button', { class: 'admin-btn', type: 'button', text: 'PNG', title: 'On a white background: opens the same everywhere (WhatsApp, gallery, print)', onclick: function () { svgToPng(logoSvg(l), 1800, function (cv) { padWhite(trim(cv.__trimFrom || cv)).toBlob(function (b) { save(b, slug + '.png'); }, 'image/png'); }, '#ffffff'); } }),
             el('button', { class: 'admin-btn', type: 'button', text: 'See-through PNG', title: 'No background, for putting on other designs', onclick: function () { svgToPng(logoSvg(l), 1800, function (cv) { trim(cv).toBlob(function (b) { save(b, slug + '-transparent.png'); }, 'image/png'); }); } }),
@@ -2402,8 +2418,45 @@
     var dl = el('div', { class: 'admin-actions' }, [
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Download this design', onclick: function () { download(state.layout); } }),
       el('button', { class: 'admin-btn', type: 'button', text: 'Download all', onclick: function () { layouts().forEach(function (L, i) { setTimeout(function () { download(i); }, i * 900); }); } }),
+      o.editApi ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Open in editor', title: 'Every word becomes a part you can change (by hand or with chat)', onclick: function () { toEditor(state.layout); } }) : null,
     ]);
-    wrap.appendChild(el('div', { class: 'st-box' }, [el('div', { class: 'st-top' }, [el('b', { text: o.title || 'Design studio' }), close]),
+    // 🖌️ The chosen option in the design editor: the words become editable parts, the rest a locked picture behind them.
+    function toEditor(i) {
+      var big, texts, size, title = (f.business.value || 'Design') + ' · Option ' + (i + 1);
+      if (state.mode === 'card') {
+        big = document.createElement('canvas'); big.width = CARD.w; big.height = CARD.h; size = 'card'; title += ' (front)';
+        texts = captureTexts(big, function (c) { withLook(i, function (L, t) { CARD_PREVIEW[i].side('front', c, CARD.w, CARD.h, data(), t); }); });
+      } else {
+        var s = SIZES[state.size]; size = { post: 'post', square: 'square', status: 'story', a4: 'a4' }[state.size] || 'post';
+        big = document.createElement('canvas'); big.width = s.w; big.height = s.h;
+        texts = captureTexts(big, function (c) { renderOn(c, i, s.w, s.h); });
+      }
+      o.editApi({ flat: { size: size, title: title, background: big.toDataURL('image/jpeg', 0.92), texts: texts, k: 1 } });
+    }
+    // 💬 Change with chat: the AI changes the settings below (words, layout, look, colours, fonts, size) and the designs redraw.
+    var chatBtn = o.chatApi && window.SirFormChat ? window.SirFormChat.button({ api: o.chatApi, tool: o.logoOnly ? 'Logo maker' : 'Design studio', host: wrap, scrollTo: o.logoOnly ? logoOut : preview,
+      after: function () { draw(); if (logos.length) refreshMono(); }, fields: chatFields,
+      context: function () { return (o.title || '') + '. ' + (o.logoOnly ? 'Logo ideas for the business (instant monogram logos and AI logos use the business name, tagline, what they do, style and the main/accent colours).' : 'Ready designs drawn from these settings; there are ' + layouts().length + ' options (each a layout + a look). The option being worked on is ' + (state.layout + 1) + '.') + (o.words ? ' The customer wrote: ' + String(o.words).slice(0, 600) : ''); } }) : null;
+    function chatFields() {
+      var F = window.SirFormChat.field, out = [F('business', 'Business name', f.business)];
+      if (o.logoOnly) return out.concat([F('tagline', 'Logo tagline', lg.tagline), F('what', 'What they do', lg.what), F('style', 'Logo style', lg.style), F('foil', 'Gold foil finish', foil),
+        F('main', 'Main colour', c1), F('accent', 'Accent colour', c2)]);
+      out.push({ key: 'mode', label: 'Kind of design', type: 'choice', options: [{ value: 'promo', text: 'Promo / offer flyer' }, { value: 'menu', text: 'Menu / price list' }, { value: 'card', text: 'Business card' }],
+        get: function () { return state.mode; }, set: function (v) { setMode(v); } });
+      out.push({ key: 'option', label: 'Option being worked on', type: 'choice', options: layouts().map(function (L, i) { return { value: String(i + 1), text: 'Option ' + (i + 1) + ': ' + L.name }; }),
+        get: function () { return String(state.layout + 1); }, set: function (v) { state.layout = Math.max(0, Math.min(layouts().length - 1, Number(v) - 1)); } });
+      out.push({ key: 'look', label: 'Look of the option being worked on (fonts, texture, finishing touches)', type: 'choice', options: LOOKS.map(function (L) { return { value: L.name, text: L.name }; }),
+        get: function () { return state.looks[state.layout] || LOOKS[0].name; }, set: function (v) { state.looks[state.layout] = v; (state.lookTouched = state.lookTouched || {})[state.layout] = true; } });
+      if (state.mode !== 'card') out.push(F('size', 'Size', sizeSel), F('badge', 'Badge (empty for none)', f.offer));
+      if (state.mode === 'promo') out.push(F('headline', 'Headline (the big words)', f.headline), F('details', 'Details (smaller text)', f.details), F('contact', 'Contact line', f.contact), F('place', 'Location line', f.place));
+      if (state.mode === 'menu') out.push(F('listTitle', 'List title', mf.listTitle), F('items', 'Items, one per line (e.g. Cake - from ₦18,000)', mf.items), F('showPrices', 'Show prices', showPrices),
+        F('note', 'Extra note (box)', mf.note), F('phones', 'Phone numbers', mf.phones), F('socials', 'Social handles', mf.socials), F('menuPlace', 'Location line', mf.place));
+      if (state.mode === 'card') out.push(F('name', 'Name on card', cf.name), F('title', 'Job title', cf.title), F('cardPhones', 'Phone number(s)', cf.phones), F('email', 'Email', cf.email),
+        F('web', 'Website / social handles', cf.web), F('address', 'Address', cf.address), F('special', 'Line under the name', cf.special), F('services', 'Services on the back (up to 4, one per line)', cf.services), F('tagline', 'Line on the back', cf.tagline));
+      return out.concat([F('main', 'Main colour', c1), F('accent', 'Accent colour', c2), F('light', 'Light colour (backgrounds)', c3),
+        F('headFont', 'Heading font', fHead), F('bodyFont', 'Body font', fBody), F('icon', 'Icon in empty photo spaces', iconSel)]);
+    }
+    wrap.appendChild(el('div', { class: 'st-box' }, [el('div', { class: 'st-top' }, [el('b', { text: o.title || 'Design studio' }), chatBtn, close]),
       el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, [sampleBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
     // Logo orders: the flyer drafts aren't needed. Show the logo tools first and make the monograms straight away.
@@ -2486,7 +2539,11 @@
     }
     function render(i, W, H, photoIdx, over) {
       var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      var c = cv.getContext('2d'); c.textBaseline = 'alphabetic';
+      renderOn(cv.getContext('2d'), i, W, H, photoIdx, over);
+      return cv;
+    }
+    function renderOn(c, i, W, H, photoIdx, over) {
+      c.textBaseline = 'alphabetic';
       var keep = state.photoIdx; if (photoIdx != null) state.photoIdx = photoIdx;
       try {
         withLook(i, function (L, t) {
@@ -2497,7 +2554,6 @@
           } finally { PHT = null; }
         });
       } finally { state.photoIdx = keep; }
-      return cv;
     }
     // ---------- Set of N (e.g. 5 social media posts): same look, a different photo on each ----------
     var setN = Math.max(0, Math.min(10, Number(o.set) || 0));
@@ -2763,5 +2819,5 @@
     return { draw: draw, render: render, state: state };
   }
 
-  window.SirStudio = { open: open, preview: previewDesigns, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu };
+  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu };
 })();

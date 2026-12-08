@@ -131,10 +131,17 @@
               el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '⬇️ Picture', onclick: function () { cv.toBlob(function (b) { give(b, name(i, 'png')); }, 'image/png'); } }),
                 SIZES[f.size.value].mm ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '⬇️ Print PDF', onclick: function () { pdf(cv, i); } }) : null,
+                o.editApi && window.SirStudio && window.SirStudio.capture ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌️ Edit', title: 'Open in the design editor: the words become parts you can change (the QR code stays exact)', onclick: function () { toEditor(i); } }) : null,
               ])]));
           });
         });
       }, 200);
+    }
+    // 🖌️ An option in the design editor: words become editable parts; the QR code and shapes stay as the picture behind.
+    function toEditor(i) {
+      var S = SIZES[f.size.value], cv = document.createElement('canvas'); cv.width = S.w; cv.height = S.h;
+      var texts = window.SirStudio.capture(cv, function (c) { DESIGNS[i][1](c, S.w, S.h, data()); });
+      o.editApi({ flat: { size: { a5: 'a5', a4: 'a4', status: 'story' }[f.size.value] || 'a5', title: (f.business.value || 'QR') + ' · QR poster ' + (i + 1), background: cv.toDataURL('image/jpeg', 0.92), texts: texts, k: 1 } });
     }
     function name(i, ext) { return (f.business.value || 'QR').replace(/[^\w]+/g, '-') + '-QR-poster-option-' + (i + 1) + '-' + f.size.value + '.' + ext; }
     function give(blob, nm) {
@@ -151,8 +158,12 @@
     Object.keys(f).forEach(function (k) { if (k !== 'logo') { f[k].addEventListener('input', draw); f[k].addEventListener('change', draw); } });
     function lab(t, i) { return el('label', { class: 'st-field' }, [el('span', { text: t }), i]); }
     var wrap = el('div', { class: 'st-wrap', role: 'dialog', 'aria-label': 'QR poster' });
+    // 💬 Change with chat: the AI changes the poster's words, colours and size; both options redraw.
+    var chatBtn = o.api && window.SirFormChat ? window.SirFormChat.button({ api: o.api, tool: 'QR poster', host: wrap, scrollTo: out, after: draw,
+      context: function () { return 'A printed poster with a QR code that opens the link, for ' + (r.name || 'a customer') + ' (' + (r.interest || '') + '). Two layouts (Bold, Clean) are always drawn.'; },
+      fields: function () { var F = window.SirFormChat.field; return [F('link', 'Link the code opens', f.link), F('business', 'Business name', f.business), F('headline', 'Headline', f.headline), F('sub', 'Small line under the code', f.sub), F('footer', 'Bottom line', f.footer), F('main', 'Main colour', f.main), F('accent', 'Accent colour', f.accent), F('size', 'Size', f.size)]; } }) : null;
     wrap.appendChild(el('div', { class: 'st-box' }, [
-      el('div', { class: 'st-top' }, [el('strong', { text: '📱 QR poster · ' + (r.name || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
+      el('div', { class: 'st-top' }, [el('strong', { text: '📱 QR poster · ' + (r.name || '') }), chatBtn, el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
       el('div', { class: 'st-body' }, [
         el('div', { class: 'st-left' }, [out, msg]),
         el('div', { class: 'st-panel' }, [

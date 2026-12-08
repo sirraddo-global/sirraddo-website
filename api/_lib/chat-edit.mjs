@@ -151,3 +151,62 @@ export async function pictureIdFor(url) {
   const rows = await q(`SELECT id FROM ai_pictures WHERE url = $1 OR url LIKE $2 ORDER BY id DESC LIMIT 1`, [u, `%${path}`]).catch(() => []);
   return rows[0]?.id || null;
 }
+
+// ---------- Other tools (Design studio drafts and logos, QR posters, CV maker): the AI changes their settings ----------
+// Each tool sends its settings as fields: { key, label, type: text|choice|colour|yesno, value, options?: [{ value, text }], max? }.
+// The AI returns new values for the fields that should change; each value is checked here. The tool then redraws.
+const FORM_RULES = `You change an existing design by changing its settings (the fields of the form that draws it). You get the fields with their current values.
+Reply with ONLY JSON: {"understood":"one sentence","set":{"<field key>":<new value>, ...},"not_done":["anything you couldn't do, in plain words"]}
+Rules:
+- Change only the fields needed for what is asked. Leave every other field out of "set".
+- Text fields: give the whole new text of that field. Keep every word, price, phone number, date and name exactly as it is unless asked to change it. Never invent facts (prices, phone numbers, dates, awards, jobs, schools).
+- Choice fields: use one of the listed option values exactly.
+- Colour fields: a #RRGGBB code. Yes/no fields: true or false.
+- "More modern / elegant / bold" etc.: change the look fields (layout, look, fonts, colours, size), not the facts.
+- If something can't be done with these fields, or is unclear, don't guess: put it in not_done.`;
+
+// One field's new value, checked; undefined = not allowed.
+export function cleanFormValue(f, v) {
+  if (!f) return undefined;
+  if (f.type === "yesno") return typeof v === "boolean" ? v : v === "true" ? true : v === "false" ? false : undefined;
+  if (f.type === "colour") return colour(v);
+  if (f.type === "choice") { const s = String(v ?? ""); const opt = (f.options || []).find((o) => String(o.value) === s) || (f.options || []).find((o) => String(o.text).toLowerCase() === s.toLowerCase()); return opt ? String(opt.value) : undefined; }
+  if (v === null || typeof v === "object") return undefined;
+  return clip(v, Math.min(6000, Number(f.max) || 2000));
+}
+
+export async function formChat({ tool, message, feedback, fields, context, image }, budgetMs = 50000) {
+  const text = clip(message, 3000);
+  if (text.length < 2) throw new Error("Type what should change first.");
+  const list = (Array.isArray(fields) ? fields : []).slice(0, 80).map((f) => ({
+    key: clip(f?.key, 40), label: clip(f?.label, 120), type: ["text", "choice", "colour", "yesno"].includes(f?.type) ? f.type : "text",
+    value: f?.type === "yesno" ? Boolean(f.value) : clip(f?.value, 6000), max: num(f?.max, 1, 6000),
+    options: Array.isArray(f?.options) ? f.options.slice(0, 60).map((o) => ({ value: clip(o?.value, 80), text: clip(o?.text ?? o?.value, 80) })) : undefined,
+  })).filter((f) => /^[\w.-]+$/.test(f.key));
+  if (!list.length) throw new Error("Nothing here can be changed with chat yet.");
+  await ensureAiBackup();
+  const provider = pickProvider();
+  if (!provider) throw new Error("No AI is set up yet (Admin → Settings → Keys & connections).");
+  const usage = await useOne();
+  const pics = [];
+  const m = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(image || ""));
+  if (m && m[2].length < 2_800_000) pics.push({ mime: m[1], data: m[2] });
+  const lines = list.map((f) => `- ${f.key} (${f.label}; ${f.type}${f.options ? ": " + f.options.map((o) => o.value === o.text ? JSON.stringify(o.value) : `${JSON.stringify(o.value)} = ${o.text}`).join(", ") : ""}): ${JSON.stringify(f.value)}`).join("\n");
+  const prompt = `THE TOOL: ${clip(tool, 80) || "design"}\n${context ? `ABOUT IT: ${clip(context, 1500)}\n` : ""}FIELDS (key (label; type): current value):\n${lines}\n\n` +
+    `${feedback ? "THE CUSTOMER'S FEEDBACK (turn it into changes; ignore greetings and thanks)" : "THE CHANGE"}:\n${text}` + (pics.length ? "\n\n(A reference picture is attached: follow its look.)" : "");
+  let out;
+  try {
+    out = await provider.call(provider.start([{ role: "user", content: prompt, images: pics }]), FORM_RULES, [], budgetMs, { maxTokens: 6000, attemptMs: budgetMs - 1500 });
+  } catch (e) { throw new Error(friendlyAiError(e)); }
+  const t = String(out.text || "");
+  let j; try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw new Error("The AI didn't return usable changes. Please try again or say it another way."); }
+  const set = {};
+  const notDone = (Array.isArray(j.not_done) ? j.not_done : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 8);
+  for (const [k, v] of Object.entries(j.set && typeof j.set === "object" ? j.set : {})) {
+    const f = list.find((x) => x.key === k);
+    const c = cleanFormValue(f, v);
+    if (c === undefined) { if (f) notDone.push(`${f.label}: "${clip(v, 60)}" isn't an allowed value`); continue; }
+    if (c !== f.value) set[k] = c;
+  }
+  return { understood: clip(j.understood, 300), set, not_done: notDone.slice(0, 8), usage };
+}

@@ -39,7 +39,9 @@
     for (var r = 0; r < n; r++) for (var k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect(Math.floor(x + k * m), Math.floor(y + r * m), Math.ceil(m), Math.ceil(m));
   }
   function logoOrInitials(c, d, cx, cy, r, bg, fg) {
-    c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = bg; c.fill();
+    // For the editor (d.shapes): the circle behind the initials becomes its own part, so its colour can be changed.
+    if (d.shapes && !d.logo) d.shapes.push({ type: 'circle', x: cx, y: cy, r: r, fill: bg, name: 'Logo circle' });
+    c.save(); c.beginPath(); c.arc(cx, cy, r, 0, Math.PI * 2); c.fillStyle = bg; if (!(d.shapes && !d.logo)) c.fill();
     if (d.logo) { c.clip(); var k = Math.min(r * 1.6 / d.logo.width, r * 1.6 / d.logo.height); c.drawImage(d.logo, cx - d.logo.width * k / 2, cy - d.logo.height * k / 2, d.logo.width * k, d.logo.height * k); }
     else { var ini = String(d.business || '').split(/\s+/).filter(function (w) { return /^[A-Za-z0-9]/.test(w) && !/^(and|of|the|&)$/i.test(w); }).slice(0, 2).map(function (w) { return w.charAt(0).toUpperCase(); }).join('');
       c.fillStyle = fg; c.font = '900 ' + r * 0.95 + 'px "Playfair Display", Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(ini || '★', cx, cy + r * 0.04); }
@@ -140,8 +142,9 @@
     // 🖌️ An option in the design editor: words become editable parts; the QR code and shapes stay as the picture behind.
     function toEditor(i) {
       var S = SIZES[f.size.value], cv = document.createElement('canvas'); cv.width = S.w; cv.height = S.h;
-      var texts = window.SirStudio.capture(cv, function (c) { DESIGNS[i][1](c, S.w, S.h, data()); });
-      o.editApi({ flat: { size: { a5: 'a5', a4: 'a4', status: 'story' }[f.size.value] || 'a5', title: (f.business.value || 'QR') + ' · QR poster ' + (i + 1), background: cv.toDataURL('image/jpeg', 0.92), texts: texts, k: 1 } });
+      var d = data(); d.shapes = [];
+      var texts = window.SirStudio.capture(cv, function (c) { DESIGNS[i][1](c, S.w, S.h, d); });
+      o.editApi({ flat: { size: { a5: 'a5', a4: 'a4', status: 'story' }[f.size.value] || 'a5', title: (f.business.value || 'QR') + ' · QR poster ' + (i + 1), background: cv.toDataURL('image/jpeg', 0.92), shapes: d.shapes, texts: texts, k: 1 } });
     }
     function name(i, ext) { return (f.business.value || 'QR').replace(/[^\w]+/g, '-') + '-QR-poster-option-' + (i + 1) + '-' + f.size.value + '.' + ext; }
     function give(blob, nm) {

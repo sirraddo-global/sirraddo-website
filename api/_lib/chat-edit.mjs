@@ -81,6 +81,8 @@ Rules:
 - "More modern / elegant / bold" etc.: change fonts, colours, sizes and spacing of the existing parts (no new facts).
 - Keep words readable (dark on light, light on dark) and inside the page; don't make words overlap.
 - Fonts only from: ${Object.keys(LAYOUT_FONTS).join(", ")}.
+- "Change the colour behind / the background of a word" means the box, circle or badge BEHIND that word (set its "color"), never the word's own colour and never a new part on top. A part named "Background" (locked photo) is a flat picture and can't be recoloured: if the colour behind the word is in that picture, add a shape the size of that spot (it is put behind the words automatically).
+- Never make a word the same colour as what is behind it.
 - Photos (not AI pictures) can't be redrawn: you can move, resize, remove or layer them; put a new photo request in not_done.
 - If something is unclear, don't guess: put it in not_done. If a reference picture is attached, follow its look.`;
 

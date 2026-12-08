@@ -509,7 +509,11 @@
         return fabric.FabricImage.fromURL(local(up.url), { crossOrigin: 'anonymous' }).then(function (img) {
           img.set({ left: 0, top: 0, originX: 'left', originY: 'top', scaleX: z.w / img.width, scaleY: z.h / img.height, name: 'Background' });
           quiet = true; canvas.add(img); lockObj(img, true);
-          textsToObjects(fl.texts || [], fl.k || 1).forEach(function (t) { canvas.add(t); });
+          var k = fl.k || 1;
+          (fl.shapes || []).forEach(function (sh) { // shapes kept apart from the picture (e.g. the circle behind a logo's initials)
+            if (sh.type === 'circle') canvas.add(new fabric.Circle({ left: (sh.x - sh.r) * k, top: (sh.y - sh.r) * k, radius: sh.r * k, fill: sh.fill, name: sh.name || 'Circle' }));
+          });
+          textsToObjects(fl.texts || [], k).forEach(function (t) { canvas.add(t); });
           quiet = false; canvas.requestRenderAll(); snapshot(true); S.dirty = true; props();
           status('Tap any word to change it, or 💬 Change with chat. The picture behind is locked: tap it and press 🔓 to move it.');
         });
@@ -784,7 +788,14 @@
           }
           done.push(o);
         } else if (op.op === 'add' && op.object) {
-          pending.push(fabric.util.enlivenObjects([op.object]).then(function (list) { list.forEach(function (x) { canvas.add(x); }); }));
+          // A new box/circle/badge goes behind the words it overlaps (never covers them); new words go on top.
+          pending.push(fabric.util.enlivenObjects([op.object]).then(function (list) { list.forEach(function (x) {
+            if (isText(x)) { canvas.add(x); return; }
+            canvas.add(x); x.setCoords();
+            var b = x.getBoundingRect(), all = canvas.getObjects(), at = -1;
+            all.forEach(function (t, n) { if (t === x || !isText(t)) return; var r = t.getBoundingRect(); if (r.left < b.left + b.width && b.left < r.left + r.width && r.top < b.top + b.height && b.top < r.top + r.height && (at < 0 || n < at)) at = n; });
+            if (at >= 0) { canvas.remove(x); canvas.insertAt(at, x); }
+          }); }));
         } else if (op.op === 'remove' && o) { canvas.remove(o); }
         else if (op.op === 'layer' && o) { if (op.to === 'back') canvas.sendObjectToBack(o); else canvas.bringObjectToFront(o); }
         else if (op.op === 'background') canvas.backgroundColor = op.color;

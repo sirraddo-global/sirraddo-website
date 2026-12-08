@@ -146,7 +146,8 @@ export async function recordPayment(tx) {
 
 async function notifyPayment(row, amount, kind, forWhat, ref) {
   const what = kind === "renewal" ? "renewal" : kind === "service" ? forWhat : forWhat === "deposit" ? "deposit" : "balance";
-  if (emailConfigured()) {
+  const { alertOn } = await import("./alerts.mjs");
+  if (emailConfigured() && await alertOn("payment")) {
     await sendEmail(`💳 ${naira(amount)} paid online by ${row.name} (${what}, ${reference(row.id)})`,
       `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5"><p><b>${esc(row.name)}</b> paid <b>${naira(amount)}</b> on Paystack for their ${what} (${esc(row.interest)}, ${reference(row.id)}).</p>
       <p>Paystack reference: ${esc(ref)}. It is recorded in admin and their receipt was emailed${customerEmail(row) ? "" : " (no email on file, so send it on WhatsApp)"}.</p>

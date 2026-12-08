@@ -121,7 +121,10 @@ export default async function handler(req, res) {
   let saved = null, isNew = true;
   try { saved = await saveRequest(r); if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); } } catch (e) { console.error("design save failed", e); }
   let mailed = null;
-  try { mailed = await emailRequest(r, isNew); } catch (e) { console.error("design email failed", e); }
+  // The new-order email is an alert you can switch off (Settings → Order desk); it is always sent if saving failed.
+  let wantMail = true;
+  if (saved) { try { const { alertOn } = await import("./_lib/alerts.mjs"); wantMail = await alertOn("new_order"); } catch { wantMail = true; } }
+  try { if (wantMail) mailed = await emailRequest(r, isNew); } catch (e) { console.error("design email failed", e); }
   if (!saved && !mailed) return res.status(503).json({ error: "Couldn't save right now. Please message us on WhatsApp." });
   if (!saved) return res.status(200).json({ ok: true });
   if (referrer && saved.inserted) {

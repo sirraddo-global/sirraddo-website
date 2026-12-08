@@ -120,7 +120,17 @@ export async function askReview(r0) {
 // ---------- The daily run: gentle payment reminders ----------
 // Unpaid quick orders, at least a day old, not delivered: an email (if they gave one) at most twice, 2+ days apart.
 export async function dailyDesk(all, now = new Date()) {
-  const out = { paymentReminders: 0 };
+  const out = { paymentReminders: 0, deadlines: 0 };
+  // Deadlines within the next 24 hours (and anything already late): one alert to you.
+  const day = (t) => new Date(t + 3600000).toISOString().slice(0, 10);
+  const today = day(now.getTime()), tomorrow = day(now.getTime() + 86400000);
+  const soon = all.filter((r) => isQuick(r.interest) && r.status !== "lost" && r.job_stage !== "done" && r.deliver_by && r.deliver_by <= tomorrow)
+    .sort((a, b) => String(a.deliver_by).localeCompare(String(b.deliver_by)));
+  if (soon.length) {
+    const { alert } = await import("./alerts.mjs");
+    const line = (r) => `<li><b>${r.name.replace(/</g, "&lt;")}</b> · ${r.interest} · ${r.deliver_by < today ? `<b style="color:#C62828">LATE (was due ${r.deliver_by})</b>` : r.deliver_by === today ? "due TODAY" : "due tomorrow"}${unpaid(r) ? " · unpaid" : ""}</li>`;
+    if (await alert("deadline", `${soon.length} order${soon.length === 1 ? "" : "s"} due within 24 hours`, `<ul>${soon.map(line).join("")}</ul><p><a href="${SITE()}/admin">Open the Orders board</a></p>`).catch(() => false)) out.deadlines = soon.length;
+  }
   if (!customerEmailConfigured()) return out;
   const { customerHtml } = await import("./automation.mjs");
   for (let r of all) {

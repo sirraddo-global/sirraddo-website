@@ -657,6 +657,89 @@
     return box;
   }
 
+  // 🔔 Phone alerts (by email: it lands in the Gmail app on your phone with a notification). Each type can be switched off.
+  function alertsCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🔔 Phone alerts' }),
+      el('p', { class: 'admin-intro', text: 'Alerts come by email to your address, so the Gmail app on your phone notifies you straight away. Email is already set up here and needs no new app or account (phone push notifications would need the admin installed as an app on each phone; WhatsApp messages from the system need a paid WhatsApp Business API account). Tip: in Gmail, make a filter for emails with "🔔" in the subject and mark them Important so they always ring.' })]);
+    var out = el('div', { class: 'alert-ticks' }); card.appendChild(out);
+    api('POST', { action: 'desk_alerts' }).then(function (j) {
+      var ticks = {};
+      Object.keys(j.types).forEach(function (k) { ticks[k] = el('input', { type: 'checkbox' }); ticks[k].checked = j.alerts[k] !== false; out.appendChild(el('label', { class: 'admin-check' }, [ticks[k], ' ' + j.types[k]])); });
+      out.appendChild(el('button', { class: 'btn btn--navy', type: 'button', text: 'Save alerts', onclick: function () {
+        var a = {}; Object.keys(ticks).forEach(function (k) { a[k] = ticks[k].checked; });
+        api('POST', { action: 'desk_alerts_save', alerts: a }).then(function () { flash('Alerts saved'); }).catch(fail);
+      } }));
+    }).catch(fail);
+    return card;
+  }
+  // 🗄 Backups: daily on the server (database + uploaded files) and weekly by email, with plain restore steps.
+  function backupsCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🗄 Backups' })]), out = el('div');
+    card.appendChild(el('p', { class: 'admin-intro', text: 'Every morning the server saves a copy of the database and of all uploaded files, kept for the number of days set above. Every Monday a copy of the database is also emailed to you (that one is kept away from the server, in case the server is lost).' }));
+    card.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      if (!j.dir) { out.appendChild(el('p', { class: 'admin-meta', text: 'Daily server backups run on the VPS only. The weekly email backup still runs.' })); return; }
+      var kb = function (n) { return n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.round(n / 1024) + ' KB'; };
+      out.appendChild(el('p', { class: 'admin-meta', text: 'Folder on the server: ' + j.dir }));
+      out.appendChild(el('ul', { class: 'admin-mini' }, j.list.length ? j.list.slice(0, 10).map(function (b) { return el('li', { text: b.name + ' · ' + kb(b.size) }); }) : [el('li', { text: 'None yet: the first one is made tomorrow morning (or tap below).' })]));
+      out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Make a backup now', onclick: function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = 'Working… (up to a few minutes)';
+        api('POST', { action: 'desk_backups', run: true }).then(function (k) { flash('Backup made'); draw(k); }).catch(function (er) { b.disabled = false; b.textContent = 'Make a backup now'; fail(er); }); } }));
+    }
+    api('POST', { action: 'desk_backups' }).then(draw).catch(fail);
+    card.appendChild(el('details', { class: 'admin-more' }, [el('summary', { text: 'How to restore (plain steps)' }), el('ol', { class: 'admin-mini' }, [
+      'Open Termius and connect to the VPS as root.',
+      'See the backups: ls ~/backups (or the folder shown above).',
+      'Put back missing database records from a day: cd ~/sirraddo-website && node --env-file=.env scripts/restore-backup.mjs ~/backups/db-YYYY-MM-DD.json.gz',
+      'It only adds back what is missing (nothing existing is changed or deleted) and prints how many rows came back per table. To restore only some tables add: --tables=customer_requests,settings',
+      'Lost uploaded files (photos, logos): cd <the files folder> && tar -xzf ~/backups/files-YYYY-MM-DD.tar.gz (files already there are kept).',
+      'From the weekly email instead: download the attachment to the VPS (or send it to Claude) and run the same restore command on it.',
+      'Logins come back needing a new password: give staff and store owners a new temporary password (Settings → Staff / Store logins).',
+      'Then: cd ~ && bash vps-app.sh update sirraddo-website; cd ~'].map(function (t) { return el('li', { text: t }); })),
+      el('p', { class: 'admin-hint', text: 'Site-down alert: the site can’t warn you when the whole server is off. Set up a free monitor once: create an account on UptimeRobot (uptimerobot.com), add a monitor for https://www.sirraddo.com.ng/health every 5 minutes with your email, and install their app for phone alerts.' })]));
+    return card;
+  }
+  // ⚠ Failures (payments that didn't go through, emails that couldn't be sent, backups), on the Dashboard until seen.
+  function failuresCard() {
+    var box = el('div');
+    if (!isOwner()) return box;
+    api('POST', { action: 'desk_failures' }).then(function (j) {
+      var fresh = j.list.filter(function (f) { return !j.seen || Date.parse(f.at) > Date.parse(j.seen); });
+      if (!fresh.length) return;
+      box.appendChild(el('div', { class: 'admin-card admin-callout failures' }, [el('h2', { text: '⚠ ' + fresh.length + ' thing' + (fresh.length > 1 ? 's' : '') + ' failed' }),
+        el('ul', { class: 'admin-mini' }, fresh.slice(0, 8).map(function (f) { return el('li', { text: when(f.at) + ' · ' + f.text }); })),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Seen', onclick: function () { api('POST', { action: 'desk_failures', seen: true }).then(function () { box.textContent = ''; }).catch(fail); } })]));
+    }).catch(function () {});
+    return box;
+  }
+  // 🤖 Tidy a long customer message into a brief and a reply draft (you check and send it yourself).
+  function aiHelper(r) {
+    var box = el('details', { class: 'admin-more desk-ai' }, [el('summary', { text: '🤖 Tidy a customer message (brief + reply draft)' })]);
+    var ta = el('textarea', { rows: '4', maxlength: '6000', placeholder: 'Paste their WhatsApp message(s) here' }), out = el('div'), usage = el('span', { class: 'admin-meta' });
+    var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make the brief', onclick: function () {
+      if (ta.value.trim().length < 5) { ta.focus(); return; }
+      go.disabled = true; out.textContent = 'Reading the message…';
+      api('POST', { action: 'desk_ai', id: r ? r.id : null, message: ta.value }).then(function (j) {
+        go.disabled = false; usage.textContent = 'AI helper today: ' + j.usage.used + ' of ' + j.usage.limit; out.textContent = '';
+        var b = j.brief, rows = [['What they want', b.summary], ['Service', b.service], ['Business', b.business], ['Words', b.words], ['Colours', b.colours], ['Size', b.size], ['Deadline', b.deadline]].filter(function (x) { return x[1]; });
+        var briefText = rows.map(function (x) { return x[0] + ': ' + x[1]; }).concat((b.other || []).map(function (x) { return '• ' + x; })).join('\n');
+        out.appendChild(el('div', { class: 'admin-callout' }, [el('b', { text: '📋 Brief' }), el('pre', { class: 'desk-brief', text: briefText })].concat(
+          j.missing.length ? [el('p', { class: 'admin-meta', text: '🧩 Still needed: ' + j.missing.join(', ') })] : [], j.questions.length ? [el('p', { class: 'admin-meta', text: '❓ Ask: ' + j.questions.join(' · ') })] : [])));
+        var draft = el('textarea', { rows: '5' }); draft.value = j.reply;
+        var num = r ? waNumber(r.contact) : '';
+        var wa = num ? el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', text: 'Open in WhatsApp' }) : null;
+        function upd() { if (wa) wa.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(draft.value); }
+        draft.addEventListener('input', upd); upd();
+        out.appendChild(el('p', { class: 'admin-label', text: '✍️ Reply draft (check it; nothing is sent until you send it)' }));
+        out.appendChild(draft);
+        out.appendChild(el('div', { class: 'admin-actions' }, [wa, el('button', { class: 'admin-btn', type: 'button', text: 'Copy reply', onclick: function (e) { copyText(draft.value, 'Reply', e.currentTarget); } }),
+          r && canDo('customers') ? el('button', { class: 'admin-btn', type: 'button', text: 'Add brief to notes', onclick: function () { update(r, { notes: (r.notes ? r.notes + '\n\n' : '') + 'Brief (' + todayNg() + '):\n' + briefText }, 'Brief added to the notes'); } }) : null]));
+      }).catch(function (e) { go.disabled = false; out.textContent = ''; fail(e); });
+    } });
+    box.appendChild(ta); box.appendChild(el('div', { class: 'admin-actions' }, [go, usage])); box.appendChild(out);
+    return box;
+  }
+
   // 💬 Quick replies: your own templates, filled in with the order's details; one tap opens WhatsApp.
   function loadReplies() {
     if (state.replies) return Promise.resolve(state.replies);
@@ -777,6 +860,7 @@
       return el('div', { class: 'desk-file' }, [el('span', { class: 'desk-ico', text: '📎' }), el('span', { class: 'desk-name', text: f.name }), el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' })]);
     }) : [el('p', { class: 'admin-meta', text: 'Nothing uploaded with the order.' })])));
     box.appendChild(missingBlock(r));
+    box.appendChild(aiHelper(r));
     box.appendChild(brandBlock(r));
     box.appendChild(quickReplyRow(r, isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : 'ready'));
     box.appendChild(fileList('design', 'Designs for approval'));
@@ -2833,6 +2917,7 @@
       el('div', { class: 'admin-actions' }, [isOwner()
         ? el('button', { class: 'admin-btn', type: 'button', text: 'Change or turn off', onclick: function () { state.settingsTab = 'staff'; setTab('settings'); } })
         : el('button', { class: 'admin-btn', type: 'button', text: 'What to do', onclick: function () { setTab('access'); } })])]));
+    view.appendChild(failuresCard());
     view.appendChild(todayCard(rs));
     var sc = setupCard();
     if (sc) view.appendChild(sc);
@@ -4742,8 +4827,11 @@
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));
-      }, function (v) { return (v.free_revisions && !/^\d{1,2}$/.test(v.free_revisions)) || (v.delivery_days && !/^\d{1,3}$/.test(v.delivery_days)) ? 'Use whole numbers.' : ''; }));
+        f.appendChild(text('backup_keep_days', 'Keep daily backups for (days)', '14'));
+      }, function (v) { return (v.free_revisions && !/^\d{1,2}$/.test(v.free_revisions)) || (v.delivery_days && !/^\d{1,3}$/.test(v.delivery_days)) || (v.backup_keep_days && !/^\d{1,3}$/.test(v.backup_keep_days)) ? 'Use whole numbers.' : ''; }));
       view.appendChild(quickRepliesCard());
+      view.appendChild(alertsCard());
+      view.appendChild(backupsCard());
     }
     if (pick === 'business') view.appendChild(settingsForm('Bank details for invoices', null, function (f, text) {
       f.appendChild(text('bank_name', 'Bank', 'e.g. GTBank'));

@@ -41,3 +41,73 @@ export async function weeklyBackup(now = new Date()) {
   await setMeta(key, new Date().toISOString());
   return b.counts;
 }
+
+// ---------- Daily backups on the server (VPS) ----------
+// Every day: the database (as above) and the uploaded files (a .tar.gz of FILES_DIR) in BACKUP_DIR (default: a
+// "backups" folder next to the files folder). Kept for "backup_keep_days" (Settings → Order desk, default 14).
+// They sit on the same server, so the weekly backup email stays as the copy kept somewhere else.
+import { mkdir, writeFile, readdir, rm, stat } from "node:fs/promises";
+import { join, dirname } from "node:path";
+import { execFile } from "node:child_process";
+export function backupDir() {
+  if (process.env.BACKUP_DIR) return process.env.BACKUP_DIR.replace(/\/$/, "");
+  const f = (process.env.FILES_DIR || "").replace(/\/$/, "");
+  return f ? join(dirname(f), "backups") : "";
+}
+const run = (cmd, args) => new Promise((ok, bad) => execFile(cmd, args, { timeout: 10 * 60 * 1000 }, (e, out, err) => (e ? bad(new Error(String(err || e.message).slice(0, 300))) : ok(out))));
+export async function dailyLocalBackup(now = new Date(), keepDays = 14) {
+  const dir = backupDir();
+  if (!dir) return null; // Netlify: the weekly email is the backup
+  await mkdir(dir, { recursive: true });
+  const b = await buildBackup(now);
+  const out = { day: b.day, db: `db-${b.day}.json.gz`, files: null, removed: 0, errors: [] };
+  await writeFile(join(dir, out.db), b.gz, { mode: 0o600 });
+  const files = (process.env.FILES_DIR || "").replace(/\/$/, "");
+  if (files) {
+    try { await run("tar", ["-czf", join(dir, `files-${b.day}.tar.gz`), "-C", files, "."]); out.files = `files-${b.day}.tar.gz`; }
+    catch (e) { out.errors.push("files: " + e.message); }
+  }
+  const cutoff = Date.now() - Math.max(1, Number(keepDays) || 14) * 86400000;
+  for (const name of await readdir(dir).catch(() => [])) {
+    const m = /^(db|files)-(\d{4}-\d{2}-\d{2})\.(json|tar)\.gz$/.exec(name);
+    if (m && Date.parse(m[2] + "T23:59:59Z") < cutoff) { await rm(join(dir, name)).catch(() => {}); out.removed++; }
+  }
+  return out;
+}
+export async function listLocalBackups() {
+  const dir = backupDir(); if (!dir) return { dir: "", list: [] };
+  const names = (await readdir(dir).catch(() => [])).filter((n) => /^(db|files)-\d{4}-\d{2}-\d{2}\.(json|tar)\.gz$/.test(n)).sort().reverse();
+  const list = [];
+  for (const n of names.slice(0, 60)) { const st = await stat(join(dir, n)).catch(() => null); list.push({ name: n, size: st?.size || 0 }); }
+  return { dir, list };
+}
+
+// ---------- Restore (tested in tests/backup-restore.test.mjs; run on the server with scripts/restore-backup.mjs) ----------
+// Puts back the rows a backup has that the database doesn't (nothing that exists is changed or deleted).
+// Logins come back switched to "must choose a new password": give each person a new temporary password.
+export async function restoreBackup(gz, { tables = null } = {}) {
+  const { gunzipSync } = await import("node:zlib");
+  const doc = JSON.parse(gunzipSync(gz).toString("utf8"));
+  if (doc.app !== "sirraddo-website" || !doc.tables) throw new Error("This isn't a SIRRADDO backup file");
+  await ensureSchema();
+  const report = {};
+  for (const [t, rows] of Object.entries(doc.tables)) {
+    if (!/^[a-z_][a-z0-9_]*$/.test(t) || (tables && !tables.includes(t))) continue;
+    const cols = await q(`SELECT column_name, data_type, is_nullable, column_default FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1`, [t]);
+    if (!cols.length) { report[t] = "skipped (table not in this database)"; continue; }
+    const byName = Object.fromEntries(cols.map((c) => [c.column_name, c]));
+    let added = 0;
+    for (const row of rows) {
+      const r = { ...row };
+      if (byName.pass_hash && !r.pass_hash) { r.pass_hash = "restored$" + Date.now(); if (byName.must_change) r.must_change = true; }
+      const names = Object.keys(r).filter((k) => byName[k]);
+      const vals = names.map((k) => (/json/.test(byName[k].data_type) && r[k] !== null ? JSON.stringify(r[k]) : r[k]));
+      const res = await q(`INSERT INTO "${t}" (${names.map((n) => `"${n}"`).join(", ")}) VALUES (${names.map((_, i) => `$${i + 1}`).join(", ")}) ON CONFLICT DO NOTHING RETURNING 1`, vals).catch((e) => { report[t + ":error"] = e.message.slice(0, 200); return []; });
+      added += res.length;
+    }
+    // Numbering carries on after the restored rows.
+    if (byName.id && /nextval/.test(String(byName.id.column_default || ""))) await q(`SELECT setval(pg_get_serial_sequence('"${t}"', 'id'), GREATEST(1, (SELECT COALESCE(MAX(id), 1) FROM "${t}")))`).catch(() => {});
+    report[t] = added;
+  }
+  return report;
+}

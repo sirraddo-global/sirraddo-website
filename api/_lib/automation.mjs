@@ -270,6 +270,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
 
   // Order desk: gentle payment reminders for unpaid design orders (and, with alerts, deadlines in the next 24 hours).
   try { const { dailyDesk } = await import("./desk-care.mjs"); report.desk = await dailyDesk(all, now); } catch (e) { console.error("order desk daily failed", e); }
+  // Daily backup on the server (database + uploaded files), kept for the days set in Settings.
+  try { const { dailyLocalBackup } = await import("./backup.mjs"); report.localBackup = await dailyLocalBackup(now, Number(settings.backup_keep_days) || 14); if (report.localBackup?.errors?.length) { const { recordFailure } = await import("./alerts.mjs"); await recordFailure("backup", "Daily backup: " + report.localBackup.errors.join("; ")); } }
+  catch (e) { console.error("daily backup failed", e); try { const { recordFailure } = await import("./alerts.mjs"); await recordFailure("backup", "Daily backup failed: " + e.message); } catch { /* ignore */ } }
   // 1. New in the last day
   const fresh = all.filter((r) => Date.parse(r.created_at) > now.getTime() - 86400000);
   // 2. Follow-ups due

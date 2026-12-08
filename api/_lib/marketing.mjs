@@ -40,11 +40,33 @@ export async function saveOffer(input) {
   await setMeta("offer", JSON.stringify(o));
   return o;
 }
-// The offer while it runs (until the end of its last day in Lagos), or null.
+// Seasonal offers scheduled ahead (Christmas, Ramadan, back to school, Independence Day…): each shows from its first
+// day to the end of its last day (Lagos time) and disappears by itself.
+export async function getScheduled() {
+  try { const l = JSON.parse((await getMeta(["offers_scheduled"])).offers_scheduled || "[]"); return Array.isArray(l) ? l : []; } catch { return []; }
+}
+export async function saveScheduled(list) {
+  if (!Array.isArray(list) || list.length > 30) throw new Error("Up to 30 scheduled offers");
+  const D = /^\d{4}-\d{2}-\d{2}$/;
+  const out = list.map((x, i) => {
+    const o = { on: x?.on !== false, title: one(x?.title, 80), text: one(x?.text, 200), starts: D.test(String(x?.starts || "")) ? String(x.starts) : "", until: D.test(String(x?.until || "")) ? String(x.until) : "" };
+    if (!o.title) throw new Error(`Offer ${i + 1}: give it a title`);
+    if (!o.starts || !o.until) throw new Error(`${o.title}: choose the first and last day`);
+    if (o.until < o.starts) throw new Error(`${o.title}: the last day is before the first day`);
+    o.tag = cleanFrom(o.title)?.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 30) || "offer";
+    return o;
+  });
+  await setMeta("offers_scheduled", JSON.stringify(out));
+  return out;
+}
+// The offer while it runs (until the end of its last day in Lagos), or null. The one you set by hand wins;
+// otherwise the scheduled offer running today (the one ending soonest).
 export async function currentOffer(now = new Date()) {
+  const t = lagosToday(now);
   const o = await getOffer().catch(() => null);
-  if (!o?.on || !o.title || !o.until || o.until < lagosToday(now)) return null;
-  return { title: o.title, text: o.text, until: o.until, ends: `${o.until}T23:59:59+01:00`, tag: o.tag };
+  if (o?.on && o.title && o.until && o.until >= t) return { title: o.title, text: o.text, until: o.until, ends: `${o.until}T23:59:59+01:00`, tag: o.tag };
+  const s = (await getScheduled().catch(() => [])).filter((x) => x.on && x.starts <= t && x.until >= t).sort((a, b) => a.until.localeCompare(b.until))[0];
+  return s ? { title: s.title, text: s.text, until: s.until, ends: `${s.until}T23:59:59+01:00`, tag: s.tag } : null;
 }
 
 // ---------- Referrals ----------

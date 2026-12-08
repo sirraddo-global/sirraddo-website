@@ -69,6 +69,24 @@
   }
   var naira = function (n) { return '₦' + Number(n).toLocaleString('en-NG'); };
   var extrasBox = $('ds-extras'), totalLine = $('ds-total');
+  // Discount code: checked and worked out by the server.
+  var codeIn = null, codeMsg = null, codeOk = null;
+  if (totalLine) {
+    codeIn = document.createElement('input'); codeIn.id = 'ds-code'; codeIn.maxLength = 20; codeIn.placeholder = 'Discount code (optional)'; codeIn.autocapitalize = 'characters'; codeIn.setAttribute('aria-label', 'Discount code');
+    var codeBtn = document.createElement('button'); codeBtn.type = 'button'; codeBtn.className = 'btn btn--navy'; codeBtn.textContent = 'Apply';
+    codeMsg = document.createElement('small'); codeMsg.className = 'ds-code-msg'; codeMsg.setAttribute('role', 'status');
+    var codeRow = document.createElement('div'); codeRow.className = 'ds-code'; codeRow.appendChild(codeIn); codeRow.appendChild(codeBtn);
+    totalLine.parentNode.insertBefore(codeRow, totalLine); totalLine.parentNode.insertBefore(codeMsg, totalLine.nextSibling);
+    codeIn.addEventListener('input', function () { codeOk = null; codeMsg.textContent = ''; drawTotal(); });
+    codeBtn.addEventListener('click', function () {
+      var c = codeIn.value.trim(); if (!c) return;
+      codeMsg.textContent = 'Checking…';
+      fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'code_check', code: c, service: sel.value, extras: chosenExtras(), code: codeIn ? codeIn.value.trim() : '', contact: ($('ds-contact') || {}).value || '' }) })
+        .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That code isn\u2019t valid.'); return j; }); })
+        .then(function (j) { codeOk = j; codeMsg.textContent = '✓ ' + j.code + ': ' + j.label + ' (−' + naira(j.discount) + ')'; drawTotal(); })
+        .catch(function (e) { codeOk = null; codeMsg.textContent = e.message; drawTotal(); });
+    });
+  }
   function chosenExtras() {
     return extrasBox ? Array.prototype.map.call(extrasBox.querySelectorAll('input:checked'), function (i) { return i.value; }) : [];
   }
@@ -78,7 +96,8 @@
     if (!totalLine) return;
     if (!price) { totalLine.textContent = ''; return; }
     var total = price + chosenExtras().reduce(function (n, k) { return n + EXTRAS[k][1]; }, 0);
-    totalLine.innerHTML = 'Total: <b>' + naira(total) + '</b>';
+    if (codeOk && codeOk.subtotal === total) totalLine.innerHTML = 'Total: <s>' + naira(total) + '</s> <b>' + naira(codeOk.total) + '</b>';
+    else { if (codeOk) { codeOk = null; if (codeMsg) codeMsg.textContent = 'Tap Apply again for the new total.'; } totalLine.innerHTML = 'Total: <b>' + naira(total) + '</b>'; }
   }
   function drawExtras() {
     if (!extrasBox) return;

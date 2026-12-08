@@ -90,6 +90,17 @@ export default async function handler(req, res) {
     const r = await headlineIdeas({ business: str(body.business, 80), what: str(body.what, 200), words: str(body.words, 600) }, 15000);
     return res.status(r.ok ? 200 : 400).json(r.ok ? { ideas: r.ideas } : { error: r.error });
   }
+  // Discount code: the new total, worked out here (tries are rate-limited per visitor).
+  if (body.action === "code_check") {
+    const C = await import("./_lib/codes.mjs");
+    if (C.tooManyTries(ip)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    try {
+      const { getCatalog } = await import("./_lib/catalog.mjs");
+      const o = cleanOrder({ ...body, words: body.words || "code check", business: "x" }, visible, await getCatalog());
+      const c = await C.checkCode(body.code, { svcKey: o.svc.key, subtotal: o.total, contact: str(body.contact, 120) });
+      return res.status(200).json({ code: c.code, label: c.label, subtotal: o.total, discount: c.discount, total: o.total - c.discount });
+    } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
   if (rateLimited(ip)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
 
   const name = str(body.name, 120), contact = str(body.contact, 120);
@@ -100,6 +111,17 @@ export default async function handler(req, res) {
   let order;
   try { const { getCatalog } = await import("./_lib/catalog.mjs"); order = cleanOrder(body, visible, await getCatalog()); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
 
+  // A discount or referral code: checked and worked out here, shown on the order, invoice and receipt.
+  let promo = null;
+  if (str(body.code, 40)) {
+    const C = await import("./_lib/codes.mjs");
+    if (C.tooManyTries(ip)) return res.status(429).json({ error: "Too many code tries. Please wait a few minutes." });
+    try { promo = await C.checkCode(body.code, { svcKey: order.svc.key, subtotal: order.total, contact }); }
+    catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    order.total -= promo.discount;
+    order.lines = [...(order.lines || []), { label: `Discount (code ${promo.code}: ${promo.label})`, amount: -promo.discount }];
+    order.details = order.details.replace(/\n/, `\nDiscount code: ${promo.code} (${promo.label}, −₦${promo.discount.toLocaleString("en-NG")}) · Total now ₦${order.total.toLocaleString("en-NG")}${promo.owner ? ` · referred by ${promo.owner.name || promo.owner.type}` : ""}\n`).slice(0, 3800);
+  }
   // A friend's referral link (?ref=SGL-0017): ₦1,000 off this order; the friend is owed ₦1,000 off their next one.
   let referrer = null;
   const refId = Number((String(body.ref || "").match(/^SGL-(\d{1,7})$/i) || [])[1]);
@@ -136,6 +158,7 @@ export default async function handler(req, res) {
     let row = await getRequest(saved.id);
     // Fixed price, paid in full before we start (small jobs): never over a quote or payment we already have.
     // The price lines (service + each add-on) for the invoice and receipt, and what the add-ons change (rush deadline, revisions).
+    if (row && saved.inserted && promo) { const C = await import("./_lib/codes.mjs"); await C.recordUse(promo.code, saved.id, contact, promo.discount).catch((e) => console.error("code use not recorded", e)); }
     if (row && saved.inserted) {
       const { setDesk } = await import("./_lib/desk.mjs");
       await setDesk(saved.id, { lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });

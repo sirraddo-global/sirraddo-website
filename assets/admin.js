@@ -3535,6 +3535,7 @@
       } })]));
     box.appendChild(el('p', { class: 'admin-hint', text: 'Every product with a plain price (e.g. 4500) gets "Add to cart". Buyers then choose "Pay online" (only when a key is set) or "Order on WhatsApp". Products priced like "from 5k" stay WhatsApp-only. Paid orders are emailed to the store owner; buyers save or share their receipt on the thank-you page (we never email buyers). No need to republish after changing these settings.' }));
     box.appendChild(storeOwnerBlock(r));
+    box.appendChild(storeStaffBlock(r));
     box.appendChild(storeOptionsBlock(r));
     return box;
   }
@@ -3592,6 +3593,38 @@
         } })]));
     }
     api('POST', { action: 'store_login', id: r.id, do: 'get' }).then(function (j) { draw(j); }).catch(fail);
+    return box;
+  }
+
+  // Staff & sales records (staff logins, positions, sales per person) and the Branches add-on: only you switch them,
+  // and only you set how many branches a store may have. Turning Branches off keeps everything.
+  function storeStaffBlock(r) {
+    if (!isOwner()) return document.createTextNode('');
+    var box = el('div', { class: 'admin-sub' }, [el('h4', { text: 'Staff & sales records · Branches' })]), out = el('div');
+    box.appendChild(el('p', { class: 'admin-hint', text: 'Staff & sales records: the owner adds staff in My store (each gets a temporary password), sets positions and permissions, and sees sales per person. Branches is a paid add-on: while it is off, the owner sees nothing about branches.' }));
+    box.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      var B = j.branches || {};
+      out.appendChild(el('p', { class: 'admin-meta' }, [badge(j.module ? 'Staff module on' : 'Staff module off', j.module ? 'is-won' : ''), ' ', badge(B.on ? 'Branches on · limit ' + B.limit : 'Branches off', B.on ? 'is-won' : ''),
+        ' ' + j.staff + ' staff' + (B.on_at ? ' · branches on since ' + when(B.on_at) : '') + (B.active ? ' · ' + B.active + ' branch(es) open' : '')]));
+      var lim = el('select', { 'aria-label': 'Branch limit' }, [2, 3, 5, 10, 20].map(function (n) { var o = el('option', { value: String(n), text: 'Up to ' + n + ' branches' }); if (n === (B.limit || 3)) o.selected = true; return o; }));
+      out.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn' + (j.module ? '' : ' admin-btn--primary'), type: 'button', text: j.module ? 'Switch staff module off' : 'Switch staff module on', onclick: function () {
+          if (j.module && !window.confirm('Switch Staff & sales records off? Staff can\u2019t log in until it is on again. Nothing is deleted.')) return;
+          api('POST', { action: 'store_staff_admin', id: r.id, do: 'module', on: !j.module }).then(function (k) { draw(k); flash(k.module ? 'Staff module on: the owner sees Staff in My store' : 'Staff module off'); }).catch(fail);
+        } }),
+        lim,
+        el('button', { class: 'admin-btn', type: 'button', text: B.on ? 'Save limit' : 'Switch Branches on', onclick: function () {
+          api('POST', { action: 'store_staff_admin', id: r.id, do: 'branches', on: true, limit: Number(lim.value) }).then(function (k) { draw(k); flash('Branches on: up to ' + k.branches.limit); }).catch(fail);
+        } }),
+        B.on ? el('button', { class: 'admin-btn', type: 'button', text: 'Switch Branches off', onclick: function () {
+          if (!window.confirm('Switch Branches off? Their branches and records are kept; the store works as one shop until you switch it on again.')) return;
+          api('POST', { action: 'store_staff_admin', id: r.id, do: 'branches', on: false }).then(function (k) { draw(k); flash('Branches off (nothing deleted)'); }).catch(fail);
+        } }) : null]));
+      out.appendChild(el('p', { class: 'admin-hint', text: '💬 Change with chat (above) also sets it up: "add staff Ade, Chioma, Musa", "create staff Ade as cashier", "create a position called Supervisor that can give discounts up to 10%", "change Chioma to store manager", "show each person\u2019s sales this week".' }));
+    }
+    api('POST', { action: 'store_staff_admin', id: r.id, do: 'get' }).then(draw).catch(fail);
     return box;
   }
 
@@ -3654,6 +3687,19 @@
       var d = el('div', { class: 'site-chat-item' }, [el('p', { class: 'asst-msg asst-msg--user', text: (e.feedback ? '📨 Customer: ' : '') + e.message })]);
       if (e.error) { d.appendChild(el('p', { class: 'admin-error', text: e.error })); return d; }
       if (e.busy) { d.appendChild(el('p', { class: 'admin-hint', text: '✨ Working out the changes and making a preview… (up to a minute)' })); return d; }
+      if (e.staff) { // Staff & sales records: done at once through the module's checked steps
+        var st = e.staff;
+        if (st.understood) d.appendChild(el('p', { class: 'admin-meta', text: '👥 ' + st.understood }));
+        if ((st.results || []).length) d.appendChild(el('ul', { class: 'admin-ai-list' }, st.results.map(function (x) { return el('li', { class: x.ok ? '' : 'is-skip', text: (x.ok ? '✓ ' : '') + x.text }); })));
+        (st.not_done || []).forEach(function (t) { d.appendChild(el('p', { class: 'admin-hint', text: 'Not done: ' + t })); });
+        (st.logins || []).forEach(function (k) {
+          d.appendChild(el('div', { class: 'admin-callout' }, [el('p', null, [el('b', { text: k.name }), ' · username ', el('b', { text: k.username })]), el('p', { class: 'admin-label', text: 'Temporary password (shown once, works ' + k.temp_days + ' days)' }), el('p', { class: 'staff-pass', text: k.password }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy login', onclick: function (ev) { copyText('Store login: ' + location.origin + '/mystore\nUsername: ' + k.username + '\nTemporary password: ' + k.password + '\nYou will choose your own password the first time.', 'Login', ev.currentTarget); } })]));
+        });
+        if (st.report && st.report.byStaff) d.appendChild(el('table', { class: 'admin-table' }, [el('tr', null, [el('th', { text: 'Staff' }), el('th', { text: 'Sales' }), el('th', { text: 'Net' })])].concat(
+          st.report.byStaff.map(function (x) { return el('tr', null, [el('td', { text: x.staff }), el('td', { text: String(x.sales) }), el('td', { text: nN(x.net) })]); }))));
+        return d;
+      }
       var p = e.plan || {};
       if (p.understood) d.appendChild(el('p', { class: 'admin-meta', text: 'AI understood: ' + p.understood }));
       if ((p.lines || []).length) d.appendChild(el('ul', { class: 'admin-ai-list' }, p.lines.map(function (t) { return el('li', { text: t }); })));
@@ -3709,6 +3755,7 @@
       var text = input.value.trim(); if (text.length < 3) { setError('Type what should change first.'); return; }
       var e = { message: text, feedback: fb.checked, busy: true }; S.log.push(e); input.value = ''; var files = S.files; S.files = []; drawChips(); draw();
       api('POST', { action: 'site_chat', id: r.id, message: text, feedback: e.feedback, files: files.map(function (f) { return { name: f.name, type: f.mime, data: f.data }; }) }).then(function (j) {
+        if (j.staff) { e.busy = false; e.staff = j.staff; S.usage = j.usage; draw(); return; }
         e.busy = false; e.plan = j.plan; e.change_id = j.change_id; e.preview_url = j.preview_url ? (function (u) { try { var x = new URL(u); return location.origin + x.pathname + x.search; } catch (er) { return u; } })(j.preview_url) : null; S.usage = j.usage; S.pending = !!j.preview_url; draw();
       }).catch(function (er) { e.busy = false; e.error = er.message; draw(); });
     };
@@ -4417,7 +4464,7 @@
     if (pick === 'greetings') view.appendChild(greetingsCard());
     if (pick === 'ai') view.appendChild(aiBackupCard());
     if (pick === 'keys') view.appendChild(vaultCard());
-    if (pick === 'storelogins') view.appendChild(storeLoginsCard());
+    if (pick === 'storelogins') { view.appendChild(storeLoginsCard()); view.appendChild(storeBranchesCard()); }
     if (pick === 'staff') staffSettings(view);
     if (pick === 'docs') companyDocs(view);
     if (pick === 'backup') view.appendChild(el('div', { class: 'admin-card admin-settings' }, [
@@ -4433,6 +4480,20 @@
   // Settings → Keys & connections: every service key in one place, saved encrypted in the database (so a move to a new
   // server only needs the database address and the admin password). Values are never shown, only their last 4 characters.
   // All store owner logins (My store) in one place: reset, set a password yourself, switch on/off.
+  // Every store's Staff & sales records and Branches status (for billing: on/off, limit, date switched on).
+  function storeBranchesCard() {
+    var list = el('div');
+    var card = el('div', { class: 'admin-card' }, [el('h2', { text: 'Staff module and Branches (per store)' }),
+      el('p', { class: 'admin-hint', text: 'Switch them on or off on each store\u2019s client card (Online store section). Branches is a paid add-on; the date it was switched on and the limit are here for billing.' }), list]);
+    api('POST', { action: 'store_staff_admin', do: 'all' }).then(function (j) {
+      if (!j.stores.length) { list.appendChild(el('p', { class: 'admin-meta', text: 'No store has them yet.' })); return; }
+      list.appendChild(el('table', { class: 'admin-table' }, [el('tr', null, ['Store', 'Staff module', 'Staff', 'Branches', 'Limit', 'On since'].map(function (t) { return el('th', { text: t }); }))].concat(j.stores.map(function (x) {
+        return el('tr', null, [el('td', { text: x.store + ' · SGL-' + String(x.id).padStart(4, '0') }), el('td', { text: x.module ? 'On' : 'Off' }), el('td', { text: String(x.staff) }),
+          el('td', { text: x.branches.on ? 'On (' + x.branches.active + ' open)' : 'Off' }), el('td', { text: x.branches.limit ? String(x.branches.limit) : '' }), el('td', { text: x.branches.on && x.branches.on_at ? when(x.branches.on_at) : '' })]);
+      }))));
+    }).catch(fail);
+    return card;
+  }
   function storeLoginsCard() {
     var list = el('div');
     var card = el('div', { class: 'admin-card' }, [el('h2', { text: 'Store owner logins (My store)' }),

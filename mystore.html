@@ -36,16 +36,20 @@
       <label class="admin-check"><input id="remember" type="checkbox"> Keep me logged in on this device (30 days)</label>
       <button class="btn btn--navy" type="submit">Log in</button>
       <p id="login-error" class="admin-error" role="alert"></p>
-      <p class="admin-hint">Use the username and password SIRRADDO sent you on WhatsApp. The first time, you’ll choose your own password. Forgot it? Message SIRRADDO on WhatsApp to reset it.</p>
+      <p class="admin-hint">Use the username and password you were given (store owners: from SIRRADDO; staff: from the store owner). The first time, you’ll choose your own password. Forgot it? Store owners: message SIRRADDO on WhatsApp. Staff: ask the store owner for a new temporary password.</p>
     </form>
 
     <div id="app" hidden>
       <nav class="admin-tabs" aria-label="My store">
+        <button type="button" data-tab="sell" aria-pressed="false" hidden>Sell</button>
         <button type="button" data-tab="orders" aria-pressed="true">Orders</button>
         <button type="button" data-tab="products" aria-pressed="false">Products</button>
         <button type="button" data-tab="customers" aria-pressed="false" hidden>Customers</button>
         <button type="button" data-tab="payments" aria-pressed="false">Payments</button>
         <button type="button" data-tab="reports" aria-pressed="false">Reports</button>
+        <button type="button" data-tab="sales" aria-pressed="false" hidden>Sales by staff</button>
+        <button type="button" data-tab="staff" aria-pressed="false" hidden>Staff</button>
+        <button type="button" data-tab="activity" aria-pressed="false" hidden>Activity</button>
         <button type="button" data-tab="shop" aria-pressed="false">Shop details</button>
         <button type="button" data-tab="account" aria-pressed="false">Account</button>
       </nav>

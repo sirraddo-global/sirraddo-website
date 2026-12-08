@@ -493,14 +493,14 @@ async function changeStock(r, order, sign) {
   }
   return low;
 }
-async function takeStock(r, order) {
+export async function takeStock(r, order) {
   const [claimed] = await q(`UPDATE store_orders SET stock_taken = true WHERE ref = $1 AND NOT stock_taken RETURNING ref`, [order.ref]);
   if (!claimed) return;
   if (order.code) await useCode(r.id, order.code);
   const low = await changeStock(r, order, -1);
   if (low.length) order.stockNote = low;
 }
-async function giveStockBack(r, order) {
+export async function giveStockBack(r, order) {
   const [claimed] = await q(`UPDATE store_orders SET stock_taken = false WHERE ref = $1 AND stock_taken RETURNING ref`, [order.ref]);
   if (claimed) await changeStock(r, order, 1);
 }
@@ -594,14 +594,17 @@ export async function recordInstalment(requestId, ref, amount) {
     status = CASE WHEN $3 THEN 'paid' ELSE status END, paid_at = CASE WHEN $3 THEN now() ELSE paid_at END WHERE ref = $1 AND status = 'part' RETURNING *`, [o.ref, n, done]);
   return row;
 }
-export async function storeOrders(requestId, { status = "", search = "", limit = 100, buyerId = null } = {}) {
+// branches: only orders of these branches (staff); an order without a branch belongs to the main branch (mainId).
+export async function storeOrders(requestId, { status = "", search = "", limit = 100, buyerId = null, branches = null, mainId = null } = {}) {
   await ensureSchema();
   const s = String(search || "").trim().toLowerCase();
-  return q(`SELECT ref, items, subtotal, delivery, total, buyer, status, method, buyer_id, claim, created_at, paid_at, delivered_at, cancelled_at, packed_at, shipped_at, discount, code, zone, paid_amount, payments FROM store_orders
+  return q(`SELECT ref, items, subtotal, delivery, total, buyer, status, method, buyer_id, claim, created_at, paid_at, delivered_at, cancelled_at, packed_at, shipped_at, discount, code, zone, paid_amount, payments,
+    staff_id, staff_name, branch_id, pay, refunded, refunds FROM store_orders
     WHERE request_id = $1 AND ($2 = '' OR status = $2 OR ($2 = 'todo' AND (status IN ('awaiting','cod','part') OR (status = 'paid' AND delivered_at IS NULL))))
       AND ($3 = '' OR lower(buyer->>'name') LIKE '%' || $3 || '%' OR buyer->>'phone' LIKE '%' || $3 || '%' OR lower(ref) LIKE '%' || $3 || '%')
       AND ($5::int IS NULL OR buyer_id = $5) AND ($2 <> '' OR status NOT IN ('pending', 'failed', 'abandoned', 'reversed'))
-    ORDER BY created_at DESC LIMIT $4`, [Number(requestId), String(status || ""), s, Math.min(500, Number(limit) || 100), buyerId]);
+      AND ($6::int[] IS NULL OR COALESCE(branch_id, $7::int) = ANY($6::int[]))
+    ORDER BY created_at DESC LIMIT $4`, [Number(requestId), String(status || ""), s, Math.min(500, Number(limit) || 100), buyerId, branches, mainId]);
 }
 async function storeById(id) {
   const rows = await q(`SELECT id, name, business, contact, email, interest, brief, shop, hosting, website_url FROM customer_requests WHERE id = $1`, [id]);

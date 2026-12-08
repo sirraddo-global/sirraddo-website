@@ -790,6 +790,24 @@ export default async function handler(req, res) {
         const sa = await import("./_lib/storeaccounts.mjs");
         return res.status(200).json({ logins: await sa.allOwnerLogins() });
       }
+      // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
+      if (body.action === "store_staff_admin") {
+        const ss = await import("./_lib/storestaff.mjs");
+        try {
+          if (body.do === "all") {
+            const rows = await q(`SELECT id, name, business, shop FROM customer_requests WHERE interest = 'Online Store' OR shop ? 'staffModule' OR shop ? 'branches' ORDER BY id`);
+            const list = [];
+            for (const x of rows) if (ss.moduleOn(x.shop) || x.shop?.branches) list.push({ id: x.id, store: x.business || x.name, ...(await ss.moduleStatus(x.id)) });
+            return res.status(200).json({ stores: list });
+          }
+          const id = Number(body.id);
+          if (!Number.isInteger(id) || id <= 0) throw new Bad("Missing id");
+          if (body.do === "module") return res.status(200).json(await ss.setStaffModule(id, Boolean(body.on), me?.name ? "SIRRADDO (" + me.name + ")" : "SIRRADDO"));
+          if (body.do === "branches") return res.status(200).json(await ss.setBranchesFeature(id, { on: body.on === undefined ? undefined : Boolean(body.on), limit: body.limit }, me?.name ? "SIRRADDO (" + me.name + ")" : "SIRRADDO"));
+          if (body.do === "log") return res.status(200).json({ log: await ss.auditList(id, { limit: 100, withSwitches: true }) });
+          return res.status(200).json(await ss.moduleStatus(id));
+        } catch (e) { if (e.status === 404) return res.status(404).json({ error: e.message }); throw new Bad(e.message); }
+      }
       if (body.action === "store_login") {
         const id = Number(body.id);
         if (!Number.isInteger(id) || id <= 0) throw new Bad("Missing id");

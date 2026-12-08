@@ -1,5 +1,6 @@
 import { stockAlerts, doneStockAlerts, unfinishedCarts, markCartNudged, storeReports, parseOptions } from "./_lib/storeplus.mjs";
 import { googleClientId } from "./_lib/googleid.mjs";
+import * as ss from "./_lib/storestaff.mjs";
 // /api/mystore — the store owner's own admin (the page is /mystore). They log in with the username and password
 // SIRRADDO gave them (temporary at first; they must choose their own). Everything here is limited to their own store.
 //   POST { action, ... } with "Authorization: Bearer <ou.… login | o1.… session>"
@@ -67,10 +68,12 @@ export default async function handler(req, res) {
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (tooMany(ip)) return res.status(429).json({ error: "Too many wrong tries. Wait 15 minutes and try again." });
   const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-  const who = await ownerFromCredential(given).catch(() => null);
+  // The store owner, or (Staff & sales records) a staff member: same login page, checked here.
+  const owner = given.startsWith("s1.") ? null : await ownerFromCredential(given).catch(() => null);
+  const who = owner ? ss.ownerWho(owner) : await ss.staffFromCredential(given).catch(() => null);
   if (!who) {
     if (given) fails.get(ip)?.push(Date.now()) ?? fails.set(ip, [Date.now()]);
-    return res.status(401).json({ error: given.startsWith("ou.") ? "Wrong username or password. A temporary password stops working after 3 days: ask SIRRADDO for a new one." : "You were logged out. Log in again." });
+    return res.status(401).json({ error: given.startsWith("ou.") ? "Wrong username or password. A temporary password stops working after a few days unused: ask for a new one (staff: ask the store owner)." : "You were logged out. Log in again." });
   }
   const body = readBody(req);
   const action = String(body.action || "");
@@ -78,36 +81,97 @@ export default async function handler(req, res) {
   try {
     // A temporary password must be changed first.
     if (action === "my_password") {
+      if (who.kind === "staff") {
+        const row = await ss.setStaffPassword(who.user.id, body.current, body.password);
+        return res.status(200).json({ ok: true, token: ss.staffSessionToken(row, body.remember ? SESSION_DAYS : 1) });
+      }
       const row = await setOwnerPassword(who.user.id, body.current, body.password);
       return res.status(200).json({ ok: true, token: ownerSessionToken(row, body.remember ? SESSION_DAYS : 1) });
     }
     if (action === "session") {
       if (!given.startsWith("ou.")) return res.status(400).json({ error: "Log in with your username and password" });
-      return res.status(200).json({ token: ownerSessionToken(who.user, SESSION_DAYS) });
+      return res.status(200).json({ token: who.kind === "staff" ? ss.staffSessionToken(who.user, SESSION_DAYS) : ownerSessionToken(who.user, SESSION_DAYS) });
     }
     const [r, b, sh] = await Promise.all([getRequest(id), getBriefById(id), rawShop(id)]);
     if (!r) return res.status(404).json({ error: "Store not found" });
     r.brief = b?.brief || {};
     r.shop = sh;
-    const me = { name: who.user.name, username: who.user.username, must_change: who.mustChange };
+    const staffOn = ss.moduleOn(sh), branchOn = ss.branchesOn(sh), isOwner = who.kind === "owner";
+    const scope = ss.scopeOf(who, sh);
+    const main = staffOn ? await ss.mainBranchId(id) : null;
+    const me = { kind: who.kind, name: who.user.name, username: who.user.username, must_change: who.mustChange, position: isOwner ? "Owner" : who.position || "", perms: who.perms };
     if (who.mustChange) {
-      if (action === "me") return res.status(200).json({ me, store: { name: me.name } });
+      if (action === "me") return res.status(200).json({ me, store: { name: isOwner ? me.name : r.brief?.business_name || r.business || r.name } });
       return res.status(403).json({ error: "Choose your new password first.", must_change: true });
     }
+    // What a staff member may reach (the owner reaches everything). Checked here; the screens only hide the rest.
+    const OWNER_ONLY = new Set(["payments", "customers", "customer_orders", "customer_reset", "customer_active", "customer_delete", "order_erase", "export", "alerts", "alerts_done", "carts", "cart_nudged", "manage_link",
+      "positions_save", "positions_delete", "branches", "branch_add", "branch_update", "audit"]);
+    if (!isOwner && OWNER_ONLY.has(action)) return res.status(403).json({ error: "Only the store owner can do this." });
+    const STAFF_ACTIONS = new Set(["sale", "refund", "sales", "sales_csv", "staff", "staff_add", "staff_update", "staff_reset", "positions", "positions_save", "positions_delete", "branches", "branch_add", "branch_update", "audit", "sale_items"]);
+    if (STAFF_ACTIONS.has(action) && !staffOn) return res.status(409).json({ error: "Staff & sales records isn't switched on for this store. Ask SIRRADDO." });
+    const view = (o) => ({ ...o, how: o.method === "counter" ? "In the shop · " + (ss.PAY_LABEL[o.pay] || "Cash") : METHOD_LABEL[o.method] || o.method, link: o.status === "paid" ? receiptLink(o, r) : orderLink(o, r) });
     if (action === "me") {
+      const out = { me, staffModule: staffOn, branchesOn: branchOn };
+      if (staffOn) {
+        const bl = (await ss.listBranches(id)).filter((x) => x.active && (!scope || scope.includes(x.id)));
+        out.branches = branchOn ? bl.map((x) => ({ id: x.id, name: x.name, main: x.main })) : [];
+      }
+      if (!isOwner) {
+        out.store = { name: r.brief?.business_name || r.business || r.name, accountsFeature: false };
+        if (ss.can(who, "edit_orders") || ss.can(who, "all_sales")) { const todo = await storeOrders(id, { status: "todo", limit: 200, branches: scope, mainId: main }); out.todo = todo.length; }
+        return res.status(200).json(out);
+      }
       const todo = await storeOrders(id, { status: "todo", limit: 200 });
-      return res.status(200).json({ me, store: storeInfo(r, sh), todo: todo.length, awaiting: todo.filter((o) => o.status === "awaiting").length, summary: await salesSummary(id, r.brief) });
+      return res.status(200).json({ ...out, store: storeInfo(r, sh), todo: todo.length, awaiting: todo.filter((o) => o.status === "awaiting").length, summary: await salesSummary(id, r.brief) });
     }
     if (action === "orders") {
-      const list = await storeOrders(id, { status: body.status, search: body.search, limit: 200 });
-      return res.status(200).json({ orders: list.map((o) => ({ ...o, how: METHOD_LABEL[o.method] || o.method, link: o.status === "paid" ? receiptLink(o, r) : orderLink(o, r) })) });
+      ss.need(who, "edit_orders", "all_sales");
+      const list = await storeOrders(id, { status: body.status, search: body.search, limit: 200, branches: scope, mainId: main });
+      return res.status(200).json({ orders: list.map(view) });
     }
     if (action === "order") {
+      if (staffOn || !isOwner) return res.status(200).json({ order: view(await ss.orderAction(r, who, body.ref, body.do, body.amount)) });
       const row = body.do === "payment" ? await recordInstalment(id, body.ref, body.amount) : await ownerOrderAction(id, body.ref, body.do);
-      return res.status(200).json({ order: { ...row, how: METHOD_LABEL[row.method] || row.method, link: row.status === "paid" ? receiptLink(row, r) : orderLink(row, r) } });
+      return res.status(200).json({ order: view(row) });
+    }
+    // ---------- Staff & sales records ----------
+    if (action === "sale") return res.status(200).json({ order: view(await ss.recordSale(r, who, body)) });
+    if (action === "refund") return res.status(200).json({ order: view(await ss.refundSale(r, who, body)) });
+    if (action === "sales" || action === "sales_csv") {
+      ss.need(who, "own_sales", "all_sales");
+      const own = !isOwner && !ss.can(who, "all_sales");
+      const opts = { period: body.period, from: body.from, to: body.to, staffId: own ? who.user.id : body.staff_id, branchId: branchOn ? body.branch_id : null, branches: scope };
+      const rep = await ss.salesReport(id, opts);
+      if (action === "sales_csv") return res.status(200).json({ csv: ss.reportCsv(rep, branchOn) });
+      const recent = (await storeOrders(id, { status: "paid", limit: 100, branches: scope, mainId: main })).filter((o) => !own || o.staff_id === who.user.id).slice(0, 40).map(view);
+      return res.status(200).json({ ...rep, recent, own, staff: isOwner || ss.can(who, "all_sales") ? (await ss.listStaff(id, who)).map((x) => ({ id: x.id, name: x.name })) : [] });
+    }
+    if (action === "sale_items") {
+      ss.need(who, "sell");
+      const { shopProducts } = await import("./_lib/shop.mjs");
+      return res.status(200).json({ products: shopProducts(r.brief).filter((p) => p.amount).map((p) => ({ i: p.i, name: p.name, price: p.amount, soldout: p.soldout, left: p.stockLeft, options: p.options })) });
+    }
+    if (action === "staff") {
+      if (!isOwner) ss.need(who, "staff");
+      return res.status(200).json({ staff: await ss.listStaff(id, who), positions: await ss.listPositions(id), perms: ss.PERMS,
+        branches: branchOn ? (await ss.listBranches(id)).map((x) => ({ id: x.id, name: x.name, main: x.main, active: x.active, staff: x.staff })) : [], branchLimit: branchOn ? ss.branchLimit(sh) : null });
+    }
+    if (action === "staff_add") return res.status(200).json(await ss.createStaff(id, who, body));
+    if (action === "staff_update") return res.status(200).json({ staff: await ss.updateStaff(id, who, body.id, body) });
+    if (action === "staff_reset") return res.status(200).json(await ss.resetStaffPassword(id, who, body.id));
+    if (action === "positions") return res.status(200).json({ positions: await ss.listPositions(id), perms: ss.PERMS });
+    if (action === "positions_save") return res.status(200).json({ position: await ss.savePosition(id, ss.actorOf(who), body) });
+    if (action === "positions_delete") return res.status(200).json(await ss.deletePosition(id, ss.actorOf(who), body.id));
+    if (action === "branch_add") { if (!branchOn) return res.status(403).json({ error: "Not available" }); return res.status(200).json({ branch: await ss.addBranch(id, ss.actorOf(who), body.name) }); }
+    if (action === "branch_update") { if (!branchOn) return res.status(403).json({ error: "Not available" }); return res.status(200).json({ branch: await ss.updateBranch(id, ss.actorOf(who), body.id, body) }); }
+    if (action === "audit") {
+      const rows = await ss.auditList(id, { staffId: body.staff_id, action: body.filter });
+      return res.status(200).json({ log: rows.map((a) => ({ at: a.at, who: a.actor_name, kind: a.actor_type, what: ss.AUDIT_LABEL[a.action] || a.action, action: a.action, detail: a.detail, branch: branchOn ? a.branch || "" : "" })) });
     }
     // An online payment that didn't finish on the page ("I paid but got no order"): ask Paystack / Flutterwave again.
     if (action === "check") {
+      ss.need(who, "edit_orders");
       const o = await orderByRef(body.ref);
       if (!o || o.request_id !== id) return res.status(404).json({ error: "Order not found" });
       const { order } = await confirmOrder(o.ref);
@@ -121,22 +185,34 @@ export default async function handler(req, res) {
       return res.status(200).json(await eraseBuyer(id, { phone: o.buyer?.phone }));
     }
     if (action === "products") {
+      ss.need(who, "sell", "prices", "stock");
       const br = r.brief || {};
       return res.status(200).json({
         products: (br.products || []).map((p, i) => ({ i, name: p.name, category: p.category || "", price: p.price || "", stock: p.stock ?? "", soldout: Boolean(p.soldout), top: Boolean(p.top),
           was: p.was || "", saleEnds: p.saleEnds || "", options: optionsText(p.options), vstock: vstockText(p) })).filter((p) => p.name),
-        alerts: await stockAlerts(id).catch(() => []),
-        details: { tagline: br.tagline || "", hours: br.hours || "", phone: br.phone || "", whatsapp: br.whatsapp || "", site_notice: br.site_notice || "" },
-        reviews: (await listReviews(id).catch(() => [])).map((x) => ({ id: x.id, name: x.name, stars: x.stars, body: x.body, status: x.status, created_at: x.created_at, product: x.product || "", verified: Boolean(x.verified) })),
+        ...(isOwner ? {} : { staffView: true, canPrices: ss.can(who, "prices"), canStock: ss.can(who, "stock") }),
+        alerts: isOwner ? await stockAlerts(id).catch(() => []) : [],
+        details: !isOwner ? {} : { tagline: br.tagline || "", hours: br.hours || "", phone: br.phone || "", whatsapp: br.whatsapp || "", site_notice: br.site_notice || "" },
+        reviews: !isOwner ? [] : (await listReviews(id).catch(() => [])).map((x) => ({ id: x.id, name: x.name, stars: x.stars, body: x.body, status: x.status, created_at: x.created_at, product: x.product || "", verified: Boolean(x.verified) })),
       });
     }
     if (action === "save") {
+      if (!isOwner) ss.need(who, "prices", "stock");
       const input = {};
-      if (body.products && typeof body.products === "object") input.products = body.products;
-      for (const k of ["hours", "phone", "whatsapp", "site_notice", "tagline"]) if (body.details && k in body.details) input[k] = body.details[k];
-      if (body.reviews && typeof body.reviews === "object") input.reviews = body.reviews;
+      if (body.products && typeof body.products === "object") {
+        // Staff change only what their position allows: prices (and sales) or stock (counts, sold out, sizes).
+        const PRICE = ["price", "was", "saleEnds"], STOCK = ["stock", "soldout", "vstock", "options"];
+        input.products = isOwner ? body.products : Object.fromEntries(Object.entries(body.products).map(([k, v]) => [k, Object.fromEntries(Object.entries(v || {}).filter(([f]) =>
+          (PRICE.includes(f) && ss.can(who, "prices")) || (STOCK.includes(f) && ss.can(who, "stock"))))]));
+      }
+      if (isOwner) {
+        for (const k of ["hours", "phone", "whatsapp", "site_notice", "tagline"]) if (body.details && k in body.details) input[k] = body.details[k];
+        if (body.reviews && typeof body.reviews === "object") input.reviews = body.reviews;
+      }
       const { changes, row } = await applyManage(r, input);
       if (!changes.length) return res.status(200).json({ changes, live: "nothing changed" });
+      // The audit log: price and stock changes, by whom.
+      if (staffOn) for (const c of changes) if (/: (price|on sale|sale ended|stock|SOLD OUT|back in stock)/.test(c)) await ss.audit(id, ss.actorOf(who), /: (price|on sale|sale ended)/.test(c) ? "price_change" : "stock_change", { change: c }, scope?.[0] || main);
       const live = await afterManage(row, changes);
       return res.status(200).json({ changes, live });
     }
@@ -180,7 +256,10 @@ export default async function handler(req, res) {
       return res.status(200).json({ carts: await unfinishedCarts(id) });
     }
     if (action === "cart_nudged") { await markCartNudged(id, body.buyer_id); return res.status(200).json({ ok: true }); }
-    if (action === "reports") return res.status(200).json(await storeReports(id));
+    if (action === "reports") {
+      if (!isOwner && (!ss.can(who, "all_sales") || scope)) return res.status(403).json({ error: "Your position doesn't allow this." });
+      return res.status(200).json(await storeReports(id));
+    }
     if (action === "manage_link") {
       if (r.shop?.manageOff) return res.status(409).json({ error: "Your Manage link is switched off. Everything is here in My store." });
       return res.status(200).json(await manageLink(id));
@@ -188,6 +267,6 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: "Unknown action" });
   } catch (e) {
     if (e.status && e.status >= 500) { console.error("mystore error", e); return res.status(500).json({ error: "Something went wrong. Please try again." }); }
-    return res.status(400).json({ error: e.message });
+    return res.status([403, 404, 409].includes(e.status) ? e.status : 400).json({ error: e.message });
   }
 }

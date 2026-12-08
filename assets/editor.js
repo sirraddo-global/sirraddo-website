@@ -276,7 +276,28 @@
         sc.dispose(); return res;
       });
     }
+    // Circles and badges must sit fully on the page and not be cut by a box drawn over them: they shrink about their
+    // middle (down to half) until they fit. Their words are fitted afterwards.
+    function circlesFit(c, W, H) {
+      var all = c.getObjects(), pad = W * 0.01;
+      all.forEach(function (o, i) {
+        if (!(o instanceof fabric.Circle || o instanceof fabric.Polygon) || o.name === 'Background') return;
+        var later = all.slice(i + 1).filter(function (x) { return (x instanceof fabric.Rect || x instanceof fabric.Circle || x instanceof fabric.Polygon) && !x.slot && x.name !== 'Line'; });
+        function cut() {
+          var sh = shapeOf(o, true);
+          if (sh.x - sh.r < -1 || sh.y - sh.r < -1 || sh.x + sh.r > W + 1 || sh.y + sh.r > H + 1) return true;
+          return later.some(function (x) { var b = shapeOf(x, true); if (b.c) { var d = Math.hypot(b.x - sh.x, b.y - sh.y); return d < b.r + sh.r - pad && d > Math.abs(b.r - sh.r); }
+            var r = { left: sh.x - sh.r, top: sh.y - sh.r, width: sh.r * 2, height: sh.r * 2 };
+            var inBox = r.left >= b.left && r.top >= b.top && r.left + r.width <= b.left + b.width && r.top + r.height <= b.top + b.height;
+            var covers = b.left <= r.left && b.top <= r.top && b.left + b.width >= r.left + r.width && b.top + b.height >= r.top + r.height;
+            return !inBox && !covers && hits({ left: b.left, top: b.top, width: b.width, height: b.height }, { c: true, x: sh.x, y: sh.y, r: sh.r }, -pad); });
+        }
+        var k0 = o.scaleX || 1, ctr = o.getCenterPoint(), n = 0;
+        while (n++ < 20 && cut() && o.scaleX > k0 * 0.5) { o.set({ scaleX: o.scaleX * 0.95, scaleY: o.scaleY * 0.95 }); o.setPositionByOrigin(ctr, 'center', 'center'); o.setCoords(); }
+      });
+    }
     function fitTexts(c, widths, W, H) {
+      circlesFit(c, W, H);
       c.getObjects().forEach(function (x, i) {
         if (!(x instanceof fabric.Textbox)) return;
         var want = widths[i] || x.width, n = 0;
@@ -387,6 +408,8 @@
         // Words in a circle or badge that don't fit: first put them in its middle, where it is widest.
         var alone = home && texts.every(function (o) { if (o === t) return true; var q = ink(o), x = q.left + q.width / 2, y = q.top + q.height / 2; return home.c ? Math.hypot(x - home.x, y - home.y) >= home.r : !(x > home.left && x < home.left + home.width && y > home.top && y < home.top + home.height); });
         if (home && home.c && alone && bad()) { var q0 = ink(t); t.set('top', t.top + (home.y - (q0.top + q0.height / 2))); t.setCoords(); }
+        // Words wrapping inside a box: first let them use the box's full width.
+        if (home && !home.c && bad()) { var iw = home.width - pad * 2.4; if (t.width * (t.scaleX || 1) < iw) { t.set({ left: home.left + pad * 1.2, width: iw / (t.scaleX || 1) }); t.initDimensions(); t.setCoords(); } }
         var floor = home && home.c ? 0.4 : 0.55;
         while (n++ < 50 && t.fontSize > Math.max(f0 * floor, t._min || 0) && bad()) {
           var mid = t.getCenterPoint();
@@ -403,6 +426,21 @@
           var hi = all.indexOf(ho); c.remove(ho); c.insertAt(hi, pill); all = c.getObjects(); ti = all.indexOf(t);
           t.set('top', t.top + (cpt.y - (q1.top + q1.height / 2))); t.setCoords();
           home = shapeOf(pill); home.o = pill;
+        }
+        // Still too big for its box at the smallest readable size: the box grows around the words (keeping its middle).
+        if (home && !home.c && home.o instanceof fabric.Rect && bad()) {
+          var bo = home.o, bc = bo.getCenterPoint(), Wp = c.width / (c.getZoom() || 1), Hp = c.height / (c.getZoom() || 1);
+          // One line if the page allows it: the text box widens to the words' natural width.
+          var keepW = t.width; t.set('width', Wp * 4); t.initDimensions(); var natural = 0; for (var li = 0; li < t._textLines.length; li++) natural = Math.max(natural, t.getLineWidth(li));
+          t.set({ width: Math.min(Wp - pad * 6, Math.max(keepW, natural + 2)) }); t.initDimensions(); t.set('left', bc.x - t.width * (t.scaleX || 1) / 2); t.setCoords();
+          var qb = ink(t);
+          var nw = Math.min(Wp - pad * 2, Math.max(bo.width * (bo.scaleX || 1), qb.width + pad * 4)), nhh = Math.max(bo.height * (bo.scaleY || 1), qb.height + pad * 2.4);
+          bo.set({ width: nw / (bo.scaleX || 1), height: nhh / (bo.scaleY || 1) });
+          bc = { x: Math.min(Wp - nw / 2 - pad, Math.max(nw / 2 + pad, bc.x)), y: Math.min(Hp - nhh / 2 - pad, Math.max(nhh / 2 + pad, bc.y)) }; // stay on the page
+          bo.setPositionByOrigin(new fabric.Point(bc.x, bc.y), 'center', 'center'); bo.setCoords();
+          var q3 = ink(t); t.set('left', t.left + (bc.x - (q3.left + q3.width / 2))); t.setCoords();
+          var hb = shapeOf(bo); hb.o = bo; home = hb;
+          var q2 = ink(t); t.set({ top: t.top + (bc.y - (q2.top + q2.height / 2)) }); t.setCoords();
         }
         if (home && home.c && home.o && bad()) {
           var o = home.o, k0 = o.scaleX || 1, ctr = o.getCenterPoint(), g = 0;

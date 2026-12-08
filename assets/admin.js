@@ -610,6 +610,23 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
       }
+      // 🛍 Paid download (template shop / free tools): the private link, sent automatically once paid.
+      var dl = r.desk && r.desk.download;
+      if (dl) {
+        var dlBox = el('div', { class: 'admin-card' }, [el('b', { text: '🛍 Download: ' + (dl.title || r.interest) }),
+          el('p', { class: 'admin-meta', text: dl.token ? 'Link sent ' + (dl.sent || []).length + '×, works until ' + String(dl.expires || '').slice(0, 10) + ' · downloaded ' + (dl.count || 0) + '×' : 'Locked until it is paid in full: the link goes out by itself once it is.' })]);
+        if (dl.token) dlBox.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn', type: 'button', text: 'Send link again (new expiry)', onclick: function (e) {
+            var b = e.currentTarget; b.disabled = true;
+            api('POST', { action: 'dl_resend', id: r.id }).then(function (j) {
+              flash(j.emailed ? 'New link emailed' : 'New link ready');
+              var n = waNumber(r.contact);
+              if (n) window.open('https://wa.me/' + n + '?text=' + encodeURIComponent('Hello ' + String(r.name).split(' ')[0] + ', here is your download link again (' + (dl.title || r.interest) + '). It works until ' + String(j.expires).slice(0, 10) + ':\n' + j.link), '_blank', 'noopener');
+              return load();
+            }).catch(fail).then(function () { b.disabled = false; });
+          } })]));
+        box.appendChild(dlBox);
+      }
       // Previous orders from the same customer (brand on file, 20% owed)
       var digits = String(r.contact || '').replace(/\D/g, '').slice(-10);
       var past = digits.length >= 10 ? (state.requests || []).filter(function (x) { return x.id !== r.id && String(x.contact || '').replace(/\D/g, '').slice(-10) === digits; }) : [];
@@ -1259,7 +1276,7 @@
     if (window.SirStudio) view.appendChild(el('div', { class: 'admin-card' }, [
       el('h2', { text: '🎨 Design studio' }),
       el('p', { class: 'admin-hint', text: 'Make a flyer from scratch: add photos from your phone, type the words, pick colours, download. For an order, use “Instant draft” on the request instead: it fills everything in from what the customer sent.' }),
-      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(null, x); } : null, logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', sellApi: isOwner() ? function (x) { state.tplDraft = x; state.mkTab = 'templates'; setTab('marketing'); } : null, chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(null, x); } : null, logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (any design, by hand)', onclick: function () { openEditor(null); } })])
     ]));
     view.appendChild(mockupMaker());
@@ -1998,9 +2015,9 @@
   // Tabs: Today (what to post), Ready ads, Showcase, Review cards, Festive, Offer, Referrals, Ad spend.
   // Pictures for Showcase / Review cards / Festive / Offer are drawn here in the browser (canvas), with a tagged QR.
   var MKC = { navy: '#13244F', deep: '#0C1733', gold: '#D9A21B', soft: '#C9D1E6', dim: '#AEB8D3' };
-  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['spend', 'Ad spend']];
+  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['templates', 'Templates'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['spend', 'Ad spend']];
   var LINKS_URL = 'https://www.sirraddo.com.ng/links';
-  var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', spend: 'money' };
+  var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', templates: 'owner', spend: 'money' };
   function renderMarketing(view) {
     var tabs = MK_TABS.filter(function (t) { return !MK_PERM[t[0]] || (MK_PERM[t[0]] === 'owner' ? isOwner() : canDo(MK_PERM[t[0]])); });
     var tab = state.mkTab || 'today';
@@ -2008,7 +2025,7 @@
     view.appendChild(el('div', { class: 'admin-tabs admin-subtabs', role: 'group', 'aria-label': 'Marketing' }, tabs.map(function (t) {
       return el('button', { type: 'button', 'aria-pressed': t[0] === tab ? 'true' : 'false', text: t[1], onclick: function () { state.mkTab = t[0]; render(); } });
     })));
-    ({ today: mkToday, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
+    ({ today: mkToday, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, templates: mkTemplates, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
   }
 
   // ---------- Ready ads (pictures, videos, flyers) ----------
@@ -2479,6 +2496,71 @@
       })))]));
     }
     api('POST', { action: 'mk_codes' }).then(function (j) { draw(j.codes); }).catch(fail);
+  }
+
+  // ---------- 🛍 Template shop ----------
+  // The PREVIEW-marked picture for the shop (made here; the clean file is stored privately on the server).
+  function previewMark(img) {
+    var w = Math.min(900, img.naturalWidth || img.width), h = Math.round(w * (img.naturalHeight || img.height) / (img.naturalWidth || img.width));
+    var c = document.createElement('canvas'); c.width = w; c.height = h; var x = c.getContext('2d');
+    x.drawImage(img, 0, 0, w, h);
+    x.save(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 6);
+    var fs = Math.round(w / 9); x.font = '900 ' + fs + 'px Inter, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    for (var yy = -h; yy <= h; yy += fs * 2.2) for (var xx = -w; xx <= w; xx += fs * 6) {
+      x.fillStyle = 'rgba(255,255,255,0.42)'; x.fillText('PREVIEW', xx + (Math.round(yy / (fs * 2.2)) % 2 ? fs * 3 : 0), yy);
+      x.strokeStyle = 'rgba(19,37,79,0.35)'; x.lineWidth = Math.max(1, fs / 30); x.strokeText('PREVIEW', xx + (Math.round(yy / (fs * 2.2)) % 2 ? fs * 3 : 0), yy);
+    }
+    x.restore();
+    x.fillStyle = 'rgba(19,37,79,0.8)'; x.fillRect(0, h - Math.round(w / 16), w, Math.round(w / 16));
+    x.fillStyle = '#fff'; x.font = '700 ' + Math.round(w / 32) + 'px Inter, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('PREVIEW · sirraddo.com.ng/templates', w / 2, h - Math.round(w / 32));
+    return c.toDataURL('image/jpeg', 0.8);
+  }
+  function fileData(f) { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result)); }; rd.onerror = bad; rd.readAsDataURL(f); }); }
+  function mkTemplates(view) {
+    view.appendChild(el('p', { class: 'admin-intro', text: 'Sell ready-made designs on sirraddo.com.ng/templates. Make one in the design studio (Packages → Side services → Open design studio → 🛍 Sell as template), or upload a picture here. Buyers only see a small preview with PREVIEW marks; they pay online and get a private download link that runs out after the days you set (you can send it again from the order).' }));
+    var out = el('div'); view.appendChild(out);
+    function draw(d) {
+      out.textContent = '';
+      var days = el('input', { value: d.settings.days, inputmode: 'numeric' }), maxD = el('input', { value: d.settings.max_downloads, inputmode: 'numeric' });
+      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: '⚙️ Download links' }), el('div', { class: 'admin-grid' }, [field('Link lasts (days)', days), field('Downloads per link', maxD)]),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'dl_settings_save', settings: { days: days.value, max_downloads: maxD.value } }).then(function (j) { flash('Saved'); draw(j); }).catch(fail); } })]));
+      // New template
+      var draft = state.tplDraft; state.tplDraft = null;
+      var title = el('input', { maxlength: '80', placeholder: 'e.g. Birthday flyer, gold', value: draft ? draft.title || '' : '' }), price = el('input', { inputmode: 'numeric', placeholder: 'e.g. 2500' });
+      var cat = select(d.cats.map(function (c) { return [c, c]; }), draft && draft.cat || 'Flyers'), note = el('input', { maxlength: '300', placeholder: 'Optional: size, what to change…' });
+      var pic = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' }), edit = el('input', { type: 'file', accept: '.pdf,.svg,.zip,.png,.jpg' }), editLink = el('input', { placeholder: 'Optional: https:// link to an editable copy' });
+      var lic = el('input', { type: 'checkbox' }), shown = el('img', { class: 'tpl-adm-prev', alt: '' }), msg = el('p', { class: 'admin-meta' });
+      var image = draft ? draft.image : '', preview = '';
+      function makePreview(src) { var im = new Image(); im.onload = function () { preview = previewMark(im); shown.src = preview; }; im.src = src; }
+      if (image) makePreview(image);
+      pic.addEventListener('change', function () { var f = pic.files[0]; if (!f) return; if (f.size > 12 * 1048576) { msg.textContent = 'Too big (max 12 MB).'; return; } fileData(f).then(function (u) { image = u; makePreview(u); }); });
+      out.appendChild(el('details', { class: 'admin-fold', open: draft ? 'open' : null }, [el('summary', { text: '＋ New template' }),
+        el('div', { class: 'admin-grid' }, [field('Title', title), field('Price (₦)', price), field('Category', cat), field('Note for buyers', note), field('Design picture (clean, full size)', pic), field('Editable copy file (optional)', edit), field('Editable copy link (optional)', editLink)]),
+        shown, el('label', { class: 'admin-check' }, [lic, ' I made this, and every font, photo and icon in it is safe to sell (commercial use).']), msg,
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Publish to the shop', onclick: function (e) {
+          var b = e.currentTarget; msg.textContent = '';
+          if (!image || !preview) { msg.textContent = 'Choose the design picture first.'; return; }
+          b.disabled = true; b.textContent = 'Uploading…';
+          var ef = edit.files[0];
+          (ef ? (ef.size > 10 * 1048576 ? Promise.reject(new Error('Editable copy too big (max 10 MB).')) : fileData(ef).then(function (u) { return { name: ef.name, data: u.replace(/^data:[^;]*;/, 'data:' + (ef.type || 'application/octet-stream') + ';') }; })) : Promise.resolve(null))
+            .then(function (ed) { return api('POST', { action: 'tpl_save', template: { title: title.value, price: price.value, cat: cat.value, note: note.value, image: image, preview: preview, edit: ed, edit_link: editLink.value, licence: lic.checked } }); })
+            .then(function (j) { flash('Published'); draw(j); }).catch(function (er) { msg.textContent = er.message; }).then(function () { b.disabled = false; b.textContent = 'Publish to the shop'; });
+        } })]));
+      if (!d.templates.length) { out.appendChild(el('p', { class: 'admin-empty', text: 'No templates yet.' })); return; }
+      out.appendChild(el('p', { class: 'admin-meta', text: d.templates.length + ' templates · ' + d.templates.reduce(function (n, t) { return n + t.sales; }, 0) + ' sold · ' + naira(d.templates.reduce(function (n, t) { return n + t.revenue; }, 0)) }));
+      d.templates.forEach(function (t) {
+        var on = el('input', { type: 'checkbox' }); on.checked = t.on;
+        var tt = el('input', { value: t.title, maxlength: '80' }), pp = el('input', { value: t.price, inputmode: 'numeric' }), cc = select(d.cats.map(function (c) { return [c, c]; }), t.cat);
+        out.appendChild(el('div', { class: 'admin-card tpl-adm' }, [el('img', { src: t.preview, alt: '', class: 'tpl-adm-thumb', loading: 'lazy' }),
+          el('div', null, [el('b', { text: t.title }), el('div', { class: 'admin-meta', text: naira(t.price) + ' · ' + t.cat + ' · ' + t.sales + ' sold (' + naira(t.revenue) + ')' + (t.orders > t.sales ? ' · ' + (t.orders - t.sales) + ' unpaid' : '') + (t.on ? '' : ' · off') }),
+            el('details', { class: 'admin-more' }, [el('summary', { text: 'Edit' }), el('div', { class: 'admin-grid' }, [field('Title', tt), field('Price (₦)', pp), field('Category', cc)]), el('label', { class: 'admin-check' }, [on, ' On sale']),
+              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'tpl_save', template: { id: t.id, title: tt.value, price: pp.value, cat: cc.value, note: t.note, edit_link: t.edit_link, on: on.checked } }).then(function (j) { flash('Saved'); draw(j); }).catch(fail); } }),
+                t.orders ? null : el('button', { class: 'admin-btn', type: 'button', text: 'Delete', onclick: function () { if (window.confirm('Delete ' + t.title + '?')) api('POST', { action: 'tpl_delete', id: t.id }).then(function (j) { draw(j); }).catch(fail); } })])]),
+            el('small', { class: 'admin-hint', text: t.licence })])]));
+      });
+    }
+    api('POST', { action: 'tpl_list' }).then(draw).catch(fail);
   }
 
   // ---------- Referrals ----------

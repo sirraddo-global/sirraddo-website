@@ -346,6 +346,8 @@ export default async function handler(req, res) {
       let row = await updateRequest(id, changed);
       if (!row) return res.status(404).json({ error: "Not found" });
       row = await applyRules(row, changed); // automatic status, follow-up and renewal dates
+      // Paid by transfer, recorded here: a paid download gets its private link now.
+      if (changed.payments && row.desk?.download) row = (await (await import("./_lib/downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
       // Quick services (flyers, cards, CVs…) sent their details with the order: no website project form.
       if (!isQuick(row.interest) && !row.brief_token && depositPaid(row)) {
         row = (await ensureBriefToken(id)) || row;
@@ -867,6 +869,23 @@ export default async function handler(req, res) {
           const B = await import("./_lib/backup.mjs");
           if (body.run) return res.status(200).json({ made: await B.dailyLocalBackup(new Date(), Number((await getSettings()).backup_keep_days) || 14), ...(await B.listLocalBackups()) });
           return res.status(200).json(await B.listLocalBackups());
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // 🛍 Template shop: templates (owner adds, changes, removes), link settings, and re-sending a buyer's download link.
+      if (/^(tpl_list|tpl_save|tpl_delete|dl_settings_save|dl_resend)$/.test(body.action || "")) {
+        const D = await import("./_lib/downloads.mjs");
+        const all = async () => ({ templates: await D.adminTemplates(), settings: await D.dlSettings(), cats: D.TEMPLATE_CATS });
+        try {
+          if (body.action === "dl_resend") {
+            const out = await D.resendLink(Number(body.id), { by: me?.name || "Owner", email: body.email !== false });
+            await logStaff(me, "Sent the download link again", Number(body.id));
+            return res.status(200).json(out);
+          }
+          if (body.action !== "tpl_list" && me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (body.action === "tpl_save") await D.saveTemplate(body.template || {}, { by: me?.name || "Owner" });
+          if (body.action === "tpl_delete") await D.deleteTemplate(Number(body.id));
+          if (body.action === "dl_settings_save") await D.saveDlSettings(body.settings || {});
+          return res.status(200).json(await all());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       // Follow-up on unpaid orders and orders waiting on the customer.

@@ -57,6 +57,34 @@ export default async function handler(req, res) {
     }
     return pageOut("Stop reminders?", "Tap below and we won't send you more reminders about your orders.", `<form method="post" action="/stop?t=${encodeURIComponent(t)}"><button style="font:inherit;font-weight:700;background:#13254F;color:#fff;border:0;border-radius:10px;padding:12px 18px">Stop reminders</button></form>`);
   }
+  // 🛍 Private download link for a paid order (template shop, free tools' clean files): /dl?t=…[&f=file|edit]
+  if (path === "/dl") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    const D = await import("./_lib/downloads.mjs");
+    const t = String((req.query || {}).t || ""), f = (req.query || {}).f;
+    res.setHeader("X-Robots-Tag", "noindex, nofollow"); res.setHeader("Referrer-Policy", "no-referrer"); res.setHeader("Cache-Control", "no-store");
+    const html = (code, h1, body) => { res.statusCode = code; res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Download · SIRRADDO</title><body style="margin:0;background:#F5F7FB;font-family:Inter,system-ui,Arial,sans-serif;color:#1B2433;line-height:1.5"><div style="max-width:480px;margin:32px auto;padding:24px;background:#fff;border:1px solid #E1E6EF;border-radius:16px"><h1 style="color:#13254F;font-size:1.3rem;margin-top:0">${h1}</h1>${body}<p style="color:#4A5568;font-size:.9rem">Questions? <a href="https://wa.me/2348167550937">WhatsApp us</a>.</p></div></body>`); };
+    if (limited(ip0, "dl", 40)) return html(429, "Too many tries", "<p>Please wait a few minutes and try again.</p>");
+    if (f === "file" || f === "edit") {
+      try {
+        const file = await D.downloadFile(t, f);
+        res.statusCode = 200; res.setHeader("Content-Type", file.type); res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+        res.setHeader("Content-Disposition", `attachment; filename="${String(file.name).replace(/[^\w. -]+/g, "_")}"`);
+        return res.end(file.data);
+      } catch (e) { return html(e.status || 500, "Can't download", `<p>${e.status ? e.message : "Something went wrong. Please try again."}</p>`); }
+    }
+    const i = await D.downloadInfo(t).catch(() => ({ state: "none" }));
+    if (i.state === "none") return html(404, "Link not found", "<p>Please check the link in your email, or message us.</p>");
+    if (i.state === "unpaid") return html(402, "Not paid yet", "<p>This download unlocks once the order is paid.</p>");
+    if (i.state === "expired") return html(410, "This link has expired", `<p>Message us with your order number <b>${i.ref}</b> and we'll send a new link.</p>`);
+    const btn = (href, text, light) => `<a href="${href}" style="display:block;text-align:center;margin:12px 0;padding:14px;border-radius:12px;font-weight:800;text-decoration:none;${light ? "background:#13254F;color:#fff" : "background:#D9A21B;color:#13254F"}">${text}</a>`;
+    const q = encodeURIComponent(t);
+    return html(200, `Your download is ready${i.name ? ", " + i.name.replace(/[<>&"]/g, "") : ""}`, `<p><b>${String(i.title).replace(/[<>&"]/g, "")}</b> · order ${i.ref}</p>
+${btn(`/dl?t=${q}&f=file`, "Download the design")}${i.edit ? btn(`/dl?t=${q}&f=edit`, "Download the editable copy", true) : ""}${i.editLink ? btn(i.editLink.replace(/"/g, "%22"), "Open the editable copy", true) : ""}
+<p style="color:#4A5568;font-size:.9rem">This link is private to you. It works until ${new Date(i.expires).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })} (${i.left} downloads left).</p>`);
+  }
   // Private links: long random tokens, rate-limited, only that one order.
   if (path === "/approve" || path === "/get") {
     const L = await import("./_lib/desk-links.mjs");
@@ -74,6 +102,7 @@ export default async function handler(req, res) {
     if (limited(ip0, "track", 120)) { res.statusCode = 429; res.setHeader("Content-Type", "text/plain"); return res.end("Too many tries. Please wait a few minutes."); }
     return trackPage(req, res);
   }
+  if (req.method === "GET" && (req.query || {}).shop) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json({ templates: await D.shopList().catch(() => []), cats: D.TEMPLATE_CATS }); }
   if (req.method === "GET" && (req.query || {}).again) return res.status(200).json(await againOrder(String(req.query.again)));
   if (req.method === "GET") { res.setHeader("Cache-Control", "public, max-age=60"); const [gallery, reviews, st] = await Promise.all([listGallery().catch(() => []), listReviews().catch(() => []), getSettings().catch(() => ({}))]); const google = { review: /^https:\/\//.test(st.google_review || "") ? st.google_review : "", maps: /^https:\/\//.test(st.google_maps || "") ? st.google_maps : "" }; const catalog = await import("./_lib/catalog.mjs").then((m) => m.publicCatalog()).catch(() => null); return res.status(200).json({ visible, catalog, gallery, reviews, google, pages: { design: QUICK_SERVICES.some((x) => x.page === "design" && visible.includes(x.key)), services: QUICK_SERVICES.some((x) => x.page === "services" && visible.includes(x.key)) } }); }
   if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
@@ -114,6 +143,13 @@ export default async function handler(req, res) {
       const c = await C.checkCode(body.code, { svcKey: o.svc.key, subtotal: o.total, contact: str(body.contact, 120) });
       return res.status(200).json({ code: c.code, label: c.label, subtotal: o.total, discount: c.discount, total: o.total - c.discount });
     } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
+  // 🛍 Buy a template: an order paid in full on the payment page; the clean file unlocks only after payment.
+  if (body.action === "template_buy") {
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "tpl-buy", 10, 3600000)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
+    if (str(body.contact, 120) && !validContact(str(body.contact, 120))) return res.status(400).json({ error: "Please check your WhatsApp number." });
+    try { const D = await import("./_lib/downloads.mjs"); const o = await D.buyTemplate(body); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay }); }
+    catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   if (rateLimited(ip)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
 

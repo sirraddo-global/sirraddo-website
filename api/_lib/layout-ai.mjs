@@ -34,7 +34,7 @@ Rules for a professional result:
 - Use the customer's own words EXACTLY for the business name, phone numbers, prices, dates, times and addresses. Never invent a price, phone number, address or date. You may shorten or polish the other wording, and write a short headline from what they want.
 - Clear hierarchy: one big headline, then the offer or key detail, then contact. Keep 5-7% margins; nothing outside the page. Text boxes must not overlap each other.
 - At most 2 fonts per design, from: ${Object.entries(LAYOUT_FONTS).map(([f, x]) => `${f} (${x.note}; weights ${x.w.join("/")})`).join("; ")}.
-- Strong contrast: light text on dark areas, dark text on light areas. Put small text on a solid box if it sits over a photo spot.
+- Strong contrast is a MUST: every word must be easy to read on what is directly behind it. Light text only on dark areas, dark text only on light or bright areas (gold, yellow, cream, white are LIGHT: use dark text on them). Never white or pale text on gold/yellow. Small text needs even more contrast. Put text on a solid box if it sits over a photo spot. Avoid faint see-through boxes behind text.
 - Use the customer's colours if given, otherwise colours that suit the business. 2-3 main colours plus white/black.
 - Text that sits on a photo spot needs a box behind it. Use "photo" parts for pictures (the editor puts the customer's photos in them, in order: photo 1, 2...); use "logo" for the logo spot if they have a logo. Do not draw pictures with shapes.
 - Each option must differ in layout (e.g. big photo top, split, framed, bold type poster), not only colour.
@@ -107,7 +107,60 @@ export function layoutToEditor(d, W, H, photos = [], logo = null) {
         shadow: p.shadow ? { color: "rgba(0,0,0,0.45)", blur: size * 0.18, offsetX: size * 0.03, offsetY: size * 0.05 } : null, ...common(p) });
     }
   }
+  fixContrast(objects, background, W);
   return { version: "6.9.1", background, objects };
+}
+
+// ---------- Readable words: every text is checked against what sits behind it ----------
+const rgb = (c) => {
+  c = String(c || "");
+  let m = /^#([0-9a-f]{6})$/i.exec(c); if (m) return [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4), 16), 1];
+  m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+))?\)$/i.exec(c); if (m) return [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]];
+  return null;
+};
+const toHex = (c) => "#" + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, "0")).join("").toUpperCase();
+const lumOf = (c) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+export const contrast = (a, b) => { const x = lumOf(a), y = lumOf(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+// The colour under a point: the top shape that covers it (see-through shapes mixed with what's beneath).
+function colourAt(objects, upTo, x, y, background) {
+  for (let i = upTo - 1; i >= 0; i--) {
+    const o = objects[i];
+    if (o.type === "Textbox" || o.name === "Line") continue;
+    let inside = false;
+    if (o.type === "Rect") inside = x >= o.left && x <= o.left + o.width && y >= o.top && y <= o.top + o.height;
+    else if (o.type === "Circle") inside = Math.hypot(x - o.left, y - o.top) <= o.radius;
+    else if (o.type === "Polygon") inside = Math.hypot(x - o.left, y - o.top) <= Math.max(...o.points.map((p) => Math.hypot(p.x, p.y))) * 0.9;
+    if (!inside) continue;
+    if (o.slot) return o.name === "Logo spot" ? colourAt(objects, i, x, y, background) : null; // a photo: unknown, needs a box
+    let c = o.fill && typeof o.fill === "object" ? (() => { const a = rgb(o.fill.colorStops[0].color), b = rgb(o.fill.colorStops[1].color); return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1]; })() : rgb(o.fill);
+    if (!c) continue;
+    const alpha = c[3] * (o.opacity ?? 1);
+    if (alpha >= 0.98) return c;
+    const under = colourAt(objects, i, x, y, background);
+    if (!under) return null;
+    return [0, 1, 2].map((k) => c[k] * alpha + under[k] * (1 - alpha)).concat(1);
+  }
+  return rgb(background) || [255, 255, 255, 1];
+}
+export function fixContrast(objects, background, W) {
+  const palette = [...new Set(objects.flatMap((o) => [typeof o.fill === "string" ? o.fill : null, o.type === "Textbox" ? null : o.stroke]).filter((c) => rgb(c) && rgb(c)[3] === 1).map((c) => toHex(rgb(c))))];
+  objects.forEach((t, i) => {
+    if (t.type !== "Textbox") return;
+    const lines = String(t.text).split("\n").length, h = t.fontSize * (t.lineHeight || 1.1) * 1.13 * lines;
+    const pts = [[t.left + t.width / 2, t.top + h / 2], [t.left + t.width * 0.2, t.top + h / 2], [t.left + t.width * 0.8, t.top + h / 2]];
+    const bgs = pts.map(([x, y]) => colourAt(objects, i, x, y, background));
+    if (bgs.some((b) => !b)) return; // over a photo: the prompt asks for a box there
+    const fg = rgb(t.fill); if (!fg) return;
+    const need = t.fontSize >= W * 0.045 || (t.fontSize >= W * 0.03 && Number(t.fontWeight) >= 700) ? 3.2 : 4.5;
+    const worst = (c) => Math.min(...bgs.map((b) => contrast(c, b)));
+    if (worst(fg) >= need) return;
+    // Prefer the design's own colours, then near-black / white: the most readable one that passes.
+    const choices = [...palette, "#111111", "#FFFFFF"].map((c) => ({ c, r: worst(rgb(c)) }));
+    const ok = choices.filter((x) => x.r >= need);
+    const pick = (ok.length ? ok.filter((x) => palette.includes(x.c)).sort((a, b) => b.r - a.r)[0] || ok.sort((a, b) => b.r - a.r)[0] : choices.sort((a, b) => b.r - a.r)[0]).c;
+    t.fill = pick;
+    if (t.stroke && contrast(rgb(t.stroke) || [0, 0, 0, 1], rgb(pick)) < 1.5) { t.stroke = null; t.strokeWidth = 0; }
+  });
 }
 
 // Phone numbers and naira amounts the customer typed that the draft left out (so staff can add them).

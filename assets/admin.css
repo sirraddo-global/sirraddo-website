@@ -564,3 +564,15 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-chat textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line, #C8D0DC); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
 .ed-chat-log { display: grid; gap: 8px; max-height: 38vh; overflow: auto; }
 .ed-sheet:has(.ed-chat) { width: min(520px, calc(100% - 24px)); }
+.ed-chat-minbtn { margin-left: auto; margin-right: 6px; }
+.ed-chat-min .ed-chat-more { display: none !important; }
+@media (max-width: 800px) {
+  /* The chat docks at the bottom; the design fits in the space above it. */
+  .ed-sheet--chat { position: fixed; left: 0; right: 0; bottom: 0; top: auto; width: 100% !important; max-height: 48vh; border-radius: 16px 16px 0 0; padding: 10px 12px; box-sizing: border-box; }
+  .ed-chat-min .ed-sheet--chat { max-height: 30vh; }
+  .ed-sheet--chat .ed-chat-log { max-height: 18vh; }
+  .ed-sheet--chat .ed-chat textarea { min-height: 0; }
+  .ed-sheet--chat .ed-chat > .admin-hint:first-child { display: none; }
+  .ed-chatting .ed-main { padding-bottom: 50vh; }
+  .ed-chatting .ed-stage { height: auto; }
+}

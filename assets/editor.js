@@ -524,7 +524,7 @@
     function busy(msg) { if (!canvas) { box.textContent = ''; box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: msg })); } else status(msg); }
 
     // ----- The work screen -----
-    var titleInput, stage, holder, panel, refBox, linkSel, zoomLabel, fileInput, refInput;
+    var titleInput, stage, holder, panel, refBox, linkSel, zoomLabel, fileInput, refInput, scrollBtn;
     function build(sizeKey, w, h) {
       var z = SIZES[sizeKey] || { w: w, h: h, label: w + ' × ' + h };
       S.size = sizeKey || 'custom'; S.W = z.w; S.H = z.h;
@@ -564,12 +564,13 @@
         el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '−', 'aria-label': 'Zoom out', onclick: function () { zoom(S.zoom / 1.25); } }),
         el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Fit', onclick: fit }),
         el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '＋', 'aria-label': 'Zoom in', onclick: function () { zoom(S.zoom * 1.25); } }),
+        scrollBtn = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✋ Scroll', title: 'Scroll mode: touching the design scrolls the page and moves nothing', onclick: function () { scrollMode(!S.scroll); } }),
         zoomLabel, el('span', { class: 'ed-status', role: 'status', 'aria-live': 'polite' })
       ]);
       box.appendChild(top); box.appendChild(tools);
       box.appendChild(el('div', { class: 'ed-main' }, [el('div', { class: 'ed-center' }, [refBox, stage, zoomBar]), panel]));
       var cnv = el('canvas'); holder.appendChild(cnv);
-      canvas = new fabric.Canvas(cnv, { preserveObjectStacking: true, backgroundColor: '#FFFFFF', enableRetinaScaling: true, fireRightClick: false, selectionKey: 'shiftKey' });
+      canvas = new fabric.Canvas(cnv, { preserveObjectStacking: true, backgroundColor: '#FFFFFF', enableRetinaScaling: true, fireRightClick: false, selectionKey: 'shiftKey', allowTouchScrolling: true });
       canvas.on('object:added', changed); canvas.on('object:removed', changed); canvas.on('object:modified', changed);
       canvas.on('text:changed', function () { changed(); props(); });
       canvas.on('selection:created', props); canvas.on('selection:updated', props); canvas.on('selection:cleared', props);
@@ -578,7 +579,8 @@
     }
     function fit() {
       if (!canvas || !stage) return;
-      var aw = Math.max(200, stage.clientWidth - 16), ah = Math.max(220, (window.innerWidth < 800 ? window.innerHeight * 0.55 : stage.clientHeight) - 16);
+      var phone = window.innerWidth < 800, chatting = phone && box.classList.contains('ed-chatting');
+      var aw = Math.max(200, stage.clientWidth - 16), ah = Math.max(160, (chatting ? window.innerHeight * (box.classList.contains('ed-chat-min') ? 0.5 : 0.34) : phone ? window.innerHeight * 0.55 : stage.clientHeight) - 16);
       zoom(Math.min(aw / S.W, ah / S.H));
     }
     function zoom(z) {
@@ -788,7 +790,15 @@
       S.chat = S.chat || [];
       var body = el('div', { class: 'ed-chat' });
       sheet('💬 Change with chat', body);
-      var log = el('div', { class: 'ed-chat-log' });
+      sheetEl.classList.add('ed-sheet--chat');
+      box.classList.add('ed-chatting');
+      if (window.innerWidth < 800 && !S.scroll) { S.autoScroll = true; scrollMode(true); }
+      var minBtn = el('button', { class: 'admin-btn admin-btn--small ed-chat-minbtn', type: 'button', text: '▾ Minimise', onclick: function () {
+        var on = !box.classList.contains('ed-chat-min'); box.classList.toggle('ed-chat-min', on); minBtn.textContent = on ? '▴ Show chat' : '▾ Minimise'; setTimeout(fit, 0);
+      } });
+      var top = sheetEl.querySelector('.ed-ref-top'); top.insertBefore(minBtn, top.lastChild);
+      setTimeout(fit, 0);
+      var log = el('div', { class: 'ed-chat-log ed-chat-more' });
       var input = el('textarea', { rows: '3', maxlength: '3000', placeholder: 'e.g. make the headline bigger and gold · move the phone number to the top · use green instead of blue · make it look more modern' });
       var fb = el('input', { type: 'checkbox' });
       var ref = null, refChip = el('div', { class: 'asst-files' });
@@ -798,7 +808,7 @@
       } });
       var send = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Change it' });
       var usage = el('span', { class: 'admin-meta' });
-      var vbox = el('div', { class: 'ed-chat-versions' });
+      var vbox = el('div', { class: 'ed-chat-versions ed-chat-more' });
       function drawVersions() {
         vbox.textContent = '';
         var vs = S.versions || [];
@@ -850,10 +860,10 @@
           });
         }).catch(function (er) { e.busy = false; e.error = er.message; drawLog(); }).then(function () { send.disabled = false; });
       };
-      [el('p', { class: 'admin-hint', text: 'Say what to change in plain words, or paste the customer\'s message. Tap a part first to change just that one ("make this bigger"). Every change is a version: ↶ undoes it, or restore any version below. Nothing is sent to the customer.' }),
+      [el('p', { class: 'admin-hint ed-chat-more', text: 'Say what to change in plain words, or paste the customer\'s message. Tap a part first to change just that one ("make this bigger"). Every change is a version: ↶ undoes it, or restore any version below. Nothing is sent to the customer.' }),
         log, input, refChip, pick,
-        el('label', { class: 'admin-check' }, [fb, ' This is the customer\'s message (turn their feedback into changes)']),
-        el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference picture', onclick: function () { pick.click(); } }), usage]),
+        el('label', { class: 'admin-check ed-chat-more' }, [fb, ' This is the customer\'s message (turn their feedback into changes)']),
+        el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn ed-chat-more', type: 'button', text: '🖼 Reference picture', onclick: function () { pick.click(); } }), usage]),
         vbox].forEach(function (x) { body.appendChild(x); });
       drawLog(); drawVersions();
     }
@@ -876,7 +886,21 @@
       sheetEl = el('div', { class: 'ed-sheet', role: 'dialog', 'aria-label': title }, [el('div', { class: 'ed-ref-top' }, [el('b', { text: title }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Close', onclick: closeSheet })]), content]);
       box.appendChild(sheetEl);
     }
-    function closeSheet() { if (sheetEl && sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl); sheetEl = null; }
+    function closeSheet() {
+      var wasChat = box.classList.contains('ed-chatting');
+      if (sheetEl && sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl); sheetEl = null;
+      if (wasChat) { box.classList.remove('ed-chatting', 'ed-chat-min'); if (S.autoScroll) { S.autoScroll = false; scrollMode(false); } setTimeout(fit, 0); }
+    }
+    // Scroll mode (phones): touches scroll the page and select nothing, so looking around never drags a part.
+    function scrollMode(on) {
+      S.scroll = !!on;
+      if (!canvas) return;
+      canvas.skipTargetFind = S.scroll; canvas.selection = !S.scroll;
+      if (S.scroll) { canvas.discardActiveObject(); canvas.requestRenderAll(); props(); }
+      if (canvas.upperCanvasEl) canvas.upperCanvasEl.style.touchAction = S.scroll ? 'pan-x pan-y' : 'none';
+      if (canvas.wrapperEl) canvas.wrapperEl.style.touchAction = S.scroll ? 'pan-x pan-y' : 'none';
+      if (scrollBtn) { scrollBtn.textContent = S.scroll ? '✏️ Edit' : '✋ Scroll'; scrollBtn.setAttribute('aria-pressed', S.scroll ? 'true' : 'false'); }
+    }
 
     // ----- Properties of what is selected (or of the page) -----
     function field(label, input) { return el('label', { class: 'st-field' }, [label, input]); }

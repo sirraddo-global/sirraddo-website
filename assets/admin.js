@@ -657,6 +657,84 @@
     return box;
   }
 
+  // 💬 Quick replies: your own templates, filled in with the order's details; one tap opens WhatsApp.
+  function loadReplies() {
+    if (state.replies) return Promise.resolve(state.replies);
+    return api('POST', { action: 'desk_replies' }).then(function (j) { state.replies = j.replies; state.repliesDefault = j.defaults; return j.replies; });
+  }
+  function fillReply(text, r) {
+    var D = r.desk || {}, origin = location.origin;
+    var vals = { name: String(r.name || '').split(' ')[0], full_name: r.name || '', service: r.interest || '', business: r.business || '', ref: 'SGL-' + String(r.id).padStart(4, '0'),
+      track_link: r.doc_token ? origin + '/track?t=' + r.doc_token : '', approve_link: r.approve_token ? origin + '/approve?t=' + r.approve_token : '', download_link: r.deliver_token ? origin + '/get?t=' + r.deliver_token : '',
+      balance: naira(balance(r) || 0), missing: (r.missing || []).map(function (x) { return '• ' + x.label; }).join('\n'), deadline: r.deliver_by ? niceDay(r.deliver_by) : '' };
+    return String(text).replace(/\{(\w+)\}/g, function (m, k) { return k in vals ? vals[k] : m; });
+  }
+  function quickReplyRow(r, prefer) {
+    var num = waNumber(r.contact), row = el('div', { class: 'admin-actions quick-reply' }, [el('span', { class: 'admin-meta', text: 'Loading replies…' })]);
+    if (!num) { row.textContent = ''; return row; }
+    loadReplies().then(function (list) {
+      row.textContent = '';
+      var sel = el('select', { 'aria-label': 'Quick reply for ' + r.name }, list.map(function (x) { var o = el('option', { value: x.id, text: x.label }); if (x.id === prefer) o.selected = true; return o; }));
+      var a = el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', text: 'Send' });
+      function upd() { var t = list.filter(function (x) { return x.id === sel.value; })[0]; a.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(fillReply(t ? t.text : '', r)); }
+      sel.addEventListener('change', upd); upd();
+      a.addEventListener('click', function () { var t = list.filter(function (x) { return x.id === sel.value; })[0]; var kind = sel.value === 'remind' ? 'remind' : sel.value === 'review' ? 'review' : sel.value === 'missing' ? 'missing' : 'reply';
+        api('POST', { action: 'desk_note', id: r.id, kind: kind, text: 'WhatsApp: ' + (t ? t.label : '') }).then(function (j) { if (j.row) replaceRequest(j.row); }).catch(function () {}); });
+      row.appendChild(el('span', { class: 'admin-meta', text: '💬' })); row.appendChild(sel); row.appendChild(a);
+    }).catch(function () { row.textContent = ''; });
+    return row;
+  }
+  function quickRepliesCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: 'Quick replies' }), el('p', { class: 'admin-intro', text: 'Your WhatsApp templates for orders (on the Orders board and each order). You can use {name}, {full_name}, {service}, {business}, {ref}, {track_link}, {approve_link}, {download_link}, {balance}, {missing} and {deadline}.' })]);
+    var list = el('div'); card.appendChild(list);
+    function draw(items) {
+      list.textContent = '';
+      var rows = items.map(function (x) { return { id: x.id, label: el('input', { value: x.label, maxlength: '50', 'aria-label': 'Name' }), text: el('textarea', { rows: '3', maxlength: '1200', 'aria-label': 'Message' }, []) , v: x.text }; });
+      rows.forEach(function (R, i) { R.text.value = R.v;
+        list.appendChild(el('details', { class: 'admin-fold' }, [el('summary', null, [el('span', { class: 'admin-fold-title', text: R.label.value || 'New reply' })]), field('Name', R.label), field('Message', R.text),
+          el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: 'Delete', onclick: function () { if (!window.confirm('Delete this quick reply?')) return; items.splice(i, 1); save(items); } })])); });
+      list.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ Add a reply', onclick: function () { items.push({ id: '', label: 'New reply', text: 'Hello {name}, ' }); draw(items); list.lastChild.previousSibling.open = true; } }),
+        el('button', { class: 'btn btn--navy', type: 'button', text: 'Save replies', onclick: function () { save(rows.map(function (R) { return { id: R.id, label: R.label.value, text: R.text.value }; }).concat(items.slice(rows.length))); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Put back the standard ones', onclick: function () { if (window.confirm('Replace your quick replies with the standard set?')) save(state.repliesDefault || []); } })]));
+    }
+    function save(items) { api('POST', { action: 'desk_replies_save', replies: items }).then(function (j) { state.replies = j.replies; flash('Quick replies saved'); draw(j.replies.slice()); }).catch(fail); }
+    state.replies = null; loadReplies().then(function (l) { draw(l.slice()); }).catch(fail);
+    return card;
+  }
+  // Missing items and the saved brand, inside the order folder.
+  function missingBlock(r) {
+    var box = el('div', { class: 'desk-files' }), miss = r.missing || [], num = waNumber(r.contact);
+    box.appendChild(el('b', { text: miss.length ? '🧩 Still missing (' + miss.length + ')' : '🧩 Nothing missing ✓' }));
+    if (!miss.length) return box;
+    box.appendChild(el('div', { class: 'admin-actions' }, miss.map(function (m) {
+      return el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✓ ' + m.label, title: 'Tap when they have sent it', onclick: function (e) {
+        e.currentTarget.disabled = true; api('POST', { action: 'desk_have', id: r.id, key: m.key }).then(function (j) { j.row.missing = j.missing; replaceRequest(j.row); state.deskOpen = r.id; render(); }).catch(fail);
+      } });
+    })));
+    var text = 'Hello ' + String(r.name).split(' ')[0] + ', thank you for your ' + r.interest + ' order! To finish it, we still need:\n' + miss.map(function (m) { return '• ' + m.label; }).join('\n') + '\nPlease send them here on WhatsApp. Thank you!';
+    if (num) box.appendChild(el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(text), target: '_blank', rel: 'noopener', text: '📨 Send one reminder listing these', onclick: function () {
+      api('POST', { action: 'desk_note', id: r.id, kind: 'missing', text: 'Missing-items reminder sent: ' + miss.map(function (m) { return m.label; }).join(', ') }).then(function (j) { replaceRequest(j.row); }).catch(function () {});
+    } }));
+    if ((r.desk || {}).missing_sent) box.appendChild(el('p', { class: 'admin-meta', text: 'Last reminder: ' + when(r.desk.missing_sent) }));
+    return box;
+  }
+  function brandBlock(r) {
+    var box = el('div', { class: 'desk-files' }, [el('b', { text: '🎨 Saved brand' })]), out = el('div'); box.appendChild(out);
+    state.brands = state.brands || {};
+    function draw(b) {
+      out.textContent = ''; state.brands[r.id] = b || null;
+      if (!b) out.appendChild(el('p', { class: 'admin-meta', text: 'Nothing saved for this customer yet.' }));
+      else out.appendChild(el('div', { class: 'desk-file' }, [b.logo ? el('img', { src: b.logo, alt: 'Logo' }) : el('span', { class: 'desk-ico', text: '🏷' }),
+        el('span', { class: 'desk-name', text: [b.business, b.colours, b.fonts, b.phone].filter(Boolean).join(' · ') || '(no details)' })]));
+      var fonts = el('input', { value: (b && b.fonts) || '', placeholder: 'Fonts, e.g. Playfair Display, Poppins', maxlength: '120' });
+      out.appendChild(el('div', { class: 'admin-actions' }, [fonts,
+        el('button', { class: 'admin-btn', type: 'button', text: 'Save from this order', onclick: function () { api('POST', { action: 'desk_brand', id: r.id, from_order: true, brand: { fonts: fonts.value } }).then(function (j) { flash('Brand saved: their next orders start with it'); draw(j.brand); }).catch(fail); } })]));
+    }
+    api('POST', { action: 'desk_info', id: r.id }).then(function (j) { draw(j.brand); }).catch(function () { out.textContent = ''; });
+    return box;
+  }
+
   // 📁 The order's folder (what they sent, designs for approval, final files), the approval link and the download link.
   function deskBlock(r) {
     var box = el('details', { class: 'admin-fold desk-block' });
@@ -698,6 +776,9 @@
     box.appendChild(el('div', { class: 'desk-files' }, [el('b', { text: 'What the customer sent (' + mine.length + ')' })].concat(mine.length ? mine.map(function (f) {
       return el('div', { class: 'desk-file' }, [el('span', { class: 'desk-ico', text: '📎' }), el('span', { class: 'desk-name', text: f.name }), el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' })]);
     }) : [el('p', { class: 'admin-meta', text: 'Nothing uploaded with the order.' })])));
+    box.appendChild(missingBlock(r));
+    box.appendChild(brandBlock(r));
+    box.appendChild(quickReplyRow(r, isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : 'ready'));
     box.appendChild(fileList('design', 'Designs for approval'));
     var num = waNumber(r.contact), first = String(r.name).split(' ')[0];
     box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '👀 Send for approval', onclick: function (e) {
@@ -754,8 +835,18 @@
     for (var i = 0; i < L.length; i++) if (/:\s*$/.test(L[i]) && (i === 0 || L[i - 1] === '') && !/^(ORDER|Extras|Size|Needed by|Colours|Style)/.test(L[i])) { start = i + 1; break; }
     if (start >= 0) for (var j = start; j < L.length; j++) if (/^(Files \(\d|Style samples they like)/.test(L[j])) { end = j; break; }
     var words = start >= 0 ? L.slice(start, end).join('\n').trim() : '';
+    var B = (state.brands || {})[r.id];
+    if (B) { // their saved brand fills what this order doesn't say
+      if (B.logo && !files.some(function (f) { return /logo/i.test(f.name); })) files.unshift({ name: 'Logo (saved brand)', url: B.logo });
+      if (!orderField(details, 'Colours') && B.colours) details += '\nColours: ' + B.colours;
+      if (!orderField(details, 'Phone on design') && B.phone) details += '\nPhone on design: ' + B.phone;
+      if (!orderField(details, 'Business name') && B.business) details += '\nBusiness name: ' + B.business;
+      if (!orderField(details, 'Social handles') && B.socials) details += '\nSocial handles: ' + B.socials;
+      if (!orderField(details, 'Address / area') && B.address) details += '\nAddress / area: ' + B.address;
+      if (B.fonts && !/Fonts:/.test(details)) details += '\nFonts: ' + B.fonts;
+    }
     window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
-      colours: orderField(details, 'Colours'), style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
+      colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
       emailApi: function (images, note) { return api('POST', { action: 'design_send_email', id: r.id, images: images, note: note }); },
@@ -2926,7 +3017,10 @@
       cd ? el('p', { class: 'board-due' + (cd.late ? ' is-late' : cd.soon ? ' is-soon' : ''), text: (cd.late ? '🔴 ' : cd.soon ? '🟠 ' : '🕒 ') + cd.text }) : null,
       (r.desk || {}).waiting ? el('p', { class: 'admin-meta', text: '⏳ Waiting for the customer since ' + when(r.desk.waiting_since) }) : null,
       (r.desk || {}).reply ? el('p', { class: 'admin-callout', text: '💬 ' + r.desk.reply.text }) : null,
+      (r.missing || []).length ? el('p', { class: 'admin-meta board-missing', text: '🧩 Missing: ' + r.missing.map(function (m) { return m.label.replace(/^(Your|The) /, '').toLowerCase(); }).join(', ') }) : null,
+      col === 'delivered' && !(r.desk || {}).review_asked ? el('p', { class: 'admin-meta', text: '⭐ Review not asked yet (customers with an email are asked automatically)' }) : null,
     ]);
+    if (col !== 'delivered' || !(r.desk || {}).review_asked) card.appendChild(quickReplyRow(r, col === 'delivered' ? 'review' : isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : col === 'approval' ? 'ready' : 'logo'));
     var sel = el('select', { 'aria-label': 'Move ' + r.name + ' to' }, BOARD.map(function (b) { var o = el('option', { value: b[0], text: b[1] }); if (b[0] === col) o.selected = true; return o; }));
     sel.addEventListener('change', function () { if (sel.value !== col) moveOrder(r, sel.value, null); });
     var num = waNumber(r.contact);
@@ -4613,7 +4707,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -4643,6 +4737,13 @@
         api('POST', { action: 'settings', settings: values }).then(function (j) { state.settings = j.settings || {}; setError(''); flash('Saved'); }).catch(fail);
       });
       return form;
+    }
+    if (pick === 'orders') {
+      view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
+        f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
+        f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));
+      }, function (v) { return (v.free_revisions && !/^\d{1,2}$/.test(v.free_revisions)) || (v.delivery_days && !/^\d{1,3}$/.test(v.delivery_days)) ? 'Use whole numbers.' : ''; }));
+      view.appendChild(quickRepliesCard());
     }
     if (pick === 'business') view.appendChild(settingsForm('Bank details for invoices', null, function (f, text) {
       f.appendChild(text('bank_name', 'Bank', 'e.g. GTBank'));

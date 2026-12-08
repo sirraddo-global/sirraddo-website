@@ -268,6 +268,8 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
     if (ps.paystackConfigured()) { const s = await ps.syncPayments({ days: 3 }); report.paystackRecovered = s.added.length; if (s.added.length) all.splice(0, all.length, ...(await listRequests(5000))); }
   } catch (e) { console.error("paystack sync failed", e); }
 
+  // Order desk: gentle payment reminders for unpaid design orders (and, with alerts, deadlines in the next 24 hours).
+  try { const { dailyDesk } = await import("./desk-care.mjs"); report.desk = await dailyDesk(all, now); } catch (e) { console.error("order desk daily failed", e); }
   // 1. New in the last day
   const fresh = all.filter((r) => Date.parse(r.created_at) > now.getTime() - 86400000);
   // 2. Follow-ups due

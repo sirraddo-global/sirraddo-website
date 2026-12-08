@@ -551,3 +551,16 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-pics .ed-file img { aspect-ratio: auto; object-fit: contain; }
 .ed-sheet:has(.ed-pics) { width: min(640px, calc(100% - 24px)); }
 .ed-pics .ed-row { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+/* 💬 Change with chat */
+.site-chat { display: grid; gap: 10px; }
+.site-chat-log { display: grid; gap: 12px; }
+.site-chat-item { display: grid; gap: 6px; border: 1px solid var(--line, #E1E6EF); border-radius: 12px; padding: 10px; }
+.site-chat-frame { width: 100%; height: 480px; border: 1px solid var(--line, #E1E6EF); border-radius: 10px; background: #fff; }
+.site-chat-form textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px; border: 1px solid var(--line, #C8D0DC); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
+.site-chat-form { display: grid; gap: 6px; }
+.site-chat-vlist { display: grid; gap: 6px; padding-left: 22px; margin: 0; font-size: 14px; }
+.site-chat-versions h4 { margin: 4px 0; }
+.ed-chat { display: grid; gap: 8px; }
+.ed-chat textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid var(--line, #C8D0DC); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
+.ed-chat-log { display: grid; gap: 8px; max-height: 38vh; overflow: auto; }
+.ed-sheet:has(.ed-chat) { width: min(520px, calc(100% - 24px)); }

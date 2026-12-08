@@ -465,3 +465,30 @@ export async function answerChangePreview(token, action, text) {
   }
   return { message: "Thank you! We've got your note and will send you an updated preview." };
 }
+
+// ---------- Versions (Change with chat): every applied change is a version; go back to any of them ----------
+// Version 0 is the website before the first AI change; version N is the website after the Nth applied change.
+export async function listVersions(id) {
+  await ensureSchema();
+  const rows = await q(`SELECT id, body, plan->>'applied_at' AS at, plan->>'applied_by' AS by, plan->'lines' AS lines FROM change_requests
+    WHERE request_id = $1 AND plan ? 'before' AND plan ? 'applied_at' ORDER BY plan->>'applied_at' ASC`, [id]);
+  return rows.map((r, i) => ({ n: i + 1, change_id: r.id, at: r.at, by: r.by, said: String(r.body || "").replace(/^💬 (Owner|Customer feedback): /, "").slice(0, 200), lines: (r.lines || []).slice(0, 8) }));
+}
+// Puts the website back to version n (0 = before any AI change): later changes are undone, newest first.
+export async function restoreVersion(id, n) {
+  const vs = await listVersions(id);
+  n = Math.max(0, Math.min(vs.length, Math.round(Number(n))));
+  const later = vs.slice(n);
+  if (!later.length) throw new Error("That is already the current version.");
+  const first = await loadChange(id, later[0].change_id);
+  const b = first.plan.before;
+  await q(`UPDATE customer_requests SET brief = $1::jsonb, brief_files = $2::jsonb, draft_md = $3, updated_at = now() WHERE id = $4`,
+    [JSON.stringify(b.brief || {}), JSON.stringify(b.brief_files || {}), b.draft_md, id]);
+  for (const v of later) {
+    const c = await loadChange(id, v.change_id);
+    const { before, applied_at, results, ...rest } = c.plan;
+    await q(`UPDATE change_requests SET plan = $1::jsonb WHERE id = $2`, [JSON.stringify({ ...rest, undone_at: new Date().toISOString(), undone_to: n }), c.id]);
+  }
+  const live = await republish(id, await loadRow(id));
+  return { live, versions: await listVersions(id) };
+}

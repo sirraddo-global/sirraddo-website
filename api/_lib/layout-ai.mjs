@@ -55,7 +55,7 @@ Parts are drawn in order (first = at the back). Use "\\n" for a line break in te
 Reply with ONLY JSON: {"designs":[{"name":"short name of the idea","background":"#hex" or {"from":"#hex","to":"#hex","angle":90},"parts":[...]}]}`;
 
 // One option → the editor's JSON (Fabric.js 6). Photo and logo spots become placeholders the editor fills.
-export function layoutToEditor(d, W, H, photos = [], logo = null) {
+export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
   const objects = [];
   const px = (v) => (num(v, -10, 110, 0) / 100) * W, py = (v) => (num(v, -10, 110, 0) / 100) * H;
   const pw = (v, lo = 0.2) => (num(v, lo, 120, 10) / 100) * W, ph = (v, lo = 0.2) => (num(v, lo, 120, 10) / 100) * H;
@@ -112,8 +112,7 @@ export function layoutToEditor(d, W, H, photos = [], logo = null) {
         shadow: p.shadow ? { color: "rgba(0,0,0,0.35)", blur: size * 0.08, offsetX: 0, offsetY: size * 0.03 } : null, ...common(p) });
     }
   }
-  fixShapes(objects, background, W, H);
-  fixContrast(objects, background, W);
+  if (opts.fix !== false) { fixShapes(objects, background, W, H); fixContrast(objects, background, W); }
   tidyShadows(objects);
   return { version: "6.9.1", background, objects };
 }

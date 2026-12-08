@@ -127,7 +127,7 @@
     var wrap = el('div', { class: 'st-wrap ed-wrap', role: 'dialog', 'aria-label': 'Design editor' });
     var box = el('div', { class: 'st-box ed-box' });
     wrap.appendChild(box); document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
-    var S = { id: null, size: null, W: 0, H: 0, title: '', dirty: false, requestId: o.order ? o.order.id : null, source: 'editor' };
+    var S = { id: null, size: null, W: 0, H: 0, title: '', dirty: false, versions: [], chat: [], requestId: o.order ? o.order.id : null, source: 'editor' };
     var canvas = null, hist = [], redo = [], quiet = false, saveTimer = null, ref = null;
     function close() {
       if (S.dirty && !confirm('You have changes that are not saved. Close anyway?')) return;
@@ -156,7 +156,7 @@
     // ----- Home: pick a size, a start, or a saved design -----
     function home() {
       if (canvas) { canvas.dispose(); canvas = null; }
-      S.id = null; S.title = ''; S.source = 'editor'; S.dirty = false; S.requestId = o.order ? o.order.id : null; ref = null;
+      S.id = null; S.title = ''; S.source = 'editor'; S.versions = []; S.chat = []; S.dirty = false; S.requestId = o.order ? o.order.id : null; ref = null;
       box.textContent = '';
       var top = el('div', { class: 'st-top' }, [el('h2', { style: 'margin:0', text: '🖌️ Design editor' + (o.order ? ' · ' + o.order.name : '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]);
       var body = el('div', { class: 'ed-home' });
@@ -512,7 +512,7 @@
       busy('Opening…');
       api({ action: 'editor_get', design_id: id }).then(function (j) {
         var d = j.design; build(d.size in SIZES ? d.size : null, d.width, d.height);
-        S.id = d.id; S.title = d.title; S.requestId = d.request_id || S.requestId; S.source = d.source; titleInput.value = d.title; if (linkSel) linkSel.value = S.requestId ? String(S.requestId) : '';
+        S.id = d.id; S.title = d.title; S.versions = d.versions || []; S.requestId = d.request_id || S.requestId; S.source = d.source; titleInput.value = d.title; if (linkSel) linkSel.value = S.requestId ? String(S.requestId) : '';
         return load(d.data).then(function () { snapshot(true); S.dirty = false; mark(); });
       }).catch(function (e) { status(e.message, true); });
     }
@@ -551,6 +551,7 @@
         el('button', { class: 'admin-btn', type: 'button', text: '＋ Picture / logo', onclick: function () { fileInput.click(); } }),
         od && (od.photos || []).length ? el('button', { class: 'admin-btn', type: 'button', text: '📎 Order files', onclick: orderFiles }) : null,
         el('button', { class: 'admin-btn', type: 'button', text: '🧑🏾 AI picture', onclick: aiPictures }),
+        el('button', { class: 'admin-btn', type: 'button', text: '💬 Change with chat', onclick: chatPanel }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
         fileInput, refInput
       ]);
@@ -705,6 +706,156 @@
         body.appendChild(el('h4', { text: 'Recent AI pictures' }));
         var recent = el('div', { class: 'ed-files' }); j.pictures.forEach(function (pic) { recent.appendChild(card(pic)); }); body.appendChild(recent);
       }
+    }
+    // ----- 💬 Change with chat: say what to change (or paste the customer's message); the AI edits the layout -----
+    // Every chat change is kept as a version (saved with the design): Undo (↶) or "Restore" any version.
+    function partsForChat() {
+      return canvas.getObjects().map(function (o) {
+        var b = o.getBoundingRect(), pc = function (v, t) { return Math.round(v / t * 1000) / 10; };
+        var p = { kind: isText(o) ? 'text' : o instanceof fabric.FabricImage ? (o.ai ? 'AI picture' : 'photo') : o instanceof fabric.Line ? 'line' : o instanceof fabric.Circle ? 'circle' : o instanceof fabric.Polygon ? 'badge' : o instanceof fabric.Group ? 'group' : 'box',
+          name: o.name || undefined, x: pc(b.left, S.W), y: pc(b.top, S.H), w: pc(b.width, S.W), h: pc(b.height, S.H) };
+        if (isText(o)) Object.assign(p, { text: String(o.text).slice(0, 300), font: fam(o.fontFamily), size: pc(o.fontSize * (o.scaleY || 1), S.W), weight: String(o.fontWeight), color: typeof o.fill === 'string' ? o.fill : undefined, align: o.textAlign });
+        else if (o instanceof fabric.Line) p.color = o.stroke;
+        else if (!(o instanceof fabric.FabricImage)) p.color = typeof o.fill === 'string' ? o.fill : 'gradient';
+        if (o instanceof fabric.FabricImage) p.src = o.getSrc ? o.getSrc() : undefined;
+        if (o.angle) p.angle = Math.round(o.angle);
+        if (o.opacity != null && o.opacity < 1) p.opacity = o.opacity;
+        if (o.locked) p.locked = true;
+        return p;
+      });
+    }
+    function applyOps(ops) {
+      var objs = canvas.getObjects(), done = [], pics = [];
+      quiet = true;
+      var pending = [];
+      ops.forEach(function (op) {
+        var o = op.i != null ? objs[op.i] : null;
+        if (op.op === 'set' && o) {
+          if (op.text !== undefined && isText(o)) o.set('text', op.text);
+          if (op.font && isText(o)) o.set('fontFamily', op.font);
+          if (op.weight && isText(o)) o.set('fontWeight', op.weight);
+          if (op.size !== undefined && isText(o)) o.set('fontSize', op.size / 100 * S.W / (o.scaleY || 1));
+          if (op.align && isText(o)) o.set('textAlign', op.align);
+          if (op.color) { if (o instanceof fabric.Line) o.set('stroke', op.color); else if (!(o instanceof fabric.FabricImage)) o.set('fill', op.color); }
+          if (op.stroke) o.set('stroke', op.stroke);
+          if (op.strokeWidth !== undefined) o.set('strokeWidth', op.strokeWidth / 100 * S.W);
+          if (op.spacing !== undefined && isText(o)) o.set('charSpacing', op.spacing);
+          if (op.lineHeight !== undefined && isText(o)) o.set('lineHeight', op.lineHeight);
+          if (op.opacity !== undefined) o.set('opacity', op.opacity);
+          if (op.shadow !== undefined && isText(o)) o.set('shadow', op.shadow ? new fabric.Shadow({ color: 'rgba(0,0,0,.35)', blur: o.fontSize * 0.08, offsetX: 0, offsetY: o.fontSize * 0.03 }) : null);
+          if (op.angle !== undefined) o.rotate(op.angle);
+          if (o.initDimensions) o.initDimensions();
+          o.setCoords();
+          var b = o.getBoundingRect();
+          if (op.w !== undefined || op.h !== undefined) {
+            var tw = op.w !== undefined ? op.w / 100 * S.W : null, th = op.h !== undefined ? op.h / 100 * S.H : null;
+            if (o instanceof fabric.Textbox && tw) { o.set('width', tw / (o.scaleX || 1)); o.initDimensions(); }
+            else {
+              var kx = tw ? tw / b.width : null, ky = th ? th / b.height : null;
+              if (o instanceof fabric.Circle || o instanceof fabric.Polygon || o instanceof fabric.FabricImage || isText(o)) { var k = kx && ky ? Math.min(kx, ky) : kx || ky; o.set({ scaleX: o.scaleX * k, scaleY: o.scaleY * k }); }
+              else { if (kx) o.set('scaleX', o.scaleX * kx); if (ky) o.set('scaleY', o.scaleY * ky); }
+            }
+            o.setCoords(); b = o.getBoundingRect();
+          }
+          if (op.x !== undefined || op.y !== undefined) {
+            var dx = op.x !== undefined ? op.x / 100 * S.W - b.left : 0, dy = op.y !== undefined ? op.y / 100 * S.H - b.top : 0;
+            o.set({ left: o.left + dx, top: o.top + dy }); o.setCoords();
+          }
+          done.push(o);
+        } else if (op.op === 'add' && op.object) {
+          pending.push(fabric.util.enlivenObjects([op.object]).then(function (list) { list.forEach(function (x) { canvas.add(x); }); }));
+        } else if (op.op === 'remove' && o) { canvas.remove(o); }
+        else if (op.op === 'layer' && o) { if (op.to === 'back') canvas.sendObjectToBack(o); else canvas.bringObjectToFront(o); }
+        else if (op.op === 'background') canvas.backgroundColor = op.color;
+        else if (op.op === 'picture' && o) pics.push({ o: o, op: op });
+      });
+      return Promise.all(pending).then(function () { quiet = false; canvas.requestRenderAll(); changed(); props(); return pics; });
+    }
+    function addVersion(label) {
+      S.versions = (S.versions || []).concat([{ label: String(label).slice(0, 160), at: new Date().toISOString(), data: json() }]).slice(-15);
+    }
+    // A new version of an AI picture replaces it at the same place and size.
+    function swapPicture(o, url) {
+      return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
+        if (canvas.getObjects().indexOf(o) < 0) throw new Error('That picture was removed.');
+        var w = o.getScaledWidth(), h = o.getScaledHeight(), k = Math.max(w / img.width, h / img.height), ctr = o.getCenterPoint();
+        img.set({ scaleX: k, scaleY: k, angle: o.angle, opacity: o.opacity, clipPath: o.clipPath, name: 'AI picture', ai: true, flipX: o.flipX, flipY: o.flipY });
+        img.setPositionByOrigin(ctr, 'center', 'center');
+        var i = canvas.getObjects().indexOf(o); canvas.remove(o); canvas.insertAt(i, img); img.setCoords(); canvas.requestRenderAll(); changed();
+      });
+    }
+    function chatPanel() {
+      S.chat = S.chat || [];
+      var body = el('div', { class: 'ed-chat' });
+      sheet('💬 Change with chat', body);
+      var log = el('div', { class: 'ed-chat-log' });
+      var input = el('textarea', { rows: '3', maxlength: '3000', placeholder: 'e.g. make the headline bigger and gold · move the phone number to the top · use green instead of blue · make it look more modern' });
+      var fb = el('input', { type: 'checkbox' });
+      var ref = null, refChip = el('div', { class: 'asst-files' });
+      var pick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: function () {
+        var f = pick.files[0]; pick.value = ''; if (!f) return;
+        prepImage(f, 1400).then(function (p) { ref = 'data:' + p.type + ';base64,' + p.data; refChip.textContent = ''; refChip.appendChild(el('span', { class: 'asst-chip' }, [el('img', { src: ref, alt: '' }), f.name, el('button', { type: 'button', text: '✕', 'aria-label': 'Remove picture', onclick: function () { ref = null; refChip.textContent = ''; } })])); });
+      } });
+      var send = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Change it' });
+      var usage = el('span', { class: 'admin-meta' });
+      var vbox = el('div', { class: 'ed-chat-versions' });
+      function drawVersions() {
+        vbox.textContent = '';
+        var vs = S.versions || [];
+        if (!vs.length) return;
+        vbox.appendChild(el('h4', { text: '🕘 Versions (saved with the design)' }));
+        vbox.appendChild(el('ol', { class: 'site-chat-vlist' }, vs.map(function (v, i) {
+          return el('li', null, [el('b', { text: 'Version ' + (i + 1) }), ' · ' + v.label + ' ', el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Restore', onclick: function () {
+            load(v.data).then(function () { changed(); addVersion('Restored version ' + (i + 1)); drawVersions(); status('Restored version ' + (i + 1) + '. Save to keep it.'); });
+          } })]);
+        })));
+      }
+      function drawLog() {
+        log.textContent = '';
+        S.chat.forEach(function (e) {
+          var d = el('div', { class: 'site-chat-item' }, [el('p', { class: 'asst-msg asst-msg--user', text: (e.feedback ? '📨 Customer: ' : '') + e.message })]);
+          if (e.busy) d.appendChild(el('p', { class: 'admin-hint', text: '✨ Working on it…' }));
+          if (e.error) d.appendChild(el('p', { class: 'admin-error', text: e.error }));
+          if (e.understood) d.appendChild(el('p', { class: 'admin-meta', text: (e.count ? '✓ ' + e.count + ' change(s) made. ' : 'Nothing changed. ') + e.understood }));
+          (e.not_done || []).forEach(function (t) { d.appendChild(el('p', { class: 'admin-hint', text: 'Not done: ' + t })); });
+          (e.pics || []).forEach(function (pc) {
+            var row = el('div', { class: 'ed-files' });
+            d.appendChild(el('p', { class: 'admin-meta', text: pc.note }));
+            (pc.pictures || []).forEach(function (pic) { row.appendChild(el('div', { class: 'ed-file ed-pic' }, [el('img', { src: local(pic.url), alt: 'New version' }), el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Use this', onclick: function () { swapPicture(pc.o, pic.url).then(function () { addVersion('New ' + pc.change + ' for the AI picture'); drawVersions(); }).catch(function (er) { status(er.message, true); }); } })])); });
+            d.appendChild(row);
+          });
+          log.appendChild(d);
+        });
+        log.scrollTop = log.scrollHeight;
+      }
+      send.onclick = function () {
+        var text = input.value.trim(); if (text.length < 2) return;
+        var a = canvas.getActiveObject(), sel = a ? canvas.getObjects().indexOf(a) : -1;
+        var e = { message: text, feedback: fb.checked, busy: true }; S.chat.push(e); input.value = ''; send.disabled = true; drawLog();
+        if (!(S.versions || []).length) addVersion('Before chat changes');
+        api({ action: 'design_chat', message: text, feedback: e.feedback, parts: partsForChat(), width: S.W, height: S.H, background: canvas.backgroundColor || 'transparent', image: ref, selected: sel }).then(function (j) {
+          usage.textContent = 'Chat changes today: ' + j.usage.used + ' of ' + j.usage.limit;
+          e.understood = j.understood; e.not_done = j.not_done; e.count = j.ops.filter(function (o) { return o.op !== 'picture'; }).length;
+          return applyOps(j.ops).then(function (pics) {
+            if (e.count) addVersion(text);
+            e.busy = false; drawLog(); drawVersions();
+            // AI pictures: new versions of the outfit / background to pick from.
+            pics.forEach(function (pc) {
+              var item = { o: pc.o, change: pc.op.change, note: '🧑🏾 Making new versions (' + pc.op.change + ': ' + pc.op.text + ')…' };
+              e.pics = (e.pics || []).concat([item]); drawLog();
+              if (!pc.op.picture_id) { item.note = 'That picture isn\'t one of our AI pictures, so it can\'t be changed this way.'; drawLog(); return; }
+              api({ action: 'picture_edit', picture_id: pc.op.picture_id, change: pc.op.change, text: pc.op.text, count: 2 }).then(function (r) { item.pictures = r.pictures; item.note = 'Pick a new version (' + pc.op.change + '):'; drawLog(); })
+                .catch(function (er) { item.note = '⚠ ' + er.message; drawLog(); });
+            });
+          });
+        }).catch(function (er) { e.busy = false; e.error = er.message; drawLog(); }).then(function () { send.disabled = false; });
+      };
+      [el('p', { class: 'admin-hint', text: 'Say what to change in plain words, or paste the customer\'s message. Tap a part first to change just that one ("make this bigger"). Every change is a version: ↶ undoes it, or restore any version below. Nothing is sent to the customer.' }),
+        log, input, refChip, pick,
+        el('label', { class: 'admin-check' }, [fb, ' This is the customer\'s message (turn their feedback into changes)']),
+        el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference picture', onclick: function () { pick.click(); } }), usage]),
+        vbox].forEach(function (x) { body.appendChild(x); });
+      drawLog(); drawVersions();
     }
     function refMenu() {
       var body = el('div', null, [
@@ -898,7 +1049,7 @@
       if (pasted) { status('A picture is still uploading. Try again in a moment.', true); return; }
       status('Saving…');
       var thumb = render(Math.min(1, 360 / S.W) * S.W / canvas.width, 'jpeg', 0.7);
-      return api({ action: 'editor_save', design: { id: asNew ? null : S.id, title: titleInput.value, size: S.size, width: S.W, height: S.H, data: data, thumb: thumb, request_id: S.requestId, source: S.source } }).then(function (j) {
+      return api({ action: 'editor_save', design: { id: asNew ? null : S.id, title: titleInput.value, size: S.size, width: S.W, height: S.H, data: data, thumb: thumb, request_id: S.requestId, source: S.source, versions: S.versions || [] } }).then(function (j) {
         S.id = j.design.id; S.dirty = false; mark(); status(asNew ? 'Saved as a new copy.' : 'Saved.'); if (o.onSaved) o.onSaved(j.design);
       }).catch(function (e) { status(e.message, true); });
     }

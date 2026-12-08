@@ -310,10 +310,17 @@
         .catch(function (e) { msg.textContent = e.message; }).then(function () { aiBtn.disabled = false; });
     }
     var aiBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Draft with AI', onclick: draft });
+    // 💬 Change with chat: the AI rewrites the fields asked (wording, order, layout, colour); facts are never invented.
+    var chatBtn = window.SirFormChat ? window.SirFormChat.button({ api: api, tool: 'CV maker', host: wrap, scrollTo: previews, after: draw,
+      placeholder: 'e.g. make the profile shorter and stronger · put Skills before Education · use the modern layout in dark green · paste the customer\'s corrections',
+      context: function () { return 'A CV' + (wantsLetter ? ' and cover letter' : '') + ' for ' + (r.name || 'a customer') + '. Work experience format: "Role | Company | Place | Dates" then "- what they did" lines, a blank line between jobs. Education: "Qualification | School | Dates | Grade" one per line. Lines marked [ask] wait for the customer\'s answer: fill them only with facts the message gives.'; },
+      fields: function () { var F = window.SirFormChat.field; return [F('layout', 'Layout', f.layout), F('accent', 'Accent colour', f.accent), F('name', 'Full name', f.name), F('headline', 'Job title they want', f.headline), F('phone', 'Phone', f.phone), F('email', 'Email', f.email), F('location', 'Location', f.location), F('link', 'Link', f.link),
+        F('summary', 'Profile', f.summary), F('experience', 'Work experience', f.experience), F('education', 'Education', f.education), F('skills', 'Skills', f.skills), F('certifications', 'Certifications', f.certifications), F('extras', 'Additional information', f.extras), F('referees', 'Referees', f.referees),
+        F('lTo', 'Cover letter: to', f.lTo), F('lSubject', 'Cover letter: subject', f.lSubject), F('lGreeting', 'Cover letter: greeting', f.lGreeting), F('lBody', 'Cover letter: body (blank line between paragraphs)', f.lBody), F('lClosing', 'Cover letter: closing', f.lClosing)]; } }) : null;
     Object.keys(f).forEach(function (k) { f[k].addEventListener('input', draw); f[k].addEventListener('change', draw); });
 
     var box = el('div', { class: 'st-box' }, [
-      el('div', { class: 'st-top' }, [el('strong', { text: '📄 CV maker · ' + (r.name || '') + ' · ' + (r.interest || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { save(true); wrap.remove(); document.body.style.overflow = ''; } })]),
+      el('div', { class: 'st-top' }, [el('strong', { text: '📄 CV maker · ' + (r.name || '') + ' · ' + (r.interest || '') }), chatBtn, el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { save(true); wrap.remove(); document.body.style.overflow = ''; } })]),
       el('div', { class: 'st-body' }, [
         el('div', { class: 'st-left' }, [tabs, previews, el('p', { class: 'admin-hint', text: 'Tap a layout to choose it. Both are one column with real text, so company screening software can read them.' })]),
         el('div', { class: 'st-panel' }, [

@@ -576,3 +576,31 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
   .ed-chatting .ed-main { padding-bottom: 50vh; }
   .ed-chatting .ed-stage { height: auto; }
 }
+
+/* 💬 Change with chat in the design tools (studio, logos, QR posters, CV maker): assets/formchat.js */
+.fc-panel { position: fixed; z-index: 1001; right: 16px; bottom: 16px; width: min(420px, calc(100vw - 32px)); max-height: 72vh; overflow: auto; display: grid; gap: 8px; align-content: start;
+  background: var(--surface, #fff); color: var(--ink, #111827); border: 1px solid var(--line, #E1E6EF); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.3); padding: 10px 12px; box-sizing: border-box; }
+.fc-top { display: flex; align-items: center; gap: 6px; }
+.fc-top b { margin-right: auto; }
+.fc-panel textarea { font: inherit; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 1px solid var(--line, #C8D0DC); border-radius: 8px; background: var(--surface, #fff); color: inherit; resize: vertical; }
+.fc-log { max-height: 30vh; overflow: auto; display: grid; gap: 6px; }
+.fc-log:empty { display: none; }
+.fc-panel .admin-actions { margin: 0; }
+.fc-versions:empty { display: none; }
+.fc-panel.is-min .fc-more { display: none !important; }
+.fc-open { white-space: nowrap; flex: none; }
+.fc-short { display: none; }
+@media (max-width: 860px) {
+  .fc-panel { left: 0; right: 0; bottom: 0; width: 100%; max-height: 48vh; border-radius: 16px 16px 0 0; }
+  .fc-panel.is-min { max-height: 30vh; }
+  .fc-panel .fc-intro { display: none; }
+  .fc-log { max-height: 16vh; }
+  .fc-chatting .st-body { padding-bottom: 52vh; }
+  .fc-chatting .st-canvas { max-height: 38vh; }
+  .fc-chatting .fc-panel.is-min ~ * .st-canvas, .fc-chatting:has(.fc-panel.is-min) .st-canvas { max-height: 55vh; }
+}
+@media (max-width: 520px) {
+  .fc-long { display: none; }
+  .fc-short { display: inline; }
+  .st-top > b, .st-top > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+}

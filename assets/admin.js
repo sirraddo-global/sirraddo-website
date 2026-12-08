@@ -637,7 +637,7 @@
         box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () {
           var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
           var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
-          window.SirQR.open({ api: function (body) { return api('POST', body); }, request: r, phone: waNumber(orderField(det, 'Phone on design') || r.contact) || '', business: orderField(det, 'Business name') || r.business || '', files: files, main: hex[0], accent: hex[1] });
+          window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: waNumber(orderField(det, 'Phone on design') || r.contact) || '', business: orderField(det, 'Business name') || r.business || '', files: files, main: hex[0], accent: hex[1] });
         } })]));
       }
       if ((q.key === 'cv' || q.key === 'cvcover') && window.SirCV) {
@@ -669,7 +669,7 @@
     for (var i = 0; i < L.length; i++) if (/:\s*$/.test(L[i]) && (i === 0 || L[i - 1] === '') && !/^(ORDER|Extras|Size|Needed by|Colours|Style)/.test(L[i])) { start = i + 1; break; }
     if (start >= 0) for (var j = start; j < L.length; j++) if (/^(Files \(\d|Style samples they like)/.test(L[j])) { end = j; break; }
     var words = start >= 0 ? L.slice(start, end).join('\n').trim() : '';
-    window.SirStudio.open({ title: r.interest + ' for ' + r.name, photos: files, samples: samples, words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
+    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -955,7 +955,7 @@
     if (window.SirStudio) view.appendChild(el('div', { class: 'admin-card' }, [
       el('h2', { text: '🎨 Design studio' }),
       el('p', { class: 'admin-hint', text: 'Make a flyer from scratch: add photos from your phone, type the words, pick colours, download. For an order, use “Instant draft” on the request instead: it fills everything in from what the customer sent.' }),
-      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(null, x); } : null, logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (any design, by hand)', onclick: function () { openEditor(null); } })])
     ]));
     view.appendChild(mockupMaker());
@@ -3647,7 +3647,7 @@
     state.siteChat = state.siteChat || {};
     var S = state.siteChat[r.id] = state.siteChat[r.id] || { log: [], files: [], versions: null };
     var box = el('div', { class: 'admin-golive site-chat' });
-    box.appendChild(el('p', { class: 'admin-hint', text: 'Describe a change in plain words ("make the phone number bigger on the home page", "add a Christmas notice", "change the price of meat pie to ₦1,500", "use green and gold") or paste what the customer sent. You see a preview first; the live site changes only when you tap Publish. New layouts or fonts are done with a new design option instead.' }));
+    box.appendChild(el('p', { class: 'admin-hint', text: 'Describe a change in plain words ("make the phone number bigger on the home page", "add a Christmas notice", "change the price of meat pie to ₦1,500", "use green and gold", "fancier heading font and rounder buttons") or paste what the customer sent. You see a preview first; the live site changes only when you tap Publish. New layouts or fonts are done with a new design option instead.' }));
     var log = el('div', { class: 'site-chat-log' });
     box.appendChild(log);
     function entry(e) {

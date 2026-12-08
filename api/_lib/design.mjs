@@ -90,6 +90,30 @@ export async function generateDesign(id, budgetMs = FUNCTION_BUDGET_MS() - 2000,
   }
 }
 
+// 💬 Change with chat / change requests: restyle the website's CURRENT look as asked (fonts, layout, buttons, header…).
+// The words, prices and photos can't change (CSS only). Returns the complete new CSS.
+export async function restyleCss(row, instruction, budgetMs = 40000, images = []) {
+  await ensureAiBackup();
+  const provider = pickProvider();
+  if (!provider) throw new Error("No AI is set up yet (Admin → Settings → Keys & connections).");
+  const site = buildSiteModel({ ...row, design_css: null });
+  const base = prompt(row, site, "");
+  const now = String(row.design_css || "").trim();
+  const text = base.slice(0, base.lastIndexOf("Write the CSS that gives")) +
+    (now ? `THE CUSTOM CSS THIS WEBSITE USES NOW (its current look; keep it, change only what is asked):\n${now.slice(0, 16000)}\n\n` : "It uses the base CSS only (no custom look yet).\n\n") +
+    `THE CHANGE ASKED: ${String(instruction || "").slice(0, 800)}\n\n` +
+    `Write the CSS that gives this website the change asked and keeps everything else about the current look the same. Reply with the COMPLETE CSS (all of the current custom CSS with the change made), not only the changed lines.` +
+    (images.length ? `\n${images.length} reference picture(s) are attached: follow their look for the change asked. Don't copy text, logos or photos from them.` : "");
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  let out;
+  try {
+    out = await provider.call(provider.start([{ role: "user", content: text, images }]), SYSTEM, [], budgetMs, { maxTokens: 6000, attemptMs: budgetMs - 1500, model });
+  } catch (e) { throw new Error(friendlyAiError(e)); }
+  const css = cleanCss(out.text);
+  if (css.replace(/\/\*[\s\S]*?\*\//g, "").trim().length < 120) throw new Error("The AI didn't return a usable new look. Try again or say it another way.");
+  return css;
+}
+
 const newId = () => randomBytes(4).toString("hex");
 // Designs made before options existed count as the first option.
 export function currentOptions(row) {

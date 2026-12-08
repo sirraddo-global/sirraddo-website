@@ -514,6 +514,10 @@ export default async function handler(req, res) {
           return res.status(200).json(out);
         } catch (e) { throw new Bad(e.message); }
       }
+      if (body.action === "form_chat") {
+        const ce = await import("./_lib/chat-edit.mjs");
+        try { return res.status(200).json(await ce.formChat(body, FUNCTION_BUDGET_MS() - 2000)); } catch (e) { throw new Bad(e.message); }
+      }
       if (/^site_(chat|chat_publish|chat_discard|versions|restore)$/.test(body.action || "")) {
         const id = Number(body.id);
         const row = Number.isInteger(id) && id > 0 ? await getRequest(id) : null;

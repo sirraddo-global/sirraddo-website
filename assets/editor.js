@@ -512,11 +512,13 @@
       }
       function card(pic) {
         function edit(change, ask) { var t = prompt(ask); if (t && t.trim()) run({ action: 'picture_edit', picture_id: pic.id, change: change, text: t, count: Number(count.value) }, '✨ Changing the ' + (change === 'edit' ? 'picture' : change)); }
-        return el('div', { class: 'ed-file' }, [el('img', { src: local(pic.url), alt: 'AI picture', loading: 'lazy' }), el('div', { class: 'admin-actions' }, [
-          el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Add to design', onclick: function () { addImage(pic.url, 'AI picture', true).then(closeSheet).catch(function (e) { note.textContent = e.message; }); } }),
-          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Change outfit', onclick: function () { edit('outfit', 'New outfit (e.g. blue agbada, chef\'s jacket):'); } }),
-          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Change background', onclick: function () { edit('background', 'New background (e.g. modern office, plain gold studio):'); } }),
-          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Other change', onclick: function () { edit('edit', 'What should change (everything else stays the same)?'); } })])]);
+        var add = function () { addImage(pic.url, 'AI picture', true).then(closeSheet).catch(function (e) { note.textContent = e.message; }); };
+        var menu = el('details', { class: 'ed-pic-more' }, [el('summary', { class: 'admin-btn admin-btn--small', text: '✏️ Change ▾' }), el('div', { class: 'ed-pic-menu' }, [
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Outfit', onclick: function () { menu.open = false; edit('outfit', 'New outfit (e.g. blue agbada, chef\'s jacket):'); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Background', onclick: function () { menu.open = false; edit('background', 'New background (e.g. modern office, plain gold studio):'); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Something else', onclick: function () { menu.open = false; edit('edit', 'What should change (everything else stays the same)?'); } })])]);
+        return el('div', { class: 'ed-file ed-pic' }, [el('button', { class: 'ed-pic-img', type: 'button', title: 'Add to design', 'aria-label': 'Add this picture to the design', onclick: add }, [el('img', { src: local(pic.url), alt: 'AI picture', loading: 'lazy' })]),
+          el('div', { class: 'ed-pic-row' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '＋ Add', onclick: add }), menu])]);
       }
       go.onclick = function () {
         last = { action: 'picture_generate', description: desc.value, picks: pickVals(), count: Number(count.value), aspect: aspect.value || ASPECT[S.size] || '1:1' };

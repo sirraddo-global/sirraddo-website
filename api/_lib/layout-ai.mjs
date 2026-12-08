@@ -33,6 +33,7 @@ Plan ${count} clearly different design option(s) as JSON. The page is ${W} x ${H
 Rules for a professional result:
 - Use the customer's own words EXACTLY for the business name, phone numbers, prices, dates, times and addresses. Never invent a price, phone number, address or date. You may shorten or polish the other wording, and write a short headline from what they want.
 - Clear hierarchy: one big headline, then the offer or key detail, then contact. Keep 5-7% margins; nothing outside the page. Text boxes must not overlap each other.
+- Every box, circle and badge must clearly stand out from what is behind it (never gold on gold or a slightly darker shade of the same colour).
 - Words must sit fully INSIDE the box, circle or badge they are on (with padding; a circle is narrower near its top and bottom), and no shape may cover any word. A badge or circle must not overlap a text unless the text is meant to be inside it.
 - Words must NEVER overlap other words. Leave room for every line: one line of text is about size x ${(W/H).toFixed(2)} x lineHeight percent of the page HEIGHT tall, and a text wider than its box wraps onto more lines (each character is roughly 0.55 x size percent of the width; capitals and bold wider). Put the next text below the previous one's last line with a small gap. Keep headlines short enough to fit the lines you planned.
 - At most 2 fonts per design, from: ${Object.entries(LAYOUT_FONTS).map(([f, x]) => `${f} (${x.note}; weights ${x.w.join("/")})`).join("; ")}.
@@ -109,6 +110,7 @@ export function layoutToEditor(d, W, H, photos = [], logo = null) {
         shadow: p.shadow ? { color: "rgba(0,0,0,0.45)", blur: size * 0.18, offsetX: size * 0.03, offsetY: size * 0.05 } : null, ...common(p) });
     }
   }
+  fixShapes(objects, background, W, H);
   fixContrast(objects, background, W);
   return { version: "6.9.1", background, objects };
 }
@@ -143,6 +145,25 @@ function colourAt(objects, upTo, x, y, background) {
     return [0, 1, 2].map((k) => c[k] * alpha + under[k] * (1 - alpha)).concat(1);
   }
   return rgb(background) || [255, 255, 255, 1];
+}
+// Boxes, circles and badges must stand out from what's behind them (a darker gold badge on gold disappears).
+// A shape that blends in gets the design's own colour that stands out most (its words are re-checked after).
+// Big panels (over 60% of the page), see-through shapes, photo spots and shapes with a clear border are left alone.
+export function fixShapes(objects, background, W, H) {
+  const palette = [...new Set([background, ...objects.map((o) => (typeof o.fill === "string" ? o.fill : null))].filter((c) => rgb(c) && rgb(c)[3] === 1).map((c) => toHex(rgb(c))))];
+  objects.forEach((o, i) => {
+    if (o.type === "Textbox" || o.slot || o.name === "Line" || o.name === "Background" || typeof o.fill !== "string") return;
+    const fc = rgb(o.fill); if (!fc || fc[3] * (o.opacity ?? 1) < 0.6) return;
+    const area = o.type === "Circle" ? Math.PI * o.radius ** 2 : o.type === "Polygon" ? Math.PI * Math.max(...o.points.map((p) => Math.hypot(p.x, p.y))) ** 2 * 0.8 : o.width * o.height;
+    if (area > W * H * 0.6) return;
+    const cx = o.type === "Rect" ? o.left + o.width / 2 : o.left, cy = o.type === "Rect" ? o.top + o.height / 2 : o.top;
+    const under = colourAt(objects, i, cx, cy, background); if (!under) return;
+    const sc = rgb(o.stroke);
+    if (sc && o.strokeWidth >= W * 0.003 && contrast(sc, under) >= 2) return;
+    if (contrast(fc, under) >= 1.6) return;
+    const best = palette.map((c) => ({ c, r: contrast(rgb(c), under) })).filter((x) => x.c !== toHex(fc)).sort((a, b) => b.r - a.r)[0];
+    o.fill = best && best.r >= 1.6 ? best.c : (lumOf(under) > 0.4 ? "#1F2937" : "#FFFFFF");
+  });
 }
 export function fixContrast(objects, background, W) {
   const palette = [...new Set(objects.flatMap((o) => [typeof o.fill === "string" ? o.fill : null, o.type === "Textbox" ? null : o.stroke]).filter((c) => rgb(c) && rgb(c)[3] === 1).map((c) => toHex(rgb(c))))];

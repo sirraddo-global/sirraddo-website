@@ -115,3 +115,24 @@ test("the readability check looks where the letters are, not across the whole te
   ] }, 1080, 1350);
   assert.equal(d.objects.find((o) => o.type === "Textbox").fill, "#FFFFFF", "white on the red circle stays white");
 });
+
+test("a badge or box that blends into what's behind it gets a colour that stands out", async () => {
+  const { contrast } = await import("../api/_lib/layout-ai.mjs");
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const d = layoutToEditor({ background: "#8B0A0A", parts: [
+    { type: "rect", x: 5, y: 5, w: 90, h: 90, fill: "#E8B230" },
+    { type: "badge", x: 50, y: 45, r: 20, fill: "#D4A82A" },
+    { type: "text", text: "10% OFF", x: 35, y: 42, w: 30, size: 6, font: "Montserrat", weight: 900, color: "#8B0A0A", align: "center" },
+    { type: "rect", x: 10, y: 70, w: 80, h: 10, fill: "#FFFFFF" },
+    { type: "circle", x: 20, y: 20, r: 5, fill: "#E9B331", stroke: "#8B0A0A", strokeWidth: 0.6 },
+    { type: "rect", x: 10, y: 85, w: 30, h: 5, fill: "#FFFFFF", opacity: 0.2 },
+  ] }, 1080, 1350);
+  const [panel, badge, , box, ring, faint] = d.objects;
+  assert.equal(panel.fill, "#E8B230", "a big panel is left alone");
+  assert.notEqual(badge.fill, "#D4A82A");
+  assert.ok(contrast(hex(badge.fill), hex("#E8B230")) >= 1.6, "the badge now stands out from the gold");
+  assert.ok(contrast(hex(d.objects[2].fill), hex(badge.fill)) >= 3.2, "and its words are still readable on the new colour");
+  assert.equal(box.fill, "#FFFFFF", "white on gold already stands out");
+  assert.equal(ring.fill, "#E9B331", "a clear border is enough");
+  assert.equal(faint.fill, "#FFFFFF", "see-through boxes are left alone");
+});

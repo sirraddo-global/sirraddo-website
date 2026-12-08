@@ -3,8 +3,11 @@
 // Rules built in: never any words, letters or numbers in the picture (the real flyer text goes on top in the editor),
 // any flyer, board or paper held in the picture is blank, no lookalikes of real people. Every picture is recorded
 // (ai_pictures) so we always know which pictures were made by AI. Daily limit with a counter.
+// If the Gemini key has no billing (free tier can't make pictures), the backup AI key from Admin → Settings → AI backup
+// makes them instead: OpenRouter (Nano Banana through OpenRouter) or OpenAI (gpt-image-1-mini).
 import { q, ensureSchema, getMeta, setMeta } from "./store.mjs";
 import { putFile, readImageForAi } from "./platform.mjs";
+import { ensureAiBackup } from "./providers.mjs";
 
 export const IMAGE_MODELS = () => (process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-2.1,gemini-2.5-flash-image").split(",").map((m) => m.trim()).filter(Boolean);
 export const PICTURE_DAILY = () => Number(process.env.AI_PICTURE_DAILY_LIMIT || 40);
@@ -56,35 +59,98 @@ export async function pictureUsage() {
   return { used, limit: PICTURE_DAILY(), price_usd: PRICE_USD };
 }
 
-// One picture from Gemini: { mime, data } or throws a friendly error.
+// One picture: { mime, data, model } or throws a friendly error. parts: [{ text }] or [{ inline_data }, { text }].
+let geminiNoBilling = 0; // when Gemini said "billing needed", skip it for an hour
+export function resetPictureServices() { geminiNoBilling = 0; }
 async function oneImage(parts, aspect, ms) {
-  if (!process.env.GEMINI_API_KEY) throw new Error("No Gemini key is set (Admin → Settings → Keys & connections).");
+  const deadline = Date.now() + ms;
+  let reason = "";
+  if (process.env.GEMINI_API_KEY && Date.now() - geminiNoBilling > 3600_000) {
+    try { return await geminiImage(parts, aspect, ms); }
+    catch (e) { if (e.final && !e.billing) throw e; if (e.billing) geminiNoBilling = Date.now(); reason = e.message; }
+  }
+  const cfg = await ensureAiBackup().catch(() => null);
+  const left = deadline - Date.now();
+  if (cfg?.key && left > 5000) {
+    if (/api\.openai\.com/.test(cfg.base || "")) return openaiImage(cfg, parts, aspect, left);
+    if (/openrouter\.ai/.test(cfg.base || "")) return openrouterImage(cfg, parts, aspect, left);
+  }
+  if (reason) throw Object.assign(new Error(reason), { final: true });
+  throw new Error("AI pictures need either billing on the Gemini key, or an OpenRouter or OpenAI key in Admin → Settings → AI backup.");
+}
+async function timed(url, opts, ms) {
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctrl.signal }); }
+  catch (e) { throw new Error(e.name === "AbortError" ? "The picture took too long. Please try again." : "The picture service couldn't be reached. Please try again."); }
+  finally { clearTimeout(t); }
+}
+const dataUrl = (u) => { const m = /^data:([\w/+.-]+);base64,(.+)$/.exec(String(u || "")); return m ? { mime: m[1], data: m[2] } : null; };
+
+async function geminiImage(parts, aspect, ms) {
   let last = "";
   for (const model of IMAGE_MODELS()) {
-    const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), ms);
+    let res;
     try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST", signal: ctrl.signal,
-        headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "Content-Type": "application/json" },
+      res = await timed(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST", headers: { "x-goog-api-key": process.env.GEMINI_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({ contents: [{ role: "user", parts }], generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: aspect } } }),
-      });
-      if (res.status === 404 || res.status === 429 || res.status >= 500) { last = `${model}: ${res.status}`; continue; }
-      const body = await res.text();
-      if (!res.ok) {
-        if (/billing|FAILED_PRECONDITION|free tier|quota/i.test(body)) throw Object.assign(new Error("Pictures need billing switched on for your Gemini key (Google AI Studio → Billing). The text AI keeps working without it."), { final: true });
-        throw Object.assign(new Error(`The picture service refused (${res.status}). Try again, or change the description.`), { final: true });
-      }
-      const j = JSON.parse(body); const cand = j.candidates?.[0];
-      const img = (cand?.content?.parts || []).map((p) => p.inlineData || p.inline_data).find((d) => d?.data);
-      if (!img) throw Object.assign(new Error(cand?.finishReason && cand.finishReason !== "STOP" ? "The picture service wouldn't make that picture (it may break its safety rules). Change the description." : "No picture came back. Try again or change the description."), { final: true });
-      return { mime: img.mimeType || img.mime_type || "image/png", data: img.data, model };
-    } catch (e) {
-      if (e.final) throw e;
-      last = e.name === "AbortError" ? `${model}: timed out` : `${model}: ${e.message}`;
-    } finally { clearTimeout(timer); }
+      }, ms);
+    } catch (e) { last = `${model}: ${e.message}`; continue; }
+    if (res.status === 404 || res.status >= 500) { last = `${model}: ${res.status}`; continue; }
+    const body = await res.text();
+    if (res.status === 429 || /billing|FAILED_PRECONDITION|free tier|quota|limit: 0/i.test(res.ok ? "" : body)) throw Object.assign(new Error("Pictures need billing switched on for your Gemini key (Google AI Studio → Billing), or an OpenRouter or OpenAI key in Admin → Settings → AI backup."), { final: true, billing: true });
+    if (!res.ok) throw Object.assign(new Error(`The picture service refused (${res.status}). Try again, or change the description.`), { final: true });
+    const cand = JSON.parse(body).candidates?.[0];
+    const img = (cand?.content?.parts || []).map((p) => p.inlineData || p.inline_data).find((d) => d?.data);
+    if (!img) throw Object.assign(new Error(cand?.finishReason && cand.finishReason !== "STOP" ? "The picture service wouldn't make that picture (it may break its safety rules). Change the description." : "No picture came back. Try again or change the description."), { final: true });
+    return { mime: img.mimeType || img.mime_type || "image/png", data: img.data, model };
   }
-  console.error("ai picture failed", last);
+  console.error("gemini picture failed", last);
   throw new Error("The picture service is busy or not available right now. Please try again in a minute.");
+}
+// OpenRouter: chat completions with image output (Google's Nano Banana by default).
+async function openrouterImage(cfg, parts, aspect, ms) {
+  const model = process.env.PICTURE_OPENROUTER_MODEL || "google/gemini-2.5-flash-image";
+  const content = parts.map((p) => (p.inline_data ? { type: "image_url", image_url: { url: `data:${p.inline_data.mime_type};base64,${p.inline_data.data}` } } : { type: "text", text: p.text }));
+  const res = await timed(`${cfg.base.replace(/\/$/, "")}/chat/completions`, {
+    method: "POST", headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json", "HTTP-Referer": "https://www.sirraddo.com.ng", "X-Title": "SIRRADDO" },
+    body: JSON.stringify({ model, modalities: ["image", "text"], image_config: { aspect_ratio: aspect }, messages: [{ role: "user", content }] }),
+  }, ms);
+  const body = await res.text();
+  if (res.status === 402) throw Object.assign(new Error("Your OpenRouter credit is used up. Add credit at openrouter.ai, then try again."), { final: true });
+  if (!res.ok) { console.error("openrouter picture failed", res.status, body.slice(0, 300)); throw Object.assign(new Error(`The picture service (OpenRouter) refused (${res.status}). Try again or change the description.`), { final: true }); }
+  const msg = JSON.parse(body).choices?.[0]?.message || {};
+  const img = (msg.images || []).map((i) => dataUrl(i.image_url?.url || i.imageUrl?.url)).find(Boolean);
+  if (!img) throw Object.assign(new Error("No picture came back (the description may break the service's safety rules). Change it and try again."), { final: true });
+  return { ...img, model: `openrouter:${model}` };
+}
+// OpenAI: the Images API (gpt-image-1-mini by default); edits send the picture as a file.
+async function openaiImage(cfg, parts, aspect, ms) {
+  const model = process.env.PICTURE_OPENAI_MODEL || "gpt-image-1-mini";
+  const [w, h] = aspect.split(":").map(Number);
+  const size = w === h ? "1024x1024" : w < h ? "1024x1536" : "1536x1024";
+  const prompt = parts.filter((p) => p.text).map((p) => p.text).join("\n").slice(0, 30000);
+  const src = parts.find((p) => p.inline_data);
+  let res;
+  const headers = { Authorization: `Bearer ${cfg.key}` };
+  if (src) {
+    const form = new FormData();
+    form.append("model", model); form.append("prompt", prompt); form.append("size", size); form.append("quality", "medium");
+    form.append("image", new Blob([Buffer.from(src.inline_data.data, "base64")], { type: src.inline_data.mime_type }), "picture." + (src.inline_data.mime_type.split("/")[1] || "png"));
+    res = await timed("https://api.openai.com/v1/images/edits", { method: "POST", headers, body: form }, ms);
+  } else {
+    res = await timed("https://api.openai.com/v1/images/generations", { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify({ model, prompt, size, quality: "medium", n: 1 }) }, ms);
+  }
+  const body = await res.text();
+  if (!res.ok) {
+    console.error("openai picture failed", res.status, body.slice(0, 300));
+    if (/billing|insufficient_quota|credit/i.test(body)) throw Object.assign(new Error("Your OpenAI credit is used up. Add credit at platform.openai.com → Billing, then try again."), { final: true });
+    if (/moderation|safety|content_policy/i.test(body)) throw Object.assign(new Error("The picture service wouldn't make that picture (its safety rules). Change the description."), { final: true });
+    throw Object.assign(new Error(`The picture service (OpenAI) refused (${res.status}). Try again or change the description.`), { final: true });
+  }
+  const b64 = JSON.parse(body).data?.[0]?.b64_json;
+  if (!b64) throw Object.assign(new Error("No picture came back. Try again or change the description."), { final: true });
+  return { mime: "image/png", data: b64, model: `openai:${model}` };
 }
 
 async function store(img, { prompt, kind, parent, aspect, by }) {

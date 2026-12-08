@@ -80,3 +80,42 @@ test("refusals, no picture, billing off, and the daily limit", async () => {
   assert.equal(over.status, 400); assert.match(over.json.error, /Only 1/);
   for (const a of ["picture_list", "picture_generate", "picture_edit"]) assert.equal(permFor(a), "build");
 });
+
+test("without Gemini billing, the AI backup key makes the pictures (OpenRouter, then OpenAI)", async () => {
+  delete process.env.AI_PICTURE_DAILY_LIMIT;
+  const { resetPictureServices } = await import("../api/_lib/imagegen.mjs");
+  resetPictureServices();
+  const prev = globalThis.fetch, seen = [];
+  globalThis.fetch = async (u, o) => {
+    u = String(u);
+    if (u.includes(":generateContent") && String(o?.body || "").includes('"IMAGE"')) { seen.push("gemini"); return new Response(JSON.stringify({ error: { code: 429, message: "Quota exceeded, limit: 0 (free tier)" } }), { status: 429 }); }
+    if (u.startsWith("https://openrouter.ai/api/v1/chat/completions")) { const b = JSON.parse(o.body); seen.push("openrouter:" + b.model + ":" + b.image_config.aspect_ratio + ":" + b.modalities.join("+") + ":" + b.messages[0].content.map((c) => c.type).join("+"));
+      return new Response(JSON.stringify({ choices: [{ message: { content: "", images: [{ type: "image_url", image_url: { url: "data:image/png;base64," + PNG } }] } }] }), { status: 200 }); }
+    if (u === "https://api.openai.com/v1/images/generations") { const b = JSON.parse(o.body); seen.push("openai:" + b.model + ":" + b.size); return new Response(JSON.stringify({ data: [{ b64_json: PNG }] }), { status: 200 }); }
+    if (u === "https://api.openai.com/v1/images/edits") { seen.push("openai-edit:" + (o.body instanceof FormData && o.body.get("image") ? "file" : "none")); return new Response(JSON.stringify({ data: [{ b64_json: PNG }] }), { status: 200 }); }
+    return prev(u, o);
+  };
+  try {
+    const save = await h.action({ action: "ai_backup_save", service: "openrouter", key: "sk-or-v1-abcdefghijklmnopqrstuvwxyz", model: "openai/gpt-4.1-mini" });
+    assert.equal(save.status, 200, save.text);
+    const r = await h.action({ action: "picture_generate", description: "a busy Nigerian market", count: 2, aspect: "9:16" });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.pictures.length, 2);
+    const g = seen.filter((x) => x === "gemini").length;
+    assert.ok(g <= 2, "Gemini is tried once per version at most");
+    assert.ok(seen.includes("openrouter:google/gemini-2.5-flash-image:9:16:image+text:text"));
+    const e = await h.action({ action: "picture_edit", picture_id: r.json.pictures[0].id, change: "background", text: "plain gold studio", count: 1 });
+    assert.equal(e.status, 200, e.text);
+    assert.ok(seen.some((x) => x.endsWith(":image_url+text")), "an edit sends the picture too");
+    assert.equal(seen.filter((x) => x === "gemini").length, g, "after Gemini says 'no billing' it is skipped for an hour");
+
+    await h.action({ action: "ai_backup_save", service: "openai", key: "sk-proj-abcdefghijklmnopqrstuvwxyz", model: "gpt-4.1-mini" });
+    const o2 = await h.action({ action: "picture_generate", description: "a smiling chef", count: 1, aspect: "3:4" });
+    assert.equal(o2.status, 200, o2.text);
+    assert.ok(seen.includes("openai:gpt-image-1-mini:1024x1536"));
+    const oe = await h.action({ action: "picture_edit", picture_id: o2.json.pictures[0].id, change: "outfit", text: "chef's white jacket", count: 1 });
+    assert.equal(oe.status, 200, oe.text);
+    assert.ok(seen.includes("openai-edit:file"));
+    assert.match((await h.action({ action: "picture_list" })).json.pictures[0].url, /./);
+  } finally { globalThis.fetch = prev; await h.action({ action: "ai_backup_save", remove: true }); }
+});

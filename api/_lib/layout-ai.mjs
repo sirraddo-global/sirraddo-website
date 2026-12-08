@@ -149,7 +149,10 @@ export function fixContrast(objects, background, W) {
   objects.forEach((t, i) => {
     if (t.type !== "Textbox") return;
     const lines = String(t.text).split("\n").length, h = t.fontSize * (t.lineHeight || 1.1) * 1.13 * lines;
-    const pts = [[t.left + t.width / 2, t.top + h / 2], [t.left + t.width * 0.2, t.top + h / 2], [t.left + t.width * 0.8, t.top + h / 2]];
+    // Where the letters are: the longest line's rough width, placed by the alignment (not the whole text box).
+    const longest = Math.max(...String(t.text).split("\n").map((l) => l.length)), wide = Math.min(t.width, longest * t.fontSize * 0.62);
+    const x0 = t.textAlign === "center" ? t.left + (t.width - wide) / 2 : t.textAlign === "right" ? t.left + t.width - wide : t.left;
+    const pts = [[x0 + wide / 2, t.top + h / 2], [x0 + wide * 0.2, t.top + h / 2], [x0 + wide * 0.8, t.top + h / 2]];
     const bgs = pts.map(([x, y]) => colourAt(objects, i, x, y, background));
     if (bgs.some((b) => !b)) return; // over a photo: the prompt asks for a box there
     const fg = rgb(t.fill); if (!fg) return;

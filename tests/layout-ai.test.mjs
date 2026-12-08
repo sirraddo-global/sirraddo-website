@@ -106,3 +106,12 @@ test("words the AI put in a colour you can't read are given a readable one", asy
   assert.ok(contrast(hex(t[2].fill), gold) >= 3.2, "a faint box behind it is mixed with the gold");
   assert.equal(t[3].fill, "#FFFFFF", "white on dark green stays");
 });
+
+test("the readability check looks where the letters are, not across the whole text box", () => {
+  const d = layoutToEditor({ background: "#1A0A0A", parts: [
+    { type: "rect", x: 6, y: 6, w: 88, h: 88, fill: "#E8B230" },
+    { type: "circle", x: 50, y: 22, r: 14, fill: "#8B0A2A" },
+    { type: "text", text: "MERRY\\nCHRISTMAS", x: 25, y: 18, w: 50, size: 4, font: "Montserrat", weight: 900, color: "#FFFFFF", align: "center" },
+  ] }, 1080, 1350);
+  assert.equal(d.objects.find((o) => o.type === "Textbox").fill, "#FFFFFF", "white on the red circle stays white");
+});

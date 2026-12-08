@@ -42,3 +42,54 @@ test("prices and add-ons: edited in admin, totals worked out on the server, each
   // Staff can't change prices.
   assert.equal((await h.call("POST", "/api/requests", { action: "catalog_get" }, J)).status, 401);
 });
+
+test("discount codes: percent or fixed, dates, minimum, services, total and per-customer uses, on/off; server only; rate-limited", async () => {
+  const save = (code, isNew = true) => h.action({ action: "mk_code_save", isNew, code });
+  assert.equal((await save({ code: "xmas-15", kind: "percent", value: 15, ends: "2099-12-31", max_uses: 2, per_customer: 1, services: ["flyer"] })).status, 200);
+  assert.equal((await save({ code: "XMAS15", kind: "percent", value: 15 })).status, 400, "already exists");
+  await save({ code: "TAKE1000", kind: "fixed", value: 1000, min_order: 10000 });
+  await save({ code: "LATER", kind: "percent", value: 10, starts: "2099-01-01" });
+  await save({ code: "OLD", kind: "percent", value: 10, ends: "2020-01-01" });
+  await save({ code: "OFFCODE", kind: "percent", value: 10, on: false });
+  const check = (code, extra = {}, ip = "10.1.1.1") => h.call("POST", "/api/order", { action: "code_check", code, service: "Flyer design", contact: "08011112222", ...extra }, { ...J, "x-forwarded-for": ip });
+  let c = await check("xmas15");
+  assert.equal(c.status, 200, c.text); assert.equal(c.json.subtotal, 6000); assert.equal(c.json.discount, 900); assert.equal(c.json.total, 5100);
+  assert.match((await check("XMAS15", { service: "Logo design" })).json.error, /isn't for this service/);
+  assert.match((await check("TAKE1000")).json.error, /at least ₦10,000/);
+  assert.match((await check("LATER")).json.error, /isn't active yet/);
+  assert.match((await check("OLD")).json.error, /ended/);
+  assert.match((await check("OFFCODE")).json.error, /isn't valid/);
+  // An order with the code: the discount is on the order, its lines and the invoice.
+  const o = await order(h, { service: "Flyer design", words: "Christmas sale", code: "XMAS15", contact: "08011112222" });
+  assert.equal(o.status, 200, o.text);
+  const r = await h.row(Number(o.json.ref.replace(/\D/g, "")));
+  assert.equal(r.quote_amount, 5100);
+  assert.match(r.details, /Discount code: XMAS15 \(15% off, −₦900\)/);
+  assert.match((await h.call("GET", `/doc?t=${r.doc_token}&type=invoice`)).text, /Discount \(code XMAS15/);
+  // Per customer: once. Total: 2.
+  assert.match((await check("XMAS15", {}, "10.1.1.2")).json.error, /already used/);
+  assert.equal((await order(h, { service: "Flyer design", words: "Another sale", code: "XMAS15", contact: "08033334444" })).status, 200);
+  assert.match((await check("XMAS15", { contact: "08055556666" }, "10.1.1.3")).json.error, /fully used/);
+  const list = (await h.action({ action: "mk_codes" })).json.codes;
+  assert.equal(list.find((x) => x.code === "XMAS15").uses, 2);
+  // Referral code for a customer: orders counted per code.
+  const ref = (await h.action({ action: "mk_code_referral", type: "customer", id: r.id })).json.codes.find((x) => x.owner_id === r.id);
+  assert.ok(ref && ref.owner_type === "customer");
+  const o2 = await order(h, { service: "Flyer design", words: "Referred sale", code: ref.code, contact: "08077778888" });
+  assert.match((await h.row(Number(o2.json.ref.replace(/\D/g, "")))).details, /referred by/);
+  assert.equal((await h.action({ action: "mk_codes" })).json.codes.find((x) => x.code === ref.code).uses, 1);
+  assert.equal((await h.action({ action: "mk_code_delete", code: "XMAS15" })).status, 400, "used codes are switched off, not deleted");
+  // Guessing is rate-limited.
+  let last = 200; for (let i = 0; i < 12 && last !== 429; i++) last = (await check("GUESS" + i, {}, "10.9.9.8")).status;
+  assert.equal(last, 429);
+});
+
+test("seasonal offers: scheduled ahead, shown only between their days", async () => {
+  const today = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+  await h.action({ action: "mk_offers_save", scheduled: [{ title: "Back to school: 10% off CVs", starts: "2099-01-01", until: "2099-01-31" }, { title: "Christmas 15% off flyers", starts: "2020-12-01", until: today }] });
+  const site = (await h.call("GET", "/api/site?greeting=1")).json;
+  assert.equal(site.offer?.title, "Christmas 15% off flyers");
+  assert.match((await h.action({ action: "mk_offers_save", scheduled: [{ title: "Bad", starts: "2099-02-01", until: "2099-01-01" }] })).json.error, /before the first day/);
+  await h.action({ action: "mk_offers_save", scheduled: [{ title: "Old one", starts: "2020-01-01", until: "2020-01-31" }] });
+  assert.equal((await h.call("GET", "/api/site?greeting=1")).json.offer, null, "gone by itself when it ends");
+});

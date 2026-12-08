@@ -1120,7 +1120,19 @@ export default async function handler(req, res) {
         try {
           switch (body.action) {
             case "mk_qr": return res.status(200).json(await m.qrSvg(body.tag, body.src || "qr"));
-            case "mk_offer_get": return res.status(200).json({ offer: await m.getOffer() });
+            case "mk_offer_get": return res.status(200).json({ offer: await m.getOffer(), scheduled: await m.getScheduled() });
+            case "mk_offers_save": return res.status(200).json({ scheduled: await m.saveScheduled(body.scheduled || []) });
+            case "mk_codes": { const C = await import("./_lib/codes.mjs"); return res.status(200).json({ codes: await C.listCodes() }); }
+            case "mk_code_save": { const C = await import("./_lib/codes.mjs"); await C.saveCode(body.code || {}, { isNew: Boolean(body.isNew) }); return res.status(200).json({ codes: await C.listCodes() }); }
+            case "mk_code_delete": { const C = await import("./_lib/codes.mjs"); await C.deleteCode(body.code); return res.status(200).json({ codes: await C.listCodes() }); }
+            case "mk_code_referral": {
+              const C = await import("./_lib/codes.mjs");
+              let owner;
+              if (body.type === "agent") { const [a] = await q(`SELECT id, name FROM agents WHERE id = $1`, [id]); if (!a) throw new Error("Agent not found"); owner = { type: "agent", id: a.id, name: a.name }; }
+              else { const r0 = await getRequest(id); if (!r0) throw new Error("Customer not found"); owner = { type: "customer", id: r0.id, name: r0.business || r0.name }; }
+              await C.referralCode({ ...owner, value: Number(body.value) || 10, kind: body.kind === "fixed" ? "fixed" : "percent" });
+              return res.status(200).json({ codes: await C.listCodes() });
+            }
             case "mk_offer_save": return res.status(200).json({ offer: await m.saveOffer(body.offer || {}) });
             case "mk_ref": return res.status(200).json(await m.referralInfo(id));
             case "mk_ref_use": await m.useReward(id, Number(body.n) || 1); return res.status(200).json(await m.referralInfo(id));

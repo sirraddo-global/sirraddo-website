@@ -1998,9 +1998,9 @@
   // Tabs: Today (what to post), Ready ads, Showcase, Review cards, Festive, Offer, Referrals, Ad spend.
   // Pictures for Showcase / Review cards / Festive / Offer are drawn here in the browser (canvas), with a tagged QR.
   var MKC = { navy: '#13244F', deep: '#0C1733', gold: '#D9A21B', soft: '#C9D1E6', dim: '#AEB8D3' };
-  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['spend', 'Ad spend']];
+  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['spend', 'Ad spend']];
   var LINKS_URL = 'https://www.sirraddo.com.ng/links';
-  var MK_PERM = { festive: 'owner', offer: 'owner', spend: 'money' };
+  var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', spend: 'money' };
   function renderMarketing(view) {
     var tabs = MK_TABS.filter(function (t) { return !MK_PERM[t[0]] || (MK_PERM[t[0]] === 'owner' ? isOwner() : canDo(MK_PERM[t[0]])); });
     var tab = state.mkTab || 'today';
@@ -2008,7 +2008,7 @@
     view.appendChild(el('div', { class: 'admin-tabs admin-subtabs', role: 'group', 'aria-label': 'Marketing' }, tabs.map(function (t) {
       return el('button', { type: 'button', 'aria-pressed': t[0] === tab ? 'true' : 'false', text: t[1], onclick: function () { state.mkTab = t[0]; render(); } });
     })));
-    ({ today: mkToday, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
+    ({ today: mkToday, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
   }
 
   // ---------- Ready ads (pictures, videos, flyers) ----------
@@ -2419,7 +2419,66 @@
     ]));
     card.appendChild(status);
     view.appendChild(card); view.appendChild(out);
-    api('POST', { action: 'mk_offer_get' }).then(function (j) { show(j.offer); }).catch(fail);
+    // Seasonal offers scheduled ahead: each shows from its first day to its last, then disappears by itself.
+    var sch = el('div', { class: 'admin-card' }, [el('h2', { text: '📅 Scheduled offers' }), el('p', { class: 'admin-hint', text: 'Set them up ahead (Christmas, Ramadan, back to school, Independence Day…). Each shows the gold bar with a countdown from its first day to the end of its last day, then goes away by itself. An offer set by hand above wins while it runs. Keep it honest: real offers and real dates only.' })]);
+    var schList = el('div'); sch.appendChild(schList); view.appendChild(sch);
+    function drawSch(list) {
+      schList.textContent = '';
+      var rows = list.map(function (o) { return Object.assign({}, o); });
+      rows.forEach(function (o, i) {
+        var t = el('input', { value: o.title || '', maxlength: '80', placeholder: 'e.g. Christmas: 15% off all flyers (code XMAS15)' }), d = el('input', { value: o.text || '', maxlength: '200', placeholder: 'Detail (optional)' });
+        var a = el('input', { type: 'date', value: o.starts || '' }), b = el('input', { type: 'date', value: o.until || '' }), on = el('input', { type: 'checkbox' }); on.checked = o.on !== false;
+        [t, d, a, b].forEach(function (x) { x.addEventListener('input', function () { o.title = t.value; o.text = d.value; o.starts = a.value; o.until = b.value; }); });
+        on.addEventListener('change', function () { o.on = on.checked; });
+        var today = new Date(Date.now() + 3600000).toISOString().slice(0, 10), live = o.on !== false && o.starts <= today && o.until >= today;
+        schList.appendChild(el('details', { class: 'admin-fold' }, [el('summary', null, [el('span', { class: 'admin-fold-title', text: (o.title || 'New offer') + (o.starts ? ' · ' + niceDay(o.starts) + ' – ' + niceDay(o.until) : '') }), live ? badge('Showing now', 'is-won') : o.until && o.until < today ? badge('Ended') : null]),
+          field('Title', t), field('Detail', d), el('div', { class: 'admin-grid' }, [field('First day', a), field('Last day', b)]), el('label', { class: 'admin-check' }, [on, ' On']),
+          el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: 'Delete', onclick: function () { rows.splice(i, 1); save(rows); } })]));
+      });
+      schList.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ Schedule an offer', onclick: function () { rows.push({ title: '', on: true }); drawSch(rows); schList.querySelectorAll('details')[rows.length - 1].open = true; } }),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save scheduled offers', onclick: function () { save(rows); } })]));
+      function save(l) { api('POST', { action: 'mk_offers_save', scheduled: l }).then(function (j) { flash('Saved'); drawSch(j.scheduled); }).catch(fail); }
+    }
+    api('POST', { action: 'mk_offer_get' }).then(function (j) { show(j.offer); drawSch(j.scheduled || []); }).catch(fail);
+  }
+  // 🏷 Discount and referral codes: checked and worked out on the server; tries are rate-limited.
+  function mkCodes(view) {
+    var card = el('div', { class: 'admin-card' }, [el('h2', { text: '🏷 Discount & referral codes' }), el('p', { class: 'admin-hint', text: 'Customers type the code on the order form. The discount shows on their order, invoice and receipt. A referral code belongs to a customer or an agent: the table shows how many orders came from it. Switch a used code off instead of deleting it, so its report stays.' })]);
+    var out = el('div'); card.appendChild(out); view.appendChild(card);
+    var quick = state.quick || [];
+    function form(c, isNew) {
+      c = c || { kind: 'percent', on: true, services: [] };
+      var code = el('input', { value: c.code || '', maxlength: '20', placeholder: 'e.g. XMAS15', autocapitalize: 'characters' }); if (!isNew) code.disabled = true;
+      var kind = select([['percent', '% off'], ['fixed', '₦ off']], c.kind), value = el('input', { value: c.value || '', inputmode: 'numeric', placeholder: 'e.g. 15' });
+      var starts = el('input', { type: 'date', value: c.starts || '' }), ends = el('input', { type: 'date', value: c.ends || '' }), min = el('input', { value: c.min_order || '', inputmode: 'numeric', placeholder: '0' });
+      var maxU = el('input', { value: c.max_uses || '', inputmode: 'numeric', placeholder: 'no limit' }), perC = el('input', { value: c.per_customer || '', inputmode: 'numeric', placeholder: 'no limit' }), on = el('input', { type: 'checkbox' }); on.checked = c.on !== false;
+      var ticks = {}, svc = el('div', { class: 'catalog-svcs' }, quick.map(function (q) { ticks[q.key] = el('input', { type: 'checkbox' }); ticks[q.key].checked = (c.services || []).indexOf(q.key) !== -1; return el('label', { class: 'admin-check' }, [ticks[q.key], ' ' + q.interest]); }));
+      return el('div', null, [el('div', { class: 'admin-grid' }, [field('Code', code), field('Type', kind), field('Amount', value), field('Starts', starts), field('Ends', ends), field('Minimum order (₦)', min), field('Total uses', maxU), field('Uses per customer', perC)]),
+        el('details', { class: 'admin-more' }, [el('summary', { text: 'Services (none ticked = all)' }), svc]), el('label', { class: 'admin-check' }, [on, ' On']),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: isNew ? 'Add code' : 'Save', onclick: function () {
+          var sv = Object.keys(ticks).filter(function (k) { return ticks[k].checked; });
+          api('POST', { action: 'mk_code_save', isNew: isNew, code: Object.assign({}, c, { code: code.value, kind: kind.value, value: value.value, starts: starts.value, ends: ends.value, min_order: min.value, max_uses: maxU.value, per_customer: perC.value, services: sv, on: on.checked }) })
+            .then(function (j) { flash('Saved'); draw(j.codes); }).catch(fail);
+        } })]);
+    }
+    function draw(codes) {
+      out.textContent = '';
+      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: '＋ New code' }), form(null, true)]));
+      var refName = el('input', { placeholder: 'Customer reference, e.g. SGL-0042', maxlength: '12' });
+      out.appendChild(el('div', { class: 'admin-actions' }, [refName, el('button', { class: 'admin-btn', type: 'button', text: 'Make their referral code (10% off)', onclick: function () {
+        var id = Number(String(refName.value).replace(/\D/g, '')); if (!id) { refName.focus(); return; }
+        api('POST', { action: 'mk_code_referral', type: 'customer', id: id }).then(function (j) { flash('Referral code ready'); draw(j.codes); }).catch(fail);
+      } })]));
+      if (!codes.length) { out.appendChild(el('p', { class: 'admin-meta', text: 'No codes yet.' })); return; }
+      out.appendChild(el('div', { class: 'ms-scroll' }, [el('table', { class: 'admin-table' }, [el('tr', null, ['Code', 'Off', 'Dates', 'Orders', 'Paid', 'Given', ''].map(function (t) { return el('th', { text: t }); }))].concat(codes.map(function (c) {
+        return el('tr', null, [el('td', null, [el('b', { text: c.code }), c.owner_name ? el('br') : null, c.owner_name ? el('small', { text: (c.owner_type === 'agent' ? 'Agent: ' : 'Referral: ') + c.owner_name }) : null, c.on ? null : el('small', { text: ' (off)' })]),
+          el('td', { text: c.kind === 'percent' ? c.value + '%' : naira(c.value) }), el('td', { text: (c.starts || '…') + ' → ' + (c.ends || '…') }), el('td', { text: c.uses + (c.max_uses ? '/' + c.max_uses : '') }), el('td', { text: String(c.paid_orders) }), el('td', { text: naira(c.discount_given) }),
+          el('td', null, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Edit', onclick: function (e) { var tr = e.currentTarget.closest('tr'); var f = el('tr', null, [el('td', { colspan: '7' }, [form(c, false)])]); tr.after(f); e.currentTarget.disabled = true; } }),
+            c.uses ? null : el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', onclick: function () { if (window.confirm('Delete ' + c.code + '?')) api('POST', { action: 'mk_code_delete', code: c.code }).then(function (j) { draw(j.codes); }).catch(fail); } })])]);
+      })))]));
+    }
+    api('POST', { action: 'mk_codes' }).then(function (j) { draw(j.codes); }).catch(fail);
   }
 
   // ---------- Referrals ----------

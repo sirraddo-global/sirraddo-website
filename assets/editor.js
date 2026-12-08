@@ -310,7 +310,64 @@
           }
         }
       }
+      clearOfShapes(c, texts);
       texts.forEach(function (x) { delete x._fs0; });
+    }
+    // Where the words really are (a centred line is narrower than its box).
+    function ink(t) {
+      var b = t.getBoundingRect(), w = 0, n = (t._textLines || []).length || 1;
+      for (var i = 0; i < n; i++) w = Math.max(w, t.getLineWidth ? t.getLineWidth(i) : t.width);
+      w *= (t.scaleX || 1);
+      var off = t.textAlign === 'center' ? (b.width - w) / 2 : t.textAlign === 'right' ? b.width - w : 0;
+      return { left: b.left + Math.max(0, off), top: b.top, width: Math.min(w, b.width), height: b.height };
+    }
+    // A shape as a circle (circles and star badges) or a box.
+    function shapeOf(o) {
+      var b = o.getBoundingRect();
+      if (o instanceof fabric.Circle) return { c: true, x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 };
+      if (o instanceof fabric.Polygon) return { c: true, x: b.left + b.width / 2, y: b.top + b.height / 2, r: Math.min(b.width, b.height) / 2 * 0.84 };
+      return { c: false, left: b.left, top: b.top, width: b.width, height: b.height };
+    }
+    function hits(r, sh, pad) {
+      if (sh.c) { var dx = Math.max(r.left - sh.x, 0, sh.x - (r.left + r.width)), dy = Math.max(r.top - sh.y, 0, sh.y - (r.top + r.height)); return dx * dx + dy * dy < (sh.r + pad) * (sh.r + pad); }
+      return r.left < sh.left + sh.width + pad && sh.left - pad < r.left + r.width && r.top < sh.top + sh.height + pad && sh.top - pad < r.top + r.height;
+    }
+    function inside(r, sh, pad) {
+      if (sh.c) { var far = Math.max(Math.abs(r.top - sh.y), Math.abs(r.top + r.height - sh.y)), half = Math.sqrt(Math.max(0, (sh.r - pad) * (sh.r - pad) - far * far)); return r.left >= sh.x - half && r.left + r.width <= sh.x + half; }
+      return r.left >= sh.left + pad && r.left + r.width <= sh.left + sh.width - pad && r.top >= sh.top + pad * 0.5 && r.top + r.height <= sh.top + sh.height - pad * 0.5;
+    }
+    // Words must fit inside the shape they sit on, and no shape drawn on top may cover them: smaller words first
+    // (down to 55%), then, if a shape on top still covers the words, they move up or down out of its way.
+    function clearOfShapes(c, texts) {
+      var all = c.getObjects(), W = c.width / (c.getZoom() || 1), pad = W * 0.012;
+      var shapes = all.filter(function (o) { return !(o instanceof fabric.FabricText) && !(o instanceof fabric.FabricImage) && o.name !== 'Line' && o.name !== 'Background'; });
+      texts.forEach(function (t) {
+        var ti = all.indexOf(t), r = ink(t), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+        var under = shapes.filter(function (o) { return all.indexOf(o) < ti; }).map(shapeOf).filter(function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; });
+        var home = under.length ? under.sort(function (a, b) { return (a.c ? a.r * a.r * 3.14 : a.width * a.height) - (b.c ? b.r * b.r * 3.14 : b.width * b.height); })[0] : null;
+        var above = shapes.filter(function (o) { return all.indexOf(o) > ti; }).map(shapeOf);
+        // A shape on top covering one side of the words: the words move into the free space beside it.
+        above.forEach(function (sh) {
+          var q = ink(t); if (!hits(q, sh, pad * 0.5)) return;
+          var sl = sh.c ? sh.x - sh.r : sh.left, sr = sh.c ? sh.x + sh.r : sh.left + sh.width, L = t.left, R = t.left + t.width * (t.scaleX || 1), mid = (L + R) / 2;
+          var nl = L, nr = R;
+          if ((sl + sr) / 2 > mid) nr = Math.min(R, sl - pad); else nl = Math.max(L, sr + pad);
+          if (nr - nl >= (R - L) * 0.4 && (nl !== L || nr !== R)) { t.set({ left: nl, width: (nr - nl) / (t.scaleX || 1) }); t.initDimensions(); t.setCoords(); }
+        });
+        function bad() { var q = ink(t); return (home && !inside(q, home, pad)) || above.some(function (sh) { return hits(q, sh, pad * 0.5); }); }
+        var n = 0, f0 = t._fs0 || t.fontSize;
+        while (n++ < 40 && t.fontSize > f0 * 0.55 && bad()) {
+          var mid = t.getCenterPoint();
+          t.set('fontSize', t.fontSize * 0.95); t.initDimensions(); t.setCoords();
+          if (home) { var m2 = t.getCenterPoint(); t.set('top', t.top + (mid.y - m2.y)); t.setCoords(); } // shrink about its middle when inside a shape
+        }
+        above.forEach(function (sh) {
+          var q = ink(t); if (!hits(q, sh, pad * 0.5)) return;
+          var top = sh.c ? sh.y - sh.r : sh.top, bot = sh.c ? sh.y + sh.r : sh.top + sh.height;
+          var up = q.top + q.height + pad - top, down = bot + pad - q.top;
+          t.set('top', t.top + (up <= down ? -up : down)); t.setCoords();
+        });
+      });
     }
     // Puts a picture in a photo or logo spot (an AI draft's grey box): cropped to fill it, or whole for a logo.
     function fillSpot(c, r, url) {

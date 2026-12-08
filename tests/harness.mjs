@@ -29,7 +29,8 @@ export async function startHarness() {
   const base = `http://localhost:${server.address().port}`;
 
   const sent = [], paystack = {}, paystackCalls = [], blobs = new Map();
-  globalThis.__TEST_BLOB__ = { put: async (path, body, o) => { const id = String(blobs.size + 1); blobs.set(id, { body, type: o.contentType }); return { url: `${base}/__blob/${id}` }; } };
+  globalThis.__TEST_BLOB__ = { put: async (path, body, o) => { const id = String(blobs.size + 1); blobs.set(id, { body, type: o.contentType }); return { url: `${base}/__blob/${id}` }; },
+    get: async (url) => { const b = blobs.get(String(url).split("/__blob/")[1]); return b ? { data: b.body, type: b.type } : null; } };
 
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
@@ -135,7 +136,7 @@ export async function startHarness() {
   for (const [path, file] of Object.entries({
     "/api/chat": "chat", "/api/requests": "requests", "/api/cron-daily": "cron-daily", "/api/lead": "lead", "/api/brief": "brief",
     "/api/brief-upload": "brief-upload", "/doc": "doc", "/preview": "preview", "/api/preview": "preview", "/change": "site", "/api/site": "site",
-    "/pay": "pay", "/api/pay": "pay", "/api/paystack-webhook": "paystack-webhook", "/api/shop": "shop", "/connect": "connect", "/manage": "manage", "/api/mystore": "mystore", "/api/chat-upload": "chat-upload", "/api/agent": "agent", "/demo": "demo", "/api/design": "order", "/api/order": "order", "/track": "order",
+    "/pay": "pay", "/api/pay": "pay", "/api/paystack-webhook": "paystack-webhook", "/api/shop": "shop", "/connect": "connect", "/manage": "manage", "/api/mystore": "mystore", "/api/chat-upload": "chat-upload", "/api/agent": "agent", "/demo": "demo", "/api/design": "order", "/api/order": "order", "/track": "order", "/approve": "order", "/get": "order",
   })) handlers[path] = (await import(join(ROOT, "api", file + ".mjs"))).default;
 
   // Every API call goes through the same Netlify adapter the live site uses (netlify/lib/adapter.mjs).

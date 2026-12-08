@@ -632,3 +632,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-tile.is-late strong { color: #C62828; }
 .today-card .admin-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 @media (min-width: 900px) { .today-card .admin-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.desk-block .desk-files { display: grid; gap: 6px; margin: 10px 0; }
+.desk-file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line, #E1E6EF); border-radius: 10px; padding: 6px 8px; }
+.desk-file img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
+.desk-ico { width: 44px; text-align: center; font-size: 22px; flex: none; }
+.desk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }

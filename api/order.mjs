@@ -41,7 +41,25 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   let visible;
   try { visible = visibleKeys(await getSettings()); } catch { visible = visibleKeys({}); }
-  if (req.method === "GET" && /\/track/.test(String(req.url || ""))) return trackPage(req, res);
+  const ip0 = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  const path = new URL(String(req.url || "/"), "https://x").pathname;
+  // Private links: long random tokens, rate-limited, only that one order.
+  if (path === "/approve" || path === "/get") {
+    const L = await import("./_lib/desk-links.mjs");
+    if (req.method === "GET") return path === "/approve" ? L.approvePage(req, res, ip0) : L.getPage(req, res, ip0);
+    if (path === "/approve" && req.method === "POST") {
+      if (L.limited(ip0, "approve-post", 15)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+      let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }
+      try { return res.status(200).json(await L.answerApproval(b?.t, { action: b?.action === "approved" ? "approved" : "changes", text: b?.text })); }
+      catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+    }
+    return res.status(405).json({ error: "Method not allowed" });
+  }
+  if (req.method === "GET" && /\/track/.test(String(req.url || ""))) {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip0, "track", 120)) { res.statusCode = 429; res.setHeader("Content-Type", "text/plain"); return res.end("Too many tries. Please wait a few minutes."); }
+    return trackPage(req, res);
+  }
   if (req.method === "GET" && (req.query || {}).again) return res.status(200).json(await againOrder(String(req.query.again)));
   if (req.method === "GET") { res.setHeader("Cache-Control", "public, max-age=60"); const [gallery, reviews, st] = await Promise.all([listGallery().catch(() => []), listReviews().catch(() => []), getSettings().catch(() => ({}))]); const google = { review: /^https:\/\//.test(st.google_review || "") ? st.google_review : "", maps: /^https:\/\//.test(st.google_maps || "") ? st.google_maps : "" }; return res.status(200).json({ visible, gallery, reviews, google, pages: { design: QUICK_SERVICES.some((x) => x.page === "design" && visible.includes(x.key)), services: QUICK_SERVICES.some((x) => x.page === "services" && visible.includes(x.key)) } }); }
   if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }

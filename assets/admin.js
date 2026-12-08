@@ -650,12 +650,96 @@
         box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: /Logo|Brand kit|Launch pack/.test(q.interest) ? '✨ Logo ideas + designs' : '🎨 Instant draft: designs from their photos', onclick: function () { openStudio(r); } }),
           canDo('build') ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (build it your way)', onclick: function () { openEditor(r); } }) : null]));
       }
+      if (canDo('build')) box.appendChild(deskBlock(r));
       box.appendChild(quickGuide(q, extras.length ? extras : []));
     }
     draw();
     return box;
   }
 
+  // 📁 The order's folder (what they sent, designs for approval, final files), the approval link and the download link.
+  function deskBlock(r) {
+    var box = el('details', { class: 'admin-fold desk-block' });
+    var D = r.desk || {}, files = D.files || {}, msg = el('p', { class: 'admin-hint', role: 'status' });
+    var revs = D.revisions || 0, free = Number(state.settings.free_revisions || 2);
+    box.appendChild(el('summary', null, [el('span', { class: 'admin-fold-title', text: '📁 Files, approval & delivery' }),
+      D.reply ? badge(D.reply.kind === 'approved' ? 'Approved' : 'Changes asked', D.reply.kind === 'approved' ? 'is-won' : 'is-new') : null,
+      revs ? badge('Revisions ' + revs + ' / ' + free + ' free' + (revs > free ? ' · ' + (revs - free) + ' paid' : ''), revs > free ? 'is-due' : '') : null]));
+    box.open = Boolean(D.reply) || state.deskOpen === r.id;
+    function after(j, text) { if (j && j.row) replaceRequest(j.row); state.deskOpen = r.id; if (text) flash(text); render(); }
+    function fileList(kind, title) {
+      var list = files[kind] || [];
+      var wrap = el('div', { class: 'desk-files' }, [el('b', { text: title + ' (' + list.length + ')' })]);
+      list.forEach(function (f, i) {
+        wrap.appendChild(el('div', { class: 'desk-file' }, [f.image ? el('img', { src: f.url, alt: '', loading: 'lazy' }) : el('span', { class: 'desk-ico', text: '📄' }),
+          el('span', { class: 'desk-name', text: f.name + (f.version ? ' · round ' + f.version : '') }),
+          el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Remove ' + f.name, onclick: function () {
+            if (!window.confirm('Remove ' + f.name + '?')) return;
+            api('POST', { action: 'desk_file_remove', id: r.id, kind: kind, i: i }).then(function (j) { after(j, 'Removed'); }).catch(fail);
+          } })]));
+      });
+      var pick = el('input', { type: 'file', multiple: true, hidden: true, accept: kind === 'design' ? 'image/png,image/jpeg,image/webp,application/pdf' : '.png,.jpg,.jpeg,.webp,.pdf,.svg,.zip,.psd,.ai,.eps,.cdr,.docx,.mp4', onchange: function () {
+        var fl = Array.prototype.slice.call(pick.files || []); pick.value = ''; if (!fl.length) return;
+        msg.textContent = 'Uploading ' + fl.length + ' file(s)…';
+        fl.reduce(function (p, f) {
+          return p.then(function () {
+            if (f.size > 10 * 1024 * 1024) throw new Error(f.name + ' is too big (10 MB each at most).');
+            return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(f); })
+              .then(function (data) { return api('POST', { action: 'desk_file', id: r.id, kind: kind, name: f.name, data: data }); }).then(function (j) { replaceRequest(j.row); });
+          });
+        }, Promise.resolve()).then(function () { msg.textContent = ''; after(null, 'Uploaded'); }).catch(function (e) { msg.textContent = '⚠ ' + e.message; });
+      } });
+      wrap.appendChild(pick);
+      wrap.appendChild(el('button', { class: 'admin-btn', type: 'button', text: kind === 'design' ? '＋ Add design for approval' : '＋ Add final files', onclick: function () { pick.click(); } }));
+      return wrap;
+    }
+    var mine = customerFiles(r);
+    box.appendChild(el('div', { class: 'desk-files' }, [el('b', { text: 'What the customer sent (' + mine.length + ')' })].concat(mine.length ? mine.map(function (f) {
+      return el('div', { class: 'desk-file' }, [el('span', { class: 'desk-ico', text: '📎' }), el('span', { class: 'desk-name', text: f.name }), el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' })]);
+    }) : [el('p', { class: 'admin-meta', text: 'Nothing uploaded with the order.' })])));
+    box.appendChild(fileList('design', 'Designs for approval'));
+    var num = waNumber(r.contact), first = String(r.name).split(' ')[0];
+    box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '👀 Send for approval', onclick: function (e) {
+      var b = e.currentTarget; b.disabled = true;
+      api('POST', { action: 'desk_approval', id: r.id }).then(function (j) {
+        state.deskLink = { id: r.id, link: j.link, text: 'Hello ' + first + ', your ' + r.interest + ' is ready to check 🎨\nOpen it here, then tap Approve or tell us what to change: ' + j.link };
+        after(j, 'Approval link ready');
+      }).catch(function (er) { b.disabled = false; fail(er); });
+    } }), r.approve_token ? el('button', { class: 'admin-btn', type: 'button', text: 'Copy approval link', onclick: function (e) { copyText(location.origin + '/approve?t=' + r.approve_token, 'Approval link', e.currentTarget); } }) : null]));
+    var L = state.deskLink && state.deskLink.id === r.id ? state.deskLink : null;
+    if (L) box.appendChild(el('div', { class: 'admin-callout' }, [el('p', { class: 'admin-meta', text: L.link }), el('div', { class: 'admin-actions' }, [
+      num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(L.text), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
+      el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
+    if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
+    box.appendChild(fileList('final', 'Final files to deliver'));
+    var days = el('input', { type: 'number', min: '1', max: '365', value: String(state.settings.delivery_days || 7), 'aria-label': 'Link works for (days)', style: 'max-width:80px' });
+    var dl = D.delivery || {};
+    function deliver(b, extra) {
+      b.disabled = true;
+      api('POST', Object.assign({ action: 'desk_deliver', id: r.id, days: days.value }, extra || {})).then(function (j) {
+        state.deskLink = { id: r.id, link: j.link, text: 'Hello ' + first + ', your final files are ready 🎉\nDownload them here (the link works for ' + j.days + ' day' + (j.days > 1 ? 's' : '') + '): ' + j.link + '\nThank you for choosing SIRRADDO!' };
+        after(j, 'Download link ready');
+      }).catch(function (er) {
+        b.disabled = false;
+        if (er.message && /Not paid yet/.test(er.message) && isOwner() && !(extra && extra.override_unpaid)) {
+          var why = window.prompt(er.message + '\n\nTo send it anyway, write the reason (it is recorded on the order):');
+          if (why && window.confirm('Send the files before payment? This is recorded.')) return deliver(b, { override_unpaid: true, override_reason: why });
+          return;
+        }
+        fail(er);
+      });
+    }
+    box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: dl.sent_at ? '📦 Send download link again' : '📦 Send download link', onclick: function (e) { deliver(e.currentTarget); } }),
+      el('label', { class: 'admin-meta' }, ['works for ', days, ' days']), isUnpaid(r) ? badge('Unpaid: blocked', 'is-due') : null]));
+    if (dl.sent_at) box.appendChild(el('p', { class: 'admin-meta', text: 'Sent ' + when(dl.sent_at) + ' · ' + (Date.parse(dl.expires) < Date.now() ? 'expired ' : 'works until ') + when(dl.expires) + (dl.times > 1 ? ' · sent ' + dl.times + ' times' : '') }));
+    box.appendChild(msg);
+    var hist = (D.history || []).slice(-12).reverse();
+    if (hist.length) box.appendChild(el('details', { class: 'admin-more' }, [el('summary', { text: '🕘 Order history (' + (D.history || []).length + ')' }),
+      el('ul', { class: 'admin-mini' }, hist.map(function (x) { return el('li', { text: when(x.at) + ' · ' + (x.by ? x.by + ': ' : '') + x.text }); }))]));
+    return box;
+  }
+  function customerFiles(r) { var out = []; String(r.details || '').replace(/^[•◦] (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { out.push({ name: name, url: url }); return _; }); return out; }
   // Design studio from an order: their uploaded files, words, colours and contacts.
   function orderField(details, label) {
     var m = String(details || '').match(new RegExp('^' + label + ':\\s*(.+)$', 'm')); return m ? m[1].trim() : '';

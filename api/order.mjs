@@ -61,7 +61,7 @@ export default async function handler(req, res) {
     return trackPage(req, res);
   }
   if (req.method === "GET" && (req.query || {}).again) return res.status(200).json(await againOrder(String(req.query.again)));
-  if (req.method === "GET") { res.setHeader("Cache-Control", "public, max-age=60"); const [gallery, reviews, st] = await Promise.all([listGallery().catch(() => []), listReviews().catch(() => []), getSettings().catch(() => ({}))]); const google = { review: /^https:\/\//.test(st.google_review || "") ? st.google_review : "", maps: /^https:\/\//.test(st.google_maps || "") ? st.google_maps : "" }; return res.status(200).json({ visible, gallery, reviews, google, pages: { design: QUICK_SERVICES.some((x) => x.page === "design" && visible.includes(x.key)), services: QUICK_SERVICES.some((x) => x.page === "services" && visible.includes(x.key)) } }); }
+  if (req.method === "GET") { res.setHeader("Cache-Control", "public, max-age=60"); const [gallery, reviews, st] = await Promise.all([listGallery().catch(() => []), listReviews().catch(() => []), getSettings().catch(() => ({}))]); const google = { review: /^https:\/\//.test(st.google_review || "") ? st.google_review : "", maps: /^https:\/\//.test(st.google_maps || "") ? st.google_maps : "" }; const catalog = await import("./_lib/catalog.mjs").then((m) => m.publicCatalog()).catch(() => null); return res.status(200).json({ visible, catalog, gallery, reviews, google, pages: { design: QUICK_SERVICES.some((x) => x.page === "design" && visible.includes(x.key)), services: QUICK_SERVICES.some((x) => x.page === "services" && visible.includes(x.key)) } }); }
   if (req.method !== "POST") { res.setHeader("Allow", "GET, POST"); return res.status(405).json({ error: "Method not allowed" }); }
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = null; } }
@@ -98,7 +98,7 @@ export default async function handler(req, res) {
   let email = str(body.email, 200).toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Please check your email address." });
   let order;
-  try { order = cleanOrder(body, visible); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  try { const { getCatalog } = await import("./_lib/catalog.mjs"); order = cleanOrder(body, visible, await getCatalog()); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
 
   // A friend's referral link (?ref=SGL-0017): ₦1,000 off this order; the friend is owed ₦1,000 off their next one.
   let referrer = null;
@@ -135,6 +135,12 @@ export default async function handler(req, res) {
   try {
     let row = await getRequest(saved.id);
     // Fixed price, paid in full before we start (small jobs): never over a quote or payment we already have.
+    // The price lines (service + each add-on) for the invoice and receipt, and what the add-ons change (rush deadline, revisions).
+    if (row && saved.inserted) {
+      const { setDesk } = await import("./_lib/desk.mjs");
+      await setDesk(saved.id, { lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });
+      row = await getRequest(saved.id);
+    }
     if (row && !order.svc.quote && row.quote_amount == null && !(row.payments || []).length) {
       const price = order.total;
       row = await updateRequest(saved.id, { quote_amount: price, deposit_pct: 100 });

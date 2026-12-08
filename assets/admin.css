@@ -643,3 +643,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .desk-brief { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
 .desk-ai textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); background: var(--surface, #fff); color: inherit; }
 .alert-ticks { display: grid; gap: 8px; }
+.catalog-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line, #E1E6EF); }
+.catalog-svcs { display: grid; gap: 4px; max-height: 260px; overflow: auto; }

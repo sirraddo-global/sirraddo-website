@@ -129,7 +129,7 @@ export async function answerApproval(t, { action, text }) {
   const a = r.desk?.approval;
   if (!a?.round) throw bad("There is nothing to approve yet.", 409);
   if (a.answer) throw bad(a.answer === "approved" ? "You already approved this design. Thank you!" : "We have your changes and are working on them. You'll get a new link to check.", 409);
-  const { freeRevisions } = await deskSettings();
+  const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0); // + any "extra revisions" add-on bought
   if (action === "approved") {
     await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString() }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved design round ${a.round} ✓`, at: new Date().toISOString() } });
     await addHistory(r.id, { what: "approved", by: "Customer", text: `Approved design round ${a.round}` });
@@ -222,7 +222,7 @@ export async function approvePage(req, res, ip) {
   const a = r.desk?.approval || {}, round = a.round || 0;
   const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === round);
   if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true); }
-  const { freeRevisions } = await deskSettings();
+  const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0);
   const used = r.desk?.revisions || 0;
   const pics = designs.map((d) => d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
   const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> We'll send your final files shortly.</div>`

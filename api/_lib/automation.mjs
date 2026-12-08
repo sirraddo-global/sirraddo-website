@@ -100,8 +100,10 @@ export function rulesAfterUpdate(row, changed) {
         // Promised delivery date (shown to the customer on /track). Same-day extra: today if paid by 12 noon.
         if (!row.deliver_by) {
           const hour = new Date(Date.now() + 3600 * 1000).getUTCHours();
-          f.deliver_by = /^Extras:.*Same-day delivery/m.test(row.details || "")
-            ? (hour < 12 ? today : addWorkdays(today, 1))
+          // Rush add-ons (admin → Prices & add-ons) set it: 0 = same day (if paid by 12 noon), N = N working days.
+          const rush = Number.isInteger(row.desk?.rush_days) ? row.desk.rush_days : /^Extras:.*Same-day delivery/m.test(row.details || "") ? 0 : null;
+          f.deliver_by = rush === 0 ? (hour < 12 ? today : addWorkdays(today, 1))
+            : rush ? addWorkdays(today, Math.min(rush, quick.workdays || 3))
             : addWorkdays(today, quick.workdays || 3);
         }
         // Yearly / monthly ones (mini website, domain + email, QR menu, monthly posts): add the renewal once.

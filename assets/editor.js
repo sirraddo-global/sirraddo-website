@@ -356,7 +356,10 @@
         });
         function bad() { var q = ink(t); return (home && !inside(q, home, pad)) || above.some(function (sh) { return hits(q, sh, pad * 0.5); }); }
         var n = 0, f0 = t._fs0 || t.fontSize;
-        while (n++ < 40 && t.fontSize > f0 * 0.55 && bad()) {
+        // Words in a circle or badge that don't fit: first put them in its middle, where it is widest.
+        if (home && home.c && bad()) { var q0 = ink(t); t.set('top', t.top + (home.y - (q0.top + q0.height / 2))); t.setCoords(); }
+        var floor = home && home.c ? 0.4 : 0.55;
+        while (n++ < 50 && t.fontSize > f0 * floor && bad()) {
           var mid = t.getCenterPoint();
           t.set('fontSize', t.fontSize * 0.95); t.initDimensions(); t.setCoords();
           if (home) { var m2 = t.getCenterPoint(); t.set('top', t.top + (mid.y - m2.y)); t.setCoords(); } // shrink about its middle when inside a shape

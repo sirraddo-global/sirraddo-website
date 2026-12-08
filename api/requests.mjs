@@ -324,6 +324,16 @@ export default async function handler(req, res) {
       }
       await logStaff(me, "Edited " + Object.keys(body).filter((k) => k !== "id").join(", "), id);
       const changed = cleanFields(body);
+      // Quick orders aren't delivered before they are paid, unless you override on purpose (recorded with the reason).
+      if (changed.job_stage === "done") {
+        const cur = await getRequest(id);
+        if (cur && isQuick(cur.interest) && cur.job_stage !== "done") {
+          const desk = await import("./_lib/desk.mjs");
+          const err = desk.deliveryCheck(cur, { override: Boolean(body.override_unpaid), reason: body.override_reason });
+          if (err) return res.status(err.status).json({ error: err.message, unpaid: true });
+          if (desk.unpaid(cur)) await desk.addHistory(id, { what: "override", by: me?.name || "Owner", text: "Delivered before payment: " + String(body.override_reason || "") });
+        }
+      }
       // Design and other quick-service orders have no website build, renewal or live site: drop those fields.
       { const cur = await getRequest(id); if (cur && isQuick(changed.interest ?? cur.interest)) for (const k of ["project_stage", "renewal_due", "renewal_amount", "live_on", "website_url"]) delete changed[k]; }
       let row = await updateRequest(id, changed);
@@ -791,6 +801,16 @@ export default async function handler(req, res) {
         return res.status(200).json({ logins: await sa.allOwnerLogins() });
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
+      // Order desk: one tap on the board moves an order to another column.
+      if (body.action === "desk_move") {
+        const desk = await import("./_lib/desk.mjs");
+        if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
+        try {
+          const row = await desk.moveOrder(Number(body.id), String(body.to || ""), me?.name || "Owner", { override: Boolean(body.override_unpaid), reason: body.override_reason });
+          await logStaff(me, "Moved order to " + body.to, Number(body.id));
+          return res.status(200).json({ row });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 ? { unpaid: true } : {}) }); }
+      }
       if (body.action === "store_staff_admin") {
         const ss = await import("./_lib/storestaff.mjs");
         try {

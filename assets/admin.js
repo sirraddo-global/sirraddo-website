@@ -186,7 +186,7 @@
   // Staff accounts see only the tabs and parts their permissions allow (the server checks everything too).
   function canDo(perm) { var m = state.me || { role: 'owner' }; return m.role === 'owner' || (perm === 'view') || ((m.perms || []).indexOf(perm) !== -1); }
   function isOwner() { return !state.me || state.me.role === 'owner'; }
-  var TAB_PERM = { settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
+  var TAB_PERM = { board: 'build', settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
   function tabAllowed(t) {
     var need = TAB_PERM[t];
     if (!need) return true;
@@ -219,7 +219,7 @@
     var view = $('view');
     view.textContent = '';
     if (state.me && state.me.must_change) { renderMustChange(view); return; }
-    var fn = { dashboard: renderDashboard, requests: renderRequests, clients: renderClients,
+    var fn = { dashboard: renderDashboard, board: renderBoard, requests: renderRequests, clients: renderClients,
       questions: renderQuestions, chats: renderChats, settings: renderSettings, assistant: renderAssistant, designs: renderDesigns, marketing: renderMarketing, packages: renderPackages, playbook: renderPlaybook, access: renderAccess }[state.tab];
     fn(view);
   }
@@ -582,6 +582,7 @@
       state.jobStages.forEach(function (st) {
         if (st[0] === 'received' || st[0] === 'paid') return;
         row.appendChild(el('button', { class: 'admin-btn' + (stage === st[0] ? ' admin-btn--primary' : ''), type: 'button', text: st[1], onclick: function () {
+          if (st[0] === 'done' && stage !== 'done') { moveOrder(r, 'delivered', null); return; } // payment check (and override) as on the board
           api('PATCH', { id: r.id, job_stage: st[0] }).then(function (nr) { Object.assign(r, nr); flash('Stage: ' + st[1]); draw(); }).catch(fail);
         } }));
       });
@@ -2633,6 +2634,23 @@
     ]);
   }
 
+  // Today: what is due, what is late, money in today, and customers waiting for a reply.
+  function todayCard(rs) {
+    var today = todayNg(), orders = rs.filter(function (r) { return isQuickRow(r) && r.status !== 'lost' && boardCol(r) !== 'delivered'; });
+    var dueToday = orders.filter(function (r) { return r.deliver_by === today; }), late = orders.filter(function (r) { return r.deliver_by && r.deliver_by < today; });
+    var money = 0, payers = 0;
+    rs.forEach(function (r) { var got = payments(r).filter(function (p) { return p.date === today && Number(p.amount) > 0; }); if (got.length) { payers++; got.forEach(function (p) { money += Number(p.amount); }); } });
+    var waitingReply = rs.filter(function (r) { return (r.desk || {}).reply || r.preview_status === 'changes' || (r.open_changes || 0) > 0; });
+    var openQs = (state.unanswered || []).filter(function (q) { return !q.resolved; }).length;
+    var t = function (label, big, small, onclick, cls) { return el(onclick ? 'button' : 'div', { class: 'admin-tile' + (cls ? ' ' + cls : ''), type: onclick ? 'button' : null, onclick: onclick }, [el('span', { class: 'admin-tile-label', text: label }), el('strong', { text: String(big) }), small ? el('span', { class: 'admin-tile-sub', text: small }) : null]); };
+    var toBoard = function () { setTab('board'); };
+    return el('div', { class: 'admin-card today-card' }, [el('h2', { text: '☀️ Today · ' + niceDay(today) }), el('div', { class: 'admin-tiles' }, [
+      t('Due today', dueToday.length, dueToday.slice(0, 3).map(function (r) { return r.name; }).join(', '), toBoard),
+      t('Overdue', late.length, late.length ? late.slice(0, 3).map(function (r) { return r.name; }).join(', ') : 'none 👍', toBoard, late.length ? 'is-late' : ''),
+      canDo('money') ? t('Money in today', naira(money), payers ? payers + ' customer' + (payers > 1 ? 's' : '') : 'nothing yet') : null,
+      t('Waiting for your reply', waitingReply.length + openQs, [waitingReply.length ? waitingReply.length + ' customer' + (waitingReply.length > 1 ? 's' : '') : '', openQs ? openQs + ' chat question' + (openQs > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'all answered',
+        function () { if (waitingReply.length) { state.filters = { q: waitingReply[0].contact || waitingReply[0].name, status: '', interest: '', due: false }; state.open[waitingReply[0].id] = true; setTab('requests'); } else setTab('questions'); })])]);
+  }
   function renderDashboard(view) {
     var rs = state.requests;
     var aw = awayInfo();
@@ -2640,6 +2658,7 @@
       el('div', { class: 'admin-actions' }, [isOwner()
         ? el('button', { class: 'admin-btn', type: 'button', text: 'Change or turn off', onclick: function () { state.settingsTab = 'staff'; setTab('settings'); } })
         : el('button', { class: 'admin-btn', type: 'button', text: 'What to do', onclick: function () { setTab('access'); } })])]));
+    view.appendChild(todayCard(rs));
     var sc = setupCard();
     if (sc) view.appendChild(sc);
     var vn = paidHomeNudge(rs);
@@ -2748,6 +2767,108 @@
     });
     return s;
   }
+  // ---------- Orders board (design and other quick orders): New → Waiting for customer → In progress → For approval → Delivered ----------
+  var BOARD = [['new', 'New'], ['waiting', 'Waiting for customer'], ['progress', 'In progress'], ['approval', 'For approval'], ['delivered', 'Delivered']];
+  function boardCol(r) {
+    var s = r.job_stage || (payments(r).length ? 'paid' : 'received');
+    if (s === 'done') return 'delivered';
+    if ((r.desk || {}).waiting) return 'waiting';
+    if (s === 'options') return 'approval';
+    if (s === 'designing' || s === 'changes') return 'progress';
+    return 'new';
+  }
+  function isUnpaid(r) { return r.quote_amount != null && Number(r.quote_amount) > 0 && (balance(r) || 0) > 0; }
+  // Time left to the promised date (end of that day, Lagos time). Red once it has passed.
+  function countdown(r) {
+    if (!r.deliver_by || boardCol(r) === 'delivered') return null;
+    var end = Date.parse(r.deliver_by + 'T23:59:59+01:00'), ms = end - Date.now(), h = Math.floor(Math.abs(ms) / 3600000), d = Math.floor(h / 24);
+    if (ms < 0) return { late: true, text: 'Overdue by ' + (d ? d + ' day' + (d > 1 ? 's' : '') : h + 'h') };
+    var today = todayNg();
+    if (r.deliver_by === today) return { soon: true, text: 'Due today · ' + h + 'h left' };
+    return { soon: h < 24, text: 'Due in ' + (d ? d + ' day' + (d > 1 ? 's' : '') + (h % 24 ? ' ' + (h % 24) + 'h' : '') : h + 'h') + ' · ' + niceDay(r.deliver_by) };
+  }
+  function orderRows() { return state.requests.filter(function (r) { return isQuickRow(r) && r.status !== 'lost'; }); }
+  function openOrder(r) { state.open[r.id] = true; state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; setTab('requests'); }
+  function moveOrder(r, to, btn) {
+    var body = { action: 'desk_move', id: r.id, to: to };
+    var go = function () {
+      if (btn) btn.disabled = true;
+      return api('POST', body).then(function (j) { replaceRequest(j.row); flash('Moved to ' + BOARD.filter(function (b) { return b[0] === to; })[0][1]); render(); })
+        .catch(function (e) {
+          if (btn) btn.disabled = false;
+          if (/Not paid yet/.test(e.message) && isOwner() && !body.override_unpaid) {
+            var why = window.prompt(e.message + '\n\nTo deliver anyway, write the reason (it is recorded on the order):');
+            if (why && window.confirm('Deliver ' + r.name + '’s order before payment? This is recorded.')) { body.override_unpaid = true; body.override_reason = why; return go(); }
+            return;
+          }
+          fail(e);
+        });
+    };
+    return go();
+  }
+  function renderBoard(view) {
+    state.boardCol = state.boardCol || 'new';
+    var rows = orderRows(), q = state.boardQ || '';
+    var search = el('input', { type: 'search', placeholder: 'Search name or phone', value: q, 'aria-label': 'Search orders' });
+    var counts = {}; BOARD.forEach(function (b) { counts[b[0]] = 0; }); var late = 0;
+    rows.forEach(function (r) { counts[boardCol(r)]++; var c = countdown(r); if (c && c.late) late++; });
+    var chips = el('div', { class: 'admin-tabs admin-subtabs board-cols' }, BOARD.map(function (b) {
+      return el('button', { type: 'button', 'aria-pressed': String(state.boardCol === b[0]), onclick: function () { state.boardCol = b[0]; render(); } }, [b[1] + ' ', el('b', { text: String(counts[b[0]]) })]);
+    }));
+    view.appendChild(el('div', { class: 'admin-card' }, [search, late ? el('p', { class: 'admin-error', text: '⏰ ' + late + ' order(s) overdue. Our on-time promise: 20% off their next order when we are late.' }) : null]));
+    view.appendChild(chips);
+    var list = el('div', { class: 'board-list' }); view.appendChild(list);
+    function draw() {
+      list.textContent = '';
+      var w = (state.boardQ || '').toLowerCase().trim(), digits = w.replace(/\D/g, '');
+      var shown = rows.filter(function (r) {
+        if (w) return (r.name + ' ' + (r.business || '')).toLowerCase().indexOf(w) >= 0 || (digits.length >= 4 && String(r.contact || '').replace(/\D/g, '').indexOf(digits) >= 0);
+        return boardCol(r) === state.boardCol;
+      }).sort(function (a, b) { return String(a.deliver_by || '9999').localeCompare(String(b.deliver_by || '9999')) || new Date(a.created_at) - new Date(b.created_at); });
+      if (state.boardCol === 'delivered' && !w) shown = shown.reverse().slice(0, 40);
+      if (!shown.length) list.appendChild(el('p', { class: 'admin-empty', text: w ? 'No order matches.' : 'Nothing here.' }));
+      shown.forEach(function (r) { list.appendChild(boardCard(r)); });
+    }
+    var t; search.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { state.boardQ = search.value; draw(); }, 200); });
+    draw();
+    clearInterval(state.boardTimer); state.boardTimer = setInterval(function () { if (state.tab === 'board' && document.activeElement !== search) draw(); else if (state.tab !== 'board') clearInterval(state.boardTimer); }, 60000);
+  }
+  function boardCard(r) {
+    var col = boardCol(r), cd = countdown(r), i = BOARD.map(function (b) { return b[0]; }).indexOf(col), next = BOARD[i + 1];
+    var unpaid = isUnpaid(r);
+    var card = el('div', { class: 'admin-card board-card' + (cd && cd.late ? ' is-late' : '') }, [
+      el('div', { class: 'board-top' }, [el('b', { text: r.name }), unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
+      el('p', { class: 'admin-meta', text: r.interest + ' · SGL-' + String(r.id).padStart(4, '0') + (r.business ? ' · ' + r.business : '') }),
+      cd ? el('p', { class: 'board-due' + (cd.late ? ' is-late' : cd.soon ? ' is-soon' : ''), text: (cd.late ? '🔴 ' : cd.soon ? '🟠 ' : '🕒 ') + cd.text }) : null,
+      (r.desk || {}).waiting ? el('p', { class: 'admin-meta', text: '⏳ Waiting for the customer since ' + when(r.desk.waiting_since) }) : null,
+      (r.desk || {}).reply ? el('p', { class: 'admin-callout', text: '💬 ' + r.desk.reply.text }) : null,
+    ]);
+    var sel = el('select', { 'aria-label': 'Move ' + r.name + ' to' }, BOARD.map(function (b) { var o = el('option', { value: b[0], text: b[1] }); if (b[0] === col) o.selected = true; return o; }));
+    sel.addEventListener('change', function () { if (sel.value !== col) moveOrder(r, sel.value, null); });
+    var num = waNumber(r.contact);
+    card.appendChild(el('div', { class: 'admin-actions' }, [
+      next ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '→ ' + next[1], onclick: function (e) { moveOrder(r, next[0], e.currentTarget); } }) : null,
+      sel,
+      num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', text: 'WhatsApp' }) : null,
+      el('button', { class: 'admin-btn', type: 'button', text: 'Open', onclick: function () { openOrder(r); } }),
+      el('button', { class: 'admin-btn', type: 'button', text: '🗂 History', onclick: function (e) { var b = e.currentTarget; var h = customerHistory(r); b.replaceWith(h); h.open = true; } })]));
+    return card;
+  }
+  // Every order from the same customer (same phone number or email), newest first.
+  function sameCustomer(r) {
+    var d = String(r.contact || '').replace(/\D/g, '').slice(-10), em = (emailOf(r) || '').toLowerCase();
+    return state.requests.filter(function (x) { var xd = String(x.contact || '').replace(/\D/g, '').slice(-10); return (d.length >= 10 && xd === d) || (em && (emailOf(x) || '').toLowerCase() === em); })
+      .sort(function (a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+  }
+  function customerHistory(r) {
+    var all = sameCustomer(r), spent = all.reduce(function (s, x) { return s + paid(x); }, 0);
+    return el('details', { class: 'admin-more customer-history' }, [el('summary', { text: '🗂 Customer history: ' + all.length + ' order' + (all.length === 1 ? '' : 's') + (spent ? ' · ' + naira(spent) + ' paid' : '') }),
+      el('ul', { class: 'admin-mini' }, all.map(function (x) {
+        return el('li', null, [el('b', { text: niceDay(String(x.created_at).slice(0, 10)) + ' · ' + x.interest }), ' · SGL-' + String(x.id).padStart(4, '0') + ' · ' + (isQuickRow(x) ? BOARD.filter(function (b) { return b[0] === boardCol(x); })[0][1] : x.status) + (x.quote_amount ? ' · ' + naira(x.quote_amount) : '') + ' ',
+          x.id === r.id ? el('span', { class: 'admin-meta', text: '(this one)' }) : el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open', onclick: function () { openOrder(x); } })]);
+      }))]);
+  }
+
   function renderRequests(view) {
     var f = state.filters;
     var search = el('input', { type: 'search', placeholder: 'Search name, phone, business…', value: f.q, 'aria-label': 'Search requests' });
@@ -2934,6 +3055,7 @@
 
   function manageBody(r) {
     var wrap = el('div', { class: 'admin-manage-body' });
+    if (sameCustomer(r).length > 1) wrap.appendChild(customerHistory(r));
 
     // Status and follow-up
     var status = select(state.statuses, r.status, null);

@@ -614,3 +614,21 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ms-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin: 8px 0; }
 .ms-scroll { overflow-x: auto; }
 .ms-log { padding: 8px 0; border-bottom: 1px solid var(--line, #E1E6EF); }
+
+/* Orders board and Today (Phase 6) */
+.board-cols { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; padding-bottom: 4px; }
+.board-cols button { white-space: nowrap; flex: none; }
+.board-list { display: grid; gap: 10px; }
+@media (min-width: 900px) { .board-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.board-card { display: grid; gap: 6px; border-left: 4px solid var(--line, #E1E6EF); }
+.board-card.is-late { border-left-color: #C62828; background: color-mix(in srgb, #C62828 5%, var(--surface, #fff)); }
+.board-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.board-due { margin: 0; font-weight: 700; font-size: 14px; }
+.board-due.is-late { color: #C62828; }
+.board-due.is-soon { color: #B45309; }
+.board-card .admin-actions { margin: 0; }
+.board-card select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); background: var(--surface, #fff); color: inherit; }
+.today-card h2 { margin-top: 0; }
+.admin-tile.is-late strong { color: #C62828; }
+.today-card .admin-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 900px) { .today-card .admin-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

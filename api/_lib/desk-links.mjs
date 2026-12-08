@@ -178,7 +178,10 @@ export async function sendDelivery(id, by, opts = {}) {
 }
 // After delivery (any way): the review request, once (filled in by the reminders part).
 export async function afterDelivered(r) {
-  try { const { askReview } = await import("./desk-care.mjs"); if (askReview) await askReview(r); } catch { /* not there yet */ }
+  const care = await import("./desk-care.mjs");
+  // Keep their brand for repeat orders (what this order had; nothing saved is wiped).
+  await care.saveBrand(r, care.brandFromOrder(r)).catch(() => {});
+  await care.askReview(r).catch((e) => console.error("review request failed", r.id, e.message));
 }
 
 // ---------- The customer's pages ----------

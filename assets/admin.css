@@ -637,3 +637,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .desk-file img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; flex: none; }
 .desk-ico { width: 44px; text-align: center; font-size: 22px; flex: none; }
 .desk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.board-missing { color: #B45309; }
+.quick-reply { margin: 0; align-items: center; }
+.quick-reply select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); background: var(--surface, #fff); color: inherit; max-width: 60vw; }

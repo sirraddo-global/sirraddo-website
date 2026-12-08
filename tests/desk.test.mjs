@@ -9,7 +9,7 @@ before(async () => { h = await startHarness(); });
 after(async () => { await h.close(); });
 
 export async function quickOrder(h, name = "Bisi", price = 5000) {
-  const id = (await h.action({ action: "create", name, contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design\nBusiness name: Bisi Cakes\nWords to put on it:\nChristmas sale" })).json.id;
+  const id = (await h.action({ action: "create", name, contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design\n\nBusiness name: Bisi Cakes\n\nWords to put on it:\nChristmas sale" })).json.id;
   await h.admin("PATCH", "/api/requests", { id, quote_amount: price });
   return id;
 }
@@ -121,4 +121,54 @@ test("private links are rate-limited", async () => {
   let last = 200;
   for (let i = 0; i < 130 && last !== 429; i++) last = (await h.call("GET", `/get?t=${"x".repeat(32)}`, undefined, { "x-forwarded-for": "10.9.9.9" })).status;
   assert.equal(last, 429);
+});
+
+test("quick replies, missing items, saved brand", async () => {
+  const replies = (await h.action({ action: "desk_replies" })).json.replies;
+  assert.ok(replies.some((x) => x.label === "Send me your logo") && replies.some((x) => x.label === "Payment received"));
+  const saved = (await h.action({ action: "desk_replies_save", replies: [...replies.slice(0, 2), { label: "Holiday", text: "Hello {name}, we're closed on Friday." }] })).json.replies;
+  assert.equal(saved.length, 3); assert.ok(saved[2].id);
+  assert.equal((await h.action({ action: "desk_replies" })).json.replies.length, 3);
+  // Missing: an order with no logo, phone, photos or colours.
+  const id = (await h.action({ action: "create", name: "Seun Ojo", contact: "08033334444", interest: "Flyer design", details: "ORDER: Flyer design\n\nBusiness name: Seun Foods\n\nWords to put on it:\nJollof rice, fried rice, small chops" })).json.id;
+  let info = (await h.action({ action: "desk_info", id })).json;
+  assert.deepEqual(info.missing.map((x) => x.key), ["logo", "phone", "photos", "colours"]);
+  const list = (await h.admin("GET", "/api/requests?view=all")).json.requests.find((r) => r.id === id);
+  assert.equal(list.missing.length, 4, "the board gets it too");
+  const tick = await h.action({ action: "desk_have", id, key: "photos" });
+  assert.deepEqual(tick.json.missing.map((x) => x.key), ["logo", "phone", "colours"]);
+  const note = await h.action({ action: "desk_note", id, kind: "missing", text: "Missing-items reminder sent: logo, phone, colours" });
+  assert.equal(note.json.row.desk.waiting, true, "waiting for the customer after the reminder");
+  // Saved brand: from this order, then their next order starts with it.
+  const b = (await h.action({ action: "desk_brand", id, from_order: true, brand: { colours: "#0B3D2E, gold", phone: "08033334444", fonts: "Poppins" } })).json.brand;
+  assert.equal(b.business, "Seun Foods"); assert.equal(b.fonts, "Poppins");
+  const id2 = (await h.action({ action: "create", name: "Seun Ojo", contact: "+234 803 333 4444", interest: "Flyer design", details: "ORDER: Flyer design\n\nWords to put on it:\nNew menu" })).json.id;
+  info = (await h.action({ action: "desk_info", id: id2 })).json;
+  assert.equal(info.brand.colours, "#0B3D2E, gold", "same customer by phone number");
+  assert.ok(!info.missing.some((x) => x.key === "colours" || x.key === "phone"), "the saved brand counts");
+  assert.equal((await h.action({ action: "desk_brand", id: id2, brand: { colours: "" } })).json.brand.colours, "#0B3D2E, gold", "empty doesn't wipe");
+});
+
+test("payment reminders (at most 2, 2 days apart) and the review request after delivery (once)", async () => {
+  const id = await quickOrder(h, "Dayo");
+  await h.admin("PATCH", "/api/requests", { id, email: "dayo@example.com" });
+  await h.sql(`UPDATE customer_requests SET created_at = now() - interval '3 days' WHERE id = $1`, [id]);
+  const { dailyDesk } = await import("../api/_lib/desk-care.mjs");
+  const all = async () => (await h.admin("GET", "/api/requests?view=all")).json.requests;
+  const n0 = h.sent.length;
+  assert.equal((await dailyDesk(await all())).paymentReminders, 1);
+  assert.ok(h.newMail(n0).some((m) => /gentle reminder/.test(m.subject) && [].concat(m.to).includes("dayo@example.com")));
+  assert.equal((await dailyDesk(await all())).paymentReminders, 0, "not two days in a row");
+  await h.sql(`UPDATE customer_requests SET desk = jsonb_set(desk, '{pay_reminders}', jsonb_build_array((now() - interval '3 days')::text)) WHERE id = $1`, [id]);
+  assert.equal((await dailyDesk(await all())).paymentReminders, 1);
+  assert.equal((await dailyDesk(await all(), new Date(Date.now() + 5 * 86400000))).paymentReminders, 0, "two at most");
+  // Paid and delivered: the review request goes once.
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-08", amount: 5000, kind: "project" }] });
+  const n1 = h.sent.length;
+  await h.action({ action: "desk_move", id, to: "delivered" });
+  assert.equal(h.newMail(n1).filter((m) => /How did we do/.test(m.subject)).length, 1);
+  await h.action({ action: "desk_move", id, to: "progress" });
+  await h.action({ action: "desk_move", id, to: "delivered" });
+  assert.equal(h.newMail(n1).filter((m) => /How did we do/.test(m.subject)).length, 1, "once only");
+  assert.ok((await h.row(id)).desk.review_asked);
 });

@@ -298,6 +298,11 @@ export default async function handler(req, res) {
       }
       const [requests, unanswered, settings, setup, totals] = await Promise.all([listRequests(), listUnanswered(), getSettings(), setupStatus(), dashboardTotals().catch(() => null)]);
       for (const r of requests) r.handover_check = handoverChecklist(r, settings);
+      { const C = await import("./_lib/desk-care.mjs");
+        for (const r of requests) if (isQuick(r.interest)) {
+          if (!r.doc_token) { const t = await ensureDocToken(r.id).catch(() => null); if (t) r.doc_token = t.doc_token; } // every order has its status link (orders added by hand too)
+          if (r.job_stage !== "done") r.missing = C.missingItems(r);
+        } }
       for (const r of requests) if (r.status === "won") r.review_link = await clientReviewUrl(r.id);
       const email_usage = await emailUsage(14).catch(() => null);
       const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms };
@@ -442,7 +447,10 @@ export default async function handler(req, res) {
         const details = setOrderInfo(r.details, body.info || {});
         if (details === (r.details || "")) return res.status(200).json(r);
         await logStaff(me, "Saved design details", r.id);
-        return res.status(200).json(await updateRequest(r.id, { details }));
+        const saved = await updateRequest(r.id, { details });
+        // Their brand (for repeat orders) keeps these details too.
+        try { const C = await import("./_lib/desk-care.mjs"); await C.saveBrand(saved, C.brandFromOrder(saved)); } catch { /* no phone or email */ }
+        return res.status(200).json(saved);
       }
       // Design studio "Email to customer": the chosen design(s) as attachments, from our customer email address.
       if (body.action === "design_send_email") {
@@ -814,6 +822,29 @@ export default async function handler(req, res) {
           await logStaff(me, "Sent the download link", id);
           return res.status(200).json(out);
         } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 && /Not paid/.test(e.message) ? { unpaid: true } : {}) }); }
+      }
+      // Order desk: quick replies, missing items, saved brand, notes (WhatsApp reminders sent by you).
+      if (/^desk_(replies|replies_save|info|have|brand|note)$/.test(body.action || "")) {
+        const C = await import("./_lib/desk-care.mjs"), D = await import("./_lib/desk.mjs");
+        const by = me?.name || "Owner";
+        try {
+          if (body.action === "desk_replies") return res.status(200).json({ replies: await C.getReplies(), defaults: C.DEFAULT_REPLIES });
+          if (body.action === "desk_replies_save") return res.status(200).json({ replies: await C.saveReplies(body.replies) });
+          const id = Number(body.id), r = await getRequest(id);
+          if (!r) return res.status(404).json({ error: "Not found" });
+          if (body.action === "desk_info") { const brand = await C.getBrand(r); return res.status(200).json({ missing: C.missingItems({ ...r, brand }), brand, key: C.brandKey(r) }); }
+          if (body.action === "desk_have") { await C.setHave(id, String(body.key), body.on !== false, by); const fresh = await getRequest(id); return res.status(200).json({ row: fresh, missing: C.missingItems({ ...fresh, brand: await C.getBrand(fresh) }) }); }
+          if (body.action === "desk_brand") {
+            const input = body.from_order ? { ...C.brandFromOrder(r), ...(body.brand || {}) } : body.brand || {};
+            return res.status(200).json({ brand: await C.saveBrand(r, input) });
+          }
+          // desk_note: something you did by WhatsApp (missing-items reminder, payment reminder, review request), on the history.
+          const kind = ["missing", "remind", "review", "reply"].includes(body.kind) ? body.kind : "reply";
+          await D.addHistory(id, { what: kind, by, text: String(body.text || "").slice(0, 300) || "WhatsApp message sent" });
+          if (kind === "review") await D.setDesk(id, { review_asked: new Date().toISOString() });
+          if (kind === "missing") await D.setDesk(id, { waiting: true, waiting_since: new Date().toISOString(), missing_sent: new Date().toISOString() });
+          return res.status(200).json({ row: await getRequest(id) });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       // Order desk: one tap on the board moves an order to another column.
       if (body.action === "desk_move") {

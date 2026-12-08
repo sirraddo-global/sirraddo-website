@@ -640,3 +640,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .board-missing { color: #B45309; }
 .quick-reply { margin: 0; align-items: center; }
 .quick-reply select { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); background: var(--surface, #fff); color: inherit; max-width: 60vw; }
+.desk-brief { white-space: pre-wrap; font: inherit; margin: 6px 0 0; }
+.desk-ai textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 10px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); background: var(--surface, #fff); color: inherit; }
+.alert-ticks { display: grid; gap: 8px; }

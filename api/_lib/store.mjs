@@ -683,7 +683,7 @@ export async function deleteUnanswered(id) {
 export const SETTING_KEYS = [
   "bank_name", "account_name", "account_number", "invoice_note",
   "tpl_new", "tpl_quoted", "tpl_won", "tpl_payment", "tpl_renewal", "tpl_brief", "tpl_receipt", "tpl_invoice",
-  "tpl_preview", "tpl_handover", "handover_terms", "default_registrar", "vercel_pro_at", "referral_reward", "pkg_build", "pkg_addon", "pkg_renewal_addon", "pkg_rate", "custom_build_from", "custom_monthly", "neon_plan", "owner_whatsapp", "away_until", "free_revisions", "delivery_days", "away_web", "agent_rate", "agent_min", "agent_tiers", "agent_invite_bonus", "svc_visible", "google_review", "google_maps",
+  "tpl_preview", "tpl_handover", "handover_terms", "default_registrar", "vercel_pro_at", "referral_reward", "pkg_build", "pkg_addon", "pkg_renewal_addon", "pkg_rate", "custom_build_from", "custom_monthly", "neon_plan", "owner_whatsapp", "away_until", "free_revisions", "delivery_days", "backup_keep_days", "away_web", "agent_rate", "agent_min", "agent_tiers", "agent_invite_bonus", "svc_visible", "google_review", "google_maps",
 ];
 export async function getSettings() {
   await ensureSchema();
@@ -792,6 +792,7 @@ async function recordEmail(kind, ok, res, count = 1) {
 }
 async function resendFailed(res, kind, count) {
   const text = (await res.text()).slice(0, 200);
+  import("./alerts.mjs").then((a) => a.recordFailure("email", `An email (${kind}) couldn't be sent: Resend ${res.status} ${text.slice(0, 120)}`)).catch(() => {});
   res.why = /daily_quota|monthly_quota/.test(text) ? (text.match(/(daily|monthly)_quota_exceeded/) || [""])[0] : "";
   await recordEmail(kind, false, res, count);
   return new Error(`Resend ${res.status}: ${text}`);

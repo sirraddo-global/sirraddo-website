@@ -81,6 +81,7 @@ ${isQuick(r.interest) ? `<a class="btn" href="/track?t=${encodeURIComponent(toke
 <a class="btn"${isQuick(r.interest) ? ' style="background:#13254F;color:#fff"' : ""} href="/doc?t=${encodeURIComponent(token)}&type=receipt">View my receipt</a>
 <p class="muted">Paystack reference: ${esc(ref)}</p>`);
       }
+      if (tx && ["failed", "reversed"].includes(tx.status)) { try { const { recordFailure } = await import("./_lib/alerts.mjs"); await recordFailure("payment", `${r.name} (${r.interest}): Paystack says the payment ${ref} ${tx.status}.`); } catch { /* ignore */ } }
       return page(res, 200, "Payment not completed", `<h1>Payment not completed</h1><p>${tx ? "Paystack says this payment was " + esc(tx.status || "not successful") + "." : "We couldn't confirm this payment yet."} If money left your account, don't worry: message us on WhatsApp with this reference and we'll sort it out.</p>
 <p class="muted">Reference: ${esc(ref)}</p><a class="btn" href="/pay?t=${encodeURIComponent(token)}">Try again</a>`);
     }

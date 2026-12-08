@@ -846,6 +846,27 @@ export default async function handler(req, res) {
           return res.status(200).json({ row: await getRequest(id) });
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // Order desk: alerts settings, failures, backups, and the AI helper (it never sends anything to a customer).
+      if (/^desk_(alerts|alerts_save|failures|backups|ai)$/.test(body.action || "")) {
+        try {
+          if (body.action === "desk_ai") {
+            const A = await import("./_lib/desk-ai.mjs");
+            const order = Number(body.id) ? await getRequest(Number(body.id)) : null;
+            if (body.usage) return res.status(200).json({ usage: await A.helperUsage() });
+            const out = await A.tidyMessage({ message: body.message, order }, FUNCTION_BUDGET_MS() - 2000);
+            await logStaff(me, "AI helper: tidied a customer message", order?.id || null);
+            return res.status(200).json(out);
+          }
+          if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          const AL = await import("./_lib/alerts.mjs");
+          if (body.action === "desk_alerts") return res.status(200).json({ alerts: await AL.alertSettings(), types: AL.ALERT_TYPES });
+          if (body.action === "desk_alerts_save") return res.status(200).json({ alerts: await AL.saveAlertSettings(body.alerts || {}) });
+          if (body.action === "desk_failures") { if (body.seen) await AL.markFailuresSeen(); return res.status(200).json(await AL.recentFailures(Number(body.days) || 7)); }
+          const B = await import("./_lib/backup.mjs");
+          if (body.run) return res.status(200).json({ made: await B.dailyLocalBackup(new Date(), Number((await getSettings()).backup_keep_days) || 14), ...(await B.listLocalBackups()) });
+          return res.status(200).json(await B.listLocalBackups());
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // Order desk: one tap on the board moves an order to another column.
       if (body.action === "desk_move") {
         const desk = await import("./_lib/desk.mjs");

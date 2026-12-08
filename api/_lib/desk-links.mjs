@@ -1,0 +1,250 @@
+// Private links for an order (each a long random token, rate-limited, showing only that one order):
+//   /approve?t=…  the customer sees the design(s), taps Approve or writes the change they want. Revisions are counted:
+//                 a free number (Settings, default 2); extra ones are flagged as paid. Every answer is on the order.
+//   /get?t=…      the final files (PNG, PDF, source files) to download. Expires after a number of days (Settings,
+//                 default 7); you can send it again (a new expiry). Only for paid orders (or your recorded override).
+// And the order's file folder: what the customer sent (from the order) plus the designs and final files you add here.
+// Uploads are checked: allowed types only (by their real content, not just the name), 10 MB each, SVGs cleaned.
+import { randomBytes } from "node:crypto";
+import { q, ensureSchema, getRequest, getSettings, esc, reference, sendEmail, emailConfigured } from "./store.mjs";
+import { putFile, readStoredFile } from "./platform.mjs";
+import { addHistory, setDesk, deliveryCheck, unpaid, columnOf } from "./desk.mjs";
+import { COMPANY } from "./docs.mjs";
+import { DARK_PAGE_CSS } from "./darkcss.mjs";
+
+const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
+const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
+export const newToken = () => randomBytes(24).toString("base64url"); // 32 characters
+const okToken = (t) => /^[A-Za-z0-9_-]{30,64}$/.test(String(t || ""));
+export const MAX_FILE = 10 * 1024 * 1024;
+
+// ---------- Rate limits for the private links (per visitor) ----------
+const HITS = new Map();
+export function limited(ip, kind, max, windowMs = 10 * 60 * 1000) {
+  const k = kind + ":" + ip, now = Date.now(), list = (HITS.get(k) || []).filter((t) => now - t < windowMs);
+  if (HITS.size > 20000) HITS.clear();
+  if (list.length >= max) return true;
+  list.push(now); HITS.set(k, list); return false;
+}
+
+// ---------- Settings ----------
+export async function deskSettings() {
+  const s = await getSettings().catch(() => ({}));
+  const n = (v, d, lo, hi) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= lo && x <= hi ? x : d; };
+  return { freeRevisions: n(s.free_revisions, 2, 0, 20), deliveryDays: n(s.delivery_days, 7, 1, 365) };
+}
+
+// ---------- Files ----------
+// What we accept, checked by the first bytes of the file (a renamed .exe is refused).
+const KINDS = {
+  png: { mime: "image/png", magic: (b) => b[0] === 0x89 && b.slice(1, 4).toString() === "PNG", image: true },
+  jpg: { mime: "image/jpeg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, image: true },
+  jpeg: { mime: "image/jpeg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff, image: true },
+  webp: { mime: "image/webp", magic: (b) => b.slice(0, 4).toString() === "RIFF" && b.slice(8, 12).toString() === "WEBP", image: true },
+  gif: { mime: "image/gif", magic: (b) => b.slice(0, 3).toString() === "GIF", image: true },
+  pdf: { mime: "application/pdf", magic: (b) => b.slice(0, 5).toString() === "%PDF-" },
+  svg: { mime: "image/svg+xml", magic: (b) => /<svg[\s>]/i.test(b.slice(0, 2000).toString()), image: true },
+  zip: { mime: "application/zip", magic: (b) => b[0] === 0x50 && b[1] === 0x4b },
+  psd: { mime: "image/vnd.adobe.photoshop", magic: (b) => b.slice(0, 4).toString() === "8BPS" },
+  ai: { mime: "application/postscript", magic: (b) => b.slice(0, 5).toString() === "%PDF-" || b.slice(0, 4).toString() === "%!PS" },
+  eps: { mime: "application/postscript", magic: (b) => b.slice(0, 4).toString() === "%!PS" || (b[0] === 0xc5 && b[1] === 0xd0) },
+  cdr: { mime: "application/vnd.corel-draw", magic: (b) => b.slice(0, 4).toString() === "RIFF" },
+  docx: { mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", magic: (b) => b[0] === 0x50 && b[1] === 0x4b },
+  mp4: { mime: "video/mp4", magic: (b) => b.slice(4, 8).toString() === "ftyp" },
+};
+export const ALLOWED = Object.keys(KINDS);
+// An SVG with no way to run code (scripts, event handlers, links to scripts, embedded HTML).
+function cleanSvg(text) {
+  return text.replace(/<script[\s\S]*?<\/script\s*>/gi, "").replace(/<script[^>]*\/>/gi, "").replace(/<foreignObject[\s\S]*?<\/foreignObject\s*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|xlink:href)\s*=\s*("|')\s*(javascript|data:text\/html)[^"']*\2/gi, "")
+    .replace(/<!ENTITY[^>]*>/gi, "");
+}
+export function checkFile(name, data) {
+  const nm = clean(name, 120).replace(/[^\w.\- ()]+/g, "_") || "file";
+  const ext = (nm.match(/\.([a-z0-9]{2,5})$/i) || [])[1]?.toLowerCase();
+  if (!ext || !KINDS[ext]) throw bad(`"${nm}": only ${ALLOWED.join(", ").toUpperCase()} files`);
+  let buf = Buffer.isBuffer(data) ? data : Buffer.from(String(data || ""), "base64");
+  if (!buf.length) throw bad(`"${nm}" is empty`);
+  if (buf.length > MAX_FILE) throw bad(`"${nm}" is too big (10 MB each at most)`);
+  if (!KINDS[ext].magic(buf)) throw bad(`"${nm}" isn't really a ${ext.toUpperCase()} file`);
+  if (ext === "svg") buf = Buffer.from(cleanSvg(buf.toString("utf8")));
+  return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
+}
+// kind: "design" (for approval) or "final" (to deliver).
+export async function addFile(id, kind, { name, data }, by) {
+  if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
+  const r = await getRequest(id); if (!r) throw bad("Not found", 404);
+  const f = checkFile(name, data);
+  const list = (r.desk?.files?.[kind] || []);
+  if (list.length >= 30) throw bad("30 files at most here. Remove some first.");
+  const { url } = await putFile(`orders/${r.id}/${kind}/${f.name}`, f.buf, { contentType: f.mime });
+  const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined };
+  const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
+  await setDesk(id, { files });
+  await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
+  return entry;
+}
+export async function removeFile(id, kind, i, by) {
+  const r = await getRequest(id); if (!r) throw bad("Not found", 404);
+  const list = [...(r.desk?.files?.[kind] || [])];
+  const gone = list.splice(Number(i), 1)[0]; if (!gone) throw bad("File not found", 404);
+  await setDesk(id, { files: { ...(r.desk?.files || {}), [kind]: list } });
+  await addHistory(id, { what: "file", by, text: `Removed ${gone.name}` });
+  return list;
+}
+// What the customer sent with their order ("• Logo: https://…" lines in the order details).
+export function customerFiles(r) {
+  const out = []; String(r.details || "").replace(/^[•◦] (.+?): (https?:\/\/\S+)$/gm, (_, name, url) => { out.push({ name, url }); return _; });
+  return out;
+}
+
+// ---------- Approval link ----------
+// Send the current designs for approval: a new round; the link stays the same for the whole order.
+export async function sendForApproval(id, by) {
+  await ensureSchema();
+  let r = await getRequest(id); if (!r) throw bad("Not found", 404);
+  const designs = r.desk?.files?.design || [];
+  const round = (r.desk?.design_round || 0) + 1;
+  if (!designs.some((d) => (d.version || 1) >= round)) throw bad("Add the design (picture or PDF) for this round first.");
+  if (!r.approve_token) await q(`UPDATE customer_requests SET approve_token = $2 WHERE id = $1 AND approve_token IS NULL`, [r.id, newToken()]);
+  await setDesk(id, { design_round: round, approval: { round, sent_at: new Date().toISOString(), answer: null }, reply: null, waiting: false });
+  await q(`UPDATE customer_requests SET job_stage = 'options', updated_at = now() WHERE id = $1`, [r.id]);
+  await addHistory(id, { what: "approval_sent", by, text: `Design round ${round} sent for approval` });
+  r = await getRequest(id);
+  return { row: r, link: approveUrl(r) };
+}
+export const approveUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/approve?t=${r.approve_token}`;
+export const getUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/get?t=${r.deliver_token}`;
+
+async function byToken(col, t) {
+  if (!okToken(t)) return null;
+  await ensureSchema();
+  const [row] = await q(`SELECT id FROM customer_requests WHERE ${col} = $1`, [String(t)]);
+  return row ? getRequest(row.id) : null;
+}
+// The customer's answer. Revisions after the free ones are flagged as paid (we confirm the cost with them).
+export async function answerApproval(t, { action, text }) {
+  const r = await byToken("approve_token", t);
+  if (!r) throw bad("This link is not valid.", 404);
+  const a = r.desk?.approval;
+  if (!a?.round) throw bad("There is nothing to approve yet.", 409);
+  if (a.answer) throw bad(a.answer === "approved" ? "You already approved this design. Thank you!" : "We have your changes and are working on them. You'll get a new link to check.", 409);
+  const { freeRevisions } = await deskSettings();
+  if (action === "approved") {
+    await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString() }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved design round ${a.round} ✓`, at: new Date().toISOString() } });
+    await addHistory(r.id, { what: "approved", by: "Customer", text: `Approved design round ${a.round}` });
+    await notifyOwner(r, `✅ ${r.name} approved their design`, `<p><b>${esc(r.name)}</b> approved design round ${a.round} for their ${esc(r.interest)}. Deliver it from Admin → Orders.</p>`, "approval");
+    return { message: "Thank you! You approved the design. We'll send your final files shortly." };
+  }
+  const change = clean(text, 2000);
+  if (change.length < 3) throw bad("Please write what you want changed.");
+  const used = (r.desk?.revisions || 0) + 1;
+  const paidRev = used > freeRevisions;
+  await setDesk(r.id, { approval: { ...a, answer: "changes", at: new Date().toISOString() }, revisions: used, paid_revisions: (r.desk?.paid_revisions || 0) + (paidRev ? 1 : 0),
+    reply: { kind: "changes", text: `Revision ${used}${paidRev ? " (PAID: over the " + freeRevisions + " free)" : ""}: ${change}`, at: new Date().toISOString() } });
+  await q(`UPDATE customer_requests SET job_stage = 'changes', updated_at = now() WHERE id = $1`, [r.id]);
+  await addHistory(r.id, { what: "changes", by: "Customer", text: `Revision ${used}${paidRev ? " (paid)" : ""}: ${change}` });
+  await notifyOwner(r, `✏️ ${r.name} asked for changes (revision ${used}${paidRev ? ", paid" : ""})`, `<p><b>${esc(r.name)}</b> wants changes to their ${esc(r.interest)}:</p><blockquote style="border-left:3px solid #D9A21B;margin:0;padding:4px 12px;white-space:pre-wrap">${esc(change)}</blockquote><p>Revision ${used}; ${freeRevisions} free${paidRev ? " — <b>this one is paid</b>: agree the cost with them" : ""}.</p>`, "reply");
+  return { message: paidRev ? `Thank you! We have your changes. Your order includes ${freeRevisions} free revision${freeRevisions === 1 ? "" : "s"}, so this one has a small charge: we'll confirm it on WhatsApp before we start.` : "Thank you! We have your changes and will send you a new version to check." };
+}
+// Owner alerts (switches in Settings → Alerts come with the alerts part; email for now).
+async function notifyOwner(r, subject, html, type) {
+  try { const { alert } = await import("./alerts.mjs"); return await alert(type, `${subject} (${reference(r.id)})`, html); }
+  catch { if (emailConfigured()) await sendEmail(`${subject} (${reference(r.id)})`, html).catch(() => {}); }
+}
+
+// ---------- Delivery link ----------
+// Paid orders only (or your recorded override). Sending again gives a fresh expiry.
+export async function sendDelivery(id, by, opts = {}) {
+  let r = await getRequest(id); if (!r) throw bad("Not found", 404);
+  if (!(r.desk?.files?.final || []).length) throw bad("Add the final files first (PNG, PDF and any source files).");
+  const err = deliveryCheck(r, opts); if (err) throw err;
+  if (unpaid(r)) await addHistory(id, { what: "override", by, text: `Download link sent before payment: ${clean(opts.reason, 300)}` });
+  const { deliveryDays } = await deskSettings();
+  const days = Math.max(1, Math.min(365, Math.round(Number(opts.days) || deliveryDays)));
+  if (!r.deliver_token) await q(`UPDATE customer_requests SET deliver_token = $2 WHERE id = $1 AND deliver_token IS NULL`, [r.id, newToken()]);
+  const expires = new Date(Date.now() + days * 86400000).toISOString();
+  const again = Boolean(r.desk?.delivery?.sent_at);
+  await setDesk(id, { delivery: { sent_at: new Date().toISOString(), expires, days, times: (r.desk?.delivery?.times || 0) + 1 }, waiting: false, reply: null });
+  await addHistory(id, { what: "delivery", by, text: `${again ? "Download link sent again" : "Download link sent"} (works ${days} day${days === 1 ? "" : "s"})` });
+  if (columnOf(r) !== "delivered") {
+    await q(`UPDATE customer_requests SET job_stage = 'done', updated_at = now() WHERE id = $1`, [r.id]);
+    const { applyRules } = await import("./automation.mjs");
+    r = await getRequest(id); await applyRules(r, { job_stage: "done" }).catch((e) => console.error("rules after delivery failed", e));
+    await afterDelivered(await getRequest(id)).catch((e) => console.error("after delivered failed", e));
+  }
+  r = await getRequest(id);
+  return { row: r, link: getUrl(r), expires, days };
+}
+// After delivery (any way): the review request, once (filled in by the reminders part).
+export async function afterDelivered(r) {
+  try { const { askReview } = await import("./desk-care.mjs"); if (askReview) await askReview(r); } catch { /* not there yet */ }
+}
+
+// ---------- The customer's pages ----------
+function page(res, code, body, title = "Your order") {
+  res.statusCode = code;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Frame-Options", "DENY");
+  res.end(`<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${esc(title)} · SIRRADDO</title>
+<style>body{margin:0;background:#F5F7FB;font-family:Inter,system-ui,Arial,sans-serif;color:#1B2433;line-height:1.5}.w{max-width:560px;margin:0 auto;padding:20px 16px}.c{background:#fff;border:1px solid #E1E6EF;border-radius:16px;padding:20px}
+.logo{font-weight:900;font-size:24px;letter-spacing:-1px}.ln{color:#13254F}.logo b{color:#D9A21B}h1{color:#13254F;font-size:1.3rem;margin:12px 0 4px}.muted{color:#4A5568;font-size:.92rem}
+.pic{display:block;width:100%;border-radius:12px;border:1px solid #E1E6EF;margin:12px 0;background:#eee}.file{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #E1E6EF;border-radius:12px;padding:12px;margin:8px 0}
+.btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:12px;background:#127A3E;color:#fff;font:inherit;font-weight:800;border:0;border-radius:12px;padding:15px;text-decoration:none;cursor:pointer}
+.btn2{background:#13254F}.btn3{background:#fff;color:#13254F;border:2px solid #13254F;width:auto;display:inline-block;margin:0;padding:10px 14px}textarea{width:100%;box-sizing:border-box;min-height:110px;padding:12px;border:1px solid #C8D0DC;border-radius:10px;font:inherit;margin-top:8px}
+.note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
+${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
+${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
+}
+async function streamFile(res, f, inline) {
+  const data = await readStoredFile(f.url);
+  if (!data) { res.statusCode = 404; return res.end("Not found"); }
+  res.statusCode = 200;
+  res.setHeader("Content-Type", f.type || "application/octet-stream");
+  res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename="${String(f.name).replace(/["\\]/g, "_")}"`);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  res.setHeader("Cache-Control", "private, no-store");
+  return res.end(data);
+}
+const first = (r) => String(r.name || "").split(" ")[0];
+export async function approvePage(req, res, ip) {
+  const qy = req.query || {};
+  if (limited(ip, "approve", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
+  const r = await byToken("approve_token", qy.t).catch(() => null);
+  if (!r) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
+  const a = r.desk?.approval || {}, round = a.round || 0;
+  const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === round);
+  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true); }
+  const { freeRevisions } = await deskSettings();
+  const used = r.desk?.revisions || 0;
+  const pics = designs.map((d) => d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
+  const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> We'll send your final files shortly.</div>`
+    : a.answer === "changes" ? `<div class="note"><b>✏️ We have your changes</b> and are working on them. You'll get a new version to check on this same link.</div>` : "";
+  const left = Math.max(0, freeRevisions - used);
+  return page(res, 200, `<h1>Hello ${esc(first(r))}, here is your ${esc(r.interest)}</h1><p class="muted">Order ${esc(reference(r.id))}${round > 1 ? ` · version ${round}` : ""}. Look at it closely, then approve it or tell us what to change.</p>
+${pics || `<p class="note">Your design isn't ready yet. We'll message you when it is.</p>`}
+${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">✅ Approve this design</button>
+<p class="muted" style="margin-top:18px"><b>Want something changed?</b> ${left ? `You have ${left} free revision${left === 1 ? "" : "s"} left.` : `Your ${freeRevisions} free revision${freeRevisions === 1 ? " is" : "s are"} used: more changes have a small charge (we confirm it first).`}</p>
+<textarea id="tx" maxlength="2000" placeholder="e.g. Make the phone number bigger, use our green, change the date to 20 December"></textarea>
+<button class="btn btn2" type="button" id="ch">Send my changes</button><p class="muted" id="m"></p></form>
+<script>(function(){var m=document.getElementById('m');function go(action){m.textContent='Sending…';fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${JSON.stringify(String(qy.t))},action:action,text:document.getElementById('tx').value})})
+.then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="'+(action==='approved'?'ok':'note')+'"><b>'+(action==='approved'?'✅ ':'✏️ ')+'</b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});}
+document.getElementById('ok').onclick=function(){if(confirm('Approve this design? We will prepare your final files.'))go('approved');};document.getElementById('ch').onclick=function(){if(document.getElementById('tx').value.trim().length<3){m.textContent='Please write what you want changed.';return;}go('changes');};})();</script>` : "")}`, "Approve your design");
+}
+export async function getPage(req, res, ip) {
+  const qy = req.query || {};
+  if (limited(ip, "get", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
+  const r = await byToken("deliver_token", qy.t).catch(() => null);
+  if (!r || !r.desk?.delivery?.sent_at) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
+  if (new Date(r.desk.delivery.expires) < new Date()) return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Message us on WhatsApp and we'll send a new one.</p>`);
+  const files = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
+  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false); }
+  const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
+  return page(res, 200, `<h1>Your files are ready, ${esc(first(r))} 🎉</h1><p class="muted">${esc(r.interest)} · order ${esc(reference(r.id))}. Save them on your phone or computer. This link works until ${new Date(r.desk.delivery.expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
+${files.map((f) => `<div class="file"><span>${f.image ? "🖼" : "📄"} ${esc(f.name)} <span class="muted">(${kb(f.size || 0)})</span></span><a class="btn btn3" href="/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}">Download</a></div>`).join("")}
+${r.doc_token ? `<a class="btn btn2" href="/track?t=${encodeURIComponent(r.doc_token)}">See your order and leave a review</a>` : ""}`, "Your files");
+}

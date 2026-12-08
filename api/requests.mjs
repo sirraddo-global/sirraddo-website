@@ -801,6 +801,20 @@ export default async function handler(req, res) {
         return res.status(200).json({ logins: await sa.allOwnerLogins() });
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
+      // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
+      if (/^desk_(file|file_remove|approval|deliver)$/.test(body.action || "")) {
+        const L = await import("./_lib/desk-links.mjs");
+        const id = Number(body.id), by = me?.name || "Owner";
+        if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
+        try {
+          if (body.action === "desk_file") { const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data }, by); return res.status(200).json({ file: f, row: await getRequest(id) }); }
+          if (body.action === "desk_file_remove") { await L.removeFile(id, String(body.kind || ""), body.i, by); return res.status(200).json({ row: await getRequest(id) }); }
+          if (body.action === "desk_approval") { const out = await L.sendForApproval(id, by); await logStaff(me, "Sent a design for approval", id); return res.status(200).json(out); }
+          const out = await L.sendDelivery(id, by, { override: Boolean(body.override_unpaid), reason: body.override_reason, days: body.days });
+          await logStaff(me, "Sent the download link", id);
+          return res.status(200).json(out);
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 && /Not paid/.test(e.message) ? { unpaid: true } : {}) }); }
+      }
       // Order desk: one tap on the board moves an order to another column.
       if (body.action === "desk_move") {
         const desk = await import("./_lib/desk.mjs");

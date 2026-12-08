@@ -56,7 +56,7 @@ export async function moveOrder(id, to, by, opts = {}) {
   if (!BOARD.some((b) => b[0] === to)) throw bad("Unknown column");
   const from = columnOf(r);
   if (from === to) return r;
-  const patch = {}, desk = { waiting: false };
+  const patch = {}, desk = { waiting: false, reply: null };
   if (to === "waiting") { desk.waiting = true; desk.waiting_since = new Date().toISOString(); }
   else if (to === "new") patch.job_stage = (r.payments || []).length ? "paid" : "received";
   else if (to === "progress") patch.job_stage = r.job_stage === "changes" || r.job_stage === "options" ? "changes" : "designing";

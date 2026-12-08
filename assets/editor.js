@@ -749,8 +749,52 @@
         return p;
       });
     }
+    // After a chat change: every word must still stand out from what is really behind it (shapes, the picture behind).
+    // A word that now blends in gets its old colour back if that stood out, else the design's colour that stands out most.
+    function rgbOf(c) {
+      c = String(c || '').trim(); var m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+      if (m) { var h = m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]; return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+      m = /^rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)$/i.exec(c);
+      return m && (m[4] == null || Number(m[4]) > 0.6) ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+    }
+    function lumRgb(a) { var f = function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(a[0]) + 0.7152 * f(a[1]) + 0.0722 * f(a[2]); }
+    function standsOut(a, b) { var x = lumRgb(a), y = lumRgb(b), r = (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); return r >= 1.6 || Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= 110; }
+    // What is behind each word: the design drawn once with every word hidden, averaged over each word's box.
+    function behindColours() {
+      var texts = canvas.getObjects().filter(function (o) { return isText(o) && o.visible !== false; }), out = new Map();
+      texts.forEach(function (t) { t.visible = false; });
+      try {
+        var m = Math.min(1, 400 / canvas.width), cv = canvas.toCanvasElement(m, { enableRetinaScaling: false }), k = cv.width / S.W, x = cv.getContext('2d');
+        texts.forEach(function (t) {
+          var b = t.getBoundingRect(), x0 = Math.max(0, Math.floor(b.left * k)), y0 = Math.max(0, Math.floor(b.top * k));
+          if (x0 >= cv.width || y0 >= cv.height) return;
+          var d = x.getImageData(x0, y0, Math.max(1, Math.min(cv.width - x0, Math.ceil(b.width * k))), Math.max(1, Math.min(cv.height - y0, Math.ceil(b.height * k)))).data, sm = [0, 0, 0], n = 0;
+          for (var i = 0; i < d.length; i += 4) { if (d[i + 3] < 128) continue; sm[0] += d[i]; sm[1] += d[i + 1]; sm[2] += d[i + 2]; n++; }
+          out.set(t, n ? sm.map(function (v) { return v / n; }) : rgbOf(canvas.backgroundColor) || [255, 255, 255]);
+        });
+      } catch (e) { /* a picture from another site can't be read: skip the check */ }
+      finally { texts.forEach(function (t) { t.visible = true; }); }
+      return out;
+    }
+    function readable(t, under) { var fc = rgbOf(t.fill); return !fc || !under || standsOut(fc, under); }
+    // Only words that were readable before the change and aren't now are fixed.
+    function keepReadable(before) {
+      var fixed = 0, palette = [], after = behindColours();
+      canvas.getObjects().forEach(function (o) { [o.fill, o.stroke].forEach(function (c) { if (typeof c === 'string' && rgbOf(c) && palette.indexOf(c) < 0) palette.push(c); }); });
+      after.forEach(function (under, t) {
+        if (typeof t.fill !== 'string' || readable(t, under)) return;
+        var was = before.get(t); if (!was || !readable({ fill: was.fill }, was.under)) return;
+        var oc = rgbOf(was.fill);
+        if (oc && standsOut(oc, under)) t.set('fill', was.fill);
+        else { var best = palette.filter(function (c) { return standsOut(rgbOf(c), under); }).sort(function (p, q) { return Math.abs(lumRgb(rgbOf(q)) - lumRgb(under)) - Math.abs(lumRgb(rgbOf(p)) - lumRgb(under)); })[0];
+          t.set('fill', best || (lumRgb(under) > 0.4 ? '#111111' : '#FFFFFF')); }
+        fixed++;
+      });
+      return fixed;
+    }
     function applyOps(ops) {
       var objs = canvas.getObjects(), done = [], pics = [];
+      var before = new Map(); behindColours().forEach(function (under, t) { before.set(t, { fill: t.fill, under: under }); });
       quiet = true;
       var pending = [];
       ops.forEach(function (op) {
@@ -801,7 +845,7 @@
         else if (op.op === 'background') canvas.backgroundColor = op.color;
         else if (op.op === 'picture' && o) pics.push({ o: o, op: op });
       });
-      return Promise.all(pending).then(function () { quiet = false; canvas.requestRenderAll(); changed(); props(); return pics; });
+      return Promise.all(pending).then(function () { canvas.renderAll(); pics.readable = keepReadable(before); quiet = false; canvas.requestRenderAll(); changed(); props(); return pics; });
     }
     function addVersion(label) {
       S.versions = (S.versions || []).concat([{ label: String(label).slice(0, 160), at: new Date().toISOString(), data: json() }]).slice(-15);
@@ -857,6 +901,7 @@
           if (e.busy) d.appendChild(el('p', { class: 'admin-hint', text: '✨ Working on it…' }));
           if (e.error) d.appendChild(el('p', { class: 'admin-error', text: e.error }));
           if (e.understood) d.appendChild(el('p', { class: 'admin-meta', text: (e.count ? '✓ ' + e.count + ' change(s) made. ' : 'Nothing changed. ') + e.understood }));
+          if (e.note) d.appendChild(el('p', { class: 'admin-hint', text: e.note }));
           (e.not_done || []).forEach(function (t) { d.appendChild(el('p', { class: 'admin-hint', text: 'Not done: ' + t })); });
           (e.pics || []).forEach(function (pc) {
             var row = el('div', { class: 'ed-files' });
@@ -877,6 +922,7 @@
           usage.textContent = 'Chat changes today: ' + j.usage.used + ' of ' + j.usage.limit;
           e.understood = j.understood; e.not_done = j.not_done; e.count = j.ops.filter(function (o) { return o.op !== 'picture'; }).length;
           return applyOps(j.ops).then(function (pics) {
+            if (pics.readable) e.note = '👁 ' + pics.readable + ' word(s) would have been hard to read on what is behind them, so their colour was kept readable.';
             if (e.count) addVersion(text);
             e.busy = false; drawLog(); drawVersions();
             // AI pictures: new versions of the outfit / background to pick from.

@@ -293,12 +293,16 @@
       var gap = H * 0.008;
       function box(x) { x.setCoords(); return x.getBoundingRect(); }
       function across(a, b) { return a.left < b.left + b.width && b.left < a.left + a.width; }
-      texts.forEach(function (x) { x._fs0 = x.fontSize; });
+      var Wc = c.width / (c.getZoom() || 1);
+      // Every word stays readable: never below 2.2% of the page width, a phone number never below 4%.
+      texts.forEach(function (x) { var m = minSize(x, Wc); if (x.fontSize < m) { x.set('fontSize', m); x.initDimensions(); } x._fs0 = x.fontSize; x._min = m; });
       textsApart(c, texts, H, 3);
       clearOfShapes(c, texts);
       textsApart(c, texts, H, 1);
-      texts.forEach(function (x) { delete x._fs0; });
+      texts.forEach(function (x) { delete x._fs0; delete x._min; });
     }
+    var PHONE = /(\+?234|\b0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/;
+    function minSize(t, W) { return W * (PHONE.test(t.text || '') ? 0.04 : 0.022); }
     function textsApart(c, texts, H, passes) {
       var gap = H * 0.008;
       function box(x) { x.setCoords(); return x.getBoundingRect(); }
@@ -312,7 +316,7 @@
             if (!across(ra, rb) || rb.top >= ra.top + ra.height + gap) continue;
             if (rb.top <= ra.top + 1) continue; // side by side at the same height
             var n = 0;
-            while (n++ < 30 && a.fontSize > a._fs0 * 0.55 && box(a).top + box(a).height + gap > rb.top) { a.set('fontSize', a.fontSize * 0.95); a.initDimensions(); }
+            while (n++ < 30 && a.fontSize > Math.max(a._fs0 * 0.55, a._min || 0) && box(a).top + box(a).height + gap > rb.top) { a.set('fontSize', a.fontSize * 0.95); a.initDimensions(); }
             ra = box(a);
             var push = ra.top + ra.height + gap - rb.top;
             if (push > 0) { b.set('top', b.top + push); b.setCoords(); }
@@ -350,7 +354,7 @@
       var shapes = all.filter(function (o) { return !(o instanceof fabric.FabricText) && !(o instanceof fabric.FabricImage) && o.name !== 'Line' && o.name !== 'Background'; });
       texts.forEach(function (t) {
         var ti = all.indexOf(t), r = ink(t), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-        var under = shapes.filter(function (o) { return all.indexOf(o) < ti; }).map(function (o) { return shapeOf(o); }).filter(function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; });
+        var under = shapes.filter(function (o) { return all.indexOf(o) < ti; }).map(function (o) { var sh = shapeOf(o); sh.o = o; return sh; }).filter(function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; });
         var home = under.length ? under.sort(function (a, b) { return (a.c ? a.r * a.r * 3.14 : a.width * a.height) - (b.c ? b.r * b.r * 3.14 : b.width * b.height); })[0] : null;
         // Shapes that must stay clear of the words: any drawn on top, and any behind that only reaches into part of them
         // (a badge's points poking into a line). The shape the words sit on, and panels around them, are fine.
@@ -384,10 +388,29 @@
         var alone = home && texts.every(function (o) { if (o === t) return true; var q = ink(o), x = q.left + q.width / 2, y = q.top + q.height / 2; return home.c ? Math.hypot(x - home.x, y - home.y) >= home.r : !(x > home.left && x < home.left + home.width && y > home.top && y < home.top + home.height); });
         if (home && home.c && alone && bad()) { var q0 = ink(t); t.set('top', t.top + (home.y - (q0.top + q0.height / 2))); t.setCoords(); }
         var floor = home && home.c ? 0.4 : 0.55;
-        while (n++ < 50 && t.fontSize > f0 * floor && bad()) {
+        while (n++ < 50 && t.fontSize > Math.max(f0 * floor, t._min || 0) && bad()) {
           var mid = t.getCenterPoint();
           t.set('fontSize', t.fontSize * 0.95); t.initDimensions(); t.setCoords();
           if (home) { var m2 = t.getCenterPoint(); t.set('top', t.top + (mid.y - m2.y)); t.setCoords(); } // shrink about its middle when inside a shape
+        }
+        // Still too big for its badge or circle at the smallest readable size: the badge grows (up to 1.8 times) instead.
+        // A phone number that won't fit a badge or circle at a readable size: the badge becomes a rounded box (a pill)
+        // in the same colour, wide enough for the number.
+        if (home && home.c && home.o && PHONE.test(t.text || '') && bad()) {
+          var ho = home.o, q1 = ink(t), cpt = { x: home.x, y: home.y };
+          var pw = q1.width + pad * 4, ph = q1.height + pad * 2.4;
+          var pill = new fabric.Rect({ left: cpt.x - pw / 2, top: cpt.y - ph / 2, width: pw, height: ph, rx: ph / 2, ry: ph / 2, fill: ho.fill, stroke: ho.stroke, strokeWidth: ho.strokeWidth || 0, name: 'Box' });
+          var hi = all.indexOf(ho); c.remove(ho); c.insertAt(hi, pill); all = c.getObjects(); ti = all.indexOf(t);
+          t.set('top', t.top + (cpt.y - (q1.top + q1.height / 2))); t.setCoords();
+          home = shapeOf(pill); home.o = pill;
+        }
+        if (home && home.c && home.o && bad()) {
+          var o = home.o, k0 = o.scaleX || 1, ctr = o.getCenterPoint(), g = 0;
+          while (g++ < 16 && bad()) {
+            o.set({ scaleX: o.scaleX * 1.05, scaleY: o.scaleY * 1.05 }); o.setPositionByOrigin(ctr, 'center', 'center'); o.setCoords();
+            var nh = shapeOf(o); nh.o = o; home = nh;
+            if (o.scaleX > k0 * 1.8) break;
+          }
         }
         above.forEach(function (sh) {
           var q = ink(t); if (!hits(q, sh, pad * 0.5)) return;

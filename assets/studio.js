@@ -2418,6 +2418,15 @@
     var dl = el('div', { class: 'admin-actions' }, [
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Download this design', onclick: function () { download(state.layout); } }),
       el('button', { class: 'admin-btn', type: 'button', text: 'Download all', onclick: function () { layouts().forEach(function (L, i) { setTimeout(function () { download(i); }, i * 900); }); } }),
+      o.sellApi ? el('button', { class: 'admin-btn', type: 'button', text: '🛍 Sell as template', title: 'Put this design in the template shop (you set the price; buyers see a PREVIEW-marked copy)', onclick: function () {
+        var i = state.layout, cv, name = (f.business.value || 'Design');
+        if (state.mode === 'card') { cv = document.createElement('canvas'); cv.width = CARD.w; cv.height = CARD.h; withLook(i, function (L, t) { CARD_PREVIEW[i].side('front', cv.getContext('2d'), CARD.w, CARD.h, data(), t); }); }
+        else { var sz = SIZES[state.size]; cv = render(i, sz.w, sz.h); }
+        var cat = state.mode === 'card' ? 'Business cards' : state.size === 'status' ? 'WhatsApp status' : state.size === 'a4' ? 'Flyers' : 'Social posts';
+        var image = cv.toDataURL('image/jpeg', 0.95);
+        close.click();
+        o.sellApi({ image: image, title: name, cat: cat });
+      } }) : null,
       o.editApi ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Open in editor', title: 'Every word becomes a part you can change (by hand or with chat)', onclick: function () { toEditor(state.layout); } }) : null,
     ]);
     // 🖌️ The chosen option in the design editor: the words become editable parts, the rest a locked picture behind them.

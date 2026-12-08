@@ -139,3 +139,79 @@ test("follow-up: reminders on the schedule (3 at most), email by itself, WhatsAp
   const wm = h.newMail(n1).find((m) => /waiting for a few things/.test(m.subject));
   assert.ok(wm && /logo/i.test(wm.html), "lists what is missing");
 });
+
+test("template shop: preview only in public, clean file locked until paid, private expiring link, re-send, sales per template", async () => {
+  const png = "data:image/png;base64," + Buffer.from("CLEAN-DESIGN-BYTES").toString("base64");
+  const prev = "data:image/jpeg;base64," + Buffer.from("PREVIEW-MARKED").toString("base64");
+  const tpl = { title: "Birthday flyer, gold", cat: "Flyers", price: "2,500", image: png, preview: prev, edit: { name: "birthday.pdf", data: "data:application/pdf;base64," + Buffer.from("%PDF-1").toString("base64") } };
+  assert.match((await h.action({ action: "tpl_save", template: tpl })).json.error, /commercial use/, "must confirm fonts and photos are safe to sell");
+  const s = await h.action({ action: "tpl_save", template: { ...tpl, licence: true } });
+  assert.equal(s.status, 200, s.text);
+  const t = s.json.templates[0];
+  assert.equal(t.price, 2500); assert.equal(t.sales, 0);
+  // Public list: the preview only, never the clean file's key.
+  const shop = await h.call("GET", "/api/order?shop=1");
+  assert.equal(shop.json.templates.length, 1);
+  assert.ok(!/private\/|file_key|CLEAN/.test(shop.text));
+  const { getPrivateFile } = await import("../api/_lib/platform.mjs");
+  const [row0] = await h.sql(`SELECT file_key FROM shop_templates WHERE id = $1`, [t.id]);
+  assert.match(row0.file_key, /^private\//);
+  const { getFileResponse } = await import("../api/_lib/platform.mjs");
+  assert.equal(await getFileResponse(row0.file_key), null, "/files/ never serves private files");
+  assert.equal(String((await getPrivateFile(row0.file_key)).data), "CLEAN-DESIGN-BYTES");
+  // Buy: the price comes from the server.
+  const b = await h.call("POST", "/api/order", { action: "template_buy", id: t.id, name: "Tolu Ade", contact: "08000000000", email: "tolu@example.com", price: 1 }, J);
+  assert.equal(b.status, 200, b.text);
+  const id = Number(b.json.ref.replace(/\D/g, ""));
+  let r = await h.row(id);
+  assert.equal(r.quote_amount, 2500); assert.equal(r.desk.download.ref, t.id);
+  assert.equal(r.desk.download.token, undefined, "no download link before payment");
+  // Pay on Paystack (verified on the server), then the link appears and is emailed.
+  const mail0 = h.sent.length;
+  const start = await h.call("POST", "/api/pay", { t: r.doc_token, for: "deposit", email: "tolu@example.com" });
+  assert.equal(start.status, 200, start.text);
+  const ref = start.json.url.split("ref=")[1];
+  const back = await h.call("GET", `/pay?t=${r.doc_token}&reference=${ref}`);
+  assert.match(back.text, /Download now/);
+  r = await h.row(id);
+  const tok = r.desk.download.token;
+  assert.ok(tok.length >= 30); assert.equal(r.job_stage, "done");
+  assert.ok(h.sent.slice(mail0).some((m) => m.to.includes("tolu@example.com") && m.html.includes(`/dl?t=${tok}`)));
+  const page = await h.call("GET", `/dl?t=${tok}`);
+  assert.match(page.text, /Download the design/); assert.match(page.text, /editable copy/);
+  const file = await h.call("GET", `/dl?t=${tok}&f=file`);
+  assert.equal(file.status, 200); assert.equal(file.text, "CLEAN-DESIGN-BYTES");
+  assert.equal((await h.call("GET", `/dl?t=${tok}&f=edit`)).text, "%PDF-1");
+  assert.equal((await h.call("GET", `/dl?t=wrong${tok.slice(5)}&f=file`)).status, 404);
+  // Expired: locked; sending again gives a fresh link and the old one stops.
+  await h.sql(`UPDATE customer_requests SET desk = jsonb_set(desk, '{download,expires}', '"2020-01-01T00:00:00Z"') WHERE id = $1`, [id]);
+  assert.equal((await h.call("GET", `/dl?t=${tok}&f=file`)).status, 410);
+  const again = await h.action({ action: "dl_resend", id });
+  assert.equal(again.status, 200, again.text);
+  assert.notEqual(again.json.link.split("t=")[1], tok);
+  assert.equal((await h.call("GET", `/dl?t=${tok}&f=file`)).status, 404);
+  assert.equal((await h.call("GET", `${again.json.link.replace(/^https?:\/\/[^/]+/, "")}&f=file`)).status, 200);
+  // Sales per template; a sold template can't be deleted (only switched off).
+  const list = (await h.action({ action: "tpl_list" })).json.templates;
+  assert.equal(list[0].sales, 1); assert.equal(list[0].revenue, 2500);
+  assert.match((await h.action({ action: "tpl_delete", id: t.id })).json.error, /switch it off/);
+});
+
+test("paid downloads: an unpaid order never gets the clean file", async () => {
+  const png = "data:image/png;base64," + Buffer.from("X").toString("base64");
+  const s = await h.action({ action: "tpl_save", template: { title: "Menu, green", cat: "Menus & price lists", price: 1500, image: png, preview: png, licence: true } });
+  const t = s.json.templates.find((x) => x.title === "Menu, green");
+  const b = await h.call("POST", "/api/order", { action: "template_buy", id: t.id, name: "Bayo", contact: "08000000000", email: "bayo@example.com" }, J);
+  const id = Number(b.json.ref.replace(/\D/g, ""));
+  assert.equal((await h.action({ action: "dl_resend", id })).status, 409, "locked until paid");
+  // A part payment recorded by hand: still locked.
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-08", amount: 500, kind: "project" }] });
+  assert.equal((await h.row(id)).desk.download.token, undefined);
+  // Paid in full by transfer, recorded in admin: the link is made.
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-08", amount: 500, kind: "project" }, { date: "2026-12-08", amount: 1000, kind: "project" }] });
+  const r = await h.row(id);
+  assert.ok(r.desk.download.token);
+  // Refunded / cancelled (lost): locked again.
+  await h.admin("PATCH", "/api/requests", { id, status: "lost" });
+  assert.equal((await h.call("GET", `/dl?t=${r.desk.download.token}&f=file`)).status, 402);
+});

@@ -1183,3 +1183,26 @@ body { overflow-x: clip; }
 .ds-code { display: flex; gap: 8px; margin-top: 12px; min-width: 0; max-width: 100%; }
 .ds-code input { flex: 1; min-width: 0; width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #C8D0DC); text-transform: uppercase; }
 .ds-code-msg { display: block; margin-top: 4px; }
+
+/* 🛍 Template shop (/templates) */
+.tpl-cats { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.tpl-cat { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line, #E1E6EF); background: var(--surface, #fff); color: inherit; cursor: pointer; min-height: 40px; }
+.tpl-cat[aria-pressed="true"] { background: var(--navy); color: #fff; border-color: var(--navy); }
+.tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 16px; }
+.tpl-card { margin: 0; background: var(--surface, #fff); border: 1px solid var(--line, #E1E6EF); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; min-width: 0; }
+.tpl-card img { width: 100%; height: auto; display: block; background: #eef1f6; -webkit-user-drag: none; user-select: none; }
+.tpl-card figcaption { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 4px; }
+.tpl-meta, .tpl-note { color: var(--muted, #4A5568); font-size: .9rem; }
+.tpl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.tpl-price { font-weight: 800; font-size: 1.15rem; }
+.tpl-row .btn { padding: 10px 18px; }
+.tpl-small { color: var(--muted, #4A5568); font-size: .9rem; margin-top: 22px; }
+.tpl-buy { border: 0; border-radius: 16px; padding: 0; width: min(440px, calc(100vw - 24px)); background: var(--surface, #fff); color: inherit; }
+.tpl-buy::backdrop { background: rgba(11, 23, 51, .55); }
+.tpl-buy form { padding: 20px; display: flex; flex-direction: column; }
+.tpl-buy h2 { margin: 0 0 4px; font-size: 1.25rem; }
+.tpl-buy label { font-weight: 600; margin: 12px 0 6px; }
+.tpl-buy input { font: inherit; padding: 12px; border: 1px solid #C8D0DC; border-radius: 10px; width: 100%; box-sizing: border-box; background: var(--surface, #fff); color: inherit; }
+.tpl-buy-what { font-weight: 700; margin: 0; }
+.tpl-err { color: #B42318; font-weight: 600; min-height: 1.2em; margin: 10px 0 0; }
+.tpl-buy-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }

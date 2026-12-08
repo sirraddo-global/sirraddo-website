@@ -89,6 +89,24 @@ export async function putFile(path, body, { contentType } = {}) {
   return { url: `${(process.env.URL || SITE_URL).replace(/\/$/, "")}/files/${key}` };
 }
 
+// Private files (paid downloads: the clean template, the clean CV or poster). Kept under "private/", which /files/
+// never serves: they are only read on the server, for a paid order's own download link. Returns the key.
+const TEST_PRIVATE = new Map();
+export async function putPrivateFile(path, body, contentType) {
+  const key = `private/${String(path).replace(/[^\w./-]+/g, "_").replace(/\.\./g, "_")}-${randomBytes(12).toString("hex")}`;
+  if (globalThis.__TEST_BLOB__) { TEST_PRIVATE.set(key, { data: Buffer.from(body), type: contentType }); return key; }
+  const st = await storage();
+  if (!st) throw new Error("File storage isn't set up (Netlify, or FILES_DIR on the server)");
+  await st.put(key, body, contentType);
+  return key;
+}
+export async function getPrivateFile(key) {
+  if (!/^private\/[\w./-]+$/.test(String(key || "")) || String(key).includes("..")) return null;
+  if (globalThis.__TEST_BLOB__) return TEST_PRIVATE.get(key) || null;
+  const st = await storage();
+  return st ? st.get(key) : null;
+}
+
 // Deletes every stored file whose path starts with prefix (e.g. "briefs/12/" when a project is deleted).
 export async function deleteFiles(prefix) {
   if (globalThis.__TEST_BLOB__) return globalThis.__TEST_BLOB__.deleted?.push(prefix) ?? 0;
@@ -157,6 +175,7 @@ export async function readImageForAi(url) {
 
 // Serves /files/<key>. Returns a Response or null.
 export async function getFileResponse(key) {
+  if (/^private\//.test(String(key))) return null; // paid downloads: never public
   const st = await storage();
   const r = st ? await st.get(key) : null;
   if (!r) return null;

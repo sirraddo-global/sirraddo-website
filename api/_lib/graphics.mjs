@@ -355,7 +355,10 @@ export function addWorkdays(date, n) {
 export const QUICK_KEYS = QUICK_SERVICES.map((s) => s.key);
 export const QUICK_NAMES = QUICK_SERVICES.map((s) => s.interest);
 export const quickByInterest = (interest) => QUICK_SERVICES.find((s) => s.interest === interest) || null;
-export const isQuick = (interest) => !!quickByInterest(interest);
+// Paid downloads (template shop, free tools' clean files): small orders too, paid in full, delivered by a private link.
+export const DOWNLOAD_INTERESTS = ["Design template", "CV download", "QR poster download"];
+export const isDownload = (interest) => DOWNLOAD_INTERESTS.includes(interest);
+export const isQuick = (interest) => !!quickByInterest(interest) || isDownload(interest);
 export const quickPrice = (interest) => quickByInterest(interest)?.price ?? null;
 
 // Kept for existing imports (the design page).

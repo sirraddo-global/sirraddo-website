@@ -74,7 +74,13 @@ export default async function handler(req, res) {
       let tx = null;
       try { tx = paystackConfigured() ? await verifyPayment(ref) : null; } catch (e) { console.error("verify failed", ref, e); }
       if (tx?.status === "success" && Number(tx.metadata?.request_id) === r.id) {
-        await recordPayment(tx);
+        const rec = await recordPayment(tx);
+        const dlTok = (rec?.row || r).desk?.download?.token;
+        if (dlTok) return page(res, 200, "Payment received", `<h1 class="ok">Payment received. Thank you!</h1>
+<p>We received <b>${naira(Math.round(tx.amount / 100))}</b>. Your download is ready, and the link is in your email too.</p>
+<a class="btn" href="/dl?t=${encodeURIComponent(dlTok)}">Download now</a>
+<a class="btn" style="background:#13254F;color:#fff" href="/doc?t=${encodeURIComponent(token)}&type=receipt">View my receipt</a>
+<p class="muted">Paystack reference: ${esc(ref)}</p>`);
         return page(res, 200, "Payment received", `<h1 class="ok">Payment received. Thank you!</h1>
 <p>We received <b>${naira(Math.round(tx.amount / 100))}</b>. ${r.email || tx.customer?.email ? "Your receipt is on its way to your email." : ""}</p>
 ${isQuick(r.interest) ? `<a class="btn" href="/track?t=${encodeURIComponent(token)}">Track my order</a><p class="muted">Bookmark it: it shows where your job is and the promised delivery date.</p>` : ""}

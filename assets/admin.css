@@ -544,3 +544,10 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-ai textarea { width: 100%; box-sizing: border-box; }
 .ed-ai .ed-tpls { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .ed-ai .admin-actions select { width: auto; flex: 0 0 auto; }
+.ed-pics { display: grid; gap: 8px; }
+.ed-pics textarea, .ed-pics select { font: inherit; padding: 7px 8px; border: 1px solid var(--line, #C8D0DC); border-radius: 8px; background: var(--surface, #fff); color: inherit; width: 100%; box-sizing: border-box; }
+.ed-pics .admin-actions select { width: auto; }
+.ed-pics .ed-files { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ed-pics .ed-file img { aspect-ratio: auto; object-fit: contain; }
+.ed-sheet:has(.ed-pics) { width: min(640px, calc(100% - 24px)); }
+.ed-pics .ed-row { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }

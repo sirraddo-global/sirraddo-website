@@ -376,6 +376,7 @@
         shapeMenu(),
         el('button', { class: 'admin-btn', type: 'button', text: '＋ Picture / logo', onclick: function () { fileInput.click(); } }),
         od && (od.photos || []).length ? el('button', { class: 'admin-btn', type: 'button', text: '📎 Order files', onclick: orderFiles }) : null,
+        el('button', { class: 'admin-btn', type: 'button', text: '🧑🏾 AI picture', onclick: aiPictures }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
         fileInput, refInput
       ]);
@@ -456,16 +457,16 @@
       })(0);
     }
     var spotTarget = null;
-    function addImage(url, name) {
+    function addImage(url, name, ai) {
       if (spotTarget && canvas.getObjects().indexOf(spotTarget) >= 0) {
         var r = spotTarget; spotTarget = null; closeSheet();
-        return fillSpot(canvas, r, url).then(function (img) { if (img) { canvas.setActiveObject(img); canvas.requestRenderAll(); changed(); props(); } });
+        return fillSpot(canvas, r, url).then(function (img) { if (img) { if (ai) img.set({ ai: true, name: 'AI picture' }); canvas.setActiveObject(img); canvas.requestRenderAll(); changed(); props(); } });
       }
       spotTarget = null;
       return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
         if (!img.width) throw new Error('That picture could not be opened.');
         var k = Math.min(S.W * 0.6 / img.width, S.H * 0.6 / img.height);
-        img.set({ left: S.W / 2, top: S.H / 2, originX: 'center', originY: 'center', scaleX: k, scaleY: k, name: /logo/i.test(name || '') ? 'Logo' : 'Picture' });
+        img.set({ left: S.W / 2, top: S.H / 2, originX: 'center', originY: 'center', scaleX: k, scaleY: k, name: ai ? 'AI picture' : /logo/i.test(name || '') ? 'Logo' : 'Picture', ai: !!ai });
         place(img);
       });
     }
@@ -477,6 +478,57 @@
           el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Reference', onclick: function () { setRef(local(p.url)); } })])]);
       }));
       sheet('📎 Files from the order', pics.length ? list : el('p', { class: 'admin-hint', text: 'No pictures on this order.' }));
+    }
+    // ----- 🧑🏾 AI pictures: people, scenes and backgrounds from a description (no words in them) -----
+    var ASPECT = { a4: '3:4', a5: '3:4', post: '4:5', square: '1:1', story: '9:16', card: '16:9', logo: '1:1' };
+    function aiPictures() {
+      var body = el('div', { class: 'ed-pics' }, [el('p', { class: 'admin-hint', text: 'Loading…' })]);
+      sheet('🧑🏾 AI picture', body);
+      api({ action: 'picture_list' }).then(function (j) { drawPics(body, j); }).catch(function (e) { body.textContent = e.message; });
+    }
+    function drawPics(body, j) {
+      body.textContent = '';
+      var usage = el('p', { class: 'admin-meta' });
+      function showUsage(u) { usage.textContent = 'Today: ' + u.used + ' of ' + u.limit + ' pictures (about $' + (u.used * u.price_usd).toFixed(2) + ').'; }
+      showUsage(j.usage);
+      var desc = el('textarea', { rows: '4', maxlength: '1500', placeholder: 'e.g. young Nigerian woman in NYSC khaki uniform and green cap, smiling, standing at a school gate, holding a blank board up to the camera, natural daylight' });
+      var picks = {};
+      var pickRow = el('div', { class: 'ed-row' }, Object.keys(j.picks || {}).map(function (k) {
+        var sel = el('select', { 'aria-label': k }, [el('option', { value: '', text: k.charAt(0).toUpperCase() + k.slice(1) + ': any' })].concat(j.picks[k].map(function (v) { return el('option', { value: v, text: v }); })));
+        picks[k] = sel; return sel;
+      }));
+      var aspect = el('select', { 'aria-label': 'Shape' }, [['', 'Shape: fits this design'], ['1:1', 'Square'], ['3:4', 'Portrait'], ['9:16', 'Tall (status)'], ['16:9', 'Wide']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+      var count = el('select', { 'aria-label': 'How many' }, [2, 3, 4].map(function (n) { return el('option', { value: String(n), text: n + ' versions' }); }));
+      var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make pictures' });
+      var note = el('p', { class: 'admin-hint', role: 'status', 'aria-live': 'polite' }), out = el('div', { class: 'ed-files' });
+      var last = null;
+      function pickVals() { var o2 = {}; Object.keys(picks).forEach(function (k) { if (picks[k].value) o2[k] = picks[k].value; }); return o2; }
+      function run(body2, label) {
+        go.disabled = true; note.textContent = label + ' (up to a minute)…';
+        return api(body2).then(function (r) {
+          showUsage(r.usage); note.textContent = (r.failed ? r.failed + ' version(s) failed. ' : '') + 'Check faces and hands, then add the best one.';
+          r.pictures.forEach(function (pic) { out.insertBefore(card(pic), out.firstChild); });
+        }).catch(function (e) { note.textContent = '⚠ ' + e.message; }).then(function () { go.disabled = false; });
+      }
+      function card(pic) {
+        function edit(change, ask) { var t = prompt(ask); if (t && t.trim()) run({ action: 'picture_edit', picture_id: pic.id, change: change, text: t, count: Number(count.value) }, '✨ Changing the ' + (change === 'edit' ? 'picture' : change)); }
+        return el('div', { class: 'ed-file' }, [el('img', { src: local(pic.url), alt: 'AI picture', loading: 'lazy' }), el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Add to design', onclick: function () { addImage(pic.url, 'AI picture', true).then(closeSheet).catch(function (e) { note.textContent = e.message; }); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Change outfit', onclick: function () { edit('outfit', 'New outfit (e.g. blue agbada, chef\'s jacket):'); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Change background', onclick: function () { edit('background', 'New background (e.g. modern office, plain gold studio):'); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Other change', onclick: function () { edit('edit', 'What should change (everything else stays the same)?'); } })])]);
+      }
+      go.onclick = function () {
+        last = { action: 'picture_generate', description: desc.value, picks: pickVals(), count: Number(count.value), aspect: aspect.value || ASPECT[S.size] || '1:1' };
+        run(last, '✨ Making ' + count.value + ' pictures');
+      };
+      var again = el('button', { class: 'admin-btn', type: 'button', text: '↻ Regenerate', onclick: function () { if (last) run(last, '✨ Making new versions'); else go.click(); } });
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Describe anyone or anything: age, look, clothes, pose, place, light. Pictures never contain words: boards and flyers come out blank so you put the real design on top. No lookalikes of real people.' }));
+      [usage, desc, pickRow, el('div', { class: 'admin-actions' }, [aspect, count, go, again]), note, out].forEach(function (x) { body.appendChild(x); });
+      if ((j.pictures || []).length) {
+        body.appendChild(el('h4', { text: 'Recent AI pictures' }));
+        var recent = el('div', { class: 'ed-files' }); j.pictures.forEach(function (pic) { recent.appendChild(card(pic)); }); body.appendChild(recent);
+      }
     }
     function refMenu() {
       var body = el('div', null, [
@@ -552,6 +604,7 @@
         panel.appendChild(field('Colour', colour(a.stroke, function (c) { set('stroke', c); })));
         panel.appendChild(field('Thickness', num(a.strokeWidth, 1, 400, 1, function (v) { set('strokeWidth', v); })));
       } else if (K === 'image') {
+        if (a.ai) panel.appendChild(el('p', { class: 'admin-hint', text: '🤖 Made by AI. Check faces and hands before sending; it is recorded as AI-made.' }));
         panel.appendChild(el('div', { class: 'admin-actions' }, [
           btn('⇋ Flip', function () { set('flipX', !a.flipX); changed(); canvas.requestRenderAll(); }, 'Flip left-right'), btn('⇵ Flip', function () { set('flipY', !a.flipY); changed(); canvas.requestRenderAll(); }, 'Flip upside down'),
           btn('Fill the page', function () { var k = Math.max(S.W / a.width, S.H / a.height); a.set({ scaleX: k, scaleY: k, angle: 0, originX: 'center', originY: 'center', left: S.W / 2, top: S.H / 2 }); a.setCoords(); changed(); canvas.requestRenderAll(); }),

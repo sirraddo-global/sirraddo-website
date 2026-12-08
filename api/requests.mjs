@@ -478,6 +478,19 @@ export default async function handler(req, res) {
         return res.status(200).json(result);
       }
       // 🔍 AI check before sending (CV maker, design studio, QR poster): a list of things to fix, check or improve.
+      // 🧑🏾 AI pictures for the design editor (people, scenes, backgrounds): no words in them, blank boards, no lookalikes.
+      if (/^picture_(list|generate|edit)$/.test(body.action || "")) {
+        const ig = await import("./_lib/imagegen.mjs");
+        try {
+          if (body.action === "picture_list") return res.status(200).json(await ig.listPictures(30));
+          const by = me.role === "staff" ? me.name : "Owner";
+          const out = body.action === "picture_generate"
+            ? await ig.generatePictures({ description: body.description, picks: body.picks, count: body.count, aspect: String(body.aspect || "1:1"), by }, FUNCTION_BUDGET_MS() - 2000)
+            : await ig.editPicture({ id: body.picture_id, change: String(body.change || ""), text: body.text, count: body.count, by }, FUNCTION_BUDGET_MS() - 2000);
+          await logStaff(me, body.action === "picture_generate" ? "Made AI pictures" : "Changed an AI picture");
+          return res.status(200).json(out);
+        } catch (e) { throw new Bad(e.message); }
+      }
       // ✨ AI layout draft for the design editor: editable text, shapes and photo spots (filled with the order's photos).
       if (body.action === "editor_ai") {
         const { aiLayouts } = await import("./_lib/layout-ai.mjs");

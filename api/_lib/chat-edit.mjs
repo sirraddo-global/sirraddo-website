@@ -42,6 +42,12 @@ export async function siteChat(row, { message, feedback, files }) {
   const text = clip(message, 3500);
   if (text.length < 3) throw new Error("Type what should change first.");
   const usage = await useOne();
+  // A store with Staff & sales records: "add staff Ade as cashier", "show each person's sales this week" go to the
+  // staff module's checked functions (done at once, no preview), never to the website text.
+  if (!feedback && row.shop?.staffModule) {
+    const ss = await import("./storestaff.mjs");
+    if (ss.STAFF_CHAT_RE.test(text)) return { staff: await ss.staffChat(row.id, text), usage };
+  }
   const { addChange } = await import("./changes.mjs");
   const { planChange, changeViewUrl } = await import("./ai-change.mjs");
   const att = await storeChatFiles(row.id, files);

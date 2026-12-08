@@ -604,3 +604,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
   .fc-short { display: inline; }
   .st-top > b, .st-top > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 }
+
+/* My store: Staff & sales records (assets/mystore.js) */
+.ms-sellrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 10px 12px; }
+.ms-sellrow select { grid-column: 1 / -1; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); }
+.ms-qty { margin: 0; align-items: center; flex-wrap: nowrap; }
+.ms-qty .admin-btn { min-width: 44px; min-height: 44px; font-size: 1.2rem; padding: 4px 10px; }
+.ms-qty strong { min-width: 28px; text-align: center; font-size: 1.1rem; }
+.ms-perms { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; margin: 8px 0; }
+.ms-scroll { overflow-x: auto; }
+.ms-log { padding: 8px 0; border-bottom: 1px solid var(--line, #E1E6EF); }

@@ -40,10 +40,12 @@
         if (r.status === 401) { logout(); $('login-error').textContent = j.error || 'Please log in again.'; throw new Error(j.error || 'Logged out'); }
         if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j; }); });
   }
+  function can(p) { return Boolean(state.me && state.me.perms && state.me.perms[p]); }
+  function isOwner() { return Boolean(state.me && state.me.kind === 'owner'); }
   function fail(e) { flash(''); var s = $('app-status'); s.textContent = '⚠ ' + e.message; }
   function save(t) { token = t; try { if (remember) { localStorage.setItem(LONG, t); sessionStorage.removeItem(KEY); } else { sessionStorage.setItem(KEY, t); localStorage.removeItem(LONG); } } catch (e) { /* ignore */ } }
   function logout() {
-    token = null; typedPw = null;
+    token = null; typedPw = null; state.started = false; state.tab = 'orders';
     try { sessionStorage.removeItem(KEY); localStorage.removeItem(LONG); } catch (e) { /* ignore */ }
     $('app').hidden = true; $('logout').hidden = true; $('login').hidden = false; $('store-name').textContent = 'My store';
   }
@@ -73,15 +75,28 @@
       $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false;
       $('store-name').textContent = (j.store && j.store.name) || 'My store';
       document.querySelector('.admin-tabs').style.display = j.me.must_change ? 'none' : '';
-      var cb = document.querySelector('[data-tab="customers"]'); if (cb) cb.hidden = !(j.store && j.store.accountsFeature);
+      state.staffModule = Boolean(j.staffModule); state.branchesOn = Boolean(j.branchesOn); state.branches = j.branches || [];
+      // Which tabs this person sees (the server checks every action too).
+      var own = isOwner(), show = {
+        sell: state.staffModule && can('sell'), orders: own || can('edit_orders') || can('all_sales'), products: own || can('prices') || can('stock'),
+        customers: own && j.store && j.store.accountsFeature, payments: own, reports: own || (can('all_sales') && !state.branchesOn), shop: own,
+        sales: state.staffModule && (can('own_sales') || can('all_sales')), staff: state.staffModule && (own || can('staff')), activity: state.staffModule && own, account: true };
+      Array.prototype.forEach.call(document.querySelectorAll('nav.admin-tabs > button'), function (b) { b.hidden = !show[b.getAttribute('data-tab')]; });
       var ob = document.querySelector('[data-tab="orders"]'); if (ob) ob.textContent = 'Orders' + (j.todo ? ' (' + j.todo + ')' : '');
+      // Staff who sell start on Sell; everyone else where they were (or the first tab they have).
+      if (!state.started && !own && show.sell) state.tab = 'sell';
+      if (!show[state.tab]) state.tab = ['sell', 'orders', 'sales', 'products', 'account'].filter(function (t) { return show[t]; })[0];
+      state.started = true;
+      Array.prototype.forEach.call(document.querySelectorAll('nav.admin-tabs > button'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === state.tab)); });
+      if (!own) $('store-name').textContent = (j.store && j.store.name || 'My store') + ' · ' + j.me.name;
       render();
     });
   }
   function render() {
     var v = $('view'); v.textContent = '';
     if (state.me && state.me.must_change) return renderChange(v);
-    ({ orders: renderOrders, products: renderProducts, customers: renderCustomers, payments: renderPayments, shop: renderShop, account: renderAccount, reports: renderReports })[state.tab](v);
+    ({ orders: renderOrders, products: renderProducts, customers: renderCustomers, payments: renderPayments, shop: renderShop, account: renderAccount, reports: renderReports,
+      sell: renderSell, sales: renderSales, staff: renderStaff, activity: renderActivity })[state.tab](v);
   }
 
   // ---------- Password ----------
@@ -92,7 +107,7 @@
     if (forced && typedPw) cur.value = typedPw;
     var err = el('p', { class: 'admin-error', role: 'alert' });
     var b = el('button', { class: 'btn btn--navy', type: 'submit', text: 'Save my new password' });
-    var f = el('form', { class: 'admin-card admin-settings' }, [(forced && typedPw) ? null : field(forced ? 'Temporary password (from SIRRADDO)' : 'Current password', cur),
+    var f = el('form', { class: 'admin-card admin-settings' }, [(forced && typedPw) ? null : field(forced ? 'Temporary password' : 'Current password', cur),
       field('New password', p1, 'At least 8 characters, with letters and a number.'), field('Type it again', p2), showToggle([cur, p1, p2]), b, err]);
     f.addEventListener('submit', function (e) {
       e.preventDefault(); err.textContent = '';
@@ -105,7 +120,7 @@
   }
   function renderChange(v) {
     v.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Welcome! Choose your own password' }),
-      el('p', { class: 'admin-hint', text: 'You logged in with a temporary password from SIRRADDO. Choose one only you know. Your username stays: ' + state.me.username + '.' })]));
+      el('p', { class: 'admin-hint', text: 'You logged in with a temporary password' + (state.me.kind === 'staff' ? '' : ' from SIRRADDO') + '. Choose one only you know. Your username stays: ' + state.me.username + '.' })]));
     v.appendChild(passwordForm(true, function () { load(); }));
   }
 
@@ -115,7 +130,7 @@
   function renderOrders(v) {
     var s = state.store || {};
     var none = !s.methods || !(s.methods.paystack || s.methods.flutterwave || s.methods.transfer || s.methods.delivery);
-    if (none) v.appendChild(el('p', { class: 'admin-hint admin-callout', text: 'Only WhatsApp orders are on right now. Switch on a way to pay in Payments.' }));
+    if (none && isOwner()) v.appendChild(el('p', { class: 'admin-hint admin-callout', text: 'Only WhatsApp orders are on right now. Switch on a way to pay in Payments.' }));
     var search = el('input', { type: 'search', placeholder: 'Find: name, phone or order number', value: state.search });
     var chips = el('div', { class: 'admin-tabs admin-subtabs' }, FILTERS.map(function (f) {
       return el('button', { type: 'button', 'aria-pressed': String(state.filter === f[0]), text: f[1], onclick: function () { state.filter = f[0]; render(); } });
@@ -143,7 +158,7 @@
     }
     var t; search.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { state.search = search.value.trim(); draw(); }, 300); });
     draw();
-    v.appendChild(el('div', { class: 'admin-actions' }, [btn('Download orders (spreadsheet)', function () { download('orders'); })]));
+    if (isOwner()) v.appendChild(el('div', { class: 'admin-actions' }, [btn('Download orders (spreadsheet)', function () { download('orders'); })]));
   }
   function orderCard(o, redraw) {
     var b = o.buyer || {}, st = STATUS[o.status] || [o.status, ''];
@@ -159,6 +174,8 @@
       o.status === 'part' ? el('p', { class: 'admin-callout' }, [el('b', { text: 'Paying small-small: ' }), naira(o.paid_amount || 0) + ' paid, ' + naira(o.total - (o.paid_amount || 0)) + ' left. ' + ((o.payments || []).length ? 'Payments: ' + o.payments.map(function (x) { return naira(x.amount) + ' (' + when(x.at) + ')'; }).join(', ') + '. ' : '') + 'Send the items when it’s fully paid.']) : null,
       (o.status === 'paid' || o.status === 'cod') && !o.delivered_at && (o.packed_at || o.shipped_at) ? el('p', { class: 'admin-meta' }, [badge(o.shipped_at ? 'Out for delivery' : 'Packed', 'is-new'), ' ' + when(o.shipped_at || o.packed_at)]) : null,
       o.claim && o.status === 'awaiting' ? el('p', { class: 'admin-callout' }, [el('b', { text: 'They say they have paid' }), (o.claim.from ? ' from the account of ' + o.claim.from : '') + (o.claim.note ? ': “' + o.claim.note + '”' : '') + ' (' + when(o.claim.at) + '). Check your bank app before you confirm.']) : null,
+      o.staff_name ? el('p', { class: 'admin-meta', text: '🧑\u200D💼 ' + (o.method === 'counter' ? 'Sold by ' : '') + o.staff_name + branchName(o.branch_id) }) : null,
+      o.refunded ? el('p', { class: 'admin-callout', text: 'Refunded ' + naira(o.refunded) + ' of ' + naira(o.total) + ((o.refunds || []).length ? ': ' + o.refunds.map(function (x) { return naira(x.amount) + ' by ' + x.by + ' ' + when(x.at) + (x.reason ? ' (' + x.reason + ')' : ''); }).join('; ') : '') }) : null,
       el('p', { class: 'admin-hint', text: 'Order ' + o.ref })
     ]);
     function act(what, ask, ok) {
@@ -198,7 +215,15 @@
         .catch(function (er) { bt.disabled = false; fail(er); });
     }, 'admin-btn--primary'));
     acts.appendChild(el('a', { class: 'admin-btn', href: o.link, target: '_blank', rel: 'noopener', text: o.status === 'paid' ? 'Receipt' : 'Order page' }));
-    if (b.phone) acts.appendChild(btn('Remove customer\u2019s details', act('erase', 'Remove this customer\u2019s name, phone, email and address from ALL their orders (and delete their account, if they have one)? Only do this if they asked you to delete their data. It can\u2019t be undone.', 'Their details are removed')));
+    if (b.phone && isOwner()) acts.appendChild(btn('Remove customer\u2019s details', act('erase', 'Remove this customer\u2019s name, phone, email and address from ALL their orders (and delete their account, if they have one)? Only do this if they asked you to delete their data. It can\u2019t be undone.', 'Their details are removed')));
+    // Staff who can't edit orders only look (the server refuses the changes too).
+    if (!(isOwner() || can('edit_orders'))) Array.prototype.slice.call(acts.querySelectorAll('button, input')).forEach(function (x) { x.remove(); });
+    if (state.staffModule && can('refund') && o.status === 'paid' && (o.refunded || 0) < o.total) acts.appendChild(btn('Refund', function (e) {
+      var left = o.total - (o.refunded || 0), n = window.prompt('Amount refunded to the customer (₦). Up to ' + naira(left) + '.', String(left)); if (!n) return;
+      var why = window.prompt('Reason (optional):') || '', back = Number(String(n).replace(/[^\d]/g, '')) >= left && window.confirm('Put the items back in stock?');
+      var bt = e.currentTarget; bt.disabled = true;
+      api('refund', { ref: o.ref, amount: n, reason: why, restock: back }).then(function () { flash('Refund recorded'); redraw(); }).catch(function (er) { bt.disabled = false; fail(er); });
+    }));
     c.appendChild(acts);
     return c;
   }
@@ -219,7 +244,7 @@
       if (!j.products.length) { box.appendChild(el('p', { class: 'admin-empty', text: 'No products yet.' })); return; }
       // Stock on the website: hide the numbers (e.g. stores that source items when customers order).
       var s0 = state.store || {}, hs = el('input', { type: 'checkbox', checked: !s0.hideStock });
-      box.appendChild(el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: 'Stock on your website' }),
+      if (isOwner()) box.appendChild(el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: 'Stock on your website' }),
         el('p', { class: 'admin-hint', text: 'Don’t keep stock and buy items when customers order? Leave “In stock” empty for those products: nothing shows and they never sell out. Or untick below to hide stock numbers for every product.' }),
         el('label', { class: 'admin-check' }, [hs, ' Show stock numbers to customers (e.g. “Only 2 left”)']),
         btn('Save', function (e) { savePayments({ hideStock: !hs.checked }, e.currentTarget); }, 'admin-btn--primary')]));
@@ -246,6 +271,8 @@
         var opts = el('input', { value: p.options || '', placeholder: 'e.g. Size: 40, 41, 42 | Colour: Black, Brown', 'aria-label': 'Sizes or colours of ' + p.name });
         var vst = el('textarea', { rows: '3', placeholder: 'e.g.\n41 / Black = 3\n42 / Brown = 0', 'aria-label': 'Stock per choice of ' + p.name }); vst.value = p.vstock || '';
         rows[p.i] = { price: price, stock: stock, sold: sold, top: top, was: was, ends: ends, opts: opts, vst: vst };
+        // Staff: only what their position allows can be changed (prices or stock).
+        if (j.staffView) { [price, was, ends].forEach(function (x) { x.disabled = !j.canPrices; }); [stock, sold, opts, vst].forEach(function (x) { x.disabled = !j.canStock; }); top.disabled = true; }
         var card = el('div', { class: 'admin-card', 'data-s': (p.name + ' ' + p.category).toLowerCase() }, [el('h3', { text: p.name }), p.category ? el('p', { class: 'admin-meta', text: p.category }) : null,
           el('div', { class: 'admin-grid' }, [field('Price', price), field('In stock', stock)]), el('label', { class: 'admin-check' }, [sold, ' Sold out']), el('label', { class: 'admin-check' }, [top, ' Show at the top of my home page']),
           el('details', { class: 'admin-more' }, [el('summary', { text: 'Sale, sizes & colours' + (p.was ? ' · ON SALE' : '') + (p.options ? ' · has choices' : '') }),
@@ -465,11 +492,200 @@
   }
 
   // ---------- Account ----------
+  // ---------- Staff & sales records ----------
+  function branchName(id) { if (!state.branchesOn || !id) return ''; var b = (state.branches || []).filter(function (x) { return x.id === id; })[0]; return b ? ' · ' + b.name : ''; }
+  function branchPicker(withAll) {
+    if (!state.branchesOn || (state.branches || []).length < 2) return null;
+    return el('select', { 'aria-label': 'Branch' }, (withAll ? [el('option', { value: '', text: 'All branches' })] : []).concat(state.branches.map(function (b) { return el('option', { value: String(b.id), text: b.name }); })));
+  }
+  // Sell: a sale in the shop. Prices come from the product list; the server works out the total.
+  function renderSell(v) {
+    var cart = {}, products = [], box = el('div'), sum = el('div', { class: 'admin-card' });
+    var find = el('input', { type: 'search', placeholder: 'Find a product' });
+    var disc = el('input', { type: 'number', min: '0', max: String((state.me.perms || {}).discount_max || 0), step: '1', value: '0', inputmode: 'numeric', 'aria-label': 'Discount %' });
+    var pay = el('select', { 'aria-label': 'Paid by' }, [['cash', 'Cash'], ['transfer', 'Transfer'], ['pos', 'POS / card']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+    var cname = el('input', { placeholder: 'Customer name (optional)', maxlength: '80' }), cphone = el('input', { placeholder: 'Phone (optional)', inputmode: 'tel', maxlength: '30' });
+    var br = branchPicker(false), out = el('div');
+    v.appendChild(el('div', { class: 'admin-card' }, [find])); v.appendChild(box); v.appendChild(sum); v.appendChild(out);
+    function key(p, opt) { return p.i + '|' + (opt || ''); }
+    function total() { var t = 0; Object.keys(cart).forEach(function (k) { t += cart[k].p.price * cart[k].q; }); return t; }
+    function drawSum() {
+      sum.textContent = '';
+      var keys = Object.keys(cart).filter(function (k) { return cart[k].q > 0; });
+      sum.appendChild(el('h2', { text: 'This sale' }));
+      if (!keys.length) { sum.appendChild(el('p', { class: 'admin-hint', text: 'Tap + on the items being bought.' })); return; }
+      sum.appendChild(el('ul', { class: 'admin-mini' }, keys.map(function (k) { var c = cart[k]; return el('li', { text: c.p.name + (c.v ? ' (' + c.v + ')' : '') + ' × ' + c.q + ': ' + naira(c.p.price * c.q) }); })));
+      var pct = Math.max(0, Math.min(100, Number(disc.value) || 0)), t = total(), d = Math.round(t * pct / 100);
+      sum.appendChild(el('p', { class: 'admin-meta' }, [el('b', { text: 'Total: ' + naira(t - d) }), d ? ' (discount ' + pct + '%: −' + naira(d) + ')' : '']));
+      if (can('discount')) sum.appendChild(field('Discount % (up to ' + ((state.me.perms || {}).discount_max || 100) + '%)', disc));
+      sum.appendChild(el('div', { class: 'admin-grid' }, [field('Paid by', pay), br ? field('Branch', br) : null]));
+      sum.appendChild(el('div', { class: 'admin-grid' }, [cname, cphone]));
+      sum.appendChild(btn('Record sale · ' + naira(t - d), function (e) {
+        var bt = e.currentTarget; bt.disabled = true;
+        var items = keys.map(function (k) { return { i: cart[k].p.i, q: cart[k].q, v: cart[k].v || undefined }; });
+        api('sale', { items: items, discount_pct: can('discount') ? disc.value : 0, pay: pay.value, customer: { name: cname.value, phone: cphone.value }, branch_id: br ? br.value : undefined }).then(function (j) {
+          cart = {}; disc.value = '0'; cname.value = ''; cphone.value = ''; drawList(); drawSum();
+          out.textContent = ''; out.appendChild(el('div', { class: 'admin-card admin-callout' }, [el('b', { text: '✓ Sale recorded: ' + naira(j.order.total) }), ' · ' + j.order.ref + ' ',
+            el('a', { class: 'admin-btn', href: j.order.link, target: '_blank', rel: 'noopener', text: 'Receipt' })]));
+          flash('Sale recorded');
+        }).catch(function (er) { bt.disabled = false; fail(er); });
+      }, 'admin-btn--primary'));
+    }
+    disc.addEventListener('input', drawSum);
+    function drawList() {
+      box.textContent = ''; var w = find.value.trim().toLowerCase();
+      products.filter(function (p) { return !w || p.name.toLowerCase().indexOf(w) >= 0; }).slice(0, 60).forEach(function (p) {
+        var optSel = (p.options || []).length ? el('select', { 'aria-label': 'Choice for ' + p.name }, (function () {
+          var combos = [''];
+          p.options.forEach(function (g) { var nx = []; combos.forEach(function (c) { g.values.forEach(function (val) { nx.push(c ? c + ' / ' + val : val); }); }); combos = nx; });
+          return combos.map(function (c) { return el('option', { value: c, text: c }); });
+        })()) : null;
+        var k = function () { return key(p, optSel ? optSel.value : ''); };
+        var qty = el('strong', { text: String((cart[k()] || {}).q || 0) });
+        var change = function (d) { var kk = k(); cart[kk] = cart[kk] || { p: p, q: 0, v: optSel ? optSel.value : '' }; cart[kk].q = Math.max(0, Math.min(99, cart[kk].q + d)); qty.textContent = String(cart[kk].q); drawSum(); };
+        if (optSel) optSel.addEventListener('change', function () { qty.textContent = String((cart[k()] || {}).q || 0); });
+        box.appendChild(el('div', { class: 'admin-card ms-sellrow' }, [el('div', null, [el('b', { text: p.name }), el('p', { class: 'admin-meta', text: naira(p.price) + (p.soldout ? ' · sold out' : p.left !== null && p.left !== undefined ? ' · ' + p.left + ' left' : '') })]), optSel,
+          el('div', { class: 'admin-actions ms-qty' }, [btn('−', function () { change(-1); }), qty, btn('+', function () { change(1); }, 'admin-btn--primary')])]));
+      });
+      if (!products.length) box.appendChild(el('p', { class: 'admin-empty', text: 'No products with a price yet.' }));
+    }
+    var t; find.addEventListener('input', function () { clearTimeout(t); t = setTimeout(drawList, 200); });
+    api('sale_items').then(function (j) { products = j.products; drawList(); drawSum(); }).catch(fail);
+  }
+  // Sales by staff: per day / week / month, filters, CSV.
+  function renderSales(v) {
+    var today = new Date(Date.now() + 3600000).toISOString().slice(0, 10), monthStart = today.slice(0, 8) + '01';
+    state.salesF = state.salesF || { period: 'day', from: monthStart, to: today, staff_id: '', branch_id: '' };
+    var F = state.salesF;
+    var per = el('select', { 'aria-label': 'Group by' }, [['day', 'Per day'], ['week', 'Per week'], ['month', 'Per month']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })); per.value = F.period;
+    var from = el('input', { type: 'date', value: F.from }), to = el('input', { type: 'date', value: F.to });
+    var who = el('select', { 'aria-label': 'Staff' }, [el('option', { value: '', text: 'Everyone' })]), br = branchPicker(true);
+    if (br) br.value = F.branch_id || '';
+    var out = el('div');
+    v.appendChild(el('div', { class: 'admin-card' }, [el('div', { class: 'admin-grid' }, [field('Group', per), field('From', from), field('To', to), field('Staff', who), br ? field('Branch', br) : null]),
+      el('div', { class: 'admin-actions' }, [btn('Show', function () { draw(); }, 'admin-btn--primary'), btn('Download (CSV)', function () {
+        api('sales_csv', opts()).then(function (j) { var a = el('a', { href: URL.createObjectURL(new Blob(['﻿' + j.csv], { type: 'text/csv' })), download: 'sales-' + F.from + '-to-' + F.to + '.csv' }); document.body.appendChild(a); a.click(); a.remove(); }).catch(fail);
+      })])]));
+    v.appendChild(out);
+    function opts() { F.period = per.value; F.from = from.value; F.to = to.value; F.staff_id = who.value; F.branch_id = br ? br.value : ''; return { period: F.period, from: F.from, to: F.to, staff_id: F.staff_id, branch_id: F.branch_id }; }
+    function draw() {
+      out.textContent = 'Loading…';
+      api('sales', opts()).then(function (j) {
+        out.textContent = '';
+        if (j.own) who.parentNode.hidden = true;
+        else if (who.options.length === 1) { j.staff.forEach(function (x) { who.appendChild(el('option', { value: String(x.id), text: x.name })); }); who.appendChild(el('option', { value: '0', text: 'Owner & online orders' })); who.value = F.staff_id; }
+        var T = j.totals;
+        out.appendChild(el('div', { class: 'admin-tiles' }, [['Net sales', naira(T.net)], ['Sales', String(T.sales)], ['Discounts', naira(T.discounts)], ['Refunds', naira(T.refunds)]].map(function (x) { return el('div', { class: 'admin-tile' }, [el('span', { class: 'admin-tile-label', text: x[0] }), el('strong', { text: x[1] })]); })));
+        if (!j.own && j.byStaff.length) out.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'By person' }), el('table', { class: 'admin-table' }, [el('tr', null, ['Staff', 'Sales', 'Net'].map(function (h) { return el('th', { text: h }); }))].concat(
+          j.byStaff.map(function (x) { return el('tr', null, [el('td', { text: x.staff }), el('td', { text: String(x.sales) }), el('td', { text: naira(x.net) })]); })))]));
+        out.appendChild(el('div', { class: 'admin-card ms-scroll' }, [el('h2', { text: j.period === 'day' ? 'Per day' : j.period === 'week' ? 'Per week (from Monday)' : 'Per month' }), j.rows.length ? el('table', { class: 'admin-table' }, [el('tr', null, ['When', 'Staff'].concat(state.branchesOn ? ['Branch'] : [], ['Sales', 'Discounts', 'Refunds', 'Net']).map(function (h) { return el('th', { text: h }); }))].concat(
+          j.rows.map(function (x) { return el('tr', null, [el('td', { text: x.period }), el('td', { text: x.staff })].concat(state.branchesOn ? [el('td', { text: x.branch })] : [], [el('td', { text: String(x.sales) }), el('td', { text: naira(x.discounts) }), el('td', { text: naira(x.refunds) }), el('td', { text: naira(x.net) })])); }))) : el('p', { class: 'admin-hint', text: 'No paid sales in these dates.' })]));
+        if (j.recent.length) { var rl = el('div'); out.appendChild(el('h2', { text: 'Recent sales' })); out.appendChild(rl); j.recent.forEach(function (o) { rl.appendChild(orderCard(o, draw)); }); }
+      }).catch(function (e) { out.textContent = ''; fail(e); });
+    }
+    draw();
+  }
+  // Staff: accounts (temporary password shown once), positions and permissions, branches (when SIRRADDO has switched them on).
+  function renderStaff(v) {
+    var out = el('div'); v.appendChild(out);
+    function loginBox(name, k) {
+      var msg = 'Hello ' + name.split(' ')[0] + ', here is your login for ' + ((state.store && state.store.name) || 'the store') + '.\nPage: ' + location.origin + '/mystore\nUsername: ' + k.username + '\nTemporary password: ' + k.password + '\nIt works for ' + k.temp_days + ' days. You will choose your own password the first time.';
+      return el('div', { class: 'admin-card admin-callout' }, [el('p', null, [el('b', { text: name }), ' · username ', el('b', { text: k.username })]), el('p', { class: 'admin-label', text: 'Temporary password (shown only now)' }), el('p', { class: 'staff-pass', text: k.password }),
+        el('div', { class: 'admin-actions' }, [btn('Copy login', function (e) { var b = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = 'Copied ✓'; }).catch(function () { window.prompt('Copy this:', msg); }); }),
+          el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' })]),
+        el('p', { class: 'admin-hint', text: 'Send it privately. It stops working once they choose their own password, or after ' + k.temp_days + ' days unused.' })]);
+    }
+    function draw(shown) {
+      api('staff').then(function (j) {
+        out.textContent = ''; if (shown) out.appendChild(shown);
+        var posOpts = function (cur) { return j.positions.filter(function (p) { return !p.fixed; }).map(function (p) { var o = el('option', { value: String(p.id), text: p.name }); if (p.id === cur) o.selected = true; return o; }); };
+        var brs = (j.branches || []).filter(function (b) { return b.active; });
+        // Add a staff member
+        var n = el('input', { maxlength: '80', placeholder: 'e.g. Chioma Okafor' }), ph = el('input', { maxlength: '30', inputmode: 'tel', placeholder: 'e.g. 08031234567' }), em = el('input', { maxlength: '120', type: 'email', placeholder: 'optional' });
+        var ps = el('select', null, posOpts()), bsel = brs.length > 1 ? el('select', { multiple: true, size: String(Math.min(4, brs.length)) }, brs.map(function (b) { var o = el('option', { value: String(b.id), text: b.name }); if (b.main) o.selected = true; return o; })) : null;
+        out.appendChild(el('details', { class: 'admin-card' }, [el('summary', { text: '➕ Add a staff member' }),
+          el('div', { class: 'admin-grid' }, [field('Name', n), field('Phone number', ph), field('Email (optional)', em), field('Position', ps), bsel ? field('Branch(es)', bsel, 'Hold to pick more than one.') : null]),
+          btn('Add and make their login', function (e) {
+            var bt = e.currentTarget; bt.disabled = true;
+            api('staff_add', { name: n.value, phone: ph.value, email: em.value, position_id: ps.value, branch_ids: bsel ? [].filter.call(bsel.options, function (o) { return o.selected; }).map(function (o) { return Number(o.value); }) : [] })
+              .then(function (k) { flash('Added ' + k.staff.name); draw(loginBox(k.staff.name, k)); }).catch(function (er) { bt.disabled = false; fail(er); });
+          }, 'admin-btn--primary')]));
+        // The list
+        var list = el('div', { class: 'admin-card' }, [el('h2', { text: 'Staff (' + j.staff.length + ')' })]);
+        if (!j.staff.length) list.appendChild(el('p', { class: 'admin-hint', text: 'No staff yet.' }));
+        j.staff.forEach(function (x) {
+          var sel = el('select', { 'aria-label': 'Position of ' + x.name }, posOpts(x.position_id));
+          var expired = x.must_change && x.temp_expires && Date.parse(x.temp_expires) < Date.now();
+          list.appendChild(el('div', { class: 'admin-golive' }, [
+            el('div', null, [el('b', { text: x.name }), ' ', badge(!x.active ? 'Disabled' : x.must_change ? (expired ? 'Temporary password expired' : 'Hasn’t logged in yet') : 'Active', !x.active || expired ? 'is-due' : x.must_change ? 'is-new' : 'is-won'),
+              el('p', { class: 'admin-meta', text: [x.position, state.branchesOn ? x.branches.join(', ') : '', x.phone, x.username, x.last_seen_at ? 'seen ' + when(x.last_seen_at) : ''].filter(Boolean).join(' · ') })]),
+            el('div', { class: 'admin-actions' }, [sel, btn('Change position', function () {
+              api('staff_update', { id: x.id, position_id: sel.value }).then(function () { flash('Position changed'); draw(); }).catch(fail);
+            }), btn('New temporary password', function () {
+              if (!window.confirm('Make a new temporary password for ' + x.name + '? Their current password stops working.')) return;
+              api('staff_reset', { id: x.id }).then(function (k) { draw(loginBox(x.name, k)); }).catch(fail);
+            }), btn(x.active ? 'Disable' : 'Enable', function () {
+              if (x.active && !window.confirm('Disable ' + x.name + '? They can’t log in; their sales and records stay.')) return;
+              api('staff_update', { id: x.id, active: !x.active }).then(function () { flash(x.active ? 'Disabled' : 'Enabled'); draw(); }).catch(fail);
+            })])]));
+        });
+        out.appendChild(list);
+        if (isOwner()) out.appendChild(positionsCard(j)); 
+        if (isOwner() && state.branchesOn) out.appendChild(branchesCard(j));
+      }).catch(fail);
+    }
+    function positionsCard(j) {
+      var card = el('div', { class: 'admin-card' }, [el('h2', { text: 'Positions and what they can do' }), el('p', { class: 'admin-hint', text: 'Owner always has every permission. A change takes effect on the person’s next action.' })]);
+      j.positions.concat([{ id: null, name: '', perms: {} }]).forEach(function (p) {
+        if (p.fixed) { card.appendChild(el('p', { class: 'admin-meta' }, [el('b', { text: 'Owner' }), ' · every permission (fixed)'])); return; }
+        var name = el('input', { value: p.name, maxlength: '60', placeholder: 'New position name', 'aria-label': 'Position name' });
+        var ticks = {}, max = el('input', { type: 'number', min: '1', max: '100', value: p.perms.discount_max || '', placeholder: 'no limit', 'aria-label': 'Biggest discount %', style: 'max-width:110px' });
+        var grid = el('div', { class: 'ms-perms' }, Object.keys(j.perms).map(function (k) { ticks[k] = el('input', { type: 'checkbox', checked: Boolean(p.perms[k]) }); return el('label', { class: 'admin-check' }, [ticks[k], ' ' + j.perms[k]]); }));
+        card.appendChild(el('details', { class: 'admin-more', open: p.id ? null : null }, [el('summary', { text: p.id ? p.name + ' (' + p.staff + ' staff)' : '➕ New position' }), field('Name', name), grid, field('Biggest discount % (for “Give discounts”)', max),
+          el('div', { class: 'admin-actions' }, [btn(p.id ? 'Save' : 'Add position', function () {
+            var perms = { discount_max: max.value }; Object.keys(ticks).forEach(function (k) { if (ticks[k].checked) perms[k] = true; });
+            api('positions_save', { id: p.id || undefined, name: name.value, perms: perms }).then(function () { flash('Saved'); draw(); }).catch(fail);
+          }, 'admin-btn--primary'), p.id ? btn('Delete', function () {
+            if (!window.confirm('Delete the position ' + p.name + '?')) return;
+            api('positions_delete', { id: p.id }).then(function () { flash('Deleted'); draw(); }).catch(fail);
+          }) : null])]));
+      });
+      return card;
+    }
+    function branchesCard(j) {
+      var card = el('div', { class: 'admin-card' }, [el('h2', { text: 'Branches (' + j.branches.filter(function (b) { return b.active; }).length + ' of ' + j.branchLimit + ')' })]);
+      j.branches.forEach(function (b) {
+        card.appendChild(el('div', { class: 'admin-golive' }, [el('div', null, [el('b', { text: b.name }), ' ', b.main ? badge('Main', 'is-won') : null, b.active ? null : badge('Switched off', 'is-due'), el('p', { class: 'admin-meta', text: b.staff + ' staff' })]),
+          el('div', { class: 'admin-actions' }, [btn('Rename', function () { var nn = window.prompt('New name for ' + b.name + ':', b.name); if (!nn || nn === b.name) return; api('branch_update', { id: b.id, name: nn }).then(function () { draw(); }).catch(fail); }),
+            b.main ? null : btn(b.active ? 'Switch off' : 'Switch on', function () { api('branch_update', { id: b.id, active: !b.active }).then(function () { draw(); load(); }).catch(fail); })])]));
+      });
+      var nb = el('input', { maxlength: '60', placeholder: 'e.g. Bodija branch' });
+      card.appendChild(el('div', { class: 'admin-actions' }, [nb, btn('Add branch', function () { api('branch_add', { name: nb.value }).then(function () { flash('Branch added'); draw(); load(); }).catch(fail); }, 'admin-btn--primary')]));
+      return card;
+    }
+    draw();
+  }
+  // Activity: the audit log (owner).
+  function renderActivity(v) {
+    var out = el('div', { class: 'admin-card' }); v.appendChild(out);
+    api('audit').then(function (j) {
+      out.appendChild(el('h2', { text: 'Activity' }));
+      if (!j.log.length) { out.appendChild(el('p', { class: 'admin-hint', text: 'Nothing yet.' })); return; }
+      j.log.forEach(function (a) {
+        var d = a.detail || {}, bits = [];
+        if (d.ref) bits.push(d.ref); if (d.total) bits.push(naira(d.total)); if (d.amount) bits.push(naira(d.amount)); if (d.discount) bits.push('discount ' + naira(d.discount));
+        if (d.staff) bits.push(d.staff); if (d.from !== undefined && typeof d.from === 'string') bits.push(d.from + ' → ' + d.to); if (d.position && !d.from) bits.push(d.position); if (d.change) bits.push(d.change); if (d.branch) bits.push(d.branch); if (d.reason) bits.push('“' + d.reason + '”');
+        out.appendChild(el('div', { class: 'admin-meta ms-log' }, [el('b', { text: a.what }), ' · ' + bits.join(' · '), el('br'), el('small', { text: when(a.at) + ' · ' + a.who + (a.branch ? ' · ' + a.branch : '') })]));
+      });
+    }).catch(fail);
+  }
+
   function renderAccount(v) {
     v.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Your login' }), el('p', { class: 'admin-meta', text: 'Username: ' + state.me.username }),
-      el('p', { class: 'admin-hint', text: 'Forgot your password? Message SIRRADDO on WhatsApp: you get a temporary one and choose a new one when you log in.' })]));
+      state.me.kind === 'staff' ? el('p', { class: 'admin-meta', text: 'Position: ' + (state.me.position || '') }) : null,
+      el('p', { class: 'admin-hint', text: state.me.kind === 'staff' ? 'Forgot your password? Ask the store owner for a new temporary password; you choose a new one when you log in.' : 'Forgot your password? Message SIRRADDO on WhatsApp: you get a temporary one and choose a new one when you log in.' })]));
     v.appendChild(el('details', { class: 'admin-card' }, [el('summary', { text: 'Change my password' }), passwordForm(false, function () { render(); })]));
-    if (state.store.manageOn) v.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Your Manage link (backup)' }),
+    if (isOwner() && state.store.manageOn) v.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Your Manage link (backup)' }),
       el('p', { class: 'admin-hint', text: 'Your old private link still works as a backup for prices, stock and shop details. Keep it private.' }),
       btn('Open my Manage link', function () { api('manage_link').then(function (j) { window.open(j.url, '_blank'); }).catch(fail); })]));
     v.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Help' }),

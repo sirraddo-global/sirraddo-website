@@ -136,3 +136,14 @@ test("a badge or box that blends into what's behind it gets a colour that stands
   assert.equal(ring.fill, "#E9B331", "a clear border is enough");
   assert.equal(faint.fill, "#FFFFFF", "see-through boxes are left alone");
 });
+
+test("shadows stay only under light words, and are tight so the letters stay sharp", () => {
+  const d = layoutToEditor({ background: "#F7EFDC", parts: [
+    { type: "text", text: "kassy treats & more", x: 10, y: 10, w: 80, size: 6, font: "Playfair Display", color: "#0B3D2E", shadow: true },
+    { type: "rect", x: 0, y: 40, w: 100, h: 60, fill: "#0B3D2E" },
+    { type: "text", text: "10% OFF", x: 10, y: 50, w: 80, size: 10, font: "Montserrat", weight: 900, color: "#FFFFFF", shadow: true },
+  ] }, 1080, 1350);
+  const [dark, light] = d.objects.filter((o) => o.type === "Textbox");
+  assert.equal(dark.shadow, null, "no shadow under dark words");
+  assert.ok(light.shadow && light.shadow.blur <= light.fontSize * 0.1, "a light word keeps a tight shadow");
+});

@@ -48,7 +48,7 @@ Parts you can use (all numbers are percent as above; angle in degrees; opacity 0
 {"type":"badge","x":80,"y":20,"r":10,"fill":"#E8B230","points":12}  (a star-burst sticker behind an offer; x,y centre)
 {"type":"photo","x":0,"y":0,"w":100,"h":55,"slot":1,"shape":"rect|rounded|circle"}
 {"type":"logo","x":40,"y":4,"w":20,"h":8}
-{"type":"text","text":"...","x":8,"y":60,"w":84,"size":9,"font":"Montserrat","weight":800,"color":"#FFFFFF","align":"left|center|right","lineHeight":1.05,"spacing":0,"upper":false,"stroke":"","strokeWidth":0,"shadow":false}
+{"type":"text","text":"...","x":8,"y":60,"w":84,"size":9,"font":"Montserrat","weight":800,"color":"#FFFFFF","align":"left|center|right","lineHeight":1.05,"spacing":0,"upper":false,"stroke":"","strokeWidth":0,"shadow":false}  (shadow only for white or light words over a photo; never on dark words)
 Parts are drawn in order (first = at the back). Use "\\n" for a line break in text.
 Reply with ONLY JSON: {"designs":[{"name":"short name of the idea","background":"#hex" or {"from":"#hex","to":"#hex","angle":90},"parts":[...]}]}`;
 
@@ -107,11 +107,12 @@ export function layoutToEditor(d, W, H, photos = [], logo = null) {
       objects.push({ type: "Textbox", name: "Text", text, left: px(p.x), top: py(p.y), width: pw(p.w, 5), fontSize: size, fontFamily: font, fontWeight: String(weight),
         fill: colour(p.color, "#111111"), textAlign: ["left", "center", "right"].includes(p.align) ? p.align : "left", lineHeight: num(p.lineHeight, 0.8, 2, 1.1),
         charSpacing: num(p.spacing, -50, 600, 0), stroke: sc || null, strokeWidth: sc ? Math.max(1, (num(p.strokeWidth, 0, 3, 0.4) / 100) * W) : 0, paintFirst: "stroke",
-        shadow: p.shadow ? { color: "rgba(0,0,0,0.45)", blur: size * 0.18, offsetX: size * 0.03, offsetY: size * 0.05 } : null, ...common(p) });
+        shadow: p.shadow ? { color: "rgba(0,0,0,0.35)", blur: size * 0.08, offsetX: 0, offsetY: size * 0.03 } : null, ...common(p) });
     }
   }
   fixShapes(objects, background, W, H);
   fixContrast(objects, background, W);
+  tidyShadows(objects);
   return { version: "6.9.1", background, objects };
 }
 
@@ -164,6 +165,10 @@ export function fixShapes(objects, background, W, H) {
     const best = palette.map((c) => ({ c, r: contrast(rgb(c), under) })).filter((x) => x.c !== toHex(fc)).sort((a, b) => b.r - a.r)[0];
     o.fill = best && best.r >= 1.6 ? best.c : (lumOf(under) > 0.4 ? "#1F2937" : "#FFFFFF");
   });
+}
+// A shadow only helps light words (on photos or dark colours). Under dark words it looks like a blur: removed.
+function tidyShadows(objects) {
+  for (const t of objects) if (t.type === "Textbox" && t.shadow) { const c = rgb(t.fill); if (!c || lumOf(c) < 0.45) t.shadow = null; }
 }
 export function fixContrast(objects, background, W) {
   const palette = [...new Set(objects.flatMap((o) => [typeof o.fill === "string" ? o.fill : null, o.type === "Textbox" ? null : o.stroke]).filter((c) => rgb(c) && rgb(c)[3] === 1).map((c) => toHex(rgb(c))))];

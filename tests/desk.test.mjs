@@ -149,19 +149,9 @@ test("quick replies, missing items, saved brand", async () => {
   assert.equal((await h.action({ action: "desk_brand", id: id2, brand: { colours: "" } })).json.brand.colours, "#0B3D2E, gold", "empty doesn't wipe");
 });
 
-test("payment reminders (at most 2, 2 days apart) and the review request after delivery (once)", async () => {
+test("the review request after delivery (once)", async () => {
   const id = await quickOrder(h, "Dayo");
   await h.admin("PATCH", "/api/requests", { id, email: "dayo@example.com" });
-  await h.sql(`UPDATE customer_requests SET created_at = now() - interval '3 days' WHERE id = $1`, [id]);
-  const { dailyDesk } = await import("../api/_lib/desk-care.mjs");
-  const all = async () => (await h.admin("GET", "/api/requests?view=all")).json.requests;
-  const n0 = h.sent.length;
-  assert.equal((await dailyDesk(await all())).paymentReminders, 1);
-  assert.ok(h.newMail(n0).some((m) => /gentle reminder/.test(m.subject) && [].concat(m.to).includes("dayo@example.com")));
-  assert.equal((await dailyDesk(await all())).paymentReminders, 0, "not two days in a row");
-  await h.sql(`UPDATE customer_requests SET desk = jsonb_set(desk, '{pay_reminders}', jsonb_build_array((now() - interval '3 days')::text)) WHERE id = $1`, [id]);
-  assert.equal((await dailyDesk(await all())).paymentReminders, 1);
-  assert.equal((await dailyDesk(await all(), new Date(Date.now() + 5 * 86400000))).paymentReminders, 0, "two at most");
   // Paid and delivered: the review request goes once.
   await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-08", amount: 5000, kind: "project" }] });
   const n1 = h.sent.length;

@@ -43,6 +43,20 @@ export default async function handler(req, res) {
   try { visible = visibleKeys(await getSettings()); } catch { visible = visibleKeys({}); }
   const ip0 = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   const path = new URL(String(req.url || "/"), "https://x").pathname;
+  // "Stop reminders" from a reminder: a page with one button (link previews in chat apps don't stop them by accident).
+  if (path === "/stop") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip0, "stop", 30)) return res.status(429).json({ error: "Too many tries." });
+    const t = String((req.query || {}).t || "");
+    const pageOut = (h1, p, form) => { res.statusCode = 200; res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("X-Robots-Tag", "noindex"); res.setHeader("Cache-Control", "no-store");
+      res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Reminders · SIRRADDO</title><body style="margin:0;background:#F5F7FB;font-family:Inter,system-ui,Arial,sans-serif;color:#1B2433"><div style="max-width:480px;margin:40px auto;padding:24px;background:#fff;border:1px solid #E1E6EF;border-radius:16px"><h1 style="color:#13254F;font-size:1.3rem">${h1}</h1><p>${p}</p>${form || ""}</div></body>`); };
+    if (req.method === "POST") {
+      const { stopByToken } = await import("./_lib/followup.mjs");
+      const r = await stopByToken(t).catch(() => null);
+      return r ? pageOut("Done: no more reminders", "We won't send you more reminders. If you still want your order, just message us on WhatsApp.") : pageOut("Link not found", "Please message us on WhatsApp.");
+    }
+    return pageOut("Stop reminders?", "Tap below and we won't send you more reminders about your orders.", `<form method="post" action="/stop?t=${encodeURIComponent(t)}"><button style="font:inherit;font-weight:700;background:#13254F;color:#fff;border:0;border-radius:10px;padding:12px 18px">Stop reminders</button></form>`);
+  }
   // Private links: long random tokens, rate-limited, only that one order.
   if (path === "/approve" || path === "/get") {
     const L = await import("./_lib/desk-links.mjs");

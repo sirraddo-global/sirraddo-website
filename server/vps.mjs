@@ -139,11 +139,14 @@ server.listen(PORT, "127.0.0.1", () => console.log(`website on http://127.0.0.1:
 
 // ---------- schedules ("M H * * *" in UTC, which is all Netlify needed) ----------
 for (const s of schedules) {
-  const m = s.cron.match(/^(\d+)\s+(\d+)\s+\*\s+\*\s+\*$/);
+  // "M H * * *" daily, or "M * * * *" every hour.
+  const m = s.cron.match(/^(\d+)\s+(\d+|\*)\s+\*\s+\*\s+\*$/);
   if (!m) { console.error("schedule not understood, skipped:", s.name, s.cron); continue; }
-  const [min, hour] = [Number(m[1]), Number(m[2])];
+  const min = Number(m[1]), hourly = m[2] === "*", hour = hourly ? 0 : Number(m[2]);
   const next = () => {
-    const now = new Date(), t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, min));
+    const now = new Date();
+    if (hourly) { const t = new Date(now); t.setUTCMinutes(min, 0, 0); if (t <= now) t.setUTCHours(t.getUTCHours() + 1); return t - now; }
+    const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hour, min));
     if (t <= now) t.setUTCDate(t.getUTCDate() + 1);
     return t - now;
   };

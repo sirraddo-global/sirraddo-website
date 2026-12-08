@@ -93,3 +93,49 @@ test("seasonal offers: scheduled ahead, shown only between their days", async ()
   await h.action({ action: "mk_offers_save", scheduled: [{ title: "Old one", starts: "2020-01-01", until: "2020-01-31" }] });
   assert.equal((await h.call("GET", "/api/site?greeting=1")).json.offer, null, "gone by itself when it ends");
 });
+
+test("follow-up: reminders on the schedule (3 at most), email by itself, WhatsApp by one tap, stop link, never after payment", async () => {
+  const F = await import("../api/_lib/followup.mjs");
+  assert.match((await h.action({ action: "fu_settings_save", settings: { hours: "1, 24, 72, 100" } })).json.error, /3 reminders at most/);
+  assert.equal((await h.action({ action: "fu_settings_save", settings: { hours: "1, 24, 72", channel: "both" } })).status, 200);
+  const o = await order(h, { service: "Flyer design", words: "Sallah sale", email: "tunde@example.com", contact: "08099990000" });
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  const n0 = h.sent.length;
+  assert.equal((await F.runFollowups(new Date())).emailed, 0, "not yet: 1 hour after the order");
+  const at = (hours) => new Date(Date.now() + hours * 3600000);
+  assert.equal((await F.runFollowups(at(1.1))).emailed, 1);
+  const mail = h.newMail(n0).find((m) => /waiting for payment/.test(m.subject));
+  assert.ok(mail && /\/pay\?t=/.test(mail.html) && /\/stop\?t=/.test(mail.html), "pay button for this order and a stop link");
+  assert.doesNotMatch(mail.html, /only \d+ left|hurry|last chance/i, "honest wording");
+  assert.equal((await F.runFollowups(at(2))).emailed, 0, "the next one waits for 24 hours");
+  // Remind now by WhatsApp: the message to send, with this order's pay link; it counts.
+  const w = await h.action({ action: "fu_remind", id, channel: "whatsapp" });
+  assert.equal(w.status, 200, w.text); assert.match(w.json.whatsapp, /\/pay\?t=/); assert.match(w.json.whatsapp, /No more reminders: .*\/stop\?t=/);
+  assert.equal((await F.runFollowups(at(73))).emailed, 1, "the third");
+  assert.match((await h.action({ action: "fu_remind", id, channel: "email" })).json.error, /3 reminders already sent/);
+  assert.equal((await h.row(id)).desk.reminders.length, 3);
+  assert.ok((await h.action({ action: "fu_list" })).json.list.some((x) => x.id === id && x.sent === 3));
+  // The customer stops reminders (a page with a button, then POST): nothing more, for their other orders too.
+  const o2 = await order(h, { service: "Flyer design", words: "Another one", email: "tunde@example.com", contact: "08099990000" });
+  const id2 = Number(o2.json.ref.replace(/\D/g, ""));
+  const stopUrl = new URL(mail.html.match(/href="([^"]*\/stop\?t=[^"]+)"/)[1].replace(/&amp;/g, "&"));
+  const pg = await h.call("GET", stopUrl.pathname + stopUrl.search);
+  assert.match(pg.text, /Stop reminders\?/);
+  assert.equal(await F.optedOut(await h.row(id2)), false, "opening the link alone doesn't stop them");
+  assert.match((await h.call("POST", stopUrl.pathname + stopUrl.search, "")).text, /no more reminders/);
+  assert.equal((await F.runFollowups(at(5))).emailed, 0);
+  assert.match((await h.action({ action: "fu_remind", id: id2, channel: "email" })).json.error, /no more reminders/);
+  // Paid: never reminded.
+  const o3 = await order(h, { service: "Flyer design", words: "Paid one", email: "bola@example.com", contact: "08011110000" });
+  const id3 = Number(o3.json.ref.replace(/\D/g, ""));
+  await h.admin("PATCH", "/api/requests", { id: id3, payments: [{ date: "2026-12-08", amount: 99999, kind: "project" }] });
+  assert.match((await h.action({ action: "fu_remind", id: id3, channel: "email" })).json.error, /Nothing to remind/);
+  // Waiting on the customer: a reminder listing what's missing.
+  const id4 = (await h.action({ action: "create", name: "Wale", contact: "08022220000", interest: "Flyer design", email: "wale@example.com", details: "ORDER: Flyer design\n\nWords to put on it:\nPromo" })).json.id;
+  await h.admin("PATCH", "/api/requests", { id: id4, quote_amount: 6000, payments: [{ date: "2026-12-08", amount: 6000, kind: "project" }] });
+  await h.action({ action: "desk_move", id: id4, to: "waiting" });
+  const n1 = h.sent.length;
+  await F.runFollowups(at(2));
+  const wm = h.newMail(n1).find((m) => /waiting for a few things/.test(m.subject));
+  assert.ok(wm && /logo/i.test(wm.html), "lists what is missing");
+});

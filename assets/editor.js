@@ -294,7 +294,16 @@
       function box(x) { x.setCoords(); return x.getBoundingRect(); }
       function across(a, b) { return a.left < b.left + b.width && b.left < a.left + a.width; }
       texts.forEach(function (x) { x._fs0 = x.fontSize; });
-      for (var pass = 0; pass < 3; pass++) {
+      textsApart(c, texts, H, 3);
+      clearOfShapes(c, texts);
+      textsApart(c, texts, H, 1);
+      texts.forEach(function (x) { delete x._fs0; });
+    }
+    function textsApart(c, texts, H, passes) {
+      var gap = H * 0.008;
+      function box(x) { x.setCoords(); return x.getBoundingRect(); }
+      function across(a, b) { return a.left < b.left + b.width && b.left < a.left + a.width; }
+      for (var pass = 0; pass < passes; pass++) {
         texts.sort(function (a, b) { return box(a).top - box(b).top; });
         for (var i = 0; i < texts.length; i++) {
           var a = texts[i];
@@ -310,8 +319,6 @@
           }
         }
       }
-      clearOfShapes(c, texts);
-      texts.forEach(function (x) { delete x._fs0; });
     }
     // Where the words really are (a centred line is narrower than its box).
     function ink(t) {
@@ -322,10 +329,10 @@
       return { left: b.left + Math.max(0, off), top: b.top, width: Math.min(w, b.width), height: b.height };
     }
     // A shape as a circle (circles and star badges) or a box.
-    function shapeOf(o) {
+    function shapeOf(o, outer) {
       var b = o.getBoundingRect();
       if (o instanceof fabric.Circle) return { c: true, x: b.left + b.width / 2, y: b.top + b.height / 2, r: b.width / 2 };
-      if (o instanceof fabric.Polygon) return { c: true, x: b.left + b.width / 2, y: b.top + b.height / 2, r: Math.min(b.width, b.height) / 2 * 0.84 };
+      if (o instanceof fabric.Polygon) { var ctr = o.getCenterPoint(), R = Math.max.apply(null, o.points.map(function (p) { return Math.hypot(p.x - o.pathOffset.x, p.y - o.pathOffset.y); })) * (o.scaleX || 1); return { c: true, x: ctr.x, y: ctr.y, r: R * (outer ? 1 : 0.84) }; }
       return { c: false, left: b.left, top: b.top, width: b.width, height: b.height };
     }
     function hits(r, sh, pad) {
@@ -343,9 +350,13 @@
       var shapes = all.filter(function (o) { return !(o instanceof fabric.FabricText) && !(o instanceof fabric.FabricImage) && o.name !== 'Line' && o.name !== 'Background'; });
       texts.forEach(function (t) {
         var ti = all.indexOf(t), r = ink(t), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-        var under = shapes.filter(function (o) { return all.indexOf(o) < ti; }).map(shapeOf).filter(function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; });
+        var under = shapes.filter(function (o) { return all.indexOf(o) < ti; }).map(function (o) { return shapeOf(o); }).filter(function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; });
         var home = under.length ? under.sort(function (a, b) { return (a.c ? a.r * a.r * 3.14 : a.width * a.height) - (b.c ? b.r * b.r * 3.14 : b.width * b.height); })[0] : null;
-        var above = shapes.filter(function (o) { return all.indexOf(o) > ti; }).map(shapeOf);
+        // Shapes that must stay clear of the words: any drawn on top, and any behind that only reaches into part of them
+        // (a badge's points poking into a line). The shape the words sit on, and panels around them, are fine.
+        var contains = function (sh) { return sh.c ? Math.hypot(cx - sh.x, cy - sh.y) < sh.r : cx > sh.left && cx < sh.left + sh.width && cy > sh.top && cy < sh.top + sh.height; };
+        var above = shapes.filter(function (o) { return all.indexOf(o) > ti; }).map(function (o) { return shapeOf(o, true); })
+          .concat(shapes.filter(function (o) { return all.indexOf(o) < ti && !contains(shapeOf(o)); }).map(function (o) { return shapeOf(o, true); }));
         // A shape on top covering one side of the words: the words move into the free space beside it.
         above.forEach(function (sh) {
           var q = ink(t); if (!hits(q, sh, pad * 0.5)) return;
@@ -354,10 +365,24 @@
           if ((sl + sr) / 2 > mid) nr = Math.min(R, sl - pad); else nl = Math.max(L, sr + pad);
           if (nr - nl >= (R - L) * 0.4 && (nl !== L || nr !== R)) { t.set({ left: nl, width: (nr - nl) / (t.scaleX || 1) }); t.initDimensions(); t.setCoords(); }
         });
+        // First try moving the words just clear of a shape (up or down, whichever is shorter), if that space is free.
+        function clash() {
+          var q = ink(t), Hp = c.height / (c.getZoom() || 1);
+          if (q.top < 0 || q.top + q.height > Hp) return true;
+          return texts.some(function (o) { if (o === t) return false; var r = ink(o); return r.left < q.left + q.width && q.left < r.left + r.width && r.top < q.top + q.height && q.top < r.top + r.height; })
+            || above.some(function (sh) { return hits(q, sh, pad * 0.5); }) || (home && !inside(q, home, pad));
+        }
+        above.forEach(function (sh) {
+          var q = ink(t); if (!hits(q, sh, pad * 0.5)) return;
+          var top = sh.c ? sh.y - sh.r : sh.top, bot = sh.c ? sh.y + sh.r : sh.top + sh.height;
+          var tries = [-(q.top + q.height + pad - top), bot + pad - q.top].sort(function (a, b) { return Math.abs(a) - Math.abs(b); });
+          for (var k = 0; k < tries.length; k++) { var was = t.top; t.set('top', was + tries[k]); t.setCoords(); if (!clash()) return; t.set('top', was); t.setCoords(); }
+        });
         function bad() { var q = ink(t); return (home && !inside(q, home, pad)) || above.some(function (sh) { return hits(q, sh, pad * 0.5); }); }
         var n = 0, f0 = t._fs0 || t.fontSize;
         // Words in a circle or badge that don't fit: first put them in its middle, where it is widest.
-        if (home && home.c && bad()) { var q0 = ink(t); t.set('top', t.top + (home.y - (q0.top + q0.height / 2))); t.setCoords(); }
+        var alone = home && texts.every(function (o) { if (o === t) return true; var q = ink(o), x = q.left + q.width / 2, y = q.top + q.height / 2; return home.c ? Math.hypot(x - home.x, y - home.y) >= home.r : !(x > home.left && x < home.left + home.width && y > home.top && y < home.top + home.height); });
+        if (home && home.c && alone && bad()) { var q0 = ink(t); t.set('top', t.top + (home.y - (q0.top + q0.height / 2))); t.setCoords(); }
         var floor = home && home.c ? 0.4 : 0.55;
         while (n++ < 50 && t.fontSize > f0 * floor && bad()) {
           var mid = t.getCenterPoint();

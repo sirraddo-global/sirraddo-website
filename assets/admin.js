@@ -186,7 +186,7 @@
   // Staff accounts see only the tabs and parts their permissions allow (the server checks everything too).
   function canDo(perm) { var m = state.me || { role: 'owner' }; return m.role === 'owner' || (perm === 'view') || ((m.perms || []).indexOf(perm) !== -1); }
   function isOwner() { return !state.me || state.me.role === 'owner'; }
-  var TAB_PERM = { settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff' };
+  var TAB_PERM = { settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
   function tabAllowed(t) {
     var need = TAB_PERM[t];
     if (!need) return true;
@@ -220,7 +220,7 @@
     view.textContent = '';
     if (state.me && state.me.must_change) { renderMustChange(view); return; }
     var fn = { dashboard: renderDashboard, requests: renderRequests, clients: renderClients,
-      questions: renderQuestions, chats: renderChats, settings: renderSettings, assistant: renderAssistant, marketing: renderMarketing, packages: renderPackages, playbook: renderPlaybook, access: renderAccess }[state.tab];
+      questions: renderQuestions, chats: renderChats, settings: renderSettings, assistant: renderAssistant, designs: renderDesigns, marketing: renderMarketing, packages: renderPackages, playbook: renderPlaybook, access: renderAccess }[state.tab];
     fn(view);
   }
 
@@ -231,12 +231,19 @@
     setTab('assistant');
     if (question) sendAssistant(question);
   }
-  function sendAssistant(text) {
+  function sendAssistant(text, files) {
     text = String(text || '').trim();
-    if (!text || asst.busy) return;
-    asst.msgs.push({ role: 'user', content: text });
+    files = files || [];
+    if ((!text && !files.length) || asst.busy) return;
+    asst.msgs.push({ role: 'user', content: text || 'Please look at the attached file' + (files.length > 1 ? 's' : '') + '.', files: files });
     asst.busy = true; render();
-    api('POST', { action: 'assistant', id: asst.id, messages: asst.msgs }).then(function (j) {
+    // Files go with the question; only the 2 newest questions with files send theirs again (the AI keeps 4 at most).
+    var withFiles = 0, out = asst.msgs.slice().reverse().map(function (m) {
+      var f = (m.files || []).length && withFiles < 2 ? m.files : [];
+      if (f.length) withFiles++;
+      return { role: m.role, content: m.content, files: f.map(function (x) { return { name: x.name, mime: x.mime, data: x.data, text: x.text }; }) };
+    }).reverse();
+    api('POST', { action: 'assistant', id: asst.id, messages: out }).then(function (j) {
       asst.msgs.push({ role: 'assistant', content: j.reply });
     }).catch(function (e) {
       asst.msgs.push({ role: 'assistant', content: '⚠ ' + (e.message || 'Something went wrong') });
@@ -639,7 +646,8 @@
         } })]));
       }
       if ((q.design || q.key === 'qrmenu' || q.key === 'posts') && window.SirStudio) {
-        box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: /Logo|Brand kit|Launch pack/.test(q.interest) ? '✨ Logo ideas + designs' : '🎨 Instant draft: designs from their photos', onclick: function () { openStudio(r); } })]));
+        box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: /Logo|Brand kit|Launch pack/.test(q.interest) ? '✨ Logo ideas + designs' : '🎨 Instant draft: designs from their photos', onclick: function () { openStudio(r); } }),
+          canDo('build') ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (build it your way)', onclick: function () { openEditor(r); } }) : null]));
       }
       box.appendChild(quickGuide(q, extras.length ? extras : []));
     }
@@ -672,6 +680,48 @@
       info: { sell: orderField(details, 'What they sell'), person: orderField(details, 'Name on card'), title: orderField(details, 'Job title'),
         phone: orderField(details, 'Phone on design'), email: orderField(details, 'Email on design'), web: orderField(details, 'Website'),
         address: orderField(details, 'Address / area'), socials: orderField(details, 'Social handles'), business: orderField(details, 'Business name') }, animated: /Animated WhatsApp status/i.test(details) });
+  }
+  // 🖌️ Free design editor: from an order (its photos and words come along), or from the Designs tab.
+  function orderFiles(r) { var files = []; String(r.details || '').replace(/^[•◦] (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; }); return files; }
+  function editorOrders() { return (state.requests || []).slice(0, 300).map(function (r) { return { id: r.id, label: r.name + ' · ' + r.interest }; }); }
+  function openEditor(r, extra) {
+    if (!window.SirEditor) { setError('The design editor is still loading. Try again in a moment.'); return; }
+    var order = null;
+    if (r) {
+      var details = String(r.details || ''), L = details.split('\n'), start = -1, end = L.length;
+      for (var i = 0; i < L.length; i++) if (/:\s*$/.test(L[i]) && (i === 0 || L[i - 1] === '') && !/^(ORDER|Extras|Size|Needed by|Colours|Style)/.test(L[i])) { start = i + 1; break; }
+      if (start >= 0) for (var j = start; j < L.length; j++) if (/^(Files \(\d|Style samples they like)/.test(L[j])) { end = j; break; }
+      order = { id: r.id, name: r.name, interest: r.interest, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
+        words: start >= 0 ? L.slice(start, end).join('\n').trim() : '', colours: orderField(details, 'Colours'), photos: orderFiles(r) };
+    }
+    window.SirEditor.open(Object.assign({ api: function (body) { return api('POST', body); }, order: order, orders: editorOrders(),
+      onClose: function () { if (state.tab === 'designs') render(); } }, extra || {}));
+  }
+  function renderDesigns(view) {
+    view.appendChild(el('div', { class: 'admin-card' }, [
+      el('h2', { text: '🖌️ Design editor' }),
+      el('p', { class: 'admin-hint', text: 'Build any design by hand: flyers (A4, A5), social posts, stories and WhatsApp status, business cards and logos. Start blank or from one of our ready-made designs, add the customer\'s photos and logo, change every word, colour and font, then download a print-quality PNG or PDF. To use an order\'s photos and words, open the editor from the order (🖌️ Design editor on its card).' }),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '＋ New design', onclick: function () { openEditor(null); } })])
+    ]));
+    var list = el('div', { class: 'ed-saved' }, [el('p', { class: 'admin-hint', text: 'Loading saved designs…' })]);
+    view.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'Saved designs' }), list]));
+    api('POST', { action: 'editor_list' }).then(function (j) {
+      list.textContent = '';
+      var ds = j.designs || [];
+      if (!ds.length) { list.appendChild(el('p', { class: 'admin-hint', text: 'No saved designs yet.' })); return; }
+      ds.forEach(function (d) {
+        var r = d.request_id ? state.requests.filter(function (x) { return x.id === d.request_id; })[0] : null;
+        list.appendChild(el('div', { class: 'ed-card' }, [
+          el('button', { class: 'ed-card-pic', type: 'button', 'aria-label': 'Open ' + d.title, onclick: function () { openEditor(r, { designId: d.id }); } }, [d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('span', { text: '🖌️' })]),
+          el('b', { text: d.title }), el('small', { text: (r ? r.name + ' · ' : '') + when(d.updated_at) + (d.source === 'ai' ? ' · AI draft' : '') + (d.by ? ' · ' + d.by : '') }),
+          el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open', onclick: function () { openEditor(r, { designId: d.id }); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Duplicate', onclick: function () { api('POST', { action: 'editor_duplicate', design_id: d.id }).then(function () { flash('Copied'); render(); }).catch(fail); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete', onclick: function () { if (confirm('Delete "' + d.title + '"?')) api('POST', { action: 'editor_delete', design_id: d.id }).then(function () { flash('Deleted'); render(); }).catch(fail); } })
+          ])
+        ]));
+      });
+    }).catch(function (e) { list.textContent = e.message; });
   }
   function ideasApi(brief) { return api('POST', { action: 'headline_ideas', brief: brief }); }
   function logoApi(brief) { return api('POST', { action: 'logo_ideas', brief: brief }); }
@@ -905,7 +955,8 @@
     if (window.SirStudio) view.appendChild(el('div', { class: 'admin-card' }, [
       el('h2', { text: '🎨 Design studio' }),
       el('p', { class: 'admin-hint', text: 'Make a flyer from scratch: add photos from your phone, type the words, pick colours, download. For an order, use “Instant draft” on the request instead: it fills everything in from what the customer sent.' }),
-      el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } })
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (any design, by hand)', onclick: function () { openEditor(null); } })])
     ]));
     view.appendChild(mockupMaker());
     view.appendChild(showcaseCard());
@@ -2458,6 +2509,22 @@
     });
   }
 
+  // A file for the assistant: pictures are shrunk to a JPEG, PDFs sent as they are (max 4 MB), text files as text.
+  function readAttachment(file) {
+    var name = file.name || 'file';
+    if (/^image\//.test(file.type) && window.SirReview) return window.SirReview.shrink(file, 1600).then(function (url) {
+      return window.SirReview.shrink(file, 160).then(function (thumb) { return { name: name, mime: 'image/jpeg', data: url.split(',')[1], thumb: thumb }; });
+    }).catch(function () { return { error: name + ': this picture could not be opened.' }; });
+    if (file.type === 'application/pdf') {
+      if (file.size > 4 * 1024 * 1024) return Promise.resolve({ error: name + ' is too big (PDFs up to 4 MB).' });
+      return file.arrayBuffer().then(function (buf) { var b = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i += 0x8000) b += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return { name: name, mime: 'application/pdf', data: btoa(b) }; });
+    }
+    if (/^text\/|json$/.test(file.type) || /\.(txt|csv|md|json)$/i.test(name)) {
+      if (file.size > 300 * 1024) return Promise.resolve({ error: name + ' is too big (text files up to 300 KB).' });
+      return file.text().then(function (t) { return { name: name, mime: /json/.test(file.type) ? 'application/json' : 'text/plain', text: t }; });
+    }
+    return Promise.resolve({ error: name + ': attach a picture, a PDF or a text file.' });
+  }
   function renderAssistant(view) {
     var job = asst.id ? state.requests.filter(function (r) { return r.id === asst.id; })[0] : null;
     var pick = select([['', 'All jobs (general help)']].concat(state.requests.slice(0, 200).map(function (r) {
@@ -2465,7 +2532,7 @@
     })), job ? String(job.id) : '', null);
     pick.addEventListener('change', function () { asst = { id: pick.value ? Number(pick.value) : null, msgs: [], busy: false }; render(); });
     view.appendChild(el('div', { class: 'admin-card asst' }, [
-      el('p', { class: 'admin-hint', text: 'Ask anything about running a job: what to do next, what went wrong, or how to set something up in Cloudflare, Whogohost, another domain seller, Paystack or Netlify. It can see the job you pick (never any keys), but it can\'t press buttons for you. Never paste keys or passwords here.' }),
+      el('p', { class: 'admin-hint', text: 'Ask anything about running a job: what to do next, what went wrong, or how to set something up in Cloudflare, Whogohost, another domain seller, Paystack or Netlify. It can see the job you pick (never any keys), and pictures, screenshots, PDFs or text files you attach with 📎, but it can\'t press buttons for you. Never paste keys or passwords here.' }),
       field('About', pick)
     ]));
     var log = el('div', { class: 'asst-log', 'aria-live': 'polite' });
@@ -2480,16 +2547,37 @@
     asst.msgs.forEach(function (m) {
       var b = el('div', { class: 'asst-msg asst-msg--' + m.role });
       if (m.role === 'assistant') { b.innerHTML = mdToHtml(m.content); b.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy', onclick: function (e) { copyText(m.content, 'Answer', e.currentTarget); } })); }
-      else b.textContent = m.content;
+      else {
+        b.textContent = m.content;
+        if ((m.files || []).length) b.appendChild(el('div', { class: 'asst-att' }, m.files.map(function (f) { return f.thumb ? el('img', { src: f.thumb, alt: f.name }) : el('span', { text: '📄 ' + f.name }); })));
+      }
       log.appendChild(b);
     });
     if (asst.busy) log.appendChild(el('div', { class: 'asst-msg asst-msg--assistant', text: 'Thinking…' }));
     view.appendChild(log);
     var input = el('textarea', { rows: 3, placeholder: 'Ask a question, or describe what went wrong…', 'aria-label': 'Your question' });
-    var form = el('form', { class: 'asst-form', onsubmit: function (e) { e.preventDefault(); var t = input.value; input.value = ''; sendAssistant(t); } }, [
-      input,
+    asst.pending = asst.pending || [];
+    var chips = el('div', { class: 'asst-files' });
+    function drawChips() {
+      chips.textContent = '';
+      asst.pending.forEach(function (f, i) {
+        chips.appendChild(el('span', { class: 'asst-chip' }, [f.thumb ? el('img', { src: f.thumb, alt: '' }) : '📄', f.name,
+          el('button', { type: 'button', text: '✕', 'aria-label': 'Remove ' + f.name, onclick: function () { asst.pending.splice(i, 1); drawChips(); } })]));
+      });
+    }
+    var picker = el('input', { type: 'file', multiple: true, hidden: true, accept: 'image/*,application/pdf,.txt,.csv,.md,.json,text/plain,text/csv', onchange: function () {
+      var list = Array.prototype.slice.call(picker.files || []); picker.value = '';
+      Promise.all(list.map(readAttachment)).then(function (got) {
+        got.forEach(function (f) { if (f.error) setError(f.error); else if (asst.pending.length < 4) asst.pending.push(f); else setError('Up to 4 files per question.'); });
+        drawChips();
+      });
+    } });
+    drawChips();
+    var form = el('form', { class: 'asst-form', onsubmit: function (e) { e.preventDefault(); var t = input.value, f = asst.pending; input.value = ''; asst.pending = []; sendAssistant(t, f); } }, [
+      input, chips, picker,
       el('div', { class: 'admin-actions' }, [
         el('button', { class: 'btn btn--navy', type: 'submit', text: asst.busy ? 'Waiting…' : 'Ask', disabled: asst.busy }),
+        el('button', { class: 'admin-btn', type: 'button', text: '📎 Attach picture or file', title: 'Photos, screenshots, PDFs or text files (up to 4)', onclick: function () { picker.click(); } }),
         asst.msgs.length ? el('button', { class: 'admin-btn', type: 'button', text: 'New conversation', onclick: function () { asst.msgs = []; render(); } }) : null
       ])
     ]);

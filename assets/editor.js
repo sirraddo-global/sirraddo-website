@@ -1,0 +1,604 @@
+/* 🖌️ Free design editor (admin only). A blank canvas, or a start from our ready-made designs, in the usual sizes.
+   Add and edit text, shapes, lines and pictures (the customer's photos and logo), move, resize, rotate, layers,
+   colours, fonts (our own free Google Fonts), opacity, alignment, undo/redo, duplicate, delete. A reference picture
+   can sit beside the canvas. Exports PNG and PDF at print quality; designs are saved and can be linked to an order.
+   Built on Fabric.js (assets/vendor/fabric.min.js, MIT), loaded only when the editor opens.
+   Use: SirEditor.open({ api, order?: { id, name, interest, business, words, contact, colours, photos: [{ name, url }] }, orders?: [{ id, label }], designId?, draft? }) */
+(function () {
+  'use strict';
+  var SIZES = {
+    a4: { w: 2480, h: 3508, label: 'A4 flyer (print)', mm: [210, 297], tpl: 'a4' },
+    a5: { w: 1748, h: 2480, label: 'A5 flyer (print)', mm: [148, 210], tpl: 'a4' },
+    post: { w: 1080, h: 1350, label: 'Social post (4:5)', tpl: 'post' },
+    square: { w: 1080, h: 1080, label: 'Square post', tpl: 'square' },
+    story: { w: 1080, h: 1920, label: 'Story / WhatsApp status', tpl: 'status' },
+    card: { w: 1050, h: 600, label: 'Business card', mm: [88.9, 50.8], tpl: null },
+    logo: { w: 1000, h: 1000, label: 'Logo', tpl: 'logo' }
+  };
+  var FONTS = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'DM Serif Display', 'Bebas Neue', 'Oswald', 'Lora', 'Great Vibes', 'Fredoka', 'Cinzel', 'Cormorant Garamond'];
+  var PROPS = ['name', 'locked', 'ai', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
+  var SWATCHES = ['#111111', '#FFFFFF', '#13254F', '#E8B230', '#B91C1C', '#C2410C', '#15803D', '#1D4ED8', '#6D28D9', '#DB2777', '#7C4A21', '#F7EFDC'];
+
+  function el(tag, attrs, kids) {
+    var n = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k]; if (v == null || v === false) return;
+      if (k === 'text') n.textContent = v; else if (k === 'class') n.className = v;
+      else if (k.slice(0, 2) === 'on') n.addEventListener(k.slice(2), v); else if (k === 'value') n.value = v; else n.setAttribute(k, v === true ? '' : v);
+    });
+    (kids || []).forEach(function (c) { if (c != null && c !== false) n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return n;
+  }
+  var loaded = {};
+  function script(src) {
+    if (loaded[src]) return loaded[src];
+    return (loaded[src] = new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { loaded[src] = null; bad(new Error('Could not load the editor. Check your connection and try again.')); }; document.head.appendChild(s); }));
+  }
+  function fontsReady() {
+    var p = window.SirStudio && window.SirStudio.fontsReady ? window.SirStudio.fontsReady() : Promise.resolve();
+    return p.then(function () { return document.fonts && document.fonts.ready; }).catch(function () {});
+  }
+  // A link to one of our stored files on another of our addresses becomes this site's own path, so the canvas
+  // can export it (pictures from other addresses would block the download).
+  function local(url) {
+    try { var u = new URL(url, location.href); if (u.origin !== location.origin && /^\/files\//.test(u.pathname) && /sirraddo|netlify\.app$/.test(u.hostname)) return u.pathname; return u.href; } catch (e) { return url; }
+  }
+  function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); }
+  // A picture file, resized (longest side `max`) and kept as PNG when it may have see-through parts.
+  function prepImage(file, max) {
+    if (file.type === 'image/svg+xml') return file.arrayBuffer().then(function (buf) { return { type: 'image/svg+xml', data: b64(buf) }; });
+    return new Promise(function (ok, bad) {
+      var img = new Image();
+      img.onload = function () {
+        var k = Math.min(1, (max || 3000) / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
+        var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+        var png = file.type === 'image/png' || file.type === 'image/webp' || file.type === 'image/gif';
+        var url = c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92);
+        URL.revokeObjectURL(img.src); ok({ type: png ? 'image/png' : 'image/jpeg', data: url.split(',')[1] });
+      };
+      img.onerror = function () { bad(new Error('That picture could not be opened.')); };
+      img.src = URL.createObjectURL(file);
+    });
+  }
+  function fam(f) { return String(f || '').split(',')[0].replace(/["']/g, '').trim(); }
+  function hex(c) {
+    c = String(c || '');
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+    if (/^#[0-9a-f]{3}$/i.test(c)) return '#' + c.slice(1).split('').map(function (x) { return x + x; }).join('');
+    var m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/); if (m) return '#' + [m[1], m[2], m[3]].map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join('');
+    return '#111111';
+  }
+
+  // ---------- Ready-made designs as editable starting points ----------
+  // The design is drawn by the design studio with its words kept apart, then rebuilt here: the background (shapes,
+  // photos, textures) as one picture, and every word as real text you can change.
+  var TEXT_FRAC = 1.13 * (1 - 0.222); // where Fabric puts the baseline of a line, as a share of the font size
+  var meas = null;
+  // Lines of one paragraph (same font, colour, place across and steady line gap) become one text with several lines.
+  function joinLines(texts) {
+    var out = [];
+    texts.forEach(function (r) {
+      var p = out[out.length - 1], size = Number((/([\d.]+)px/.exec(r.font || '') || [])[1]) || 0;
+      var gap = p ? r.y - p.lastY : 0;
+      if (p && size && p.font === r.font && p.align === r.align && p.base === r.base && p.fill === r.fill && p.stroke === r.stroke && p.x === r.x && p.maxW === r.maxW && String(p.m) === String(r.m)
+        && gap > size * 0.85 && gap < size * 1.7 && (!p.gap || Math.abs(p.gap - gap) < 2) && String(r.text).trim()) {
+        p.text += '\n' + r.text; p.gap = gap; p.lastY = r.y; return;
+      }
+      out.push(Object.assign({}, r, { lastY: r.y, gap: 0 }));
+    });
+    return out;
+  }
+  function textsToObjects(texts, k) {
+    meas = meas || document.createElement('canvas').getContext('2d');
+    var out = [];
+    joinLines(texts).forEach(function (r) {
+      var txt = String(r.text || ''); if (!txt.trim()) return;
+      var first = txt.split('\n')[0], widest = txt.split('\n').reduce(function (a, b) { return b.length > a.length ? b : a; }, '');
+      var m = /(?:(italic|oblique)\s+)?(?:(normal|bold|bolder|lighter|\d{3})\s+)?(?:[\w-]+\s+)*?([\d.]+)px\s+(.+)$/.exec(r.font || '');
+      if (!m) return;
+      var size = Number(m[3]), family = m[4].trim();
+      meas.font = r.font; var mt = meas.measureText(first), mw = meas.measureText(widest).width;
+      var asc = mt.fontBoundingBoxAscent || size * 0.8, desc = mt.fontBoundingBoxDescent || size * 0.2;
+      var base = r.base === 'top' ? r.y + asc : r.base === 'middle' ? r.y + (asc - desc) / 2 : r.base === 'bottom' || r.base === 'ideographic' ? r.y - desc : r.base === 'hanging' ? r.y + asc * 0.8 : r.y;
+      var M = r.m, sx = Math.sqrt(M[0] * M[0] + M[1] * M[1]), ang = Math.atan2(M[1], M[0]) * 180 / Math.PI;
+      var ly = base - size * TEXT_FRAC, px = M[0] * r.x + M[2] * ly + M[4], py = M[1] * r.x + M[3] * ly + M[5];
+      var scaleX = r.maxW && mw > r.maxW ? r.maxW / mw : 1;
+      var o = new fabric.IText(txt, {
+        left: px * k, top: py * k, angle: ang, originX: r.align === 'center' ? 'center' : r.align === 'right' || r.align === 'end' ? 'right' : 'left', originY: 'top',
+        fontFamily: family, fontSize: size * sx * k, fontWeight: m[2] || 'normal', fontStyle: m[1] || 'normal', scaleX: scaleX, lineHeight: r.gap ? r.gap / (size * 1.13) : 1,
+        textAlign: r.align === 'center' ? 'center' : r.align === 'right' || r.align === 'end' ? 'right' : 'left',
+        fill: r.fill || (r.stroke ? 'rgba(0,0,0,0)' : '#111111'), stroke: r.stroke || null, strokeWidth: r.stroke ? (r.lw || 1) * sx * k : 0, paintFirst: 'stroke',
+        opacity: r.alpha == null ? 1 : r.alpha, name: 'Text'
+      });
+      if (r.shadow && r.shadow.c && !/rgba\(0, 0, 0, 0\)/.test(r.shadow.c)) o.set('shadow', new fabric.Shadow({ color: r.shadow.c, blur: r.shadow.b * sx * k, offsetX: r.shadow.x * k, offsetY: r.shadow.y * k }));
+      // Keep the left/top as the text's own corner, so later edits keep it in place.
+      var c = o.getPointByOrigin('left', 'top'); o.set({ originX: 'left', originY: 'top', left: c.x, top: c.y }); o.setCoords();
+      out.push(o);
+    });
+    return out;
+  }
+  function logoSvg(item) { return item.svg || '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">' + item.body + '</svg>'; }
+  function svgImg(svg) { return el('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), alt: '' }); }
+
+  // ---------- The editor ----------
+  function open(o) {
+    o = o || {};
+    var api = o.api;
+    var wrap = el('div', { class: 'st-wrap ed-wrap', role: 'dialog', 'aria-label': 'Design editor' });
+    var box = el('div', { class: 'st-box ed-box' });
+    wrap.appendChild(box); document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
+    var S = { id: null, size: null, W: 0, H: 0, title: '', dirty: false, requestId: o.order ? o.order.id : null, source: 'editor' };
+    var canvas = null, hist = [], redo = [], quiet = false, saveTimer = null, ref = null;
+    function close() {
+      if (S.dirty && !confirm('You have changes that are not saved. Close anyway?')) return;
+      window.removeEventListener('resize', fit); document.removeEventListener('keydown', keys);
+      if (canvas) canvas.dispose();
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap); document.body.style.overflow = '';
+      if (o.onClose) o.onClose();
+    }
+    function status(msg, bad) {
+      var s = box.querySelector('.ed-status');
+      if (s) { s.textContent = msg || ''; s.classList.toggle('is-bad', !!bad); return; }
+      if (bad) { box.textContent = ''; box.appendChild(el('div', { class: 'ed-home' }, [el('p', { class: 'admin-error', text: msg }), el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: home }), el('button', { class: 'admin-btn', type: 'button', text: 'Close', onclick: close })])])); }
+    }
+
+    box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: 'Opening the editor…' }));
+    Promise.all([script('/assets/vendor/fabric.min.js'), fontsReady()]).then(function () {
+      fabric.InteractiveFabricObject.ownDefaults.cornerSize = 14; fabric.InteractiveFabricObject.ownDefaults.touchCornerSize = 34;
+      fabric.InteractiveFabricObject.ownDefaults.cornerColor = '#E8B230'; fabric.InteractiveFabricObject.ownDefaults.cornerStrokeColor = '#13254F';
+      fabric.InteractiveFabricObject.ownDefaults.borderColor = '#13254F'; fabric.InteractiveFabricObject.ownDefaults.transparentCorners = false;
+      fabric.InteractiveFabricObject.ownDefaults.padding = 4;
+      if (o.designId) return loadSaved(o.designId);
+      if (o.draft) return startDraft(o.draft);
+      home();
+    }).catch(function (e) { box.textContent = ''; box.appendChild(el('div', { class: 'ed-home' }, [el('p', { class: 'admin-error', text: e.message }), el('button', { class: 'admin-btn', type: 'button', text: 'Close', onclick: close })])); });
+
+    // ----- Home: pick a size, a start, or a saved design -----
+    function home() {
+      if (canvas) { canvas.dispose(); canvas = null; }
+      S.id = null; S.title = ''; S.source = 'editor'; S.dirty = false; S.requestId = o.order ? o.order.id : null; ref = null;
+      box.textContent = '';
+      var top = el('div', { class: 'st-top' }, [el('h2', { style: 'margin:0', text: '🖌️ Design editor' + (o.order ? ' · ' + o.order.name : '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]);
+      var body = el('div', { class: 'ed-home' });
+      box.appendChild(top); box.appendChild(body);
+      body.appendChild(el('h3', { text: '1. Pick a size' }));
+      body.appendChild(el('div', { class: 'ed-sizes' }, Object.keys(SIZES).map(function (k) {
+        var z = SIZES[k], r = z.h / z.w;
+        return el('button', { class: 'ed-size', type: 'button', onclick: function () { starts(k); } }, [
+          el('span', { class: 'ed-size-shape', style: 'width:' + Math.round(r > 1 ? 38 / r : 38) + 'px;height:' + Math.round(r > 1 ? 38 : 38 * r) + 'px' }),
+          el('b', { text: z.label }), el('small', { text: z.w + ' × ' + z.h + (z.mm ? ' · ' + z.mm[0] + '×' + z.mm[1] + ' mm' : '') })
+        ]);
+      })));
+      var saved = el('div', { class: 'ed-saved' }, [el('p', { class: 'admin-hint', text: 'Loading saved designs…' })]);
+      body.appendChild(el('h3', { text: o.order ? 'Saved designs for this order' : 'Saved designs' }));
+      body.appendChild(saved);
+      api({ action: 'editor_list', id: o.order ? o.order.id : undefined }).then(function (j) { savedList(saved, j.designs || []); }).catch(function (e) { saved.textContent = e.message; });
+    }
+    function savedList(into, list) {
+      into.textContent = '';
+      if (!list.length) { into.appendChild(el('p', { class: 'admin-hint', text: 'None yet. Pick a size above to start.' })); return; }
+      list.forEach(function (d) {
+        into.appendChild(el('div', { class: 'ed-card' }, [
+          el('button', { class: 'ed-card-pic', type: 'button', 'aria-label': 'Open ' + d.title, onclick: function () { loadSaved(d.id); } }, [d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('span', { text: '🖌️' })]),
+          el('b', { text: d.title }), el('small', { text: (SIZES[d.size] ? SIZES[d.size].label : d.width + '×' + d.height) + ' · ' + new Date(d.updated_at).toLocaleDateString('en-NG', { dateStyle: 'medium' }) + (d.source === 'ai' ? ' · AI draft' : '') }),
+          el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open', onclick: function () { loadSaved(d.id); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Duplicate', onclick: function () { api({ action: 'editor_duplicate', design_id: d.id }).then(function () { home(); }).catch(function (e) { alert(e.message); }); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete', onclick: function () { if (confirm('Delete "' + d.title + '"? This can\'t be undone.')) api({ action: 'editor_delete', design_id: d.id }).then(function () { home(); }).catch(function (e) { alert(e.message); }); } })
+          ])
+        ]));
+      });
+    }
+    // ----- Pick a start: blank, or one of our ready-made designs filled with the order's words -----
+    function starts(sizeKey) {
+      var z = SIZES[sizeKey];
+      box.textContent = '';
+      box.appendChild(el('div', { class: 'st-top' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: home }), el('b', { text: z.label }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]));
+      var body = el('div', { class: 'ed-home' });
+      box.appendChild(body);
+      body.appendChild(el('h3', { text: '2. Start from' }));
+      var grid = el('div', { class: 'ed-tpls' });
+      body.appendChild(grid);
+      grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank', type: 'button', onclick: function () { startBlank(sizeKey); } }, [el('span', { text: '＋' }), el('b', { text: 'Blank canvas' })]));
+      if (!z.tpl || !window.SirStudio) { body.appendChild(el('p', { class: 'admin-hint', text: z.tpl ? '' : 'Ready-made starts aren\'t available for this size yet: start blank.' })); return; }
+      var od = o.order || {};
+      var info = { business: od.business || od.name || 'Your Business', words: od.words || 'Your headline here\nA short line about your offer\n20% OFF this week\n0800 000 0000', colours: od.colours || '', photos: od.photos || [], service: od.interest || '' };
+      body.appendChild(el('p', { class: 'admin-hint', text: z.tpl === 'logo' ? 'Every part of a logo comes in separately: change the words, letters, colours and shapes.' : o.order ? 'These use the words and photos from the order. All words stay editable; the background (shapes and photos) comes in as one picture you can add to.' : 'Sample words: you change them in the editor. All words stay editable; the background (shapes and photos) comes in as one picture you can add to.' }));
+      if (z.tpl === 'logo') {
+        window.SirStudio.monograms(info.business, info.service + ' ' + info.words, info.colours).then(function (items) {
+          (items || []).forEach(function (it) {
+            grid.appendChild(el('button', { class: 'ed-tpl', type: 'button', onclick: function () { startLogo(sizeKey, it); } }, [el('span', { class: 'ed-tpl-pic ed-tpl-pic--logo' }, [svgImg(logoSvg(it))]), el('b', { text: it.name })]));
+          });
+        }).catch(function () {});
+        return;
+      }
+      var looks = window.SirStudio.LOOKS || [];
+      (function next(i) {
+        if (i >= looks.length || !wrap.parentNode || !grid.parentNode) return;
+        window.SirStudio.preview(Object.assign({}, info, { size: z.tpl, looks: [looks[i]], noMark: true }), 120).then(function (cvs) {
+          var cv = cvs && cvs[0]; if (cv) grid.appendChild(el('button', { class: 'ed-tpl', type: 'button', onclick: function () { startTemplate(sizeKey, info, looks[i]); } }, [el('span', { class: 'ed-tpl-pic' }, [cv]), el('b', { text: (cv.meta && cv.meta.layout ? cv.meta.layout + ' · ' : '') + looks[i] })]));
+          setTimeout(function () { next(i + 1); }, 30);
+        }).catch(function () { next(i + 1); });
+      })(0);
+    }
+    function startBlank(sizeKey) { build(sizeKey); canvas.backgroundColor = '#FFFFFF'; canvas.requestRenderAll(); snapshot(true); S.dirty = false; }
+    function startTemplate(sizeKey, info, look) {
+      var z = SIZES[sizeKey];
+      busy('Making the editable copy…');
+      window.SirStudio.preview(Object.assign({}, info, { size: z.tpl, looks: [look], noMark: true, split: true }), Math.round(z.w / 2)).then(function (cvs) {
+        var cv = cvs[0], k = z.w / cv.width;
+        var bg = document.createElement('canvas'); bg.width = z.w; bg.height = z.h; bg.getContext('2d').drawImage(cv, 0, 0, z.w, z.h);
+        return api({ action: 'editor_upload', name: 'template-' + look, type: 'image/jpeg', data: bg.toDataURL('image/jpeg', 0.92).split(',')[1] }).then(function (up) {
+          build(sizeKey); S.title = (info.business || 'Design') + ' · ' + look; S.source = 'template'; titleInput.value = S.title;
+          return fabric.FabricImage.fromURL(local(up.url), { crossOrigin: 'anonymous' }).then(function (img) {
+            img.set({ left: 0, top: 0, originX: 'left', originY: 'top', scaleX: z.w / img.width, scaleY: z.h / img.height, name: 'Background' });
+            quiet = true; canvas.add(img); lockObj(img, true);
+            textsToObjects(cv.texts || [], k).forEach(function (t) { canvas.add(t); });
+            quiet = false; canvas.requestRenderAll(); snapshot(true); S.dirty = true; props();
+            status('Tap any word to change it. The background is locked: tap it and press 🔓 to move it.');
+          });
+        });
+      }).catch(function (e) { status(e.message, true); });
+    }
+    function startLogo(sizeKey, item) {
+      build(sizeKey); canvas.backgroundColor = '#FFFFFF'; S.title = item.name; S.source = 'template'; titleInput.value = S.title;
+      // Fonts are already loaded here: the logo's own embedded font block would trip the SVG reader.
+      fabric.loadSVGFromString(logoSvg(item).replace(/<style[\s\S]*?<\/style>/gi, '')).then(function (res) {
+        var objs = (res.objects || []).filter(Boolean);
+        if (!objs.length) throw new Error('That logo could not be opened in the editor.');
+        var g = fabric.util.groupSVGElements(objs, res.options), k = Math.min(S.W * 0.9 / g.width, S.H * 0.9 / g.height);
+        g.scale(k); g.set({ left: S.W / 2, top: S.H / 2, originX: 'center', originY: 'center' });
+        quiet = true; canvas.add(g); ungroup(g); quiet = false;
+        canvas.requestRenderAll(); snapshot(true); S.dirty = true; props();
+      }).catch(function (e) { status(e.message, true); });
+    }
+    function loadSaved(id) {
+      busy('Opening…');
+      api({ action: 'editor_get', design_id: id }).then(function (j) {
+        var d = j.design; build(d.size in SIZES ? d.size : null, d.width, d.height);
+        S.id = d.id; S.title = d.title; S.requestId = d.request_id || S.requestId; S.source = d.source; titleInput.value = d.title; if (linkSel) linkSel.value = S.requestId ? String(S.requestId) : '';
+        return load(d.data).then(function () { snapshot(true); S.dirty = false; mark(); });
+      }).catch(function (e) { status(e.message, true); });
+    }
+    // An AI draft (Phase 2): { size, title, data } in the editor's own format.
+    function startDraft(dr) {
+      build(dr.size in SIZES ? dr.size : 'post'); S.title = dr.title || 'AI draft'; S.source = 'ai'; titleInput.value = S.title;
+      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status('AI draft: every word, shape and colour can be changed.'); });
+    }
+    function busy(msg) { if (!canvas) { box.textContent = ''; box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: msg })); } else status(msg); }
+
+    // ----- The work screen -----
+    var titleInput, stage, holder, panel, refBox, linkSel, zoomLabel, fileInput, refInput;
+    function build(sizeKey, w, h) {
+      var z = SIZES[sizeKey] || { w: w, h: h, label: w + ' × ' + h };
+      S.size = sizeKey || 'custom'; S.W = z.w; S.H = z.h;
+      box.textContent = '';
+      titleInput = el('input', { class: 'ed-title', value: S.title || 'Untitled design', maxlength: '100', 'aria-label': 'Design name', oninput: function () { S.title = titleInput.value; touch(); } });
+      fileInput = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', multiple: true, hidden: true, onchange: function () { addFiles(fileInput.files); fileInput.value = ''; } });
+      refInput = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: function () { if (refInput.files[0]) setRef(URL.createObjectURL(refInput.files[0])); refInput.value = ''; } });
+      var top = el('div', { class: 'st-top ed-top' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '✕', title: 'Close', 'aria-label': 'Close', onclick: close }),
+        titleInput,
+        el('div', { class: 'ed-topbtns' }, [
+          el('button', { class: 'admin-btn', type: 'button', text: '↶', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', onclick: undo }),
+          el('button', { class: 'admin-btn', type: 'button', text: '↷', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', onclick: redoFn }),
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '💾 Save', onclick: function () { save(false); } }),
+          el('button', { class: 'admin-btn', type: 'button', text: '⬇ PNG', onclick: exportPng }),
+          el('button', { class: 'admin-btn', type: 'button', text: '⬇ PDF', onclick: exportPdf })
+        ])
+      ]);
+      var od = o.order;
+      var tools = el('div', { class: 'ed-tools', role: 'toolbar', 'aria-label': 'Add to the design' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ Text', onclick: function () { addText('Your text here', 0.07, '700'); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ Heading', onclick: function () { addText('HEADLINE', 0.12, '900'); } }),
+        shapeMenu(),
+        el('button', { class: 'admin-btn', type: 'button', text: '＋ Picture / logo', onclick: function () { fileInput.click(); } }),
+        od && (od.photos || []).length ? el('button', { class: 'admin-btn', type: 'button', text: '📎 Order files', onclick: orderFiles }) : null,
+        el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
+        fileInput, refInput
+      ]);
+      holder = el('div', { class: 'ed-canvas' });
+      stage = el('div', { class: 'ed-stage' }, [holder]);
+      refBox = el('aside', { class: 'ed-ref', hidden: true });
+      panel = el('div', { class: 'ed-props' });
+      zoomLabel = el('span', { class: 'admin-meta' });
+      var zoomBar = el('div', { class: 'ed-zoom' }, [
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '−', 'aria-label': 'Zoom out', onclick: function () { zoom(S.zoom / 1.25); } }),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Fit', onclick: fit }),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '＋', 'aria-label': 'Zoom in', onclick: function () { zoom(S.zoom * 1.25); } }),
+        zoomLabel, el('span', { class: 'ed-status', role: 'status', 'aria-live': 'polite' })
+      ]);
+      box.appendChild(top); box.appendChild(tools);
+      box.appendChild(el('div', { class: 'ed-main' }, [el('div', { class: 'ed-center' }, [refBox, stage, zoomBar]), panel]));
+      var cnv = el('canvas'); holder.appendChild(cnv);
+      canvas = new fabric.Canvas(cnv, { preserveObjectStacking: true, backgroundColor: '#FFFFFF', enableRetinaScaling: true, fireRightClick: false, selectionKey: 'shiftKey' });
+      canvas.on('object:added', changed); canvas.on('object:removed', changed); canvas.on('object:modified', changed);
+      canvas.on('text:changed', function () { changed(); props(); });
+      canvas.on('selection:created', props); canvas.on('selection:updated', props); canvas.on('selection:cleared', props);
+      window.addEventListener('resize', fit); document.addEventListener('keydown', keys);
+      setTimeout(fit, 0); props();
+    }
+    function fit() {
+      if (!canvas || !stage) return;
+      var aw = Math.max(200, stage.clientWidth - 16), ah = Math.max(220, (window.innerWidth < 800 ? window.innerHeight * 0.55 : stage.clientHeight) - 16);
+      zoom(Math.min(aw / S.W, ah / S.H));
+    }
+    function zoom(z) {
+      z = Math.max(0.03, Math.min(4, z)); S.zoom = z;
+      canvas.setDimensions({ width: Math.round(S.W * z), height: Math.round(S.H * z) }); canvas.setZoom(z); canvas.requestRenderAll();
+      zoomLabel.textContent = Math.round(z * 100) + '%';
+    }
+    function mark() { var b = box.querySelector('.ed-top .admin-btn--primary'); if (b) b.textContent = S.dirty ? '💾 Save' : '✓ Saved'; }
+    function touch() { S.dirty = true; mark(); }
+    // ----- Undo / redo: the whole design after each change (pictures are links, so this stays small) -----
+    function json() { return canvas.toObject(PROPS); }
+    function snapshot(reset) { var j = JSON.stringify(json()); if (reset) { hist = [j]; redo = []; return; } if (hist[hist.length - 1] === j) return; hist.push(j); if (hist.length > 60) hist.shift(); redo = []; }
+    function changed() { if (quiet) return; touch(); clearTimeout(saveTimer); saveTimer = setTimeout(function () { snapshot(); }, 200); }
+    function load(data) {
+      quiet = true;
+      var d = typeof data === 'string' ? JSON.parse(data) : JSON.parse(JSON.stringify(data));
+      (d.objects || []).forEach(function fix(x) { if (x.src) x.src = local(x.src); (x.objects || []).forEach(fix); });
+      return canvas.loadFromJSON(d).then(function () { canvas.getObjects().forEach(function (x) { if (x.locked) lockObj(x, true); }); quiet = false; canvas.requestRenderAll(); props(); }).catch(function (e) { quiet = false; throw e; });
+    }
+    function undo() { if (hist.length < 2) return; redo.push(hist.pop()); load(hist[hist.length - 1]).then(touch); }
+    function redoFn() { if (!redo.length) return; var j = redo.pop(); hist.push(j); load(j).then(touch); }
+
+    // ----- Adding things -----
+    function place(obj) { quiet = false; canvas.add(obj); canvas.setActiveObject(obj); canvas.requestRenderAll(); props(); }
+    function addText(t, frac, weight) {
+      var size = Math.round(Math.min(S.W, S.H) * frac);
+      place(new fabric.Textbox(t, { left: S.W * 0.1, top: S.H * 0.4, width: S.W * 0.8, fontSize: size, fontWeight: weight, fontFamily: weight === '900' ? 'Montserrat' : 'Poppins', fill: '#111111', textAlign: 'center', name: 'Text', lineHeight: 1.1 }));
+    }
+    function shapeMenu() {
+      var d = el('details', { class: 'ed-menu' }, [el('summary', { class: 'admin-btn', text: '＋ Shape ▾' })]);
+      var list = el('div', { class: 'ed-menu-list' });
+      var m = Math.min(S.W, S.H), base = { left: S.W / 2, top: S.H / 2, originX: 'center', originY: 'center', fill: '#E8B230', name: 'Shape' };
+      [['Rectangle', function () { return new fabric.Rect(Object.assign({}, base, { width: m * 0.5, height: m * 0.3 })); }],
+        ['Rounded box', function () { return new fabric.Rect(Object.assign({}, base, { width: m * 0.5, height: m * 0.3, rx: m * 0.04, ry: m * 0.04 })); }],
+        ['Circle', function () { return new fabric.Circle(Object.assign({}, base, { radius: m * 0.18 })); }],
+        ['Triangle', function () { return new fabric.Triangle(Object.assign({}, base, { width: m * 0.35, height: m * 0.3 })); }],
+        ['Star', function () { var pts = [], R = m * 0.18, r = R * 0.45; for (var i = 0; i < 10; i++) { var a = Math.PI / 5 * i - Math.PI / 2, q = i % 2 ? r : R; pts.push({ x: Math.cos(a) * q, y: Math.sin(a) * q }); } return new fabric.Polygon(pts, Object.assign({}, base)); }],
+        ['Line', function () { return new fabric.Line([S.W * 0.25, S.H / 2, S.W * 0.75, S.H / 2], { stroke: '#111111', strokeWidth: Math.max(4, m * 0.008), name: 'Line', strokeLineCap: 'round' }); }],
+        ['Banner ribbon', function () { var w = m * 0.6, h = m * 0.12, n = h * 0.4; return new fabric.Polygon([{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w - n, y: h / 2 }, { x: w, y: h }, { x: 0, y: h }, { x: n, y: h / 2 }], Object.assign({}, base, { fill: '#B91C1C' })); }]
+      ].forEach(function (s) { list.appendChild(el('button', { class: 'admin-btn', type: 'button', text: s[0], onclick: function () { d.open = false; place(s[1]()); } })); });
+      d.appendChild(list); return d;
+    }
+    function addFiles(files) {
+      files = Array.prototype.slice.call(files || []);
+      (function next(i) {
+        if (i >= files.length) { status(''); return; }
+        status('Uploading picture ' + (i + 1) + ' of ' + files.length + '…');
+        prepImage(files[i], 3000).then(function (p) { return api({ action: 'editor_upload', name: files[i].name, type: p.type, data: p.data }); })
+          .then(function (up) { return addImage(up.url, files[i].name); }).then(function () { next(i + 1); })
+          .catch(function (e) { status(e.message, true); });
+      })(0);
+    }
+    function addImage(url, name) {
+      return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
+        if (!img.width) throw new Error('That picture could not be opened.');
+        var k = Math.min(S.W * 0.6 / img.width, S.H * 0.6 / img.height);
+        img.set({ left: S.W / 2, top: S.H / 2, originX: 'center', originY: 'center', scaleX: k, scaleY: k, name: /logo/i.test(name || '') ? 'Logo' : 'Picture' });
+        place(img);
+      });
+    }
+    function orderFiles() {
+      var pics = (o.order.photos || []).filter(function (p) { return /\.(jpe?g|png|webp|svg)(\?|$)/i.test(p.name || '') || /\.(jpe?g|png|webp|svg)(\?|$)/i.test(p.url || ''); });
+      var list = el('div', { class: 'ed-files' }, pics.map(function (p) {
+        return el('div', { class: 'ed-file' }, [el('img', { src: local(p.url), alt: p.name, loading: 'lazy' }), el('small', { text: p.name }), el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Add', onclick: function () { status('Adding…'); addImage(p.url, p.name).then(function () { status(''); }).catch(function (e) { status(e.message, true); }); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Reference', onclick: function () { setRef(local(p.url)); } })])]);
+      }));
+      sheet('📎 Files from the order', pics.length ? list : el('p', { class: 'admin-hint', text: 'No pictures on this order.' }));
+    }
+    function refMenu() {
+      var body = el('div', null, [
+        el('p', { class: 'admin-hint', text: 'A picture of what the customer wants (their sample or a screenshot). It shows beside the canvas while you work and is never part of the design.' }),
+        el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Choose a picture', onclick: function () { closeSheet(); refInput.click(); } }),
+          ref ? el('button', { class: 'admin-btn', type: 'button', text: 'Hide reference', onclick: function () { closeSheet(); setRef(null); } }) : null])
+      ]);
+      sheet('🖼 Reference picture', body);
+    }
+    function setRef(url) {
+      ref = url; refBox.textContent = ''; refBox.hidden = !url;
+      if (url) refBox.appendChild(el('div', null, [el('div', { class: 'ed-ref-top' }, [el('b', { text: 'Reference' }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Hide reference', onclick: function () { setRef(null); } })]), el('img', { src: url, alt: 'Reference design' })]));
+      closeSheet(); setTimeout(fit, 0);
+    }
+    var sheetEl = null;
+    function sheet(title, content) {
+      closeSheet();
+      sheetEl = el('div', { class: 'ed-sheet', role: 'dialog', 'aria-label': title }, [el('div', { class: 'ed-ref-top' }, [el('b', { text: title }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Close', onclick: closeSheet })]), content]);
+      box.appendChild(sheetEl);
+    }
+    function closeSheet() { if (sheetEl && sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl); sheetEl = null; }
+
+    // ----- Properties of what is selected (or of the page) -----
+    function field(label, input) { return el('label', { class: 'st-field' }, [label, input]); }
+    function colour(value, set) {
+      var inp = el('input', { type: 'color', value: hex(value), oninput: function () { set(inp.value); canvas.requestRenderAll(); }, onchange: function () { changed(); } });
+      var row = el('div', { class: 'ed-colours' }, [inp].concat(SWATCHES.map(function (c) { return el('button', { type: 'button', class: 'ed-sw', style: 'background:' + c, 'aria-label': 'Colour ' + c, onclick: function () { inp.value = c; set(c); canvas.requestRenderAll(); changed(); } }); })));
+      return row;
+    }
+    function num(value, min, max, step, set) {
+      var inp = el('input', { type: 'number', value: String(Math.round(value * 100) / 100), min: String(min), max: String(max), step: String(step || 1), oninput: function () { var v = Number(inp.value); if (!isNaN(v)) { set(Math.max(min, Math.min(max, v))); canvas.requestRenderAll(); } }, onchange: function () { changed(); props(); } });
+      return inp;
+    }
+    function range(value, min, max, step, set) {
+      return el('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(value), oninput: function (e) { set(Number(e.target.value)); canvas.requestRenderAll(); }, onchange: function () { changed(); } });
+    }
+    function btn(text, fn, title) { return el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: text, title: title || null, 'aria-label': title || null, onclick: fn }); }
+    function isText(x) { return x instanceof fabric.FabricText; }
+    function kind(x) { return x instanceof fabric.ActiveSelection ? 'many' : isText(x) ? 'text' : x instanceof fabric.FabricImage ? 'image' : x instanceof fabric.Line ? 'line' : x instanceof fabric.Group ? 'group' : x instanceof fabric.Rect ? 'rect' : 'shape'; }
+    function props() {
+      if (!panel) return;
+      panel.textContent = '';
+      var a = canvas && canvas.getActiveObject();
+      if (!a) return pageProps();
+      var K = kind(a), many = K === 'many', items = many ? a.getObjects() : [a];
+      var set = function (k, v) { items.forEach(function (x) { x.set(k, v); x.setCoords(); }); };
+      panel.appendChild(el('h3', { text: many ? items.length + ' selected' : (a.name || K) + (a.locked ? ' 🔒' : '') }));
+      if (K === 'text') {
+        var ta = el('textarea', { rows: '3', 'aria-label': 'Words', oninput: function () { a.set('text', ta.value); if (a.initDimensions) a.initDimensions(); a.setCoords(); canvas.requestRenderAll(); }, onchange: changed });
+        ta.value = a.text; panel.appendChild(field('Words', ta));
+        var fsel = el('select', { onchange: function () { set('fontFamily', fsel.value); canvas.requestRenderAll(); changed(); } }, FONTS.map(function (f) { return el('option', { value: f, text: f, style: 'font-family:"' + f + '"' }); }));
+        if (FONTS.indexOf(fam(a.fontFamily)) < 0) fsel.insertBefore(el('option', { value: a.fontFamily, text: fam(a.fontFamily) }), fsel.firstChild);
+        fsel.value = FONTS.indexOf(fam(a.fontFamily)) >= 0 ? fam(a.fontFamily) : a.fontFamily;
+        panel.appendChild(field('Font', fsel));
+        panel.appendChild(el('div', { class: 'ed-row' }, [field('Size', num(a.fontSize * (a.scaleY || 1), 4, 2000, 1, function (v) { a.set({ fontSize: v / (a.scaleY || 1) }); })),
+          field('Line gap', num(a.lineHeight || 1.16, 0.5, 3, 0.05, function (v) { a.set('lineHeight', v); })), field('Spacing', num(a.charSpacing || 0, -200, 1000, 10, function (v) { a.set('charSpacing', v); }))]));
+        var w = String(a.fontWeight), bold = w === 'bold' || Number(w) >= 600;
+        panel.appendChild(el('div', { class: 'admin-actions ed-toggles' }, [
+          btn(bold ? 'B ✓' : 'B', function () { set('fontWeight', bold ? 'normal' : '800'); changed(); props(); }, 'Bold'),
+          btn(a.fontStyle === 'italic' ? 'I ✓' : 'I', function () { set('fontStyle', a.fontStyle === 'italic' ? 'normal' : 'italic'); changed(); props(); }, 'Italic'),
+          btn(a.underline ? 'U ✓' : 'U', function () { set('underline', !a.underline); changed(); props(); }, 'Underline'),
+          btn('Aa→AA', function () { a.set('text', a.text.toUpperCase()); changed(); props(); canvas.requestRenderAll(); }, 'Capital letters'),
+          btn('⟸', function () { set('textAlign', 'left'); changed(); canvas.requestRenderAll(); }, 'Align text left'),
+          btn('⟺', function () { set('textAlign', 'center'); changed(); canvas.requestRenderAll(); }, 'Centre text'),
+          btn('⟹', function () { set('textAlign', 'right'); changed(); canvas.requestRenderAll(); }, 'Align text right')
+        ]));
+        panel.appendChild(field('Colour', colour(a.fill, function (c) { set('fill', c); })));
+        panel.appendChild(el('div', { class: 'ed-row' }, [field('Outline', colour(a.stroke || '#000000', function (c) { set('stroke', c); if (!a.strokeWidth) set('strokeWidth', Math.max(1, a.fontSize * 0.04)); set('paintFirst', 'stroke'); })),
+          field('Outline width', num(a.strokeWidth || 0, 0, 200, 1, function (v) { set('strokeWidth', v); set('paintFirst', 'stroke'); }))]));
+        panel.appendChild(el('div', { class: 'admin-actions' }, [btn(a.shadow ? 'Remove shadow' : 'Add shadow', function () { set('shadow', a.shadow ? null : new fabric.Shadow({ color: 'rgba(0,0,0,.45)', blur: a.fontSize * 0.15, offsetX: a.fontSize * 0.04, offsetY: a.fontSize * 0.05 })); changed(); props(); canvas.requestRenderAll(); }),
+          !(a instanceof fabric.Textbox) ? btn('Wrap lines', function () { toTextbox(a); }, 'Make it a box that wraps long text') : null]));
+      } else if (K === 'line') {
+        panel.appendChild(field('Colour', colour(a.stroke, function (c) { set('stroke', c); })));
+        panel.appendChild(field('Thickness', num(a.strokeWidth, 1, 400, 1, function (v) { set('strokeWidth', v); })));
+      } else if (K === 'image') {
+        panel.appendChild(el('div', { class: 'admin-actions' }, [
+          btn('⇋ Flip', function () { set('flipX', !a.flipX); changed(); canvas.requestRenderAll(); }, 'Flip left-right'), btn('⇵ Flip', function () { set('flipY', !a.flipY); changed(); canvas.requestRenderAll(); }, 'Flip upside down'),
+          btn('Fill the page', function () { var k = Math.max(S.W / a.width, S.H / a.height); a.set({ scaleX: k, scaleY: k, angle: 0, originX: 'center', originY: 'center', left: S.W / 2, top: S.H / 2 }); a.setCoords(); changed(); canvas.requestRenderAll(); }),
+          btn('Rounded corners', function () { var r = Math.min(a.width, a.height) * 0.08; a.set('clipPath', a.clipPath ? null : new fabric.Rect({ width: a.width, height: a.height, rx: r, ry: r, originX: 'center', originY: 'center' })); changed(); canvas.requestRenderAll(); props(); })
+        ]));
+        panel.appendChild(field('Shadow', el('div', { class: 'admin-actions' }, [btn(a.shadow ? 'Remove' : 'Add', function () { set('shadow', a.shadow ? null : new fabric.Shadow({ color: 'rgba(0,0,0,.35)', blur: 40, offsetX: 0, offsetY: 18 })); changed(); props(); canvas.requestRenderAll(); })])));
+      } else if (K === 'group') {
+        panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Ungroup (edit each part)', function () { ungroup(a); changed(); props(); })]));
+      } else {
+        panel.appendChild(field('Fill', colour(typeof a.fill === 'string' ? a.fill : '#E8B230', function (c) { set('fill', c); })));
+        panel.appendChild(el('div', { class: 'ed-row' }, [field('Border', colour(a.stroke || '#111111', function (c) { set('stroke', c); if (!a.strokeWidth) set('strokeWidth', 6); })),
+          field('Border width', num(a.strokeWidth || 0, 0, 200, 1, function (v) { set('strokeWidth', v); }))]));
+        if (K === 'rect') panel.appendChild(field('Round corners', range(a.rx || 0, 0, Math.min(a.width, a.height) / 2, 1, function (v) { a.set({ rx: v, ry: v }); })));
+        if (many) panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Group', function () { var objs = canvas.getActiveObjects(); canvas.discardActiveObject(); objs.forEach(function (x) { canvas.remove(x); }); var g = new fabric.Group(objs, { name: 'Group' }); place(g); })]));
+      }
+      panel.appendChild(field('See-through', range(Math.round((a.opacity == null ? 1 : a.opacity) * 100), 5, 100, 1, function (v) { set('opacity', v / 100); })));
+      if (!many) panel.appendChild(field('Turn (degrees)', num(a.angle || 0, -360, 360, 1, function (v) { a.rotate(v); a.setCoords(); })));
+      panel.appendChild(el('h4', { text: 'Line up on the page' }));
+      panel.appendChild(el('div', { class: 'admin-actions ed-toggles' }, [['⇤', 'left', 'Left edge'], ['↔', 'hcenter', 'Centre across'], ['⇥', 'right', 'Right edge'], ['⤒', 'top', 'Top edge'], ['↕', 'vcenter', 'Centre up and down'], ['⤓', 'bottom', 'Bottom edge']].map(function (x) { return btn(x[0], function () { alignTo(a, x[1]); }, x[2]); })));
+      panel.appendChild(el('h4', { text: 'Layer' }));
+      panel.appendChild(el('div', { class: 'admin-actions ed-toggles' }, [
+        btn('⤒ Front', function () { canvas.bringObjectToFront(a); changed(); canvas.requestRenderAll(); }, 'Bring to front'), btn('↑', function () { canvas.bringObjectForward(a); changed(); canvas.requestRenderAll(); }, 'Bring forward'),
+        btn('↓', function () { canvas.sendObjectBackwards(a); changed(); canvas.requestRenderAll(); }, 'Send backward'), btn('⤓ Back', function () { canvas.sendObjectToBack(a); changed(); canvas.requestRenderAll(); }, 'Send to back')]));
+      panel.appendChild(el('div', { class: 'admin-actions ed-toggles' }, [
+        btn('⧉ Duplicate', duplicate), !many ? btn(a.locked ? '🔓 Unlock' : '🔒 Lock', function () { lockObj(a, !a.locked); changed(); props(); }) : null,
+        el('button', { class: 'admin-btn admin-btn--small ed-danger', type: 'button', text: '🗑 Delete', onclick: removeSel })]));
+    }
+    function pageProps() {
+      panel.appendChild(el('h3', { text: 'Page' }));
+      panel.appendChild(el('p', { class: 'admin-hint', text: (SIZES[S.size] ? SIZES[S.size].label + ' · ' : '') + S.W + ' × ' + S.H + ' px. Tap anything on the design to change it.' }));
+      panel.appendChild(field('Background colour', colour(canvas.backgroundColor || '#FFFFFF', function (c) { canvas.backgroundColor = c; })));
+      panel.appendChild(el('label', { class: 'st-check' }, [el('input', { type: 'checkbox', checked: !canvas.backgroundColor, onchange: function (e) { canvas.backgroundColor = e.target.checked ? '' : '#FFFFFF'; canvas.requestRenderAll(); changed(); props(); } }), 'See-through background (for logos: the PNG has no background)']));
+      if (o.orders && o.orders.length) {
+        linkSel = el('select', { onchange: function () { S.requestId = linkSel.value ? Number(linkSel.value) : null; touch(); } }, [el('option', { value: '', text: 'Not linked to an order' })].concat(o.orders.map(function (x) { return el('option', { value: String(x.id), text: x.label }); })));
+        linkSel.value = S.requestId ? String(S.requestId) : '';
+        panel.appendChild(field('Order', linkSel));
+      } else linkSel = null;
+      panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Save as a new copy', function () { save(true); }), btn('My designs', function () { if (!S.dirty || confirm('Leave without saving?')) home(); })]));
+      var objs = canvas.getObjects().slice().reverse();
+      panel.appendChild(el('h4', { text: 'Layers (top first)' }));
+      panel.appendChild(el('ol', { class: 'ed-layers' }, objs.map(function (x) {
+        var label = isText(x) ? '“' + String(x.text).slice(0, 24) + '”' : x.name || x.type;
+        return el('li', null, [el('button', { type: 'button', text: label + (x.locked ? ' 🔒' : ''), onclick: function () { canvas.setActiveObject(x); canvas.requestRenderAll(); props(); } })]);
+      })));
+      panel.appendChild(el('p', { class: 'admin-hint', text: 'Keys: Delete removes · Ctrl+Z / Ctrl+Y undo and redo · Ctrl+D duplicates · arrows nudge (Shift for bigger steps). Double-tap a word to type on the design.' }));
+    }
+    function opts(x, extra) { var j = x.toObject(PROPS); delete j.type; delete j.text; delete j.version; return Object.assign(j, extra || {}); }
+    function toTextbox(a) {
+      var tb = new fabric.Textbox(a.text, opts(a, { width: Math.max(a.width * (a.scaleX || 1), S.W * 0.3), scaleX: 1, scaleY: 1, fontSize: a.fontSize * (a.scaleY || 1) }));
+      var i = canvas.getObjects().indexOf(a); quiet = true; canvas.remove(a); quiet = false; canvas.insertAt(i, tb); canvas.setActiveObject(tb); canvas.requestRenderAll(); props();
+    }
+    function ungroup(g) {
+      var i = canvas.getObjects().indexOf(g), items = g.removeAll();
+      canvas.remove(g);
+      items.forEach(function (x, n) {
+        if (x instanceof fabric.FabricText && !(x instanceof fabric.IText)) x = new fabric.IText(x.text, opts(x, { name: 'Text' }));
+        canvas.insertAt(i + n, x); x.setCoords();
+      });
+      canvas.discardActiveObject(); canvas.requestRenderAll();
+    }
+    function lockObj(x, on) {
+      x.set({ locked: on, lockMovementX: on, lockMovementY: on, lockScalingX: on, lockScalingY: on, lockRotation: on, hasControls: !on });
+    }
+    function alignTo(a, where) {
+      var r = a.getBoundingRect(), dx = 0, dy = 0;
+      if (where === 'left') dx = -r.left; if (where === 'right') dx = S.W - (r.left + r.width); if (where === 'hcenter') dx = S.W / 2 - (r.left + r.width / 2);
+      if (where === 'top') dy = -r.top; if (where === 'bottom') dy = S.H - (r.top + r.height); if (where === 'vcenter') dy = S.H / 2 - (r.top + r.height / 2);
+      a.set({ left: a.left + dx, top: a.top + dy }); a.setCoords(); changed(); canvas.requestRenderAll();
+    }
+    function duplicate() {
+      var a = canvas.getActiveObject(); if (!a) return;
+      a.clone(PROPS).then(function (c) {
+        canvas.discardActiveObject();
+        var off = Math.min(S.W, S.H) * 0.03;
+        if (c instanceof fabric.ActiveSelection) { c.canvas = canvas; c.forEachObject(function (x) { canvas.add(x); }); c.set({ left: c.left + off, top: c.top + off }); c.setCoords(); canvas.setActiveObject(c); }
+        else { c.set({ left: c.left + off, top: c.top + off }); if (c.locked) lockObj(c, false); canvas.add(c); canvas.setActiveObject(c); }
+        canvas.requestRenderAll(); props();
+      });
+    }
+    function removeSel() { var objs = canvas.getActiveObjects(); if (!objs.length) return; canvas.discardActiveObject(); objs.forEach(function (x) { canvas.remove(x); }); canvas.requestRenderAll(); props(); }
+    function keys(e) {
+      if (!canvas || !wrap.parentNode) return;
+      var t = e.target, typing = /INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable, a = canvas.getActiveObject(), editing = a && a.isEditing;
+      if (typing || editing) return;
+      var mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+      if (mod && k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redoFn(); }
+      else if (mod && k === 'd') { e.preventDefault(); duplicate(); }
+      else if (mod && k === 's') { e.preventDefault(); save(false); }
+      else if ((k === 'delete' || k === 'backspace') && a) { e.preventDefault(); removeSel(); }
+      else if (a && /^arrow/.test(k) && !a.locked) {
+        e.preventDefault(); var step = (e.shiftKey ? 20 : 2) / S.zoom;
+        a.set({ left: a.left + (k === 'arrowleft' ? -step : k === 'arrowright' ? step : 0), top: a.top + (k === 'arrowup' ? -step : k === 'arrowdown' ? step : 0) }); a.setCoords(); canvas.requestRenderAll(); changed();
+      }
+    }
+
+    // ----- Save and export -----
+    function render(mult, fmt, q) {
+      canvas.discardActiveObject(); canvas.renderAll();
+      // Exactly the design's size (the screen canvas is rounded to whole pixels, so scale the last pixel back in).
+      var c = canvas.toCanvasElement(mult || S.W / canvas.width, { enableRetinaScaling: false }), W = mult ? c.width : S.W, H = mult ? c.height : S.H;
+      if (c.width !== W || c.height !== H || fmt === 'jpeg') {
+        var e = document.createElement('canvas'); e.width = W; e.height = H; var x = e.getContext('2d');
+        if (fmt === 'jpeg') { x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H); }
+        x.drawImage(c, 0, 0, W, H); c = e;
+      }
+      return c.toDataURL(fmt === 'jpeg' ? 'image/jpeg' : 'image/png', q || 0.92);
+    }
+    function save(asNew) {
+      if (!canvas) return;
+      var a = canvas.getActiveObject(); if (a && a.isEditing) a.exitEditing();
+      var data = json();
+      var pasted = JSON.stringify(data).indexOf('"src":"data:') >= 0;
+      if (pasted) { status('A picture is still uploading. Try again in a moment.', true); return; }
+      status('Saving…');
+      var thumb = render(Math.min(1, 360 / S.W) * S.W / canvas.width, 'jpeg', 0.7);
+      return api({ action: 'editor_save', design: { id: asNew ? null : S.id, title: titleInput.value, size: S.size, width: S.W, height: S.H, data: data, thumb: thumb, request_id: S.requestId, source: S.source } }).then(function (j) {
+        S.id = j.design.id; S.dirty = false; mark(); status(asNew ? 'Saved as a new copy.' : 'Saved.'); if (o.onSaved) o.onSaved(j.design);
+      }).catch(function (e) { status(e.message, true); });
+    }
+    function fileName(ext) { return (titleInput.value || 'design').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) + '.' + ext; }
+    function download(url, name) { var a = el('a', { href: url, download: name }); document.body.appendChild(a); a.click(); a.remove(); }
+    function exportPng() {
+      status('Making the PNG…');
+      setTimeout(function () { try { download(render(), fileName('png')); status('PNG downloaded (' + S.W + ' × ' + S.H + ').'); } catch (e) { status('Could not make the PNG: ' + e.message, true); } }, 30);
+    }
+    function exportPdf() {
+      status('Making the PDF…');
+      script('/assets/vendor/jspdf.umd.min.js').then(function () {
+        var z = SIZES[S.size], mm = z && z.mm, w = mm ? mm[0] : S.W * 0.75, h = mm ? mm[1] : S.H * 0.75;
+        var doc = new window.jspdf.jsPDF({ orientation: w > h ? 'landscape' : 'portrait', unit: mm ? 'mm' : 'pt', format: [w, h], compress: true });
+        doc.addImage(render(null, 'jpeg', 0.95), 'JPEG', 0, 0, w, h, undefined, 'FAST');
+        doc.save(fileName('pdf')); status('PDF downloaded' + (mm ? ' (' + mm[0] + ' × ' + mm[1] + ' mm, 300 dpi).' : '.'));
+      }).catch(function (e) { status('Could not make the PDF: ' + e.message, true); });
+    }
+  }
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS };
+})();

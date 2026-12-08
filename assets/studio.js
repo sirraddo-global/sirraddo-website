@@ -1699,10 +1699,26 @@
         // Note each font family the design draws with (cards draw on their own canvases too), so its details can name them.
         var used = [], fd = window.CanvasRenderingContext2D && Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'font');
         if (fd) Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', { configurable: true, enumerable: fd.enumerable, get: function () { return fd.get.call(this); }, set: function (v) { fd.set.call(this, v); var f = String(v).replace(/^.*?[\d.]+px\s+/, '').split(',')[0].replace(/["']/g, '').trim(); if (f && used.indexOf(f) < 0) used.push(f); } });
+        // Editor templates (o.split): the words are kept apart as editable text instead of being painted on.
+        var texts = null, pf = CanvasRenderingContext2D.prototype, oFill = pf.fillText, oStroke = pf.strokeText;
+        if (o.split) {
+          texts = [];
+          var grab = function (kind) { return function (txt, x, y, maxW) {
+            if (this.canvas !== cv) return (kind === 'fill' ? oFill : oStroke).apply(this, arguments);
+            var m = this.getTransform(), fs = typeof this.fillStyle === 'string' ? this.fillStyle : null, ss = typeof this.strokeStyle === 'string' ? this.strokeStyle : null, last = texts[texts.length - 1];
+            var rec = { text: String(txt), x: x, y: y, maxW: maxW, m: [m.a, m.b, m.c, m.d, m.e, m.f], font: this.font, align: this.textAlign, base: this.textBaseline, alpha: this.globalAlpha,
+              fill: kind === 'fill' ? fs : null, stroke: kind === 'stroke' ? ss : null, lw: this.lineWidth, shadow: this.shadowBlur ? { c: this.shadowColor, b: this.shadowBlur, x: this.shadowOffsetX, y: this.shadowOffsetY } : null };
+            // An outlined word is drawn twice (stroke then fill, or fill then stroke): keep it as one text.
+            if (last && last.text === rec.text && last.x === x && last.y === y && last.font === rec.font && String(last.m) === String(rec.m)) { if (rec.fill) last.fill = rec.fill; if (rec.stroke) { last.stroke = rec.stroke; last.lw = rec.lw; } return; }
+            texts.push(rec);
+          }; };
+          pf.fillText = grab('fill'); pf.strokeText = grab('stroke');
+        }
         try {
           L.draw(c, cv.width, cv.height, dd, t);
           if (mode !== 'card') { texture(c, cv.width, cv.height, look.tex); deco(c, cv.width, cv.height, look.deco, t); seasonMark(c, cv.width, cv.height, season, t); }
-        } finally { FONT = F; SERIF = S; HEAD = Hd; PHT = null; if (fd) Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', fd); }
+        } finally { FONT = F; SERIF = S; HEAD = Hd; PHT = null; if (fd) Object.defineProperty(CanvasRenderingContext2D.prototype, 'font', fd); pf.fillText = oFill; pf.strokeText = oStroke; }
+        if (texts) cv.texts = texts;
         // "Preview" mark, so it isn't used as the finished design (left off only for our own sample book)
         // A small PREVIEW sash in the top corner (website previews), so the design itself stays clear; mark: 'center' for the old big stamp.
         if (!o.noMark && o.mark !== 'center') { var sw = cv.width, sz = Math.round(sw * 0.034), off = sw * 0.13, left = mode === 'card'; c.save(); c.translate(left ? off * 0.72 : sw - off * 0.72, off * 0.72); c.rotate(left ? -Math.PI / 4 : Math.PI / 4);
@@ -2747,5 +2763,5 @@
     return { draw: draw, render: render, state: state };
   }
 
-  window.SirStudio = { open: open, preview: previewDesigns, monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu };
+  window.SirStudio = { open: open, preview: previewDesigns, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu };
 })();

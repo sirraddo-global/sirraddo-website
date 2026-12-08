@@ -85,3 +85,24 @@ test("editor_ai: drafts from the order with its photos; limit and errors", async
   } finally { globalThis.fetch = prev; delete process.env.EDITOR_AI_DAILY_LIMIT; }
   assert.equal(permFor("editor_ai"), "build");
 });
+
+test("words the AI put in a colour you can't read are given a readable one", async () => {
+  const { contrast } = await import("../api/_lib/layout-ai.mjs");
+  const d = layoutToEditor({ background: "#0B3D2E", parts: [
+    { type: "rect", x: 10, y: 10, w: 80, h: 80, fill: "#E8B230" },
+    { type: "text", text: "KASSY TREATS & MORE", x: 15, y: 14, w: 70, size: 3, font: "Montserrat", weight: 500, color: "#FFFFFF", align: "center" },
+    { type: "text", text: "Merry Christmas", x: 15, y: 25, w: 70, size: 12, font: "Playfair Display", weight: 900, color: "#0B3D2E", align: "center" },
+    { type: "rect", x: 25, y: 70, w: 50, h: 8, fill: "#FFFFFF", opacity: 0.15 },
+    { type: "text", text: "Dec 15 to 25", x: 25, y: 71, w: 50, size: 4, font: "Poppins", weight: 500, color: "#FFFFFF", align: "center" },
+    { type: "text", text: "On the green", x: 2, y: 95, w: 6, size: 2, font: "Poppins", color: "#FFFFFF" },
+    { type: "photo", x: 0, y: 0, w: 5, h: 5 },
+  ] }, 2480, 3508);
+  const t = d.objects.filter((o) => o.type === "Textbox");
+  const gold = [0xE8, 0xB2, 0x30];
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  assert.notEqual(t[0].fill, "#FFFFFF", "white on gold is changed");
+  assert.ok(contrast(hex(t[0].fill), gold) >= 4.5);
+  assert.equal(t[1].fill, "#0B3D2E", "already readable: kept");
+  assert.ok(contrast(hex(t[2].fill), gold) >= 3.2, "a faint box behind it is mixed with the gold");
+  assert.equal(t[3].fill, "#FFFFFF", "white on dark green stays");
+});

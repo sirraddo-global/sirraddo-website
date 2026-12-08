@@ -204,6 +204,11 @@ const SCHEMA = [
   `ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS paid_amount INTEGER NOT NULL DEFAULT 0`,
   `ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS payments JSONB NOT NULL DEFAULT '[]'::jsonb`,
   // Staff & sales records (api/_lib/storestaff.mjs): who made each sale, discount, refund and order edit, and in which branch.
+  // Order desk (api/_lib/desk.mjs): the board stage "waiting for customer", history of approvals, change requests,
+  // reminders and overrides, design files for approval, final files, and the private approval / delivery links.
+  `ALTER TABLE customer_requests ADD COLUMN IF NOT EXISTS desk JSONB NOT NULL DEFAULT '{}'::jsonb`,
+  `ALTER TABLE customer_requests ADD COLUMN IF NOT EXISTS approve_token TEXT UNIQUE`,
+  `ALTER TABLE customer_requests ADD COLUMN IF NOT EXISTS deliver_token TEXT UNIQUE`,
   `ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS staff_id INTEGER`,
   `ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS staff_name TEXT`,
   `ALTER TABLE store_orders ADD COLUMN IF NOT EXISTS branch_id INTEGER`,
@@ -259,7 +264,7 @@ export const STAGES = ["content", "building", "review", "live"];
 const REQUEST_COLUMNS = `id, created_at, updated_at, source, came_from, ref_code, ref_used, services, wants, job_stage, deliver_by::text AS deliver_by, name, contact, business, interest, details, page,
   transcript, status, notes, follow_up_on::text AS follow_up_on, quote_amount, deposit_pct, next_payment, payments, project_stage,
   live_on::text AS live_on, renewal_amount, renewal_due::text AS renewal_due,
-  brief_token, brief_saved_at, brief_submitted_at, email, doc_token,
+  brief_token, brief_saved_at, brief_submitted_at, email, doc_token, desk, approve_token, deliver_token,
   website_url, site_status, site_checked_at, ssl_expires::text AS ssl_expires, auto_sent,
   draft_at, draft_error, (draft_md IS NOT NULL) AS has_draft,
   handover, preview_token, preview_status, preview_feedback, preview_approved_at,

@@ -44,7 +44,7 @@ const niceDate = (d) => {
 };
 const payments = (r) => (Array.isArray(r.payments) ? r.payments : []);
 const paid = (r, kind) => payments(r).filter((p) => !kind || p.kind === kind).reduce((s, p) => s + Number(p.amount || 0), 0);
-const projectPaid = (r) => payments(r).filter((p) => !p.kind || p.kind === "project").reduce((s, p) => s + Number(p.amount || 0), 0);
+export const projectPaid = (r) => payments(r).filter((p) => !p.kind || p.kind === "project").reduce((s, p) => s + Number(p.amount || 0), 0);
 // The deposit to start: 70% unless you set another share for this job (instalments, e.g. 50%).
 export const depositPct = (r) => (Number.isInteger(r?.deposit_pct) && r.deposit_pct >= 10 && r.deposit_pct <= 100 ? r.deposit_pct : 70);
 export const depositOf = (r) => (r?.quote_amount ? Math.round(r.quote_amount * depositPct(r) / 100) : 0);

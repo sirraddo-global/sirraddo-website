@@ -1076,9 +1076,10 @@
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       orderId: r.id, chose: (r.desk && r.desk.picks) || null,
+      uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.
       shortlistApi: canDo('build') ? function (files, onStep) {
-        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option }); }); }, Promise.resolve())
+        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand }); }); }, Promise.resolve())
           .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); });
       } : null,
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -2664,7 +2665,7 @@
       // Pool settings
       var st = j.settings, inputs = {};
       var grid = el('div', { class: 'admin-grid' });
-      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts']].forEach(function (f) {
+      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts'], ['recommendCount', '⭐ Recommended per set']].forEach(function (f) {
         inputs[f[0]] = el('input', { type: 'number', inputmode: 'numeric', value: String(st[f[0]]) }); grid.appendChild(field(f[1], inputs[f[0]]));
       });
       out.appendChild(el('h3', { text: 'Pool' })); out.appendChild(grid);

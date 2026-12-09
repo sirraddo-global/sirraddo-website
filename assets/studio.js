@@ -2567,14 +2567,21 @@
         var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, tb.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
         var again = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ New set', onclick: function () { start(); } });
         var ch = o.chose && o.chose[tb.part];
+        // 🔒 Brand lock: once they chose a logo, the other parts use it with its look, colours and fonts.
+        var lockB = tb.part !== 'Logo' && o.chose && o.chose.Logo && o.chose.Logo.brand ? o.chose.Logo.brand : null;
+        var lock = lockB ? el('input', { type: 'checkbox', checked: '' }) : null;
+        if (lock) lock.addEventListener('change', function () { start(); });
         var choseBox = ch ? el('div', { class: 'st-chose' }, [ch.url ? el('img', { src: ch.url, alt: '' }) : null, el('span', { text: '⭐ The customer chose: ' + ch.name })]) : null;
-        var panel = el('div', { class: 'st-engsec', role: 'tabpanel', hidden: n ? '' : null }, [choseBox, el('div', { class: 'st-enghead' }, [tb.list.length > 1 ? pick : el('b', { text: tb.list[0][1] }), again]), host,
+        var panel = el('div', { class: 'st-engsec', role: 'tabpanel', hidden: n ? '' : null }, [choseBox,
+          lock ? el('label', { class: 'st-check st-lock' }, [lock, ' 🔒 Brand lock: use their chosen logo (' + o.chose.Logo.name + ') with its look, colours and fonts']) : null, el('div', { class: 'st-enghead' }, [tb.list.length > 1 ? pick : el('b', { text: tb.list[0][1] }), again]), host,
           tb.anim && animSlot ? animSlot : null, tb.fold || null, tb.extraFold || null]);
         var chip = el('button', { class: 'st-tab' + (n ? '' : ' is-on'), type: 'button', role: 'tab', text: tb.label, onclick: function () { show(); } });
         tb.started = false;
         function start() {
           var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
+          var locked = lock && lock.checked;
           o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
+            brand: locked ? { look: lockB.look, palette: lockB.palette === 'brand' || lockB.palette === '' ? null : Number(lockB.palette), fonts: lockB.fonts } : null, logoUrl: locked ? lockB.logo_url || null : null,
             onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim ? animButton(info) : []); } },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
         }
@@ -2606,7 +2613,7 @@
       function lab() { var on = inShort(info.id); b.textContent = on ? '★ Shortlisted' : '☆ Shortlist'; b.classList.toggle('is-on', on); }
       b.onclick = function () {
         if (inShort(info.id)) state.short = state.short.filter(function (x) { return x.id !== info.id; });
-        else state.short.push({ id: info.id, part: part, name: info.name, look: info.look, data: info.data, back: info.back, width: info.width, height: info.height, thumb: info.thumb });
+        else state.short.push({ id: info.id, part: part, name: info.name, look: info.look, brand: { look: info.lookKey, palette: info.palette, fonts: info.fonts }, data: info.data, back: info.back, width: info.width, height: info.height, thumb: info.thumb });
         saveShort();
       };
       starLabs.push(lab); lab(); return b;
@@ -2640,8 +2647,13 @@
       state.short.reduce(function (p, x) { return p.then(function () {
         n++; trayMsg.textContent = 'Preparing ' + n + ' of ' + state.short.length + '…';
         counts[x.part] = (counts[x.part] || 0) + 1;
-        return window.SirEditor.renderImage(x.data, x.width, x.height, 1600, x.back).then(function (b64) {
-          files.push({ name: x.part.toLowerCase().replace(/\W+/g, '-') + '-option-' + counts[x.part] + '-' + stamp + '.jpg', data: b64, part: x.part, option: 'Option ' + counts[x.part] + (x.back ? ' (front and back)' : '') });
+        var brand = x.brand && x.brand.look ? { look: x.brand.look, palette: x.brand.palette, fonts: x.brand.fonts } : null, ci = counts[x.part];
+        // A logo option also gets a see-through PNG, so if it's chosen it can go on the card, flyer and letterhead.
+        var png = x.part === 'Logo' && brand && o.uploadApi ? window.SirEditor.renderImage(x.data, x.width, x.height, 1000, null, { transparent: true }).then(function (p64) {
+          return o.uploadApi({ name: 'logo-option-' + ci, type: 'image/png', data: p64 }).then(function (up) { brand.logo_url = up.url; });
+        }).catch(function () {}) : Promise.resolve();
+        return png.then(function () { return window.SirEditor.renderImage(x.data, x.width, x.height, 1600, x.back); }).then(function (b64) {
+          files.push({ name: x.part.toLowerCase().replace(/\W+/g, '-') + '-option-' + ci + '-' + stamp + '.jpg', data: b64, part: x.part, option: 'Option ' + ci + (x.back ? ' (front and back)' : ''), brand: brand });
         });
       }); }, Promise.resolve()).then(function () {
         return o.shortlistApi(files, function (i, t) { trayMsg.textContent = 'Uploading ' + i + ' of ' + t + '…'; });

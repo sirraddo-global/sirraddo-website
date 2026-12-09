@@ -37,7 +37,7 @@ test("★ shortlist → one approval page grouped by part; the customer picks on
   const dir = mkdtempSync(join(tmpdir(), "kit-")), jpg = (src) => { const f = join(dir, src + ".jpg"); execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", `${src}=s=600x400`, "-frames:v", "1", f]); return readFileSync(f).toString("base64"); };
   const id = Number((await h.call("POST", "/api/order", { service: "Brand kit", words: "Kassy Treat & More", name: "Kassy Test", contact: "08000004444" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.1" })).json.ref.replace(/\D/g, ""));
   for (const [part, src, n] of [["Logo", "testsrc", 1], ["Logo", "testsrc2", 2], ["Business card", "rgbtestsrc", 1]]) {
-    const r = await h.action({ action: "desk_file", id, kind: "design", name: `${part}-${n}.jpg`, data: jpg(src), part, option: `Option ${n}` });
+    const r = await h.action({ action: "desk_file", id, kind: "design", name: `${part}-${n}.jpg`, data: jpg(src), part, option: `Option ${n}`, brand: part === "Logo" ? { look: "luxury", palette: "1", fonts: 1, logo_url: `https://x.example/logo-${n}.png` } : null });
     assert.equal(r.status, 200, r.text); assert.equal(r.json.file.part, part);
   }
   const link = (await h.action({ action: "desk_approval", id })).json.link, t = new URL(link).searchParams.get("t");
@@ -51,9 +51,29 @@ test("★ shortlist → one approval page grouped by part; the customer picks on
   const ok = await h.call("POST", "/approve", { t, action: "choices", picks: { Logo: logo2, "Business card": card1 }, text: "Gold on the card please" }, J);
   assert.equal(ok.status, 200, ok.text);
   const row = await h.row(id);
-  assert.equal(row.desk.picks.Logo.name, "Option 2"); assert.equal(row.desk.picks["Business card"].name, "Option 1");
+  assert.equal(row.desk.picks.Logo.name, "Option 2");
+  assert.deepEqual(row.desk.picks.Logo.brand, { look: "luxury", palette: "1", fonts: 1, logo_url: "https://x.example/logo-2.png" }, "the chosen logo's brand, for brand lock"); assert.equal(row.desk.picks["Business card"].name, "Option 1");
   assert.equal(row.desk.reply.kind, "chosen"); assert.match(row.desk.reply.text, /Gold on the card/);
   assert.equal(row.desk.revisions || 0, 0, "choosing isn't a revision");
   assert.equal((await h.call("POST", "/approve", { t, action: "choices", picks: { Logo: logo2, "Business card": card1 } }, J)).status, 409);
   assert.match((await h.call("GET", `/approve?t=${t}`)).text, /We have your choices/);
+});
+
+test("⭐ recommended: the best few of each set are marked (how many is a setting); 🔒 brand lock carries the chosen logo's look and picture", async () => {
+  const r = await h.action({ action: "engine_pool", category: "post", size: "post", count: 8, brief: { business: "Kassy Treat & More", what: "bakery", words: "Christmas cake promo\n20% OFF\nCall 08000000000" } });
+  const rec = r.json.candidates.filter((c) => c.recommended);
+  assert.equal(rec.length, 3);
+  const best = Math.max(...r.json.candidates.map((c) => c.score));
+  assert.ok(rec.some((c) => c.score === best));
+  await h.action({ action: "engine_settings_save", settings: { recommendCount: 1 } });
+  const r1 = await h.action({ action: "engine_pool", category: "post", size: "post", count: 6, brief: { business: "Kassy", words: "Cake sale\nCall 08000000000" } });
+  assert.equal(r1.json.candidates.filter((c) => c.recommended).length, 1);
+  await h.action({ action: "engine_settings_save", settings: { recommendCount: 3 } });
+  // Brand lock: the logo look/palette/fonts and its see-through picture.
+  const LOOK = r.json.candidates[0].look;
+  const logo = "https://www.sirraddo.com.ng/files/editor/2026-12/logo-option-2.png";
+  const L = await h.action({ action: "engine_pool", category: "card", size: "card", count: 4, logo_url: logo, brand: { look: LOOK, palette: 0, fonts: 0 }, brief: { business: "Kassy Treat & More", words: "Kassy Treat & More\n08000000000" } });
+  assert.equal(L.status, 200, L.text);
+  assert.ok(L.json.candidates.every((c) => c.look === LOOK && c.fonts === 0), "one look and font pair for all");
+  assert.ok(L.json.candidates.some((c) => JSON.stringify(c.data).includes("logo-option-2.png")), "their chosen logo is on the designs");
 });

@@ -59,6 +59,14 @@ function cleanSvg(text) {
     .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "").replace(/(href|xlink:href)\s*=\s*("|')\s*(javascript|data:text\/html)[^"']*\2/gi, "")
     .replace(/<!ENTITY[^>]*>/gi, "");
 }
+// How a design option was made (its look, colours and fonts; for a logo, its see-through picture), so the customer's
+// pick can set the brand for the rest of the order ("brand lock").
+function cleanBrand(b) {
+  if (!b || typeof b !== "object") return null;
+  const out = { look: clean(b.look, 40), palette: /^(\d{1,2}|brand)$/.test(String(b.palette ?? "")) ? String(b.palette) : "", fonts: Number.isInteger(Number(b.fonts)) ? Math.max(0, Math.min(20, Number(b.fonts))) : 0 };
+  if (/^https?:\/\/\S{4,490}$/.test(String(b.logo_url || ""))) out.logo_url = String(b.logo_url);
+  return out.look ? out : null;
+}
 export function checkFile(name, data) {
   const nm = clean(name, 120).replace(/[^\w.\- ()]+/g, "_") || "file";
   const ext = (nm.match(/\.([a-z0-9]{2,5})$/i) || [])[1]?.toLowerCase();
@@ -71,7 +79,7 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
@@ -80,7 +88,7 @@ export async function addFile(id, kind, { name, data, part, option }, by) {
   const { url } = await putFile(`orders/${r.id}/${kind}/${f.name}`, f.buf, { contentType: f.mime });
   const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined,
     // A choice for the customer: which part of the order it's an option for (Logo, Business card…) and its label.
-    ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60) } : {}) };
+    ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}) };
   const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
@@ -142,7 +150,7 @@ export async function answerApproval(t, { action, text, picks }) {
       const i = Number((picks || {})[p]);
       const d = designs.find((x) => x.part === p && x.i === i);
       if (!d) throw bad(`Please choose one for: ${p}.`);
-      chosen[p] = { i: d.i, name: d.option || d.name, url: d.url };
+      chosen[p] = { i: d.i, name: d.option || d.name, url: d.url, ...(d.brand ? { brand: d.brand } : {}) };
     }
     const note = clean(text, 2000), now = new Date().toISOString();
     const summary = parts.map((p) => `${p}: ${chosen[p].name}`).join(" · ");

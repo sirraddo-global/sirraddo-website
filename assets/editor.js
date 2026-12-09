@@ -289,15 +289,16 @@
       function run(opts, append) {
         go.disabled = true; note.textContent = '🧩 Making the designs…';
         if (!append) { out.textContent = ''; shown = []; }
-        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId }, opts || {})).then(function (j) {
+        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
           last = j;
           note.textContent = 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
+          j.candidates.sort(function (a, b) { return (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0); }); // ⭐ recommended first
           (function next(i) {
             if (i >= j.candidates.length) { if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } return; }
             var d = j.candidates[i];
             var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
-            var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
+            var tile = el('div', { class: 'ed-tpl' + (d.recommended ? ' is-rec' : '') }, [d.recommended ? el('span', { class: 'ed-rec', text: '⭐ Recommended' }) : null, el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
             out.appendChild(tile);
             prepareDraft(d.data, j.width, j.height, true).then(function (ready) {
               // Business cards come as a front and a back.
@@ -322,7 +323,7 @@
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
-              ].concat(pre.extra ? pre.extra({ id: d.id + '.' + (d.structure || ''), name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
+              ].concat(pre.extra ? pre.extra({ id: d.id + '.' + (d.structure || ''), lookKey: d.look, palette: d.palette, fonts: d.fonts, recommended: !!d.recommended, name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
               setTimeout(function () { next(i + 1); }, 20);
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
           })(0);
@@ -1355,17 +1356,30 @@
     });
   }
   // A design as a JPEG (base64, no prefix) for sending: the longest side maxSide; a card's back goes under its front.
-  function renderImage(data, W, H, maxSide, back) {
+  function trimAlpha(cv) {
+    var d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+    for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 8) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return cv;
+    var pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04), w = x1 - x0 + 1 + pad * 2, h = y1 - y0 + 1 + pad * 2, out = document.createElement('canvas');
+    out.width = w; out.height = h; out.getContext('2d').drawImage(cv, x0 - pad, y0 - pad, w, h, 0, 0, w, h); return out;
+  }
+  // opts.transparent: a see-through PNG without the page colour (for a logo used on other designs).
+  function renderImage(data, W, H, maxSide, back, opts) {
+    opts = opts || {};
     return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
       var k = Math.min(1, (maxSide || 1600) / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
       function one(d) {
         var sc = new fabric.StaticCanvas(document.createElement('canvas'), { width: w, height: h, renderOnAddRemove: false, enableRetinaScaling: false });
-        return sc.loadFromJSON(JSON.parse(JSON.stringify(d))).then(function () { sc.setZoom(k); sc.renderAll(); var c = sc.toCanvasElement(); sc.dispose(); return c; });
+        return sc.loadFromJSON(JSON.parse(JSON.stringify(d))).then(function () {
+          if (opts.transparent) { sc.backgroundColor = ''; sc.getObjects().filter(function (x) { return x.name === 'Background'; }).forEach(function (x) { sc.remove(x); }); }
+          sc.setZoom(k); sc.renderAll(); var c = sc.toCanvasElement(); sc.dispose(); return c;
+        });
       }
       return Promise.all([one(data), back ? one(back) : null]).then(function (cs) {
         var gap = cs[1] ? Math.round(h * 0.06) : 0, out = document.createElement('canvas'); out.width = w; out.height = h * (cs[1] ? 2 : 1) + gap;
-        var x = out.getContext('2d'); x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cs[0], 0, 0); if (cs[1]) x.drawImage(cs[1], 0, h + gap);
-        return out.toDataURL('image/jpeg', 0.9).split(',')[1];
+        var x = out.getContext('2d'); if (!opts.transparent) { x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, out.width, out.height); } x.drawImage(cs[0], 0, 0); if (cs[1]) x.drawImage(cs[1], 0, h + gap);
+        if (opts.transparent) out = trimAlpha(out); // the empty space around a logo is cut away so it fills its spot
+        return opts.transparent ? out.toDataURL('image/png').split(',')[1] : out.toDataURL('image/jpeg', 0.9).split(',')[1];
       });
     });
   }

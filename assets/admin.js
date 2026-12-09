@@ -2383,6 +2383,69 @@
     }
   }
 
+  // 🎨 Design samples page: seasonal pack order and dates, hide packs or sets, turnaround, photos per set.
+  function samplesCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎨 Design samples page' }),
+      el('p', { class: 'admin-hint' }, ['The page at ', el('a', { href: '/design-samples', target: '_blank', rel: 'noopener', text: '/design-samples' }), ' draws every sample live, so dates are always in the future. Wording lives in api/_lib/samples-config.mjs (ask Claude to change it). Here: the seasonal packs, delivery times and photos.'])]);
+    var out = el('div'); card.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      var S = j.settings, order = S.order.length ? S.order.slice() : [], hidden = Object.assign({}, S.hidden), seasons = JSON.parse(JSON.stringify(S.seasons || {})), days = Object.assign({}, S.days || {});
+      // Seasonal packs
+      out.appendChild(el('h3', { text: 'Seasonal packs' }));
+      var auto = el('input', { type: 'checkbox' }); auto.checked = !order.length;
+      out.appendChild(el('label', { class: 'admin-check' }, [auto, ' Nearest season first (automatic)']));
+      var list = el('div', { class: 'smp-packs' }); out.appendChild(list);
+      var packs = (order.length ? order.map(function (id) { return j.packs.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean) : []).concat(j.packs.filter(function (p) { return order.indexOf(p.id) < 0; }));
+      function drawPacks() {
+        list.textContent = '';
+        packs.forEach(function (p, i) {
+          var w = seasons[p.id] || j.windows[p.id] || {}, from = el('input', { value: w.from || '', placeholder: 'YYYY-MM-DD or MM-DD', 'aria-label': 'From' }), to = el('input', { value: w.to || '', placeholder: 'YYYY-MM-DD or MM-DD', 'aria-label': 'To' }), lab = el('input', { value: w.label || '', placeholder: 'e.g. 1 Feb – 8 Mar 2027', 'aria-label': 'Label' });
+          [from, to, lab].forEach(function (x) { x.addEventListener('change', function () { seasons[p.id] = { from: from.value.trim(), to: to.value.trim(), label: lab.value.trim(), also: (w.also || []) }; }); });
+          var hide = el('input', { type: 'checkbox' }); hide.checked = !!hidden[p.id]; hide.addEventListener('change', function () { if (hide.checked) hidden[p.id] = true; else delete hidden[p.id]; });
+          list.appendChild(el('div', { class: 'smp-pack' }, [el('div', { class: 'admin-actions' }, [el('b', { text: (i + 1) + '. ' + p.title }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↑', 'aria-label': 'Move up', onclick: function () { if (!i) return; packs.splice(i - 1, 0, packs.splice(i, 1)[0]); auto.checked = false; drawPacks(); } }),
+            el('label', { class: 'admin-check' }, [hide, ' Hide'])]),
+            el('div', { class: 'admin-grid' }, [field('On sale from', from), field('Until', to)]), field('Dates shown to customers', lab)]));
+        });
+      }
+      drawPacks();
+      // Delivery times
+      out.appendChild(el('h3', { text: 'Delivery times shown' }));
+      var dg = el('div', { class: 'admin-grid' }); j.services.forEach(function (x) { var inp = el('input', { value: days[x.key] || '', placeholder: x.days }); inp.addEventListener('change', function () { days[x.key] = inp.value.trim(); }); dg.appendChild(field(x.name, inp)); }); out.appendChild(dg);
+      out.appendChild(el('p', { class: 'admin-meta', text: 'Prices come from Packages → Side services.' }));
+      out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save packs and times', onclick: function () {
+        api('POST', { action: 'samples_save', settings: { order: auto.checked ? [] : packs.map(function (p) { return p.id; }), hidden: hidden, seasons: seasons, days: days } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail);
+      } }));
+      // Photos per set
+      out.appendChild(el('h3', { text: 'Sample businesses and their photos' }));
+      out.appendChild(el('p', { class: 'admin-hint', text: 'Flyers, posts and status videos for a business only show once it has photos (no empty photo boxes). Add your own photos, or make them with the AI picture tool. Use only photos you have the right to use.' }));
+      j.sets.forEach(function (x) {
+        var mine = (S.photos[x.id] || []), all = mine.concat(x.builtin), hide = el('input', { type: 'checkbox' }); hide.checked = !!hidden[x.id];
+        hide.addEventListener('change', function () { if (hide.checked) hidden[x.id] = true; else delete hidden[x.id]; api('POST', { action: 'samples_save', settings: { hidden: hidden } }).then(draw).catch(fail); });
+        var g = el('div', { class: 'pic-grid' });
+        all.forEach(function (u) { var isMine = mine.indexOf(u) >= 0; g.appendChild(el('div', { class: 'pic-cell' }, [el('img', { class: 'pic-th', src: u, alt: '', loading: 'lazy' }), isMine ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕ Remove', onclick: function () {
+          var ph = Object.assign({}, S.photos); ph[x.id] = mine.filter(function (v) { return v !== u; }); api('POST', { action: 'samples_save', settings: { photos: ph } }).then(draw).catch(fail); } }) : el('small', { class: 'admin-meta', text: 'Built in' })])); });
+        var file = el('input', { type: 'file', accept: 'image/*' }), msg = el('small', { class: 'admin-meta' });
+        file.addEventListener('change', function () {
+          var f = file.files && file.files[0]; if (!f) return; msg.textContent = 'Making it smaller…';
+          var im = new Image(); im.onload = function () { var k = Math.min(1, 1200 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+            var data = cv.toDataURL('image/webp', 0.82); if (!/^data:image\/webp/.test(data)) data = cv.toDataURL('image/jpeg', 0.85);
+            msg.textContent = 'Uploading…'; api('POST', { action: 'samples_photo', set: x.id, data: data }).then(function (j2) { flash('Photo added'); draw(j2); }).catch(function (e) { msg.textContent = e.message; }); };
+          im.src = URL.createObjectURL(f);
+        });
+        var prompt = el('select', null, (x.prompts || []).map(function (pr) { return el('option', { value: pr, text: pr }); }));
+        out.appendChild(el('details', { class: 'profit-box' }, [el('summary', { text: x.title + ' · ' + x.business + ' (' + all.length + ' photo' + (all.length === 1 ? '' : 's') + ')' + (hidden[x.id] ? ' · hidden' : '') }),
+          el('label', { class: 'admin-check' }, [hide, ' Hide this business on the samples page']), g,
+          field('Add a photo', file),
+          x.prompts && x.prompts.length ? el('div', null, [field('Or make one with AI', prompt), el('button', { class: 'admin-btn', type: 'button', text: '✨ Make a photo', onclick: function (e) { var b = e.currentTarget; b.disabled = true; msg.textContent = 'Making the photo (about 20 seconds)…';
+            api('POST', { action: 'samples_ai', set: x.id, prompt: prompt.value }).then(function (j2) { flash('AI photo added: check it looks right'); draw(j2); }).catch(function (er) { msg.textContent = er.message; b.disabled = false; }); } })]) : null, msg]));
+      });
+    }
+    api('POST', { action: 'samples_get' }).then(draw).catch(fail);
+    return card;
+  }
+
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).
   function passwordForm(forced, done) {
     var cur = el('input', { type: 'password', autocomplete: 'current-password' });
@@ -6064,7 +6127,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['samples', 'Design samples'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -6095,6 +6158,7 @@
       });
       return form;
     }
+    if (pick === 'samples') { if (isOwner()) view.appendChild(samplesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
     if (pick === 'faq') { if (isOwner()) view.appendChild(faqCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change the FAQ.' })); }
     if (pick === 'wa') view.appendChild(waCostCard());
     if (pick === 'security') { view.appendChild(twofaCard()); view.appendChild(sessionsCard(true)); view.appendChild(secSettingsCard()); }

@@ -144,7 +144,7 @@ export async function startHarness() {
   for (const [path, file] of Object.entries({
     "/api/chat": "chat", "/api/requests": "requests", "/api/cron-daily": "cron-daily", "/api/lead": "lead", "/api/brief": "brief",
     "/api/brief-upload": "brief-upload", "/doc": "doc", "/preview": "preview", "/api/preview": "preview", "/change": "site", "/api/site": "site",
-    "/pay": "pay", "/api/pay": "pay", "/agree": "pay", "/api/paystack-webhook": "paystack-webhook", "/api/shop": "shop", "/connect": "connect", "/manage": "manage", "/api/mystore": "mystore", "/api/chat-upload": "chat-upload", "/api/agent": "agent", "/demo": "demo", "/api/design": "order", "/api/order": "order", "/track": "order", "/approve": "order", "/get": "order", "/stop": "order", "/dl": "order", "/privacy": "policy", "/privacy.html": "policy", "/terms": "policy", "/terms.html": "policy", "/refunds": "policy", "/refunds.html": "policy", "/help": "policy", "/help.html": "policy", "/api/policy": "policy", "/dpa": "policy",
+    "/pay": "pay", "/api/pay": "pay", "/agree": "pay", "/api/paystack-webhook": "paystack-webhook", "/api/shop": "shop", "/connect": "connect", "/manage": "manage", "/api/mystore": "mystore", "/api/chat-upload": "chat-upload", "/api/agent": "agent", "/demo": "demo", "/api/design": "order", "/api/order": "order", "/track": "order", "/approve": "order", "/get": "order", "/stop": "order", "/dl": "order", "/privacy": "policy", "/privacy.html": "policy", "/terms": "policy", "/terms.html": "policy", "/refunds": "policy", "/refunds.html": "policy", "/help": "policy", "/help.html": "policy", "/api/policy": "policy", "/dpa": "policy", "/design-samples": "samples", "/design-samples.html": "samples",
   })) handlers[path] = (await import(join(ROOT, "api", file + ".mjs"))).default;
 
   // Every API call goes through the same Netlify adapter the live site uses (netlify/lib/adapter.mjs).
@@ -153,7 +153,7 @@ export async function startHarness() {
   server.on("request", async (req, res) => {
     const u = new URL(req.url, base);
     if (u.pathname.startsWith("/__blob/")) { const b = blobs.get(u.pathname.slice(8)); res.setHeader("content-type", b.type); return res.end(b.body); }
-    const h = handlers[u.pathname] || (u.pathname.startsWith("/demo/") ? handlers["/demo"] : null);
+    const h = handlers[u.pathname] || (u.pathname.startsWith("/demo/") ? handlers["/demo"] : u.pathname.startsWith("/design-samples/") ? handlers["/design-samples"] : null);
     if (h) {
       const chunks = []; for await (const c of req) chunks.push(c);
       const headers = new Headers(); for (const [k, v] of Object.entries(req.headers)) headers.set(k, Array.isArray(v) ? v.join(", ") : v);

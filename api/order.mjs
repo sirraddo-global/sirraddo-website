@@ -40,6 +40,7 @@ async function againOrder(token) {
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   let visible;
+  await (await import("./_lib/samples.mjs")).applySeasons().catch(() => {});
   try { visible = visibleKeys(await getSettings()); } catch { visible = visibleKeys({}); }
   const ip0 = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   const path = new URL(String(req.url || "/"), "https://x").pathname;

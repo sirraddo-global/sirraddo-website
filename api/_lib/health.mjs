@@ -45,9 +45,9 @@ export async function serverHealth() {
   const tests = await q(`SELECT count(*)::int AS n FROM engine_test_runs WHERE status = 'running'`).catch(() => [{ n: 0 }]);
   const queues = { videoQueued: jobs.find((x) => x.status === "queued")?.n || 0, videoRunning: jobs.find((x) => x.status === "running")?.n || 0, testsRunning: tests[0]?.n || 0 };
   return {
-    at: new Date().toISOString(), settings: set, warnings, disk, memory, files: { where: filesRoot() ? "This server's disk (FILES_DIR)" : onNetlify() ? "Netlify Blobs" : "Not set up", total: filesTotal, folders },
+    at: new Date().toISOString(), settings: set, warnings, disk, memory, files: { where: filesRoot() ? "This server's disk" : onNetlify() ? "Netlify Blobs" : "Not set up", total: filesTotal, folders },
     database: db?.size != null ? Number(db.size) : null, queues,
-    r2: filesRoot() ? "Files are on this server's disk. To keep the disk free as you grow, they can move to Cloudflare R2: add your R2 keys in Settings → Keys & connections and ask for the move (not set up yet)." : null,
+    r2: filesRoot() ? await (async () => { const M = await import("./r2move.mjs"); const st = await M.moveStatus(); return { ...st, running: M.moveRunning(), usage: st.on ? await M.r2Usage() : null }; })().catch(() => null) : null,
   };
 }
 

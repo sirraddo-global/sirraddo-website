@@ -35,7 +35,7 @@ test("clean-up: only old editor pictures nothing uses are listed; deleting needs
   const c = (await h.action({ action: "cleanup_list" })).json;
   assert.equal(c.supported, true); assert.deepEqual(c.items.map((x) => x.key), ["editor/2026-01/draft-aaa.jpg"], "only old, unused editor pictures");
   const hl = (await h.action({ action: "server_health" })).json;
-  assert.ok(hl.files.folders.some((f) => f.folder === "editor/2026-01")); assert.match(hl.r2, /Cloudflare R2/);
+  assert.ok(hl.files.folders.some((f) => f.folder === "editor/2026-01")); assert.equal(hl.r2.configured, false); assert.equal(hl.r2.on, false);
   const d = (await h.action({ action: "cleanup_delete", keys: ["editor/2026-01/draft-aaa.jpg", "editor/2026-01/used-bbb.png", "orders/1/final.png"] })).json;
   assert.equal(d.deleted, 1);
   assert.equal(existsSync(join(root, "editor/2026-01/draft-aaa.jpg")), false);

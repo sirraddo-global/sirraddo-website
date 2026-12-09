@@ -37,6 +37,7 @@ export async function startHarness() {
     url = String(url);
     if (url.startsWith(base) || url.startsWith("http://127.0.0.1:")) return realFetch(url, opts); // the site itself and local services (background remover)
     if (url.includes("api.cloudflare.com")) return cfFetch(url, opts);
+    if (url.includes(".r2.cloudflarestorage.com")) return r2Fake(url, opts);
     if (url.includes("resend.com")) { if (globalThis.__RESEND_429__) return new Response('{"name":"daily_quota_exceeded","message":"You have reached your daily email quota"}', { status: 429 }); sent.push(JSON.parse(opts.body)); return new Response("{}", { status: 200, headers: { "x-resend-daily-quota": String(sent.length), "x-resend-monthly-quota": String(sent.length) } }); }
     if (url.includes("api.paystack.co")) return paystackFake(url, opts);
     if (url.includes("api.flutterwave.com")) return flwFake(url, opts);
@@ -109,6 +110,26 @@ export async function startHarness() {
     }
     const ref = decodeURIComponent(url.split("/verify/")[1] || "");
     return paystack[ref] ? json({ status: true, data: paystack[ref] }) : json({ status: false, message: "Transaction reference not found" }, 400);
+  }
+  // ☁️ A fake Cloudflare R2 bucket (S3 API): checks the request is signed, keeps objects in memory.
+  const r2 = (globalThis.__R2__ = globalThis.__R2__ || new Map());
+  async function r2Fake(url, opts) {
+    const u = new URL(url), auth = String((opts.headers || {}).authorization || "");
+    if (!/^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/.test(auth) || globalThis.__R2_DENY__) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
+    const [, bucket, ...rest] = u.pathname.split("/").map(decodeURIComponent);
+    if (bucket !== (globalThis.__R2_BUCKET__ || "sirraddo-files")) return new Response("<Error><Code>NoSuchBucket</Code></Error>", { status: 404 });
+    const key = rest.join("/"), m = opts.method || "GET";
+    if (!key && u.searchParams.get("list-type") === "2") {
+      const pre = u.searchParams.get("prefix") || "", max = Number(u.searchParams.get("max-keys") || 1000);
+      const keys = [...r2.keys()].filter((k) => k.startsWith(pre)).sort().slice(0, max);
+      return new Response(`<ListBucketResult>${keys.map((k) => `<Contents><Key>${k.replace(/&/g, "&amp;")}</Key><Size>${r2.get(k).data.length}</Size><LastModified>2026-12-09T00:00:00.000Z</LastModified></Contents>`).join("")}<IsTruncated>false</IsTruncated></ListBucketResult>`, { status: 200 });
+    }
+    if (m === "PUT") { r2.set(key, { data: Buffer.from(opts.body), type: (opts.headers || {})["content-type"] || "application/octet-stream" }); return new Response("", { status: 200 }); }
+    const o = r2.get(key);
+    if (m === "DELETE") { r2.delete(key); return new Response(null, { status: 204 }); }
+    if (!o) return new Response(m === "HEAD" ? null : "<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
+    if (m === "HEAD") return new Response(null, { status: 200, headers: { "content-length": String(o.data.length), "content-type": o.type } });
+    return new Response(o.data, { status: 200, headers: { "content-type": o.type } });
   }
   function geminiFake(body) {
     globalThis.__LAST_AI_SYSTEM__ = JSON.stringify(body.systemInstruction || body.system_instruction || '');

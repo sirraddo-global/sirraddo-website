@@ -71,6 +71,8 @@ export async function testKey(name, v, env = process.env) {
       }
       case "LEAD_EMAIL_FROM": case "LEAD_EMAIL_TO": return /@/.test(v) ? yes((v.match(/[^<\s]+@[^>\s]+/) || [v])[0]) : no("should contain an email address");
       case "CRON_SECRET": case "STORE_KEYS_SECRET": return v.length >= 16 ? yes("set") : no("needs 16+ characters");
+      case "R2_ACCOUNT_ID": if (!/^[0-9a-f]{32}$/.test(v)) return no("should be 32 letters/numbers (R2 → Overview → Account ID)"); // falls through to the bucket test
+      case "R2_ACCESS_KEY_ID": case "R2_SECRET_ACCESS_KEY": case "R2_BUCKET": { const { r2Test } = await import("./r2.mjs"); return r2Test(env); }
       default: return { ok: null, note: "set (not tested)" };
     }
   } catch (e) {

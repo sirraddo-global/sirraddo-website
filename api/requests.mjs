@@ -408,7 +408,7 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🩺 Server health, clean-up (you approve) and the 🧪 30-brief engine test (owner).
-    if (req.method === "POST" && /^(server_health|health_settings_save|cleanup_list|cleanup_delete|engine_test_run|engine_test_list|engine_test_get)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^(server_health|health_settings_save|cleanup_list|cleanup_delete|engine_test_run|engine_test_list|engine_test_get|r2_start|r2_free)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
       try {
         const a = b0.action;
@@ -417,6 +417,13 @@ export default async function handler(req, res) {
           if (a === "engine_test_run") return res.status(200).json({ started: await T.startRun(me.name || "Owner"), runs: await T.listRuns() });
           if (a === "engine_test_get") return res.status(200).json({ designs: await T.runDesigns(b0.id) });
           return res.status(200).json({ runs: await T.listRuns(), briefs: T.BRIEFS.length });
+        }
+        if (a === "r2_start" || a === "r2_free") {
+          const M = await import("./_lib/r2move.mjs");
+          const sec = await import("./_lib/security.mjs");
+          if (a === "r2_start") { const st = await M.startMove(me.name || "Owner"); await sec.activity(me, "settings", "Started moving files to Cloudflare R2", { ip }).catch(() => {}); return res.status(200).json({ r2: st }); }
+          const out = await M.freeDisk(); await sec.activity(me, "settings", `Freed the disk after the R2 move (${out.deleted} files)`, { ip }).catch(() => {});
+          return res.status(200).json({ freed: out, r2: await M.moveStatus() });
         }
         const HL = await import("./_lib/health.mjs");
         if (a === "health_settings_save") await HL.saveHealthSettings(b0.settings || {});

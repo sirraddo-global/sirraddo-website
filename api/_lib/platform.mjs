@@ -21,7 +21,34 @@ const filesDir = () => (process.env.FILES_DIR || "").replace(/\/$/, "");
 export const filesEnabled = () => Boolean(globalThis.__TEST_BLOB__ || onNetlify() || filesDir());
 
 // One small interface over both: put / get / list / delete by key ("chats/2026-11/photo-ab12.jpg").
+// ☁️ R2 on: new files go to Cloudflare R2; reading tries R2 first, then this server's disk (files not moved yet);
+// deleting removes both copies; listing joins both. Switched on in Settings → Server health ("Start using R2").
+let r2State = { at: 0, on: false };
+export async function r2On() {
+  if (Date.now() - r2State.at < 20000) return r2State.on;
+  let on = false;
+  try { const { r2Configured } = await import("./r2.mjs"); if (r2Configured() && filesDir()) { const { getMeta } = await import("./store.mjs"); on = (await getMeta(["files_r2"])).files_r2 === "on"; } } catch { on = false; }
+  r2State = { at: Date.now(), on };
+  return on;
+}
+export const resetR2State = () => { r2State = { at: 0, on: false }; };
 async function storage() {
+  const disk = await diskStorage();
+  if (disk && (await r2On())) {
+    const R = await import("./r2.mjs");
+    return {
+      async put(key, body, type) { await R.r2Put(key, Buffer.isBuffer(body) ? body : Buffer.from(body instanceof ArrayBuffer ? body : await new Response(body).arrayBuffer()), type || "application/octet-stream"); },
+      async get(key) { const r = await R.r2Get(key).catch(() => null); return r || disk.get(key); },
+      async list(prefix) { const a = (await R.r2List(prefix.replace(/\/$/, "") + "/").catch(() => [])).map((x) => x.key); const b = await disk.list(prefix).catch(() => []); return [...new Set([...a, ...b])]; },
+      dirs: (prefix) => disk.dirs(prefix),
+      async del(key) { await R.r2Delete(key).catch(() => {}); await disk.del(key); },
+    };
+  }
+  return disk;
+}
+/** The stored-files backend itself (disk, Netlify Blobs, or R2 + disk): for the R2 move and its tests. */
+export const storageBackend = () => storage();
+async function diskStorage() {
   if (filesDir()) {
     const fs = await import("node:fs/promises");
     const { join, dirname } = await import("node:path");

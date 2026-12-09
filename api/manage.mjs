@@ -87,7 +87,8 @@ function form(r, token, note) {
 <div><div class="n">${esc(p.name)}</div>${p.category ? `<div class="cat">${esc(p.category)}</div>` : ""}</div>
 <input type="text" inputmode="decimal" name="price_${p.i}" value="${esc(p.price || "")}" aria-label="Price of ${esc(p.name)}" placeholder="Price">
 <label class="st">In stock <input type="text" inputmode="numeric" pattern="[0-9]*" name="stock_${p.i}" value="${esc(String(p.stock ?? ""))}" aria-label="How many ${esc(p.name)} in stock" placeholder="not counted"></label>
-<label class="so"><input type="checkbox" name="sold_${p.i}"${p.soldout ? " checked" : ""} onchange="this.closest('.p').classList.toggle('is-sold',this.checked)"> Sold out</label></div>`).join("");
+<label class="so"><input type="checkbox" name="sold_${p.i}"${p.soldout ? " checked" : ""} onchange="this.closest('.p').classList.toggle('is-sold',this.checked)"> Sold out</label>
+<label class="so"><input type="checkbox" name="hide_${p.i}"${p.hidden ? " checked" : ""}> Hide from my website</label></div>`).join("");
   return `<div class="c"><h1>${esc(manageTitle(r))}</h1><p>${esc(b.business_name || r.business || r.name)}${r.website_url ? ` · <a href="${esc(r.website_url)}">${esc(r.website_url.replace(/^https?:\/\//, ""))}</a>` : ""}</p>
 <p class="m">${r.interest === "Online Store" ? "Change prices, set how many you have in stock (online orders take it down; at 0 it shows Sold out), mark items sold out, update" : isFuelBusiness(b) ? "Update today's pump prices and stock, and" : "Update"} your hours and numbers, slogan and notice, and choose which customer reviews show. Tap <b>Save changes</b> at the bottom: your website updates within a minute. For new ${r.interest === "Online Store" ? "products, " : ""}photos or text, use your "Request a change" link.</p>${note || ""}</div>
 <form method="post" action="/manage?t=${esc(token)}">
@@ -119,17 +120,18 @@ function menuCard(r) {
 <label class="ck"><input type="checkbox" name="show_prices" value="1"${b.show_prices !== false ? " checked" : ""}> Show prices on my menu</label>
 <p style="font-weight:700;margin:14px 0 4px">How my menu looks</p><div class="lay" role="radiogroup" aria-label="Menu layout">${Object.entries(LAYOUTS).map(([k, t]) => `<label><input type="radio" name="menu_layout" value="${k}"${layoutOf(b.menu_layout) === k ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
 <p class="m">Photos are optional. Items without a photo show a simple placeholder in your colours (Photo cards show them as a plain list). <b>Only add photos you took or have permission to use, and if people are in a photo, make sure they're happy to be on your website.</b></p>
-${items.map((s) => `<div class="mi${s.sold_out ? " is-sold" : ""}"><div class="n">${esc(s.name)}</div>
+${items.map((s) => `<div class="mi${s.sold_out ? " is-sold" : ""}${s.hidden ? " is-hidden" : ""}"><div class="n">${esc(s.name)}</div>
 <div class="mi-g"><input type="text" name="sv_price_${s.i}" value="${esc(s.price || "")}" placeholder="Price (optional)" aria-label="Price of ${esc(s.name)}"><select name="sv_note_${s.i}" aria-label="Price note for ${esc(s.name)}">${notes(s.price_note)}</select></div>
 ${photoBox(s, (r.menuSuggest || {})[s.i])}
 <input type="text" name="sv_details_${s.i}" maxlength="160" value="${esc(s.details || "")}" placeholder="Short description (optional)" aria-label="Description of ${esc(s.name)}">
-<div class="mi-g"><label class="ck"><input type="checkbox" name="sv_sold_${s.i}" value="1"${s.sold_out ? " checked" : ""} onchange="this.closest('.mi').classList.toggle('is-sold',this.checked)"> Sold out</label><label class="ck"><input type="checkbox" name="sv_ask_${s.i}" value="1"${s.ask_price ? " checked" : ""}> “Ask for price” when empty</label></div></div>`).join("")}
+<div class="mi-g"><label class="ck"><input type="checkbox" name="sv_sold_${s.i}" value="1"${s.sold_out ? " checked" : ""} onchange="this.closest('.mi').classList.toggle('is-sold',this.checked)"> Sold out</label><label class="ck"><input type="checkbox" name="sv_ask_${s.i}" value="1"${s.ask_price ? " checked" : ""}> “Ask for price” when empty</label></div>
+<label class="ck"><input type="checkbox" name="sv_hide_${s.i}" value="1"${s.hidden ? " checked" : ""} onchange="this.closest('.mi').classList.toggle('is-hidden',this.checked)"> Hide from my website (you can show it again any time)</label></div>`).join("")}
 <input type="hidden" name="sv_on" value="1">
 <script>document.querySelectorAll('.mp input[type=file]').forEach(function(f){f.addEventListener('change',function(){var x=f.files[0],box=f.closest('.mp'),st=box.querySelector('.mp-st');if(!x)return;
 if(!/^image\\/(jpeg|png|webp)$/.test(x.type)){st.textContent='Please choose a photo (JPG, PNG or WebP).';f.value='';return}if(x.size>${MAX_PHOTO_BYTES}){st.textContent='That photo is too big (max 8 MB).';f.value='';return}
 st.textContent='Uploading\u2026';fetch(location.pathname+location.search+'&photo='+box.getAttribute('data-i'),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:x}).then(function(r){return r.json()}).then(function(j){if(j.error){st.textContent=j.error;return}
 var im=box.querySelector('img');if(!im){im=document.createElement('img');im.alt='';box.insertBefore(im,box.firstChild)}im.src=j.thumb;st.textContent='Photo added \u2713 Tap Save changes to update your website.';var pv=document.querySelector('form');pv&&pv.dispatchEvent(new Event('change'))}).catch(function(){st.textContent='Upload failed. Please try again.'});f.value=''})})</script>
-<style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}.lay{display:grid;gap:6px}.lay label{display:flex;gap:10px;align-items:center;margin:0;border:2px solid #E1E6EF;border-radius:10px;padding:10px 12px;font-weight:600;min-height:44px}.lay label:has(input:checked){border-color:#13254F;background:#EEF2FA}.lay input{width:20px;height:20px}
+<style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi.is-hidden{opacity:.55}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}.lay{display:grid;gap:6px}.lay label{display:flex;gap:10px;align-items:center;margin:0;border:2px solid #E1E6EF;border-radius:10px;padding:10px 12px;font-weight:600;min-height:44px}.lay label:has(input:checked){border-color:#13254F;background:#EEF2FA}.lay input{width:20px;height:20px}
 .mp{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;align-items:center;margin:6px 0}.mp img{width:64px;height:64px;object-fit:cover;border-radius:10px;grid-row:span 3}.mp .up{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed #94A3B8;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;margin:0;min-height:44px;width:max-content}.mp .up input{position:absolute;width:1px;height:1px;opacity:0}.mp-st{font-size:.85rem;color:#4A5568;margin:0}.mp .ck{margin:0}.mp .sg{grid-column:1/-1;display:flex;gap:10px;align-items:center;background:#FFF8E6;border-radius:10px;padding:8px}.mp .sg img{grid-row:auto;width:48px;height:48px}@media(max-width:420px){.mi-g{grid-template-columns:1fr}}</style></div>`;
 }
 // ＋ Add a new product: sent to SIRRADDO (not live by itself). We confirm the cost, they pay, we add it.
@@ -236,7 +238,7 @@ function formExtras(body, b) {
     out.layout = body.menu_layout;
     out.usePhotos = {}; out.removePhotos = [];
     (b.services || []).forEach((s, i) => { if (body[`sv_use_${i}`]) out.usePhotos[i] = String(body[`sv_use_${i}`]); if (body[`sv_rmph_${i}`] === "1") out.removePhotos.push(i); });
-    (b.services || []).forEach((s, i) => { if (s?.name) out.services[i] = { price: body[`sv_price_${i}`] ?? "", note: body[`sv_note_${i}`] ?? "", details: body[`sv_details_${i}`] ?? "", sold: body[`sv_sold_${i}`] === "1", ask: body[`sv_ask_${i}`] === "1" }; });
+    (b.services || []).forEach((s, i) => { if (s?.name) out.services[i] = { price: body[`sv_price_${i}`] ?? "", note: body[`sv_note_${i}`] ?? "", details: body[`sv_details_${i}`] ?? "", sold: body[`sv_sold_${i}`] === "1", ask: body[`sv_ask_${i}`] === "1", hide: body[`sv_hide_${i}`] === "1" }; });
   }
   return out;
 }
@@ -316,7 +318,7 @@ export default async function handler(req, res) {
       if ((m = k.match(/^price_(\d{1,3})$/))) (products[m[1]] ||= {}).price = v;
       if ((m = k.match(/^stock_(\d{1,3})$/))) (products[m[1]] ||= {}).stock = v;
     }
-    for (const p of (r.brief?.products || []).map((p, i) => ({ ...p, i }))) (products[p.i] ||= {}).soldout = body[`sold_${p.i}`] === "on";
+    for (const p of (r.brief?.products || []).map((p, i) => ({ ...p, i }))) { (products[p.i] ||= {}).soldout = body[`sold_${p.i}`] === "on"; products[p.i].hidden = body[`hide_${p.i}`] === "on"; }
     const fuel = isFuelBusiness(r.brief || {}) ? Object.fromEntries(FUEL.map((f) => [f.k, { price: body[`fuel_price_${f.k}`], status: body[`fuel_status_${f.k}`] }])) : null;
     const extra = formExtras(body, r.brief || {});
     if (new URL(req.url, "http://x").searchParams.get("preview") === "1") return previewPage(res, r, extra, ip);

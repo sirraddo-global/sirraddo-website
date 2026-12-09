@@ -42,6 +42,7 @@ test("the Get in touch section: every detail on its own line with a tap action; 
   // Footer: the same block, no dots between different details; share, © and credit each on their own line.
   const foot = html.match(/<footer>[\s\S]*?<\/footer>/)[0];
   assert.match(foot, /class="ci ci--foot"/); assert.match(foot, /href="tel:09118061193"/); assert.match(foot, /@kassytreatsmore/);
+  assert.match(foot, /ci-hours/); assert.match(foot, /Mon–Sat 8am–7pm/); assert.match(foot, /class="ci-l ci-whatsapp"/, "WhatsApp and opening hours are in the footer too");
   assert.doesNotMatch(foot.replace(/<[^>]+>/g, "\n"), /\d{11}\s*·|·\s*\S+@\S+/, "no · between details");
   assert.match(foot, /<span class="credit">Website by <a[^>]*>SIRRADDO<\/a><\/span>/);
   assert.match(foot, /© \d{4} KASSYtreats&amp;more/);

@@ -39,7 +39,10 @@ test("menu site: request → nothing live → fee + pay link → paid by Paystac
   assert.equal((await brief(id)).brief.services.length, 1, "nothing goes live by itself");
   assert.match((await h.call("GET", path)).text, /Chocolate cake<\/b><br><small>Waiting for SIRRADDO/);
 
+  assert.equal((await h.action({ action: "preq_fee", fee: "abc" })).status, 400);
+  assert.equal((await h.action({ action: "preq_fee", fee: "1500" })).json.defaultFee, 1500, "your standard fee is saved");
   let list = (await h.action({ action: "preq_list" })).json;
+  assert.equal(list.defaultFee, 1500);
   const pr = list.requests.find((x) => x.request_id === id);
   assert.equal(pr.status, "new"); assert.equal(pr.photos.length, 1); assert.ok(list.counts.new >= 1);
   const q = (await h.action({ action: "preq_quote", id: pr.id, fee: 1000, note: "Includes the photo edit." })).json;

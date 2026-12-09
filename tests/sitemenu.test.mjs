@@ -90,3 +90,36 @@ test("Manage link: phones (up to 3), email, address, socials and menu; checked b
   const site = buildSiteModel({ ...(await h.row(id)), brief: b2, brief_files: {} });
   assert.deepEqual(site.socialLinks, []); assert.ok(site.services.every((s) => !s.priceText)); assert.equal(site.email, "hello@kassytreats.ng");
 });
+
+test("other businesses get the WhatsApp basket on their service cards; hidden items never show", async () => {
+  const row = { id: 12, interest: "Business website", name: "Tola", business: "Tola Hair", contact: "08000000000", created_at: "2026-12-01", brief_files: {}, hosting: {},
+    brief: { business_name: "Tola Hair Studio", description: "Hair salon in Ibadan for braids and wigs", gbp_category: "Hair salon", phone: "08000000000", whatsapp: "08000000000",
+      services: [{ name: "Knotless braids", price: "15000" }, { name: "Wig install", sold_out: true }, { name: "Old service", hidden: true }] },
+    draft_md: "# Website text\n## Page: Home\n### Hero\n**Heading:** Hair\nBraids.\n## Page: Services\n### Services\nWhat we do.\n" };
+  const site = buildSiteModel(row);
+  assert.deepEqual(site.services.map((s) => s.name), ["Knotless braids", "Wig install"], "hidden items are left out");
+  const html = renderPage(site, "services", { mode: "export", link: (s) => s + ".html" });
+  assert.match(html, /class="wa-add mq-add"[^>]*data-l="Knotless braids \(₦15,000\)"[^>]*>\+ Add to my WhatsApp request</);
+  assert.match(html, /I'm%20interested%20in%3A%20Knotless%20braids/);
+  assert.match(html, /class="wa-add mq-askwa"[^>]*>Ask on WhatsApp</);
+  assert.match(html, /class="mq-bag" hidden role="region" aria-label="Your request"/); assert.match(html, />Send on WhatsApp</);
+  assert.doesNotMatch(html, /Old service/);
+  assert.equal((html.match(/class="mq-bag"/g) || []).length, 1); assert.match(html, /if\(window.__mqB\)return;/, "two lists on one page never count twice");
+  const { isSoldOut } = await import("../api/_lib/shop.mjs");
+  assert.equal(isSoldOut({ name: "x", hidden: true }), true, "a hidden product can't be ordered");
+  assert.ok(!buildSiteModel({ ...row, brief: { ...row.brief, products: [{ name: "A", price: "1" }, { name: "B", price: "2", hidden: true }] } }).products.some((p) => p.name === "B"));
+});
+
+test("Manage link: hide a menu item or product and show it again", async () => {
+  const id = (await h.action({ action: "create", name: "Kassy", contact: "08108383146", interest: "Business website", email: "kassy@gmail.com" })).json.id;
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb WHERE id = $2`, [JSON.stringify({ business_name: "Kassy Treats", gbp_category: "Bakery", phone: "08108383146", services: [{ name: "Meatpie" }, { name: "Zobo" }] }), id]);
+  const path = "/manage?" + (await h.action({ action: "manage_link", id })).json.url.split("?")[1];
+  const post = (extra) => fetch(h.base + path, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ sv_on: "1", show_prices: "1", ...extra }) }).then((r) => r.text());
+  assert.match(await post({ sv_hide_1: "1" }), /Saved ✓/);
+  let b = (await h.sql(`SELECT brief FROM customer_requests WHERE id = $1`, [id]))[0].brief;
+  assert.equal(b.services[1].hidden, true); assert.equal(b.services[1].name, "Zobo", "kept, only hidden");
+  assert.match((await h.call("GET", path)).text, /name="sv_hide_1" value="1" checked/);
+  assert.match(await post({}), /Saved ✓/);
+  b = (await h.sql(`SELECT brief FROM customer_requests WHERE id = $1`, [id]))[0].brief;
+  assert.equal(b.services[1].hidden, undefined);
+});

@@ -25,7 +25,7 @@ export function formatPrice(price, note = "") {
 
 // Adds to each item: priceText (what shows, "" when hidden/empty), amount (a single number for the basket total, or null), soldOut.
 export function menuItems(services, showPrices = true) {
-  return (services || []).filter((s) => s && String(s.name || "").trim()).map((s) => {
+  return (services || []).filter((s) => s && String(s.name || "").trim() && !s.hidden).map((s) => {
     const priceText = showPrices ? formatPrice(s.price, s.price_note) : "";
     const single = showPrices && s.price_note !== "from" && s.price_note !== "size" && !/^from\b|–|-|\bto\b/i.test(String(s.price || "").trim()) ? num(s.price) : null;
     return { ...s, name: String(s.name).trim(), priceText, askPrice: !priceText && Boolean(s.ask_price), amount: single, soldOut: Boolean(s.sold_out) };

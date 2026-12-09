@@ -7,6 +7,7 @@
 import { LAYOUT_FONTS } from "../layout-ai.mjs";
 import { wrap, textWidth, linesHeight } from "./text.mjs";
 import { readContent, PHONE_RE } from "./content.mjs";
+import { licensedFonts } from "./rights.mjs";
 
 export const CHECKS = [
   { key: "fits", label: "Text fits (nothing cut off or overflowing)", severity: "must" },
@@ -196,8 +197,9 @@ export function checkDesign(ctx) {
   if (textArea > W * H * 0.42 || texts.length > (pxPerMm && ctx.size !== "card" ? 22 : 16)) add("crowded", null, `Words cover ${r0((textArea / (W * H)) * 100)}% of the page (${texts.length} text boxes): it looks crowded.`, "Make the design calmer: keep one headline, one offer and one contact line, make the details smaller and leave more empty space. Don't change prices, phone numbers, names or dates.");
   // 11) Limits: fonts and colours
   const fonts = [...new Set(texts.map((t) => t.font))];
-  const bad = fonts.filter((f) => !LAYOUT_FONTS[f]);
-  if (bad.length) { items.limits.severity = "must"; add("limits", null, `Font${bad.length > 1 ? "s" : ""} not on our commercial-safe list: ${bad.join(", ")}.`, `Change every text in ${bad.join(", ")} to Poppins (or another font from our list). Don't change the words.`); }
+  const okFonts = licensedFonts();
+  const bad = fonts.filter((f) => !LAYOUT_FONTS[f] || !okFonts.has(f));
+  if (bad.length) { items.limits.severity = "must"; add("limits", null, `Font${bad.length > 1 ? "s" : ""} with no licence on our record (commercial-safe list): ${bad.join(", ")}.`, `Change every text in ${bad.join(", ")} to Poppins (or another font from our list). Don't change the words.`); }
   if (fonts.length > 2) add("limits", null, `${fonts.length} fonts are used (${fonts.join(", ")}); 2 at most looks professional.`, `Use only 2 fonts: ${fonts[0]} for headlines and ${fonts[1]} for everything else. Don't change the words.`);
   const cols = new Set([background, ...texts.map((t) => t.color), ...parts.filter((p) => p.type !== "text" && !p.photo && !p.logo && (p.opacity ?? 1) >= 0.6 && p.name !== "Pattern").map((p) => p.fill)].filter((c) => HEX.test(c || "")).map((c) => c.toUpperCase()).filter((c) => c !== "#FFFFFF" && c !== "#111111" && c !== "#000000"));
   if (cols.size > (ctx.maxColours || 5)) add("limits", null, `${cols.size} different colours are used; ${ctx.maxColours || 5} at most keeps it clean.`, `Use at most ${ctx.maxColours || 5} colours: keep ${[...cols].slice(0, 3).join(", ")} and change the others to one of these. Don't change the words.`);

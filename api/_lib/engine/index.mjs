@@ -14,6 +14,8 @@ import { LOGO_STRUCTURES, MARKS, composeLogo } from "./logos.mjs";
 import { usableLooks, engineSettings, getLooks } from "./looks.mjs";
 import { floors } from "./text.mjs";
 import { checkDesign, partsFromEditor, minSizes } from "./checks.mjs";
+import { licensedFonts } from "./rights.mjs";
+import { cleanLook } from "./looks.mjs";
 
 export const CATEGORIES = {
   flyer: { label: "Flyer", sizes: ["a4", "a5", "post", "square"], kind: "flyer" },
@@ -111,7 +113,14 @@ export async function buildPool(brief = {}, opts = {}) {
   if (!content.headline && !content.business) throw Object.assign(new Error("Type the words for the design (or at least the business name) first."), { status: 400 });
   const text = [brief.what, brief.business, brief.words, brief.style, brief.occasion].join(" ").toLowerCase();
   const occ = occasionOf(text), type = businessTypeOf(text);
-  const { looks: usable, draftsUsed } = await usableLooks();
+  let { looks: usable, draftsUsed } = await usableLooks();
+  // The rights record: a font pairing with a font that has no licence on record is never used.
+  const okFonts = licensedFonts();
+  usable = usable.map((L) => ({ ...L, fonts: L.fonts.filter((f) => okFonts.has(f.head) && okFonts.has(f.body)) })).filter((L) => L.fonts.length);
+  // The customer's reference design: a look made from its style NOTES only (never the picture), used for every option.
+  let refLook = null;
+  if (opts.testLook) { const tl = (await getLooks()).find((L) => L.key === opts.testLook); if (tl) { refLook = { ...tl, fonts: tl.fonts.filter((f) => okFonts.has(f.head) && okFonts.has(f.body)) }; if (!refLook.fonts.length) refLook = null; } }
+  if (opts.styleNotes && !refLook) { const { lookFromNotes } = await import("./inspiration.mjs"); try { refLook = cleanLook({ ...lookFromNotes(opts.styleNotes, { key: "their-reference", name: "Their reference (style only)" }), status: "draft" }); refLook.fonts = refLook.fonts.filter((f) => okFonts.has(f.head) && okFonts.has(f.body)); if (!refLook.fonts.length) refLook = null; } catch { refLook = null; } }
   if (!usable.length) throw Object.assign(new Error("No looks are available: approve some in Admin → Settings → Design engine."), { status: 409 });
   const photos = (opts.photos || []).filter(Boolean), logo = opts.logo || null;
   const brandPal = brandPalette(brief.colours);
@@ -136,7 +145,7 @@ export async function buildPool(brief = {}, opts = {}) {
   // Up to 3 rounds of replacements: then we show what passed and say so.
   for (let i = 0; i < structs.length && out.length < count && tried < count * 4; i++) {
     const st = structs[i];
-    const brandLook = opts.brand?.look ? usable.find((L) => L.key === opts.brand.look) : null;
+    const brandLook = refLook || (opts.brand?.look ? usable.find((L) => L.key === opts.brand.look) || null : null);
     let L = brandLook || top[out.length % top.length];
     // The variety guard: if recent customers in this business type got this layout with this look, try another look.
     if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
@@ -160,6 +169,7 @@ export async function buildPool(brief = {}, opts = {}) {
     (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
       id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
       lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data,
+      reference: Boolean(refLook && opts.styleNotes),
       checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },
     });
   }

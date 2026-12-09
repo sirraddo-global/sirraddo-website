@@ -386,6 +386,22 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🖼 Picture matching on design orders: view, choose, re-label, re-run (build); limits (owner).
+    if (req.method === "POST" && /^pic_(view|choose|label|rerun|settings|settings_save)$/.test(String(b0.action || ""))) {
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      const P = await import("./_lib/pictures.mjs");
+      try {
+        if (b0.action === "pic_settings") return res.status(200).json({ settings: await P.picSettings(), usage: await P.usage() });
+        if (b0.action === "pic_settings_save") { if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ settings: await P.savePicSettings(b0.settings || {}), usage: await P.usage() }); }
+        if (!(me.role === "owner" || can(me, "build"))) return res.status(403).json({ error: NOT_ALLOWED });
+        if (me.role === "staff" && me.assignedOnly && !(await (await import("./_lib/team.mjs")).allowedOn(me, Number(b0.id)))) return res.status(403).json({ error: "This order isn't assigned to you." });
+        if (b0.action === "pic_rerun") await P.runMatching(Number(b0.id));
+        if (b0.action === "pic_choose") await P.choosePicture(b0.id, b0.i, String(b0.url || ""), { remember: Boolean(b0.remember), by: me.name || "admin" });
+        if (b0.action === "pic_label") { const r1 = await getRequest(Number(b0.id)); if (!r1 || !P.orderPictures(r1).some((x) => x.url === b0.url)) return res.status(400).json({ error: "That picture isn't on this order." }); await P.setLabel(b0.url, b0.label, r1.id); await P.runMatching(r1.id, { label: false }); }
+        if (b0.action === "pic_view" && !(await getRequest(Number(b0.id)))?.desk?.pictures && P.orderPictures(await getRequest(Number(b0.id))).length) await P.runMatching(Number(b0.id), { label: false });
+        return res.status(200).json({ ...(await P.pictureView(b0.id)), labels: P.LABELS });
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🎫 Support tickets (customers permission) and the FAQ (owner).
     if (req.method === "POST" && /^(tk_(list|reply|status)|faq_(get|save|reset|add))$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });

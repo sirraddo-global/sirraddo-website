@@ -117,6 +117,23 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   const noteConsent = async (ref, form) => { const id = Number(String(ref || "").replace(/\D/g, "")); if (id) await (await import("./_lib/policies.mjs")).recordConsent({ form, requestId: id, contact: body.contact || body.phone || body.email, consent: body.consent }); };
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  // 🖼 "Which picture should we use?" from the customer's private order link.
+  if (body.action === "pic_options" || body.action === "pic_pick") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip, "pic", 40)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    const row = await getByDocToken(String(body.t || "").slice(0, 100)).catch(() => null);
+    if (!row) return res.status(404).json({ error: "This link is not valid." });
+    const P = await import("./_lib/pictures.mjs");
+    try {
+      if (body.action === "pic_pick") {
+        await P.choosePicture(row.id, body.i, String(body.url || ""), { remember: Boolean(body.remember), by: "customer" });
+        const { addHistory } = await import("./_lib/desk.mjs");
+        await addHistory(row.id, { what: "note", by: "Customer", text: `Chose the main picture for design ${Number(body.i) + 1}.` }).catch(() => {});
+      }
+      const v = await P.pictureView(row.id);
+      return res.status(200).json({ pictures: v.pictures.filter((p) => !["logo", "screenshot", "document"].includes(p.label)).map(({ url, label }) => ({ url, label: label || "" })), designs: v.designs.map(({ i, title, topic, url, manual, what }) => ({ i, title, topic, url, manual, what })), ask: v.ask });
+    } catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+  }
   // 🎫 Support tickets from the customer's private order link (rate-limited).
   if (/^ticket_(list|open|reply)$/.test(String(body.action || ""))) {
     const { limited } = await import("./_lib/desk-links.mjs");
@@ -256,6 +273,8 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       const { setDesk } = await import("./_lib/desk.mjs");
       await setDesk(saved.id, { lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });
       row = await getRequest(saved.id);
+      // 🖼 Label the pictures once and match one to each design (in the background; the customer doesn't wait).
+      if (order.svc.design && (order.files || []).length) import("./_lib/pictures.mjs").then((P) => P.runMatching(saved.id)).catch((e) => console.error("picture matching failed", e?.message));
     }
     if (row && !order.svc.quote && row.quote_amount == null && !(row.payments || []).length) {
       const price = order.total;

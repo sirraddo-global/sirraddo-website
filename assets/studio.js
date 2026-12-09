@@ -27,6 +27,14 @@
   ];
   var COLOUR_WORDS = { red: '#B91C1C', maroon: '#7F1D1D', wine: '#5B1A2A', orange: '#C2410C', yellow: '#FACC15', gold: '#E8B230', green: '#15803D', lime: '#84CC16', teal: '#0F766E', blue: '#1D4ED8', 'sky': '#0EA5E9', navy: '#13254F', purple: '#6D28D9', violet: '#7C3AED', pink: '#DB2777', rose: '#E11D48', black: '#111111', brown: '#7C4A21', cream: '#F7EFDC', white: '#FFFFFF', grey: '#4B5563', gray: '#4B5563', silver: '#9CA3AF' };
 
+  // ---------- picture topics (same words as the server's picture matching) ----------
+  var TOPICS = { cake: /\b(cakes?|cupcakes?|bento|red velvet|frosting|icing)\b/i, chinchin: /\b(chin ?-?chin)\b/i, 'small chops': /\b(small ?chops|puff ?-?puff|samosa|spring rolls?)\b/i,
+    pastry: /\b(pastr(y|ies)|meat ?pies?|doughnuts?|donuts?|bread|cookies?|muffins?)\b/i, drink: /\b(drinks?|juices?|zobo|smoothies?|parfaits?|yog(h)?urt|cocktails?|mocktails?|wines?|coffee|milkshakes?)\b/i,
+    food: /\b(food|jollof|fried rice|rice|soups?|egusi|stew|suya|shawarma|pizza|burgers?|chicken|meals?|catering|menu)\b/i, clothing: /\b(cloth(es|ing)|fashion|dress(es)?|gowns?|ankara|shoes|bags?|fabrics?)\b/i,
+    'hair & beauty': /\b(hair|wigs?|braids?|salon|nails?|lashes|makeup|skin ?care|beauty)\b/i };
+  function topicIn(text) { var best = null, n = 0; Object.keys(TOPICS).forEach(function (k) { var m = String(text || '').match(new RegExp(TOPICS[k].source, 'gi')); if (m && m.length > n) { best = k; n = m.length; } }); return best; }
+  function matchPhoto(photos, names, text, used) { var t = topicIn(text); if (!t) return -1; for (var i = 0; i < names.length; i++) if (photos[i] && TOPICS[t].test(names[i] || '') && (used || []).indexOf(i) < 0) return i; for (var j = 0; j < names.length; j++) if (photos[j] && TOPICS[t].test(names[j] || '')) return j; return -1; }
+
   // ---------- helpers ----------
   function el(tag, attrs, kids) {
     var n = document.createElement(tag);
@@ -1683,6 +1691,10 @@
     }))).then(function (res) {
       var imgs = res.slice(1), logoI = urls.findIndex(function (p) { return /logo/i.test(p.name || ''); });
       var logo = logoI >= 0 ? imgs[logoI] : null, photos = imgs.filter(function (x, i) { return x && i !== logoI; });
+      var pnames = urls.filter(function (x, i) { return imgs[i] && i !== logoI; }).map(function (p) { return p.name || ''; });
+      // The main picture fits the words ("10% off cakes" → the cake photo), not just the first upload.
+      var mi = matchPhoto(photos, pnames, [o.words, (o.info || {}).sell].join(' '));
+      if (mi > 0) { photos = [photos[mi]].concat(photos.filter(function (x, i) { return i !== mi; })); pnames = [pnames[mi]].concat(pnames.filter(function (x, i) { return i !== mi; })); }
       var g = guess(o), mp = parseMenu(o), cd = parseCard(o), inf = o.info || {};
       var d = { business: o.business || g.business, headline: g.headline, details: g.details, offer: g.offer, contact: g.contact,
         photo: photos[0] || null, photos: photos, logo: logo, logoWide: logo ? logo.width / logo.height > 1.3 : false,
@@ -1698,13 +1710,14 @@
       if (mode === 'menu' && /^(from\s*)?\u20A6/i.test(d.offer || '')) d.offer = ''; d.contact = withPlace(d.contact, d.place); d.special = inf.sell || ''; d.services = (inf.sell || '').split(/,|\band\b/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4);
       var season = seasonOf(o.service), icon = o.icon || (/invit/i.test(o.service || '') ? 'heart' : iconsFor([o.business, o.words, inf.sell].join(' '))[0]);
       // Social media pack: each draft shows a different post from their list, so they see the set, not one post three times.
+      var postUsed = [];
       var posts = /social/i.test(o.service || '') ? String(o.words || '').split(/\s*(?:post\s*\d+\s*[:\-–.]|\n)\s*/i).map(function (x) { return x.replace(/[.\s]+$/, '').trim(); }).filter(function (x) { return x.length > 2; }) : [];
       return list.map(function (L, i) {
         var look = lookByName(looks[i]), t = custom || (i === 0 && pt) || (look.theme ? Object.assign({ name: look.name }, look.theme) : THEMES[0]);
         if (season && i > 0 && mode !== 'card') t = SEASONS[season].themes[(i - 1) % 2];
         if (o.theme) t = Object.assign({ name: look.name, light: '#F7F5F0' }, o.theme);
         var dd = d;
-        if (posts.length > 1 && mode === 'promo') { var pg = guess({ words: posts[i % posts.length], business: d.business, info: inf }); dd = Object.assign({}, d, { headline: pg.headline, details: pg.details, offer: pg.offer || '', photo: photos[i % Math.max(1, photos.length)] || null }); }
+        if (posts.length > 1 && mode === 'promo') { var pg = guess({ words: posts[i % posts.length], business: d.business, info: inf }); dd = Object.assign({}, d, { headline: pg.headline, details: pg.details, offer: pg.offer || '', photo: (function () { var k = matchPhoto(photos, pnames, posts[i % posts.length], postUsed); if (k < 0) k = i % Math.max(1, photos.length); postUsed.push(k); return photos[k] || null; })() }); }
         var sz = SIZES[o.size] || SIZES.post, W = width, H = mode === 'card' ? Math.round(width * (CARD.h * 2 + 90) / CARD.w) : Math.round(width * sz.h / sz.w);
         var big = 2, cv = document.createElement('canvas'); cv.width = W * big; cv.height = H * big;
         var c = cv.getContext('2d'), F = FONT, S = SERIF, Hd = HEAD;
@@ -2011,7 +2024,17 @@
     }
     var srcs = (o.photos || []).filter(function (p) { return !/\.pdf(\?|$)/i.test((p.name || '') + ' ' + (p.url || '')) && /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || '') || /^blob:/.test(p.url); });
     // A file called "logo…" is the logo; the rest are photos.
-    var logoGuess = srcs.findIndex(function (p) { return /logo/i.test(p.name || ''); });
+    var LBL = o.labels || {}; // saved picture labels (url → label) from picture matching
+    var logoGuess = srcs.findIndex(function (p) { return LBL[p.url] === 'logo'; });
+    if (logoGuess < 0) logoGuess = srcs.findIndex(function (p) { return /logo/i.test(p.name || '') && !LBL[p.url]; });
+    var PICKS = (o.picks || []).filter(function (d) { return d && d.url; });
+    // Without matching: the picture whose file name fits the words best, else the first that isn't a logo.
+    function bestGuess(imgs) {
+      var t = topicIn(o.words || '') || topicIn([o.business, (o.info || {}).sell].join(' '));
+      var hit = t ? srcs.findIndex(function (p, i) { return imgs[i] && i !== state.logoIdx && !notMain(i) && (LBL[p.url] === t || TOPICS[t].test(p.name || '')); }) : -1;
+      return hit >= 0 ? hit : imgs.findIndex(function (im, i) { return im && i !== state.logoIdx && !notMain(i); });
+    }
+    var notMain = function (i) { var l = srcs[i] && LBL[srcs[i].url]; return l === 'logo' || l === 'screenshot' || l === 'document'; };
 
     var wrap = el('div', { class: 'st-wrap', role: 'dialog', 'aria-label': 'Design studio' });
     var close = el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { document.body.removeChild(wrap); document.body.style.overflow = ''; } });
@@ -2609,7 +2632,9 @@
       el('small', { class: 'admin-hint', text: 'Change the words between downloads if each post needs its own message.' }),
     ]);
     function setOrder() {
-      var pool = state.photos.map(function (p, i) { return p && i !== state.logoIdx ? i : -1; }).filter(function (i) { return i >= 0; });
+      var pool = state.photos.map(function (p, i) { return p && i !== state.logoIdx && !notMain(i) ? i : -1; }).filter(function (i) { return i >= 0; });
+      // Picture matching chose one per post: use it (a manual choice in the order wins), else rotate from the main photo.
+      if (PICKS.length > 1 && !state.photoTouched) { var byPost = []; for (var m = 0; m < setN; m++) { var d = PICKS.filter(function (x) { return x.i === m; })[0], k = d ? srcs.findIndex(function (p) { return p.url === d.url; }) : -1; byPost.push(k >= 0 && state.photos[k] ? k : null); } if (byPost.some(function (x) { return x !== null; })) return byPost.map(function (x, n) { return x !== null ? x : pool[n % Math.max(1, pool.length)]; }); }
       if (!pool.length) pool = [null];
       var start = Math.max(0, pool.indexOf(state.photoIdx)), out = [];
       for (var n = 0; n < setN; n++) out.push(pool[(start + n) % pool.length]);
@@ -2796,7 +2821,9 @@
       return Promise.all(srcs.map(function (p) { return load(p.url); })).then(function (imgs) {
         state.raw = imgs;
         if (logoGuess >= 0 && imgs[logoGuess]) state.logoIdx = logoGuess;
-        state.photoIdx = imgs.findIndex(function (im, i) { return im && i !== state.logoIdx; });
+        // The main picture: the one matched to this design (labels + words), never just the first upload.
+        var picked = PICKS.length ? srcs.findIndex(function (p) { return p.url === PICKS[0].url; }) : -1;
+        state.photoIdx = picked >= 0 && imgs[picked] ? picked : bestGuess(imgs);
         if (state.photoIdx < 0) state.photoIdx = 0;
         process(); refreshSelects();
         var missing = imgs.filter(function (x) { return !x; }).length;
@@ -2809,7 +2836,7 @@
     Object.keys(mf).forEach(function (k) { mf[k].addEventListener('input', draw); });
     Object.keys(cf).forEach(function (k) { cf[k].addEventListener('input', draw); });
     sizeSel.addEventListener('change', function () { state.size = sizeSel.value; draw(); });
-    photoSel.addEventListener('change', function () { state.photoIdx = Number(photoSel.value); bgUndo.hidden = !(state.orig && state.orig[state.photoIdx]); bgMsg.textContent = ''; draw(); });
+    photoSel.addEventListener('change', function () { state.photoTouched = true; state.photoIdx = Number(photoSel.value); bgUndo.hidden = !(state.orig && state.orig[state.photoIdx]); bgMsg.textContent = ''; draw(); });
     logoSel.addEventListener('change', function () { state.logoIdx = Number(logoSel.value); refreshSelects(); draw(); });
     enh.addEventListener('change', function () { state.enhance = enh.checked; process(); draw(); });
     addPhotos.addEventListener('change', function () {

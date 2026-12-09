@@ -52,7 +52,7 @@ li strong{display:block;color:#13254F}li span{font-size:.9rem;color:#4A5568}li.t
 .share,.rv{border:1px solid #E1E6EF;border-radius:12px;padding:14px;margin-top:16px}.share input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit}
 .stars{display:flex;gap:6px;font-size:30px}.stars button{background:none;border:0;cursor:pointer;color:#C8D0DC;font-size:30px;padding:0}.stars button.on{color:#D9A21B}
 .rv textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;margin:8px 0}.promise{font-size:.88rem;color:#4A5568;border-top:1px solid #E1E6EF;margin-top:18px;padding-top:12px}
-#help textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;font-size:16px;margin:8px 0}#help input{font-size:16px;margin-top:6px}.tk{border-top:1px solid #E1E6EF;padding:8px 0}.tk summary{cursor:pointer;min-height:36px}.tk .msg{background:#F5F7FB;border-radius:10px;padding:8px 10px;margin:6px 0}.tk .msg.me{background:#FFF8E6}
+#help textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;font-size:16px;margin:8px 0}#help input{font-size:16px;margin-top:6px}.picg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.pic{padding:0;border:3px solid transparent;border-radius:10px;overflow:hidden;background:#EEF1F6;aspect-ratio:1;cursor:pointer}.pic.on{border-color:#D9A21B}.pic img{width:100%;height:100%;object-fit:cover;display:block}#pics label{display:flex;gap:8px;align-items:center;margin:4px 0 14px}#pics label input{width:22px;height:22px;flex:none}.tk{border-top:1px solid #E1E6EF;padding:8px 0}.tk summary{cursor:pointer;min-height:36px}.tk .msg{background:#F5F7FB;border-radius:10px;padding:8px 10px;margin:6px 0}.tk .msg.me{background:#FFF8E6}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head>
 <body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div><div class="sub">GLOBAL LIMITED</div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
@@ -90,6 +90,19 @@ document.getElementById('tkb').onclick=function(e){e.preventDefault();var tx=doc
 call({action:'ticket_open',subject:document.getElementById('tks').value,text:tx.value}).then(function(j){tx.value='';document.getElementById('tks').value='';m.textContent='✓ Sent. We usually reply within a working day.';draw(j.tickets);}).catch(function(er){m.textContent=er.message;});};})();</script>`;
 }
 
+// 🖼 "Which picture should we use for the cake flyer?" when our matching isn't sure (or two designs share one).
+function picBox(t) {
+  return `<div class="share" id="pics" hidden></div>
+<script>(function(){var T=${JSON.stringify(t)},box=document.getElementById('pics');
+function call(b){return fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({t:T},b))}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not save.');return j;});});}
+function draw(j){box.innerHTML='';var ask=j.designs.filter(function(d){return j.ask.indexOf(d.i)>=0;});if(!ask.length||!j.pictures.length){box.hidden=true;return;}box.hidden=false;
+ask.forEach(function(d){var h=document.createElement('b');h.textContent='Which picture should we use for '+(d.what||'this design')+'?';box.appendChild(h);
+var g=document.createElement('div');g.className='picg';j.pictures.forEach(function(p){var b=document.createElement('button');b.type='button';b.className='pic'+(p.url===d.url?' on':'');b.setAttribute('aria-label','Use this picture'+(p.label?' ('+p.label+')':''));
+var im=document.createElement('img');im.src=p.url;im.alt='';im.loading='lazy';b.appendChild(im);b.onclick=function(){b.disabled=true;call({action:'pic_pick',i:d.i,url:p.url,remember:!!(d.topic&&rm.checked)}).then(function(j2){draw(j2);var ok=document.createElement('p');ok.className='muted';ok.textContent='\u2713 Thank you, we will use that picture.';box.hidden=false;box.appendChild(ok);}).catch(function(e){alert(e.message);b.disabled=false;});};g.appendChild(b);});
+box.appendChild(g);var rm=document.createElement('input');rm.type='checkbox';var lb=document.createElement('label');lb.className='muted';lb.appendChild(rm);lb.appendChild(document.createTextNode(' Use it for every '+(d.topic||'similar')+' design in this order'));if(d.topic)box.appendChild(lb);});}
+call({action:'pic_options'}).then(draw).catch(function(){});})();</script>`;
+}
+
 export async function trackPage(req, res) {
   const t = String((req.query || {}).t || "").slice(0, 100);
   const row = t ? await getByDocToken(t).catch(() => null) : null;
@@ -125,6 +138,7 @@ ${(row.payments || []).length ? `<div class="share"><b>🎁 Share and save</b><p
 <input readonly value="https://www.sirraddo.com.ng/design?ref=${esc(ref)}" onclick="this.select()">
 <a class="btn btn2" href="https://wa.me/?text=${encodeURIComponent(`I get my flyers and designs from SIRRADDO. Use my link for ₦1,000 off your first design: https://www.sirraddo.com.ng/design?ref=${ref}`)}">Share on WhatsApp</a></div>` : ""}
 <a class="btn btn3" href="/design?again=${esc(t)}#order-title">🔁 Order again with the same details</a>
+${stage !== "done" && /^• .+: https?:/m.test(row.details || "") ? picBox(t) : ""}
 ${helpBox(t)}
 <p class="promise">⏱️ ${esc(ON_TIME_PROMISE)} Bookmark this page to check your order any time.</p>`);
 }

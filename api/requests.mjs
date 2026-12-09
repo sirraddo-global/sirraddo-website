@@ -958,7 +958,7 @@ export default async function handler(req, res) {
           if (body.ref_id && r) { const I = await import("./_lib/engine/inspiration.mjs"); styleNotes = (await I.listInspirations({ requestId: r.id })).find((x) => x.id === Number(body.ref_id))?.notes || null; }
           if (body.look_test) { const LK = await import("./_lib/engine/looks.mjs"); if (me.role !== "owner") throw new Bad("Only the owner tests looks."); if (!(await LK.getLooks()).some((L) => L.key === body.look_test)) throw new Bad("Unknown look"); }
           const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [], styleNotes, testLook: body.look_test ? String(body.look_test) : null,
-            brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0,
+            brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0, whole: body.whole === true,
             // 🔒 Brand lock: the logo the customer chose (our own stored see-through picture) goes on every design.
             photos: files.filter((f) => f !== logo).map((f) => f.url), logo: /^https?:\/\/\S{4,490}$/.test(String(body.logo_url || "")) ? String(body.logo_url) : logo ? logo.url : null });
           return res.status(200).json(pool);
@@ -1012,9 +1012,15 @@ export default async function handler(req, res) {
         } catch (e) { if (e.status === 404) return res.status(404).json({ error: "Not found" }); throw new Bad(e.message); }
       }
       // 🖌️ Free design editor: saved designs (optionally linked to an order) and the pictures used in them.
-      if (/^editor_(list|get|save|duplicate|delete|upload)$/.test(body.action || "")) {
+      if (/^editor_(list|get|save|duplicate|delete|upload|tpl_list|tpl_get|tpl_save|tpl_delete|tpl_thumb)$/.test(body.action || "")) {
         const ed = await import("./_lib/editor.mjs");
         try {
+          // ⭐ Your templates
+          if (body.action === "editor_tpl_list") return res.status(200).json({ templates: await ed.listTemplates(String(body.size || "")) });
+          if (body.action === "editor_tpl_get") { const t = await ed.getTemplate(body.template_id); if (!t) return res.status(404).json({ error: "That template no longer exists." }); return res.status(200).json({ template: t }); }
+          if (body.action === "editor_tpl_save") { const t = await ed.saveTemplate(body.template || {}, me.name || "Owner"); await logStaff(me, "Saved a design template", null); return res.status(200).json({ template: t }); }
+          if (body.action === "editor_tpl_thumb") { await ed.setTemplateThumb(body.template_id, body.thumb); return res.status(200).json({ ok: true }); }
+          if (body.action === "editor_tpl_delete") { await ed.deleteTemplate(body.template_id); return res.status(200).json({ ok: true }); }
           if (body.action === "editor_list") return res.status(200).json({ designs: await ed.listDesigns({ requestId: Number(body.id) || null }), sizes: ed.EDITOR_SIZES });
           if (body.action === "editor_get") { const d = await ed.getDesign(body.design_id); if (!d) return res.status(404).json({ error: "That design no longer exists." }); return res.status(200).json({ design: d }); }
           if (body.action === "editor_upload") return res.status(200).json(await ed.uploadEditorFile(body));

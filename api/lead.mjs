@@ -78,6 +78,8 @@ export default async function handler(req, res) {
   try {
     saved = await saveRequest(r);
     if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); }
+    // Consent: the privacy notice they saw and the separate marketing opt-in (never ticked for them).
+    if (saved) await (await import("./_lib/policies.mjs")).recordConsent({ form: `lead:${str(body.source, 20) || "form"}`, requestId: saved.id, contact: r.contact, consent: body.consent });
   } catch (err) {
     console.error("lead save failed", err);
   }

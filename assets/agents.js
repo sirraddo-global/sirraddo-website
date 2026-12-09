@@ -62,7 +62,7 @@
   $('#apply').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = e.target, msg = $('.ag-msg', f), btn = $('button[type=submit]', f);
-    var v = { action: 'apply', name: f.name.value, phone: f.phone.value, email: f.email.value, city: f.city.value, pitch: f.pitch.value, password: f.password.value, agree: f.agree.checked, by: by };
+    var v = { consent: window.SirConsent ? window.SirConsent.value(f) : null, action: 'apply', name: f.name.value, phone: f.phone.value, email: f.email.value, city: f.city.value, pitch: f.pitch.value, password: f.password.value, agree: f.agree.checked, by: by };
     if (v.name.trim().length < 3) { msg.textContent = 'Please enter your full name.'; f.name.focus(); return; }
     if (v.phone.replace(/\D/g, '').length < 10) { msg.textContent = 'Please enter your WhatsApp number, e.g. 08031234567.'; f.phone.focus(); return; }
     if (v.password.length < 8) { msg.textContent = 'Choose a password of at least 8 characters.'; f.password.focus(); return; }

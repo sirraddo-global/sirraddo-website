@@ -103,7 +103,9 @@ export async function unsubscribe(token) {
 export async function audience() {
   await ensureSchema();
   const rows = await q(`SELECT id, name, business, email, contact FROM customer_requests
-    WHERE NOT greetings_off AND status <> 'lost' AND (status = 'won' OR created_at > now() - interval '1 year') ORDER BY id`, []);
+    WHERE NOT greetings_off AND status <> 'lost' AND (status = 'won' OR created_at > now() - interval '1 year')
+      -- Since the marketing opt-in (Phase 8): someone who left the box unticked gets no greetings.
+      AND (desk->'consent' IS NULL OR desk->'consent'->>'marketing' = 'true') ORDER BY id`, []);
   const seen = new Set();
   return rows.filter((r) => {
     const e = (customerEmail(r) || "").toLowerCase();

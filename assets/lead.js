@@ -30,13 +30,15 @@
       '<label for="lead-details">Anything else? <span>(optional)</span></label>' +
       '<textarea id="lead-details" name="details" rows="2" maxlength="1000"></textarea>' +
       '<div class="lead-hp" aria-hidden="true"><label for="lead-website">Website</label><input id="lead-website" name="website" tabindex="-1" autocomplete="off"></div>' +
+      '<div data-consent></div>' +
       '<p class="lead-error" role="alert"></p>' +
       '<button class="btn btn--gold btn--block lead-submit" type="submit">Continue to WhatsApp</button>' +
       '<button class="btn btn--navy btn--block lead-pay" type="button" hidden>Or start now: pay the deposit online</button>' +
-      '<p class="lead-note">We save these details to follow up on your request. See our <a href="/privacy">Privacy Policy</a>. ' +
+      '<p class="lead-note">' +
       '<a class="lead-skip" href="#">Skip and open WhatsApp</a></p>' +
     '</form>';
   document.body.appendChild(dialog);
+  if (window.SirConsent) window.SirConsent.scan(dialog);
 
   var form = dialog.querySelector('form');
   var err = dialog.querySelector('.lead-error');
@@ -102,7 +104,7 @@
     if (!check(v, true)) return;
     err.textContent = ''; payBtn.disabled = true; payBtn.textContent = 'Please wait…';
     remember({ name: v.name, contact: v.contact, email: v.email, business: v.business, interest: v.interest });
-    fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ source: 'picker', start: true, page: location.pathname, website: f.website.value, from: window.sirraddoFrom ? window.sirraddoFrom() : '' }, v)) })
+    fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ consent: window.SirConsent ? window.SirConsent.value(dialog) : null, source: 'picker', start: true, page: location.pathname, website: f.website.value, from: window.sirraddoFrom ? window.sirraddoFrom() : '' }, v)) })
       .then(function (r) { return r.json(); }).then(function (j) {
         if (j.pay) { payBtn.textContent = 'Opening payment…'; window.location.href = j.pay; return; }
         if (!j.ok) throw new Error(j.error || 'failed');
@@ -124,7 +126,7 @@
     submit.textContent = 'Saving…';
     remember({ name: v.name, contact: v.contact, email: v.email, business: v.business, interest: v.interest });
 
-    var body = Object.assign({ source: 'form', page: location.pathname, website: f.website.value, from: window.sirraddoFrom ? window.sirraddoFrom() : '' }, v);
+    var body = Object.assign({ consent: window.SirConsent ? window.SirConsent.value(dialog) : null, source: 'form', page: location.pathname, website: f.website.value, from: window.sirraddoFrom ? window.sirraddoFrom() : '' }, v);
     var timer = new Promise(function (resolve) { setTimeout(function () { resolve(null); }, 8000); });
     Promise.race([
       fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })

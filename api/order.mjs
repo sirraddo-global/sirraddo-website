@@ -113,6 +113,8 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = null; } }
   body = body && typeof body === "object" ? body : {};
   if (str(body.website, 200)) return res.status(200).json({ ok: true }); // bot
+  // Consent record for an order made on a form (the notice version shown and the separate marketing opt-in).
+  const noteConsent = async (ref, form) => { const id = Number(String(ref || "").replace(/\D/g, "")); if (id) await (await import("./_lib/policies.mjs")).recordConsent({ form, requestId: id, contact: body.contact || body.phone || body.email, consent: body.consent }); };
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (body.action === "review") {
@@ -152,8 +154,8 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if ((await import("./_lib/desk-links.mjs")).limited(ip, "bulk", 8, 3600000)) return res.status(429).json({ error: "Too many requests for now. Please message us on WhatsApp." });
     const B = await import("./_lib/bulk.mjs");
     try {
-      if (body.action === "bulk_quote") { const o = await B.quoteBulk(body); return res.status(200).json({ ok: true, ref: o.ref }); }
-      const o = await B.orderBulk(body); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay });
+      if (body.action === "bulk_quote") { const o = await B.quoteBulk(body); await noteConsent(o.ref, "bulk quote"); return res.status(200).json({ ok: true, ref: o.ref }); }
+      const o = await B.orderBulk(body); await noteConsent(o.ref, "bulk order"); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay });
     } catch (e) { if (!e.status) console.error("bulk order failed", e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   // 🖨 Printing (/print): price and date worked out here; full payment before printing.
@@ -163,6 +165,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       if (body.action === "print_quote") { const qd = await P.printQuote(body); return res.status(200).json({ lines: qd.lines, total: qd.total, days: qd.days }); }
       if ((await import("./_lib/desk-links.mjs")).limited(ip, "print-order", 10, 3600000)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
       const o = await P.printOrder(body);
+      await noteConsent(o.ref, "print order");
       return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay, total: o.total, days: o.days });
     } catch (e) { if (!e.status) console.error("print order failed", e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
@@ -170,14 +173,14 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   if (body.action === "tool_buy") {
     if ((await import("./_lib/desk-links.mjs")).limited(ip, "tool-buy", 10, 3600000)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
     if (str(body.contact, 120) && !validContact(str(body.contact, 120))) return res.status(400).json({ error: "Please check your WhatsApp number." });
-    try { const D = await import("./_lib/downloads.mjs"); const o = await D.buyTool(body); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay }); }
+    try { const D = await import("./_lib/downloads.mjs"); const o = await D.buyTool(body); await noteConsent(o.ref, "free tool"); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay }); }
     catch (e) { if (!e.status) console.error("tool buy failed", e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   // 🛍 Buy a template: an order paid in full on the payment page; the clean file unlocks only after payment.
   if (body.action === "template_buy") {
     if ((await import("./_lib/desk-links.mjs")).limited(ip, "tpl-buy", 10, 3600000)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
     if (str(body.contact, 120) && !validContact(str(body.contact, 120))) return res.status(400).json({ error: "Please check your WhatsApp number." });
-    try { const D = await import("./_lib/downloads.mjs"); const o = await D.buyTemplate(body); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay }); }
+    try { const D = await import("./_lib/downloads.mjs"); const o = await D.buyTemplate(body); await noteConsent(o.ref, "template shop"); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay }); }
     catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   if (rateLimited(ip)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
@@ -220,7 +223,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     cameFrom: str(body.from, 80), interest: order.service, details: order.details, page: order.svc.page === "design" ? "/design" : "/services", transcript: [],
   };
   let saved = null, isNew = true;
-  try { saved = await saveRequest(r); if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); } } catch (e) { console.error("design save failed", e); }
+  try { saved = await saveRequest(r); if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); await noteConsent(r.ref, "order"); } } catch (e) { console.error("design save failed", e); }
   let mailed = null;
   // The new-order email is an alert you can switch off (Settings → Order desk); it is always sent if saving failed.
   let wantMail = true;

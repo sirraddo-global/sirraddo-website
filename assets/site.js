@@ -63,7 +63,7 @@
       Promise.race([
         fetch('/api/lead', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: 'contact', name: fields[0].value.trim(), contact: fields[1].value.trim(), details: fields[2].value.trim(), page: location.pathname, from: window.sirraddoFrom ? window.sirraddoFrom() : '' })
+          body: JSON.stringify({ consent: window.SirConsent ? window.SirConsent.value(form) : null, source: 'contact', name: fields[0].value.trim(), contact: fields[1].value.trim(), details: fields[2].value.trim(), page: location.pathname, from: window.sirraddoFrom ? window.sirraddoFrom() : '' })
         }).then(function (r) { return r.json().catch(function () { return {}; }); }).catch(function () { return null; }),
         timer
       ]).then(function (j) { openWa(j && j.ref); });
@@ -86,4 +86,40 @@
     var mo = new MutationObserver(function () { if (document.querySelector('select')) { mo.disconnect(); load(); } });
     mo.observe(document.body, { childList: true, subtree: true });
   })();
+})();
+
+/* Privacy notice + separate marketing opt-in on every form that collects personal data (Phase 8).
+   Put <div data-consent></div> in a form; SirConsent.value(form) gives { v, mv, marketing } to send as "consent".
+   The wording is edited in Admin → Settings → Policies & notices; the box is never ticked for them. */
+(function () {
+  var info = null, wait = [];
+  function load(cb) {
+    if (info) return cb(info);
+    wait.push(cb);
+    if (wait.length > 1) return;
+    fetch('/api/policy').then(function (r) { return r.json(); }).catch(function () { return null; }).then(function (j) {
+      info = j && j.notice ? j : { notice: 'We use your details only to reply and do your order. See our <a href="/privacy">Privacy Policy</a>.', notice_v: 1, optin: 'Yes, send me occasional offers. I can stop them at any time.', optin_v: 1 };
+      wait.splice(0).forEach(function (f) { f(info); });
+    });
+  }
+  function mount(box) {
+    if (!box || box.getAttribute('data-ready')) return;
+    box.setAttribute('data-ready', '1');
+    box.className = (box.className ? box.className + ' ' : '') + 'consent';
+    load(function (j) {
+      var p = document.createElement('p'); p.className = 'consent-note'; p.innerHTML = j.notice; // our own saved wording (links only)
+      var lab = document.createElement('label'); lab.className = 'consent-opt';
+      var cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'consent-mk'; cb.checked = false;
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + j.optin));
+      box.textContent = ''; box.appendChild(p); box.appendChild(lab);
+    });
+  }
+  function value(scope) {
+    var box = scope && scope.querySelector ? (scope.matches && scope.matches('[data-consent]') ? scope : scope.querySelector('[data-consent]')) : null;
+    var cb = box && box.querySelector('.consent-mk');
+    return { v: info ? info.notice_v : 1, mv: info ? info.optin_v : 1, marketing: Boolean(cb && cb.checked) };
+  }
+  function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('[data-consent]'), mount); }
+  window.SirConsent = { mount: mount, value: value, scan: scan };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(); }); else scan();
 })();

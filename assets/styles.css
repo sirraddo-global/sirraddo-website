@@ -1244,3 +1244,9 @@ body { overflow-x: clip; }
 .bulk-body h3 { margin: 2px 0 4px; }
 .bulk-lines { margin: 6px 0; padding-left: 20px; }
 .bulk-lines li { margin: 4px 0; }
+
+/* Privacy notice and marketing opt-in on forms */
+.consent { margin: 12px 0; font-size: .88rem; color: var(--muted, #4A5568); }
+.consent-note { margin: 0 0 8px; }
+.consent-opt { display: flex !important; gap: 10px; align-items: flex-start; font-weight: 500 !important; margin: 0 !important; cursor: pointer; }
+.consent-opt input { width: 20px !important; height: 20px; flex: none; margin-top: 2px; padding: 0 !important; }

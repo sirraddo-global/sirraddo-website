@@ -610,6 +610,15 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
       }
+      // 🔏 What they agreed to on the form: the privacy notice version and the separate marketing opt-in.
+      var cs = r.desk && r.desk.consent;
+      box.appendChild(el('p', { class: 'admin-meta' }, ['🔏 ' + (cs ? 'Saw privacy notice v' + cs.notice_v + ' (' + cs.form + ', ' + when(cs.at) + ') · marketing: ' + (cs.marketing ? '✅ yes' : 'no') : 'No consent record (order from before 9 Dec 2026, or added by hand)') + ' ',
+        isOwner() ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: cs && cs.marketing ? 'Stop marketing' : 'They agreed to marketing', onclick: function (e) {
+          var on = !(cs && cs.marketing);
+          if (on && !window.confirm('Only do this if they agreed (e.g. they asked on WhatsApp to get offers). It is recorded.')) return;
+          e.currentTarget.disabled = true;
+          api('POST', { action: 'consent_set', id: r.id, on: on }).then(function () { flash('Recorded'); return load(); }).catch(fail);
+        } }) : null]));
       // 🖨 Print order: what to print, delivery, who printed/delivered, and the printer-ready order sheet.
       var pr = r.desk && r.desk.print;
       if (pr) box.appendChild(printBox(r));
@@ -5206,10 +5215,37 @@
     draw();
   }
 
+  // ---------- 📜 Policies & notices (Phase 8): every policy, notice and template, editable, with versions ----------
+  function policiesCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '📜 Policies & notices' }),
+      el('p', { class: 'admin-warn', text: '⚖️ These are drafts written in plain language. Have a lawyer review them before you rely on them; nothing here is legal advice.' }),
+      el('p', { class: 'admin-hint', text: 'Format: "## Heading" for a heading, an empty line between paragraphs, "- " at the start of a list line, **bold**, and [link text](/page). Saving makes a new version; consent records keep the version each person saw. The store templates use {store_name}, {store_phone}, {store_email}, {store_address}, {return_days}, {refund_days}, {no_return_items}, {date}.' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw(d) {
+      out.textContent = '';
+      d.docs.forEach(function (doc) {
+        var ta = el('textarea', { rows: doc.short ? '4' : '16', class: 'pol-text' }); ta.value = doc.body;
+        var msg = el('p', { class: 'admin-meta' });
+        out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: doc.title + ' · version ' + doc.version + (doc.custom ? ' · edited ' + when(doc.saved_at) : ' · built-in text') }),
+          doc.page ? el('p', { class: 'admin-meta' }, ['Shows on ', el('a', { href: doc.page, target: '_blank', rel: 'noopener', text: 'sirraddo.com.ng' + doc.page })]) : null,
+          ta, msg,
+          el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save new version', onclick: function (e) {
+            var b = e.currentTarget; b.disabled = true;
+            api('POST', { action: 'policy_save', doc: doc.doc, body: ta.value }).then(function (j) { flash('Saved: version ' + j.docs.filter(function (x) { return x.doc === doc.doc; })[0].version); draw(j); }).catch(function (er) { msg.textContent = er.message; }).then(function () { b.disabled = false; });
+          } })])]));
+      });
+      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: '🧾 Consent records (latest 50)' }), el('div', null, (d.consents || []).slice(0, 50).map(function (c) {
+        return el('p', { class: 'admin-meta', text: when(c.at) + ' · ' + c.form + (c.request_id ? ' · SGL-' + String(c.request_id).padStart(4, '0') : '') + ' · ' + (c.who || '') + ' · ' + (c.kind === 'notice' ? 'saw notice v' + c.version : (c.granted ? '✅ marketing yes' : '— marketing no') + ' (wording v' + c.version + ')') });
+      }))]));
+    }
+    api('POST', { action: 'policy_list' }).then(draw).catch(fail);
+    return card;
+  }
+
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -5240,6 +5276,7 @@
       });
       return form;
     }
+    if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));

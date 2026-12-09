@@ -68,7 +68,7 @@
     var b = $('pr-go'), m = $('pr-err'); m.textContent = '';
     if (uploading) { m.textContent = 'Please wait for the upload to finish.'; return; }
     b.disabled = true; b.textContent = 'Please wait…';
-    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: 'print_order', files: files, design_ref: $('pr-ref').value, note: $('pr-note').value,
+    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ consent: window.SirConsent ? window.SirConsent.value($('pr-form')) : null, action: 'print_order', files: files, design_ref: $('pr-ref').value, note: $('pr-note').value,
       address: $('pr-address').value, name: $('pr-name').value, phone: $('pr-phone').value, email: $('pr-email').value }, choice())) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); })
       .then(function (j) { if (j.pay) location.href = j.pay; else throw new Error('Something went wrong. Please message us on WhatsApp.'); })

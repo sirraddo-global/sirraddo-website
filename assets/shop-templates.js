@@ -49,7 +49,7 @@
     e.preventDefault();
     var b = document.getElementById('tpl-go'), m = document.getElementById('tpl-err');
     b.disabled = true; b.textContent = 'Please wait…'; m.textContent = '';
-    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'template_buy', id: chosen.id,
+    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: window.SirConsent ? window.SirConsent.value(dlg) : null, action: 'template_buy', id: chosen.id,
       name: document.getElementById('tpl-name').value, contact: document.getElementById('tpl-wa').value, email: document.getElementById('tpl-email').value, website: document.getElementById('tpl-hp').value }) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); })
       .then(function (j) { if (j.pay) location.href = j.pay; else throw new Error('Something went wrong. Please message us on WhatsApp.'); })

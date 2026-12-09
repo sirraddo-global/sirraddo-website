@@ -315,7 +315,9 @@
     phone.setAttribute('aria-label', 'WhatsApp number');
     var err = el('p', 'chat-lead-error'); err.setAttribute('role', 'alert');
     var btn = el('button', 'chat-chip', 'Send my details'); btn.type = 'submit';
-    [name, phone, err, btn].forEach(function (n) { box.appendChild(n); });
+    var cons = el('div'); cons.setAttribute('data-consent', '');
+    [name, phone, cons, err, btn].forEach(function (n) { box.appendChild(n); });
+    if (window.SirConsent) window.SirConsent.mount(cons);
     box.addEventListener('submit', function (e) {
       e.preventDefault();
       if (name.value.trim().length < 2) { err.textContent = 'Please enter your name.'; name.focus(); return; }
@@ -324,7 +326,7 @@
       var asked = state.messages.filter(function (m) { return m.role === 'user'; }).map(function (m) { return m.content; }).join(' / ');
       fetch('/api/lead', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: 'chat-form', from: window.sirraddoFrom ? window.sirraddoFrom() : '', name: name.value.trim(), contact: phone.value.trim(), details: 'Asked in chat: ' + asked, page: location.pathname })
+        body: JSON.stringify({ consent: window.SirConsent ? window.SirConsent.value(box) : null, source: 'chat-form', from: window.sirraddoFrom ? window.sirraddoFrom() : '', name: name.value.trim(), contact: phone.value.trim(), details: 'Asked in chat: ' + asked, page: location.pathname })
       }).then(function (r) { return r.json(); }).then(function (j) {
         if (!j.ok) throw new Error(j.error || 'failed');
         state.detailsSent = true; save();
@@ -433,7 +435,9 @@
       var bz = el('input'); bz.placeholder = 'Business name (optional)'; bz.maxLength = 200; bz.setAttribute('aria-label', 'Business name');
       var err = el('p', 'chat-lead-error'); err.setAttribute('role', 'alert');
       var btn = el('button', 'chat-pick-go', p.price ? 'Continue to payment' : 'Send'); btn.type = 'submit';
-      [nm, ph, em, bz, err, btn].forEach(function (n) { f.appendChild(n); });
+      var cons = el('div'); cons.setAttribute('data-consent', '');
+      [nm, ph, em, bz, cons, err, btn].forEach(function (n) { f.appendChild(n); });
+      if (window.SirConsent) window.SirConsent.mount(cons);
       f.addEventListener('submit', function (e) {
         e.preventDefault();
         if (nm.value.trim().length < 2) { err.textContent = 'Please enter your name.'; nm.focus(); return; }
@@ -441,7 +445,7 @@
         if (p.price && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em.value.trim())) { err.textContent = 'Please enter your email: Paystack sends the receipt there.'; em.focus(); return; }
         btn.disabled = true; btn.textContent = 'Please wait…'; err.textContent = '';
         var details = 'Package picker: ' + name + (answers.products ? ' · Products: ' + answers.products : '');
-        fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ source: 'picker', start: !!p.price, from: window.sirraddoFrom ? window.sirraddoFrom() : '', name: nm.value.trim(), contact: ph.value.trim(), email: em.value.trim(), business: bz.value.trim(), interest: name, details: details, page: location.pathname }) })
+        fetch('/api/lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: window.SirConsent ? window.SirConsent.value(f) : null, source: 'picker', start: !!p.price, from: window.sirraddoFrom ? window.sirraddoFrom() : '', name: nm.value.trim(), contact: ph.value.trim(), email: em.value.trim(), business: bz.value.trim(), interest: name, details: details, page: location.pathname }) })
           .then(function (r) { return r.json(); }).then(function (j) {
             if (!j.ok) throw new Error(j.error || 'failed');
             state.detailsSent = true; save();

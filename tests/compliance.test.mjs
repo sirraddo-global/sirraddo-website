@@ -251,3 +251,22 @@ test("invoices: unbroken numbers, company details, lines with add-ons and discou
   assert.equal((await h.row(a)).desk.invoice_no, nums[0]);
   assert.equal((await h.sql(`SELECT count(*)::int AS n FROM invoice_records WHERE request_id = $1`, [a]))[0].n, 2);
 });
+
+test("WhatsApp: free links logged by category, cost settings, monthly estimate, automatic sending stops at the limit and respects opt-out", async () => {
+  const W = await import("../api/_lib/walog.mjs");
+  assert.deepEqual((await h.action({ action: "wa_get" })).json.settings, { utility: 0, marketing: 0, service: 0, monthly_limit: 0, auto_on: false });
+  await h.action({ action: "wa_save", settings: { utility: "6.5", marketing: 40, service: 0, monthly_limit: 100 } });
+  for (const c of ["utility", "utility", "marketing", "service"]) assert.equal((await h.action({ action: "wa_log", to: "08000002001", category: c, kind: "board" })).status, 200);
+  const j = (await h.action({ action: "wa_get" })).json;
+  assert.equal(j.usage.by.utility.messages >= 2, true); assert.equal(j.usage.by.marketing.estimate >= 40, true);
+  assert.ok(j.log.every((x) => !String(x.who).includes("08000002001")), "numbers masked");
+  // Automatic sending (future): opt-out and limit.
+  const o = await h.call("POST", "/api/lead", { source: "contact", name: "No Mk", contact: "08000002002", details: "hello there", consent: { marketing: false } }, J);
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  assert.equal((await W.canAutoSend({ category: "marketing", requestId: id })).ok, false);
+  assert.equal((await W.canAutoSend({ category: "utility", requestId: id })).ok, true);
+  for (let i = 0; i < 15; i++) await W.logWa({ category: "utility", mode: "auto", to: "08000002002" });
+  const stop = await W.canAutoSend({ category: "utility", requestId: id });
+  assert.equal(stop.ok, false); assert.match(stop.why, /limit/);
+  assert.equal((await h.action({ action: "wa_log", to: "08000002002", category: "marketing" })).json.marketing_ok, false);
+});

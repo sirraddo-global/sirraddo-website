@@ -119,6 +119,11 @@ export async function startHarness() {
       globalThis.__LAST_AI_PARTS__ = parts0;
       if (p.includes("short vertical video ad")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"hook":{"title":"Your shop never close","sub":"Sell online any time"},"scenes":[{"type":"points","title":"Your own store","points":["Photos and prices","Pay online","Orders on WhatsApp","x","y"]},{"type":"price","label":"Online Store","price":"from ₦150,000","points":["Live in 7 days"]},{"type":"bogus"}],"end":"Start today","tag":"Shop Never Close!","caption":"Sell any time 🛒 #Ibadan"}\n```' }]); }
       if (p.includes("PRODUCT LISTING FROM A PHOTO")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"name":"Red Ankara Gown","category":"Fashion","details":"A flowing red Ankara gown with a fitted waist. Lovely for weddings and Sunday service."}\n```' }]); }
+      if (p.includes("DESIGN CHECK")) {
+        globalThis.__AICHECK_CALLS__ = (globalThis.__AICHECK_CALLS__ || 0) + 1; globalThis.__LAST_AICHECK__ = p;
+        if (globalThis.__AICHECK_FAIL__) return new Response("busy", { status: 503 });
+        return reply([{ text: JSON.stringify({ score: 7, summary: "Nearly ready: the phone number is too small.", issues: [{ level: "fix", where: "Phone number", problem: "\"0800 000 0000\" is too small to read on a phone.", prompt: "Make the phone number bigger and bold." }, { level: "tip", where: "Headline", problem: "The headline is crowded.", prompt: "Give the headline more space above and below." }, { level: "fix", where: "", problem: "no prompt" }], good: ["Clear offer", "Good colours"] }) }]);
+      }
       if (p.includes("STYLE NOTES")) {
         globalThis.__STYLE_CALLS__ = (globalThis.__STYLE_CALLS__ || 0) + 1;
         return reply([{ text: globalThis.__STYLE_REPLY__ || JSON.stringify({ layout: "Big photo on the left half, headline top right, price in a round badge, contact bar at the bottom", hierarchy: "headline, price, photo, contact",

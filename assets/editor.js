@@ -123,6 +123,7 @@
   function logoSvg(item) { return item.svg || '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="600" height="400">' + item.body + '</svg>'; }
   function svgImg(svg) { return el('img', { src: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg), alt: '' }); }
 
+  var PREMIUM = 'Make this design look more premium: more space around everything, at most 2 or 3 colours taken from the ones already used, one elegant headline style, line everything up neatly, thinner lines and small refined accents, no crowding. Keep every word, price, date and phone number exactly as it is.';
   // ---------- The editor ----------
   function open(o) {
     o = o || {};
@@ -689,6 +690,7 @@
         el('button', { class: 'admin-btn', type: 'button', text: '🧑🏾 AI picture', onclick: aiPictures }),
         el('button', { class: 'admin-btn', type: 'button', text: '💬 Change with chat', onclick: chatPanel }),
         el('button', { class: 'admin-btn', type: 'button', text: '✅ Checklist', onclick: checklist }),
+        el('button', { class: 'admin-btn', type: 'button', text: '🤖 AI check', onclick: aiCheckSheet }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
         fileInput, refInput
       ]);
@@ -1017,6 +1019,7 @@
           if (e.understood) d.appendChild(el('p', { class: 'admin-meta', text: (e.count ? '✓ ' + e.count + ' change(s) made. ' : 'Nothing changed. ') + e.understood }));
           if (e.note) d.appendChild(el('p', { class: 'admin-hint', text: e.note }));
           (e.not_done || []).forEach(function (t) { d.appendChild(el('p', { class: 'admin-hint', text: 'Not done: ' + t })); });
+          if (e.before) d.appendChild(compareBox(e));
           (e.pics || []).forEach(function (pc) {
             var row = el('div', { class: 'ed-files' });
             d.appendChild(el('p', { class: 'admin-meta', text: pc.note }));
@@ -1038,6 +1041,7 @@
           return applyOps(j.ops).then(function (pics) {
             if (pics.readable) e.note = '👁 ' + pics.readable + ' word(s) would have been hard to read on what is behind them, so their colour was kept readable.';
             if (e.count) addVersion(text);
+            if (e.count && S.beforeFix) { e.before = S.beforeFix; S.beforeFix = null; }
             e.busy = false; drawLog(); drawVersions();
             // AI pictures: new versions of the outfit / background to pick from.
             pics.forEach(function (pc) {
@@ -1056,6 +1060,61 @@
         el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn ed-chat-more', type: 'button', text: '🖼 Reference picture', onclick: function () { pick.click(); } }), usage]),
         vbox].forEach(function (x) { body.appendChild(x); });
       drawLog(); drawVersions();
+      if (S.chatAuto && input.value.trim()) { S.chatAuto = false; send.onclick(); }
+    }
+    // ----- 🔁 Before / after a fix: the design before the fix next to now, with the checklist counts -----
+    function snapshot(label, counts) {
+      var t = null; try { t = render(Math.min(1, 260 / S.W) * S.W / canvas.width, 'jpeg', 0.75); } catch (er) {}
+      S.beforeFix = { thumb: t, label: label, counts: counts || null };
+    }
+    function countsText(c) { return c ? (c.mustFails ? '❌ ' + c.mustFails + ' must-fix' : '✅ no must-fix') + (c.shouldFails ? ' · ⚠ ' + c.shouldFails + ' should-fix' : '') : '—'; }
+    function compareBox(e) {
+      var wrapC = el('div', { class: 'ed-compare' });
+      var btn = el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '🔁 Re-check (before / after)', onclick: function () {
+        btn.disabled = true; btn.textContent = 'Checking…';
+        runCheck().then(function (j) {
+          var after = null; try { after = render(Math.min(1, 260 / S.W) * S.W / canvas.width, 'jpeg', 0.75); } catch (er) {}
+          wrapC.textContent = '';
+          var better = e.before.counts ? (j.mustFails < e.before.counts.mustFails || (j.mustFails === e.before.counts.mustFails && j.shouldFails < e.before.counts.shouldFails)) : null;
+          wrapC.appendChild(el('div', { class: 'ed-compare-row' }, [
+            el('figure', null, [e.before.thumb ? el('img', { src: e.before.thumb, alt: 'Before' }) : null, el('figcaption', { text: 'Before · ' + countsText(e.before.counts) })]),
+            el('figure', null, [after ? el('img', { src: after, alt: 'After' }) : null, el('figcaption', { text: 'After · ' + countsText(j) })])]));
+          wrapC.appendChild(el('p', { class: 'admin-meta', text: better === true ? '✅ Better than before.' : better === false ? (j.mustFails ? '⚠ Still something to fix: open the checklist.' : 'No new problems.') : '' }));
+          wrapC.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🤖 Check again with AI', onclick: aiCheckSheet }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↶ Undo the fix', onclick: undo })]));
+        }).catch(function (er) { btn.disabled = false; btn.textContent = '🔁 Re-check'; status(er.message, true); });
+      } });
+      wrapC.appendChild(btn);
+      return wrapC;
+    }
+    // ----- 🤖 Check with AI: problems with a ready prompt for the chat (edit it, copy it, or send it) -----
+    function aiCheckSheet() {
+      var body = el('div', { class: 'ed-check ed-aicheck' }, [el('p', { class: 'admin-hint', text: '🤖 Looking at the design… (about 10–20 seconds)' })]);
+      sheet('🤖 Check with AI', body);
+      var od = o.order || {}, img = null, thumb = null;
+      try { img = render(Math.min(1, 900 / Math.max(S.W, S.H)) * S.W / canvas.width, 'jpeg', 0.85); thumb = render(Math.min(1, 320 / S.W) * S.W / canvas.width, 'jpeg', 0.8); } catch (er) {}
+      api({ action: 'editor_ai_check', image: img, thumb: thumb, request_id: S.requestId, business: od.business || '', parts: checkParts(), background: typeof canvas.backgroundColor === 'string' ? canvas.backgroundColor : '#FFFFFF', width: S.W, height: S.H, size: S.size, brief: od.words || od.colours ? { words: od.words || '', colours: od.colours || '' } : null }).then(function (j) {
+        body.textContent = '';
+        body.appendChild(el('p', { class: 'ed-check-sum ' + (j.score >= 8 ? 'is-ok' : j.score >= 5 ? 'is-warn' : 'is-bad'), text: (j.source === 'ai' ? '🤖 ' : '✅ ') + 'Ready to send: ' + j.score + '/10 · ' + (j.summary || '') }));
+        if (j.note) body.appendChild(el('p', { class: 'admin-hint', text: 'ℹ ' + j.note }));
+        if (j.usage) body.appendChild(el('p', { class: 'admin-meta', text: 'AI checks today: ' + j.usage.used + ' of ' + j.usage.limit }));
+        (j.good || []).forEach(function (g) { body.appendChild(el('p', { class: 'admin-hint', text: '👍 ' + g })); });
+        if (!j.issues.length) body.appendChild(el('p', { class: 'admin-hint', text: 'Nothing to fix.' }));
+        j.issues.forEach(function (x) {
+          var ta = el('textarea', { rows: '2', maxlength: '600', 'aria-label': 'Prompt for the chat' }); ta.value = x.prompt;
+          var cp = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy', onclick: function () { copyText(ta.value, cp); } });
+          body.appendChild(el('div', { class: 'ed-check-prob ed-ai-issue is-' + x.level }, [
+            el('p', null, [el('b', { text: (x.level === 'fix' ? '❌ ' : x.level === 'check' ? '🔎 ' : '💡 ') + (x.where || 'Design') + ': ' }), x.problem, x.source === 'rules' ? el('small', { class: 'admin-meta', text: ' (checklist)' }) : null,
+              x.i != null ? ' ' : null, x.i != null ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👁 Show it', onclick: function () { pickObj(x.i); } }) : null]),
+            el('small', { class: 'admin-hint', text: '💬 Prompt for the chat (edit it before sending if you like):' }), ta,
+            el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { if (ta.value.trim().length < 3) return; snapshot(ta.value, j.rules); toChat(ta.value.trim(), true); } }),
+              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Put in chat (edit there)', onclick: function () { snapshot(ta.value, j.rules); toChat(ta.value.trim(), false); } }), cp])
+          ]));
+        });
+        var fixes = j.issues.filter(function (x) { return x.level === 'fix'; }).map(function (x) { return x.prompt; });
+        body.appendChild(el('div', { class: 'admin-actions' }, [
+          fixes.length > 1 ? el('button', { class: 'admin-btn', type: 'button', text: '💬 Send all ' + fixes.length + ' must-fix prompts', onclick: function () { snapshot('All must-fix items', j.rules); toChat(fixes.join(' Then: '), true); } }) : null,
+          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { snapshot('Make it more premium', j.rules); toChat(j.premium, true); } })]));
+      }).catch(function (er) { body.textContent = '⚠ ' + er.message; });
     }
     // ----- ✅ Checklist: the same checks as new designs, measured here with the real fonts -----
     function checkParts() {
@@ -1078,7 +1137,7 @@
       return api({ action: 'editor_check', thumb: thumb, request_id: S.requestId, parts: checkParts(), background: typeof canvas.backgroundColor === 'string' ? canvas.backgroundColor : '#FFFFFF', width: S.W, height: S.H, size: S.size, brief: od.words || od.colours ? { words: od.words || '', colours: od.colours || '' } : null });
     }
     function pickObj(i) { var x = canvas.getObjects()[i]; if (!x) return; canvas.setActiveObject(x); canvas.requestRenderAll(); props(); }
-    function toChat(text) { S.chatPrefill = text; closeSheet(); chatPanel(); S.chatPrefill = ''; }
+    function toChat(text, auto) { S.chatPrefill = text; S.chatAuto = !!auto; closeSheet(); chatPanel(); S.chatPrefill = ''; S.chatAuto = false; }
     function copyText(t, btn) { try { navigator.clipboard.writeText(t); btn.textContent = 'Copied ✓'; } catch (e) { window.prompt('Copy this:', t); } }
     function checklist() {
       var body = el('div', { class: 'ed-check' }, [el('p', { class: 'admin-hint', text: 'Checking…' })]);
@@ -1087,6 +1146,8 @@
         body.textContent = '';
         var pass = j.items.filter(function (x) { return x.status !== 'fail'; }).length;
         body.appendChild(el('p', { class: 'ed-check-sum ' + (j.mustFails ? 'is-bad' : j.shouldFails ? 'is-warn' : 'is-ok'), text: (j.mustFails ? '❌ ' + j.mustFails + ' must-fix' : j.shouldFails ? '⚠ ' + j.shouldFails + ' should-fix' : '✅ All good') + ' · ' + pass + ' of ' + j.items.length + ' checks pass' }));
+        body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🤖 Check with AI', onclick: aiCheckSheet }),
+          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { snapshot('Make it more premium', j); toChat(PREMIUM, true); } })]));
         j.items.forEach(function (it) {
           var d = el('details', { class: 'ed-check-item is-' + it.status + ' sev-' + it.severity }, [el('summary', null, [el('span', { text: it.status === 'fail' ? (it.severity === 'must' ? '❌ ' : '⚠ ') : it.status === 'na' ? '➖ ' : '✅ ' }), el('span', { text: it.label + (it.status === 'fail' ? ' (' + (it.severity === 'must' ? 'Must fix' : 'Should fix') + ')' : it.status === 'na' ? ' (not needed)' : '') })])]);
           d.open = it.status === 'fail' && it.severity === 'must';
@@ -1095,12 +1156,12 @@
             d.appendChild(el('div', { class: 'ed-check-prob' }, [
               el('p', null, [p.detail, p.i != null ? ' ' : null, p.i != null ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👁 Show it', onclick: function () { pickObj(p.i); } }) : null]),
               el('p', { class: 'ed-check-fix', text: '💬 ' + p.fix }),
-              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Put in chat', onclick: function () { toChat(p.fix); } }), cp])
+              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { snapshot(p.fix, j); toChat(p.fix, true); } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Edit in chat', onclick: function () { snapshot(p.fix, j); toChat(p.fix, false); } }), cp])
             ]));
           });
           body.appendChild(d);
         });
-        if (j.fixAll) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '💬 Fix all must-fix items in chat', onclick: function () { toChat(j.fixAll); } })]));
+        if (j.fixAll) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '💬 Fix all must-fix items in chat', onclick: function () { snapshot('Fix all', j); toChat(j.fixAll, true); } })]));
         // Add to the order for the customer's approval (any failing item needs your confirmation first).
         if (S.requestId) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '➕ Add to the order for approval', onclick: function (e) {
           var fails = j.items.filter(function (x) { return x.status === 'fail'; });

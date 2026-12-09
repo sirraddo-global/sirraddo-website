@@ -53,7 +53,7 @@ export const PATTERNS = ["none", "dots", "stripes", "confetti", "sparkle", "anka
 export const SHAPES = ["line", "frame", "badge", "slant", "pill", "circle", "bar"];
 export const PHOTO_STYLES = ["rect", "rounded", "circle", "full"];
 export const STATUSES = ["draft", "approved", "retired"];
-export const DEFAULT_SETTINGS = { poolDefault: 8, poolMin: 4, poolMax: 12, moreCount: 8, sameBrandCount: 3, recentOrders: 20, minLayoutsWarn: 15, maxColours: 5, recommendCount: 3 };
+export const DEFAULT_SETTINGS = { poolDefault: 8, poolMin: 4, poolMax: 12, moreCount: 8, sameBrandCount: 3, recentOrders: 20, minLayoutsWarn: 15, maxColours: 5, recommendCount: 3, aiCheckDaily: 40 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const hex = (v, d) => (HEX.test(String(v || "").trim()) ? String(v).trim().toUpperCase() : d);
@@ -123,7 +123,7 @@ export async function engineSettings() {
   const out = { ...DEFAULT_SETTINGS };
   for (const k of Object.keys(DEFAULT_SETTINGS)) if (Number.isFinite(Number(s[k]))) out[k] = Number(s[k]);
   out.poolMin = numIn(out.poolMin, 1, 12, 4); out.poolMax = numIn(out.poolMax, out.poolMin, 12, 12); out.poolDefault = numIn(out.poolDefault, out.poolMin, out.poolMax, 8);
-  out.moreCount = numIn(out.moreCount, 1, 12, 8); out.sameBrandCount = numIn(out.sameBrandCount, 1, 6, 3); out.recentOrders = numIn(out.recentOrders, 0, 200, 20); out.minLayoutsWarn = numIn(out.minLayoutsWarn, 1, 100, 15); out.maxColours = numIn(out.maxColours, 3, 8, 5); out.recommendCount = numIn(out.recommendCount, 0, 6, 3);
+  out.moreCount = numIn(out.moreCount, 1, 12, 8); out.sameBrandCount = numIn(out.sameBrandCount, 1, 6, 3); out.recentOrders = numIn(out.recentOrders, 0, 200, 20); out.minLayoutsWarn = numIn(out.minLayoutsWarn, 1, 100, 15); out.maxColours = numIn(out.maxColours, 3, 8, 5); out.recommendCount = numIn(out.recommendCount, 0, 6, 3); out.aiCheckDaily = numIn(out.aiCheckDaily, 0, 500, 40);
   return out;
 }
 export async function saveEngineSettings(input = {}) {

@@ -837,6 +837,18 @@ export default async function handler(req, res) {
         } catch (e) { throw new Bad(e.message); }
       }
       // 🧩 Design engine: a pool of new, different, editable designs from the brief (no AI; free and instant).
+      // ✅ The checklist on any design in the editor (parts measured by the editor with the real fonts).
+      if (body.action === "editor_check") {
+        const CK = await import("./_lib/engine/checks.mjs"), { EDITOR_SIZES } = await import("./_lib/editor.mjs"), EN = await import("./_lib/engine/index.mjs"), LK = await import("./_lib/engine/looks.mjs");
+        const W = Math.round(Number(body.width)), H = Math.round(Number(body.height));
+        if (!(W > 50 && W < 20000 && H > 50 && H < 20000)) throw new Bad("Unknown design size");
+        const z = EDITOR_SIZES[String(body.size || "")] || {};
+        const b = body.brief && typeof body.brief === "object" ? { words: String(body.brief.words || "").slice(0, 4000), colours: String(body.brief.colours || "").slice(0, 200) } : null;
+        const brand = b ? EN.brandPalette(b.colours) : null;
+        const out = CK.checkDesign({ parts: CK.cleanParts(body.parts), background: String(body.background || "#FFFFFF").slice(0, 40), W, H, mm: z.w === W && z.h === H ? z.mm : null, size: String(body.size || ""),
+          brief: b && b.words ? b : null, category: String(body.category || ""), brandColours: brand ? [brand.dark, brand.accent] : null, maxColours: (await LK.engineSettings()).maxColours });
+        return res.status(200).json(out);
+      }
       if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
         const EN = await import("./_lib/engine/index.mjs");
         if (body.action === "engine_cats") return res.status(200).json({ categories: EN.categoriesFor(String(body.size || "")) });
@@ -1169,7 +1181,12 @@ export default async function handler(req, res) {
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
-          if (body.action === "desk_file") { const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data }, by); return res.status(200).json({ file: f, row: await getRequest(id) }); }
+          if (body.action === "desk_file") {
+            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data }, by);
+            // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
+            if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
+            return res.status(200).json({ file: f, row: await getRequest(id) });
+          }
           if (body.action === "desk_file_remove") { await L.removeFile(id, String(body.kind || ""), body.i, by); return res.status(200).json({ row: await getRequest(id) }); }
           if (body.action === "desk_approval") { const out = await L.sendForApproval(id, by); await logStaff(me, "Sent a design for approval", id); return res.status(200).json(out); }
           const out = await L.sendDelivery(id, by, { override: Boolean(body.override_unpaid), reason: body.override_reason, days: body.days });

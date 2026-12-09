@@ -12,6 +12,8 @@ import { readContent } from "./content.mjs";
 import { STRUCTURES, compose, toPercent, orientOf, contrastOf, mix } from "./compose.mjs";
 import { LOGO_STRUCTURES, MARKS, composeLogo } from "./logos.mjs";
 import { usableLooks, engineSettings, getLooks } from "./looks.mjs";
+import { floors } from "./text.mjs";
+import { checkDesign, partsFromEditor, minSizes } from "./checks.mjs";
 
 export const CATEGORIES = {
   flyer: { label: "Flyer", sizes: ["a4", "a5", "post", "square"], kind: "flyer" },
@@ -130,7 +132,9 @@ export async function buildPool(brief = {}, opts = {}) {
   const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
   const top = ranked.slice(0, Math.max(3, Math.min(ranked.length, Math.ceil(count * 0.75))));
   const out = [], backup = [];
-  for (let i = 0; i < structs.length && out.length < count; i++) {
+  let tried = 0;
+  // Up to 3 rounds of replacements: then we show what passed and say so.
+  for (let i = 0; i < structs.length && out.length < count && tried < count * 4; i++) {
     const st = structs[i];
     const brandLook = opts.brand?.look ? usable.find((L) => L.key === opts.brand.look) : null;
     let L = brandLook || top[out.length % top.length];
@@ -141,23 +145,37 @@ export async function buildPool(brief = {}, opts = {}) {
     const fontIdx = opts.brand?.fonts != null ? Number(opts.brand.fonts) % L.fonts.length : (out.length + i) % L.fonts.length;
     const fonts = L.fonts[fontIdx];
     const mode = st.mode || (rand() < L.dark ? "dark" : "light");
-    const ctx = { W: z.w, H: z.h, kind: cat.kind, st, look: L, pal, fonts, mode, content, hasPhotos: photos.length > 0, logo: Boolean(logo), seed: seed0 + i * 7919 };
+    const ms = minSizes(z.w, z.h, z.mm, size);
+    const ctx = { W: z.w, H: z.h, kind: cat.kind, st, look: L, pal, fonts, mode, content, hasPhotos: photos.length > 0, logo: Boolean(logo), seed: seed0 + i * 7919, safe: ms.safe };
+    floors.min = ms.min; floors.key = ms.key; // fits never go below readable sizes
     // Crowded? Try again with a smaller photo (up to 3 rounds) before giving up on this layout.
     let res = cat.kind === "logo" ? composeLogo(ctx) : compose(ctx);
     for (const shrink of [0.8, 0.65]) { if (cat.kind === "logo" || !res.warnings.includes("crowded") || !ctx.hasPhotos) break; res = compose({ ...ctx, shrink }); }
+    floors.min = 0; floors.key = 0;
     const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160 });
-    (res.warnings.includes("crowded") ? backup : out).push({
+    // The checklist runs before anything is shown: a design failing a Must fix check is dropped and replaced.
+    const pf = partsFromEditor(data, z.w, z.h);
+    const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours });
+    tried++;
+    (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
       id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
       lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data,
+      checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },
     });
   }
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
   return {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
-    candidates: out, skipped: backup.length, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
+    // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
+    shorter: out.length < count ? shorterWords(content) : "",
+    candidates: out, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
   };
 }
 
+/** Their words without the optional lines (subheading, extra details): never changes prices, phones, dates or names. */
+export function shorterWords(c) {
+  return [c.headline, c.offer, ...c.items.map((i) => `${i.name} - ${i.price}`), c.date, c.venue, c.contact, ...c.handles].filter(Boolean).join("\n");
+}
 /** For the admin: per category, how many layouts, looks and combinations exist and how many different ones customers got. */
 export async function varietyReport() {
   const set = await engineSettings();

@@ -49,7 +49,11 @@ export function wrap(text, maxW, size, font, weight, upper) {
  * wider than the box. Returns { size, lines, ok } — ok=false means even the smallest size needs more lines
  * (the caller then shortens or drops optional text; the words are never cut).
  */
-export function fit(text, maxW, maxSize, minSize, maxLines, font, weight, upper) {
+// The smallest readable sizes for the design being built (set by the engine from the page and print size):
+// min for any text, key for phone numbers and prices. Fits never go below them.
+export const floors = { min: 0, key: 0 };
+export function fit(text, maxW, maxSize, minSize, maxLines, font, weight, upper, key = false) {
+  minSize = Math.max(minSize, key ? floors.key : floors.min); maxSize = Math.max(maxSize, minSize);
   let size = maxSize;
   while (size >= minSize) {
     const lines = wrap(text, maxW, size, font, weight, upper);

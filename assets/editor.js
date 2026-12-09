@@ -260,12 +260,13 @@
         if (!append) { out.textContent = ''; shown = []; }
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++ }, opts || {})).then(function (j) {
           last = j;
-          note.textContent = 'Built ' + j.candidates.length + ' new designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
+          note.textContent = 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
           (function next(i) {
             if (i >= j.candidates.length) return;
             var d = j.candidates[i];
-            var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + (d.warnings && d.warnings.length ? ' · ⚠ ' + d.warnings.join(', ') : '') })]);
+            var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
+            var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
             out.appendChild(tile);
             prepareDraft(d.data, j.width, j.height).then(function (ready) {
               var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
@@ -280,6 +281,8 @@
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
           })(0);
           more.textContent = '';
+          if (j.shorter && j.shorter !== words.value.trim()) more.appendChild(el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '✂ Shorter words that fit better (optional lines left out; prices, phone numbers, names and dates unchanged):' }), el('pre', { class: 'ed-short-pre', text: j.shorter }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words', onclick: function () { words.value = j.shorter; run(null, false); } })]));
           if (j.layoutsLeft > 0) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
         }).catch(function (e) { note.textContent = '⚠ ' + e.message; }).then(function () { go.disabled = false; });
       }
@@ -636,6 +639,7 @@
         od && (od.photos || []).length ? el('button', { class: 'admin-btn', type: 'button', text: '📎 Order files', onclick: orderFiles }) : null,
         el('button', { class: 'admin-btn', type: 'button', text: '🧑🏾 AI picture', onclick: aiPictures }),
         el('button', { class: 'admin-btn', type: 'button', text: '💬 Change with chat', onclick: chatPanel }),
+        el('button', { class: 'admin-btn', type: 'button', text: '✅ Checklist', onclick: checklist }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
         fileInput, refInput
       ]);
@@ -934,7 +938,7 @@
       var top = sheetEl.querySelector('.ed-ref-top'); top.insertBefore(minBtn, top.lastChild);
       setTimeout(fit, 0);
       var log = el('div', { class: 'ed-chat-log ed-chat-more' });
-      var input = el('textarea', { rows: '3', maxlength: '3000', placeholder: 'e.g. make the headline bigger and gold · move the phone number to the top · use green instead of blue · make it look more modern' });
+      var input = el('textarea', { rows: '3', maxlength: '3000', value: S.chatPrefill || '', placeholder: 'e.g. make the headline bigger and gold · move the phone number to the top · use green instead of blue · make it look more modern' });
       var fb = el('input', { type: 'checkbox' });
       var ref = null, refChip = el('div', { class: 'asst-files' });
       var pick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: function () {
@@ -1003,6 +1007,62 @@
         el('div', { class: 'admin-actions' }, [send, el('button', { class: 'admin-btn ed-chat-more', type: 'button', text: '🖼 Reference picture', onclick: function () { pick.click(); } }), usage]),
         vbox].forEach(function (x) { body.appendChild(x); });
       drawLog(); drawVersions();
+    }
+    // ----- ✅ Checklist: the same checks as new designs, measured here with the real fonts -----
+    function checkParts() {
+      return canvas.getObjects().map(function (o, i) {
+        var b = o.getBoundingRect(), name = o.name || '';
+        if (isText(o)) {
+          var lw = (o.__lineWidths && o.__lineWidths.length ? Math.max.apply(null, o.__lineWidths) : o.width) * (o.scaleX || 1);
+          return { i: i, type: 'text', name: name || 'Text', text: String(o.text || ''), x: b.left, y: b.top, w: (o.width || 0) * (o.scaleX || 1), h: (o.height || 0) * (o.scaleY || 1), size: o.fontSize * (o.scaleY || 1),
+            font: fam(o.fontFamily), weight: String(o.fontWeight), color: typeof o.fill === 'string' ? o.fill : null, maxLine: lw, lines: (o._textLines || []).length || 1, align: o.textAlign, opacity: o.opacity == null ? 1 : o.opacity, angle: o.angle || 0 };
+        }
+        var img = o instanceof fabric.FabricImage;
+        return { i: i, type: img ? 'image' : o instanceof fabric.Circle ? 'circle' : o instanceof fabric.Polygon ? 'poly' : 'rect', name: name || (img ? 'Picture' : 'Shape'), x: b.left, y: b.top, w: b.width, h: b.height,
+          fill: typeof o.fill === 'string' ? o.fill : o.fill && o.fill.colorStops ? o.fill.colorStops[0].color : null, opacity: o.opacity == null ? 1 : o.opacity,
+          photo: (img && !/logo|background/i.test(name)) || (!!o.slot && name !== 'Logo spot'), logo: /logo/i.test(name), empty: !!o.slot && !(o.slot && o.slot.url) && !img, stretch: img ? (o.scaleX || 1) / (o.scaleY || 1) : 1, background: name === 'Background', angle: o.angle || 0 };
+      });
+    }
+    function runCheck() {
+      var od = o.order || {};
+      return api({ action: 'editor_check', parts: checkParts(), background: typeof canvas.backgroundColor === 'string' ? canvas.backgroundColor : '#FFFFFF', width: S.W, height: S.H, size: S.size, brief: od.words || od.colours ? { words: od.words || '', colours: od.colours || '' } : null });
+    }
+    function pickObj(i) { var x = canvas.getObjects()[i]; if (!x) return; canvas.setActiveObject(x); canvas.requestRenderAll(); props(); }
+    function toChat(text) { S.chatPrefill = text; closeSheet(); chatPanel(); S.chatPrefill = ''; }
+    function copyText(t, btn) { try { navigator.clipboard.writeText(t); btn.textContent = 'Copied ✓'; } catch (e) { window.prompt('Copy this:', t); } }
+    function checklist() {
+      var body = el('div', { class: 'ed-check' }, [el('p', { class: 'admin-hint', text: 'Checking…' })]);
+      sheet('✅ Checklist', body);
+      runCheck().then(function (j) {
+        body.textContent = '';
+        var pass = j.items.filter(function (x) { return x.status !== 'fail'; }).length;
+        body.appendChild(el('p', { class: 'ed-check-sum ' + (j.mustFails ? 'is-bad' : j.shouldFails ? 'is-warn' : 'is-ok'), text: (j.mustFails ? '❌ ' + j.mustFails + ' must-fix' : j.shouldFails ? '⚠ ' + j.shouldFails + ' should-fix' : '✅ All good') + ' · ' + pass + ' of ' + j.items.length + ' checks pass' }));
+        j.items.forEach(function (it) {
+          var d = el('details', { class: 'ed-check-item is-' + it.status + ' sev-' + it.severity }, [el('summary', null, [el('span', { text: it.status === 'fail' ? (it.severity === 'must' ? '❌ ' : '⚠ ') : it.status === 'na' ? '➖ ' : '✅ ' }), el('span', { text: it.label + (it.status === 'fail' ? ' (' + (it.severity === 'must' ? 'Must fix' : 'Should fix') + ')' : it.status === 'na' ? ' (not needed)' : '') })])]);
+          d.open = it.status === 'fail' && it.severity === 'must';
+          it.problems.forEach(function (p) {
+            var cp = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy', onclick: function () { copyText(p.fix, cp); } });
+            d.appendChild(el('div', { class: 'ed-check-prob' }, [
+              el('p', null, [p.detail, p.i != null ? ' ' : null, p.i != null ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👁 Show it', onclick: function () { pickObj(p.i); } }) : null]),
+              el('p', { class: 'ed-check-fix', text: '💬 ' + p.fix }),
+              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Put in chat', onclick: function () { toChat(p.fix); } }), cp])
+            ]));
+          });
+          body.appendChild(d);
+        });
+        if (j.fixAll) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '💬 Fix all must-fix items in chat', onclick: function () { toChat(j.fixAll); } })]));
+        // Add to the order for the customer's approval (any failing item needs your confirmation first).
+        if (S.requestId) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '➕ Add to the order for approval', onclick: function (e) {
+          var fails = j.items.filter(function (x) { return x.status === 'fail'; });
+          if (fails.length && !window.confirm('These checks fail:\n• ' + fails.map(function (x) { return x.label; }).join('\n• ') + '\n\nAdd it to the order anyway? (Nothing is sent to the customer until you send the approval link.)')) return;
+          var btn = e.currentTarget; btn.disabled = true; status('Adding the design to the order…');
+          var data = render().split(',')[1];
+          api({ action: 'desk_file', id: S.requestId, kind: 'design', name: fileName('png'), data: data, checklist: fails.length ? 'confirmed with failing items: ' + fails.map(function (x) { return x.label; }).join('; ') : 'all checks passed' })
+            .then(function () { status('Added to the order. Send the approval link from the order when you\'re ready.'); btn.textContent = 'Added ✓'; })
+            .catch(function (er) { btn.disabled = false; status(er.message, true); });
+        } })]));
+        else body.appendChild(el('p', { class: 'admin-hint', text: 'Link the design to an order (Save → order) to add it for the customer\'s approval.' }));
+      }).catch(function (e) { body.textContent = e.message; });
     }
     function refMenu() {
       var body = el('div', null, [

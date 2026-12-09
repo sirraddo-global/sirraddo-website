@@ -213,7 +213,7 @@
     </section>
 
     <!-- ===== Packs: bundles and seasonal (switch on in Admin → Packages → Side services; seasonal ones show only in season) ===== -->
-    <section class="section section--grey" id="packs" aria-labelledby="packs-title" data-svc-any="launch,xmas,sallah,easter,independence" hidden>
+    <section class="section section--grey" id="packs" aria-labelledby="packs-title" data-svc-any="launch,xmas,ramadan,sallah,easter,independence" hidden>
       <div class="container">
         <div class="section-head">
           <p class="eyebrow eyebrow--dark">Packs</p>
@@ -248,18 +248,29 @@
             </ul>
             <a class="btn btn--gold btn--block" href="#order" data-design="Christmas &amp; New Year pack">Order Christmas pack</a>
           </article>
-          <article class="card package package--featured" aria-labelledby="ds-sallah" data-svc="sallah" hidden>
+          <article class="card package package--featured" aria-labelledby="ds-ramadan" data-svc="ramadan" hidden>
             <p class="package-flag">Seasonal</p>
-            <h3 id="ds-sallah">Ramadan &amp; Sallah pack</h3>
-            <p class="price">₦12,000 <s class="price-was">₦15,000</s></p>
-            <p class="price-note">Available 1 Feb – 22 Mar 2027 · ready in 2–3 working days</p>
+            <h3 id="ds-ramadan">Ramadan pack</h3>
+            <p class="price">₦8,000 <s class="price-was">₦10,000</s></p>
+            <p class="price-note">Available 20 Jan – 8 Mar 2027 · ready in 2–3 working days</p>
             <ul class="ticks">
               <li>Ramadan Kareem</li>
-              <li>Your Ramadan offer</li>
-              <li>Eid Mubarak</li>
+              <li>Your Ramadan offer (iftar packs, opening hours)</li>
               <li>2 looks to choose from</li>
             </ul>
-            <a class="btn btn--gold btn--block" href="#order" data-design="Ramadan &amp; Sallah pack">Order Sallah pack</a>
+            <a class="btn btn--gold btn--block" href="#order" data-design="Ramadan pack">Order Ramadan pack</a>
+          </article>
+          <article class="card package package--featured" aria-labelledby="ds-sallah" data-svc="sallah" hidden>
+            <p class="package-flag">Seasonal</p>
+            <h3 id="ds-sallah">Sallah (Eid) pack</h3>
+            <p class="price">₦8,000 <s class="price-was">₦10,000</s></p>
+            <p class="price-note">Available around Eid-el-Fitr and Eid-el-Kabir · ready in 2–3 working days</p>
+            <ul class="ticks">
+              <li>Eid Mubarak / Barka da Sallah</li>
+              <li>Your Sallah offer</li>
+              <li>2 looks to choose from</li>
+            </ul>
+            <a class="btn btn--gold btn--block" href="#order" data-design="Sallah (Eid) pack">Order Sallah pack</a>
           </article>
           <article class="card package package--featured" aria-labelledby="ds-easter" data-svc="easter" hidden>
             <p class="package-flag">Seasonal</p>
@@ -368,13 +379,14 @@
               <option value="Invitation design" data-svc="invite" data-price="5000" data-extras="express,animated" data-ask="Event details" data-ph="e.g. Type of event, names, date and time, venue, dress code / colours, RSVP numbers, a Bible verse or quote">Invitation design (₦5,000)</option>
               <option value="Launch pack" data-svc="launch" data-price="30000" data-extras="" data-ask="The first offer for your flyer, and anything else" data-ph="e.g. Opening day 10% off everything. Opening hours 8am–8pm, Mon–Sat">Launch pack (₦30,000)</option>
               <option value="Christmas &amp; New Year pack" data-svc="xmas" data-price="12000" data-extras="express,animated" data-ask="What should the 3 designs say?" data-ph="e.g. Christmas sale: 20% off all cakes till 24 Dec. Greetings: from all of us at Bola's Kitchen. New Year: open again from 3 Jan. Phone/WhatsApp">Christmas &amp; New Year pack (₦12,000)</option>
-              <option value="Ramadan &amp; Sallah pack" data-svc="sallah" data-price="12000" data-extras="express,animated" data-ask="What should the 3 designs say?" data-ph="e.g. Ramadan Kareem from Bola's Kitchen; iftar packs ₦3,500 delivered; Eid Mubarak. Phone/WhatsApp">Ramadan &amp; Sallah pack (₦12,000)</option>
+              <option value="Ramadan pack" data-svc="ramadan" data-price="8000" data-extras="express,animated" data-ask="What should the 2 designs say?" data-ph="e.g. Ramadan Kareem from Bola's Kitchen; iftar packs ₦3,500 delivered daily at 6:30pm. Phone/WhatsApp">Ramadan pack (₦8,000)</option>
+              <option value="Sallah (Eid) pack" data-svc="sallah" data-price="8000" data-extras="express,animated" data-ask="What should the 2 designs say?" data-ph="e.g. Eid Mubarak from Bola's Kitchen; Sallah special: party jollof trays ₦25,000. Phone/WhatsApp">Sallah (Eid) pack (₦8,000)</option>
               <option value="Easter pack" data-svc="easter" data-price="8000" data-extras="express,animated" data-ask="What should the 2 designs say?" data-ph="e.g. Easter offer: buy 2 get 1 free till Saturday; Happy Easter from Bola's Kitchen. Phone/WhatsApp">Easter pack (₦8,000)</option>
               <option value="Independence Day pack" data-svc="independence" data-price="8000" data-extras="express,animated" data-ask="What should the 2 designs say?" data-ph="e.g. 1st October sale: 10% off everything; Happy Independence Day from Bola's Kitchen. Phone/WhatsApp">Independence Day pack (₦8,000)</option>
             </select>
           </div>
           <div class="ds-info" id="ds-info">
-            <div class="field" data-for="flyer,social,card,logo,brand,launch,xmas,sallah,easter,independence">
+            <div class="field" data-for="flyer,social,card,logo,brand,launch,xmas,ramadan,sallah,easter,independence">
               <label for="ds-business">Business name</label>
               <input id="ds-business" maxlength="200" autocomplete="organization" placeholder="e.g. Kassy Treats &amp; More">
             </div>
@@ -386,7 +398,7 @@
               <div><label for="ds-person">Name on the card</label><input id="ds-person" maxlength="60" placeholder="e.g. Adeyemo Ridwan"></div>
               <div><label for="ds-title">Job title</label><input id="ds-title" maxlength="60" placeholder="e.g. Managing Director"></div>
             </div>
-            <div class="field" data-for="flyer,social,card,brand,launch,xmas,sallah,easter,independence">
+            <div class="field" data-for="flyer,social,card,brand,launch,xmas,ramadan,sallah,easter,independence">
               <label for="ds-phone">Phone / WhatsApp to show on it</label>
               <input id="ds-phone" type="tel" maxlength="60" inputmode="tel" placeholder="e.g. 0803 123 4567, 0812 345 6789">
             </div>
@@ -398,7 +410,7 @@
               <label for="ds-address">Address or area (optional)</label>
               <input id="ds-address" maxlength="150" placeholder="e.g. Iwo Road, Ibadan · Nationwide">
             </div>
-            <div class="field" data-for="flyer,social,card,brand,launch,xmas,sallah,easter,independence">
+            <div class="field" data-for="flyer,social,card,brand,launch,xmas,ramadan,sallah,easter,independence">
               <span class="ds-soc-title">Social media handles (optional)</span>
               <div class="ds-soc">
                 <label>Instagram<input id="ds-soc-ig" maxlength="40" placeholder="@kassytreats" autocapitalize="none" spellcheck="false"></label>
@@ -417,6 +429,7 @@
             <div class="ds-wordshead"><label for="ds-words" id="ds-words-label">Words to put on it</label><button type="button" class="ds-ideas-btn" id="ds-ideas">✨ Help me write it</button></div>
             <div class="ds-ideas" id="ds-ideas-list" aria-live="polite"></div>
             <textarea id="ds-words" maxlength="1200" rows="5" required placeholder="e.g. Business name, the offer or event, prices, date and venue, phone/WhatsApp, address, Instagram handle"></textarea>
+            <p class="field-hint ds-claims">Labels and packaging: you are responsible for any claims and registration numbers you ask us to print (for example a NAFDAC number, "100% natural" or "no preservatives"). We print them as you give them and don't check them.</p>
           </div>
           <div class="field">
             <label for="ds-size">Where will you use it?</label>

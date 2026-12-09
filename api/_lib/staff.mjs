@@ -15,7 +15,8 @@ export const PERMS = {
   build: { label: "Build and publish", desc: "Website text, AI design, previews, project stage, go live, publish, pause, restore" },
 };
 export const PRESETS = {
-  support: { label: "Customer support", perms: ["customers", "changes", "marketing"] },
+  designer: { label: "Designer (only their own orders)", perms: ["build"], assigned_only: true },
+  support: { label: "Customer support", perms: ["customers", "changes", "marketing"], assigned_only: true },
   manager: { label: "Manager (everything except settings)", perms: ["customers", "changes", "marketing", "money", "build"] },
   marketing: { label: "Marketing only", perms: ["marketing"] },
 };
@@ -30,7 +31,7 @@ const ACTIONS = {
   mk_qr: "marketing", mk_captions: "marketing", mk_video_script: "marketing", mk_showcase_list: "marketing", mk_showcase: "marketing",
   mk_showcase_ok: "marketing", mk_reviews: "marketing", mk_ref: "marketing", mk_ref_top: "marketing", mk_offer_get: "marketing",
   agents_list: "marketing", // approving agents, their commission and payouts stay owner only
-  wa_log: "view",
+  wa_log: "view", my_team_report: "view", assign: "money",
   acc_tx: "money", acc_csv: "money", acc_pdf: "money", acc_summary: "money", acc_get: "money",
   doc_link: "money", send_doc: "money", paystack_link: "money", paystack_sync: "money", mk_svc_paid: "money", mk_spend: "money", mk_spend_add: "money", mk_spend_del: "money", shop_orders: "money", mk_ref_use: "money",
   design: "build", cv_get: "build", cv_save: "build", cv_draft: "build", onepage_brief: "build", review_work: "build", editor_list: "build", editor_get: "build", editor_save: "build", editor_duplicate: "build", editor_delete: "build", editor_upload: "build", editor_ai: "build", picture_list: "build", picture_generate: "build", picture_edit: "build", design_chat: "build", form_chat: "build", desk_move: "build", desk_file: "build", desk_file_remove: "build", desk_approval: "build", desk_deliver: "build", desk_replies: "build", desk_info: "build", desk_have: "build", desk_brand: "build", desk_note: "build", desk_ai: "build", fu_settings: "build", fu_list: "build", fu_remind: "build", fu_stop: "build", site_chat: "changes", site_chat_publish: "changes", site_chat_discard: "changes", site_versions: "changes", site_restore: "changes", design_ref_add: "build", design_clear: "build", design_option: "build", design_ref_remove: "build", write_draft: "build", send_preview: "build", preview_link: "build",
@@ -75,7 +76,10 @@ const cleanPerms = (list) => [...new Set((Array.isArray(list) ? list : []).filte
 export const cleanUsername = (u) => String(u || "").trim().toLowerCase().replace(/\s+/g, ".").replace(/[^a-z0-9._@-]/g, "").slice(0, 60);
 const OWNER_NAMES = new Set(["owner", "admin", "ridwan", "sirraddo"]);
 const pub = (s) => s && { id: s.id, name: s.name, username: s.username, phone: s.phone, perms: s.perms || [], active: s.active, must_change: s.must_change,
-  temp_expires: s.temp_expires, created_at: s.created_at, last_seen_at: s.last_seen_at, password_changed_at: s.password_changed_at };
+  temp_expires: s.temp_expires, created_at: s.created_at, last_seen_at: s.last_seen_at, password_changed_at: s.password_changed_at,
+  email: s.email || "", role: s.role || "", assigned_only: Boolean(s.assigned_only), commission_default: s.commission_default || 0, invited: Boolean(s.invite_hash) };
+const cleanEmail = (e) => { const x = String(e || "").trim().toLowerCase().slice(0, 200); if (x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)) throw new Error("Their email doesn't look right"); return x || null; };
+const cleanMoney = (v) => { const n = Math.round(Number(String(v ?? 0).replace(/[^\d.]/g, "")) || 0); if (n < 0 || n > 10_000_000) throw new Error("Commission: a naira amount"); return n; };
 // New password rules for staff: 8+ characters with a letter and a number, not the temporary one.
 export function passwordProblem(p) {
   p = String(p || "");
@@ -98,7 +102,7 @@ async function freeUsername(want, exceptId = 0) {
   if (taken) throw new Error(`The username "${u}" is already used. Choose another`);
   return u;
 }
-export async function addStaff({ name, username, phone, perms }) {
+export async function addStaff({ name, username, phone, perms, email, role, assigned_only, commission_default, invite }) {
   const n = String(name || "").replace(/\s+/g, " ").trim().slice(0, 80);
   if (!n) throw new Error("Type their name");
   const p = cleanPerms(perms);
@@ -106,12 +110,16 @@ export async function addStaff({ name, username, phone, perms }) {
   await ensureSchema();
   const u = await freeUsername(username || n.split(" ")[0]);
   const password = newPassword();
-  const [row] = await q(`INSERT INTO staff (name, username, phone, pass_hash, perms, must_change, temp_expires)
-    VALUES ($1, $2, $3, $4, $5::jsonb, true, now() + interval '${TEMP_DAYS} days') RETURNING *`,
-    [n, u, String(phone || "").replace(/[^\d+]/g, "").slice(0, 20) || null, hashPass(password), JSON.stringify(p)]);
-  return { staff: pub(row), password, temp_days: TEMP_DAYS };
+  const em = cleanEmail(email);
+  if (invite && !em) throw new Error("Type their email to send the invite");
+  const inviteToken = invite ? randomBytes(24).toString("base64url") : null;
+  const [row] = await q(`INSERT INTO staff (name, username, phone, pass_hash, perms, must_change, temp_expires, email, role, assigned_only, commission_default, invite_hash, invite_expires)
+    VALUES ($1, $2, $3, $4, $5::jsonb, true, now() + interval '${TEMP_DAYS} days', $6, $7, $8, $9, $10, CASE WHEN $10::text IS NULL THEN NULL ELSE now() + interval '${TEMP_DAYS} days' END) RETURNING *`,
+    [n, u, String(phone || "").replace(/[^\d+]/g, "").slice(0, 20) || null, hashPass(password), JSON.stringify(p), em, String(role || "").slice(0, 40) || null, Boolean(assigned_only), cleanMoney(commission_default),
+      inviteToken ? createHash("sha256").update(inviteToken).digest("hex") : null]);
+  return { staff: pub(row), password: invite ? null : password, temp_days: TEMP_DAYS, invite_token: inviteToken };
 }
-export async function updateStaff(id, { perms, active, name, phone, username }) {
+export async function updateStaff(id, { perms, active, name, phone, username, email, role, assigned_only, commission_default }) {
   await ensureSchema();
   const sets = [], vals = [];
   if (perms !== undefined) { const p = cleanPerms(perms); if (!p.length) throw new Error("Tick at least one thing they can do"); vals.push(JSON.stringify(p)); sets.push(`perms = $${vals.length}::jsonb`); }
@@ -119,6 +127,10 @@ export async function updateStaff(id, { perms, active, name, phone, username }) 
   if (name !== undefined) { vals.push(String(name).trim().slice(0, 80)); sets.push(`name = $${vals.length}`); }
   if (phone !== undefined) { vals.push(String(phone).replace(/[^\d+]/g, "").slice(0, 20) || null); sets.push(`phone = $${vals.length}`); }
   if (username !== undefined) { vals.push(await freeUsername(username, id)); sets.push(`username = $${vals.length}`); }
+  if (email !== undefined) { vals.push(cleanEmail(email)); sets.push(`email = $${vals.length}`); }
+  if (role !== undefined) { vals.push(String(role || "").slice(0, 40) || null); sets.push(`role = $${vals.length}`); }
+  if (assigned_only !== undefined) { vals.push(Boolean(assigned_only)); sets.push(`assigned_only = $${vals.length}`); }
+  if (commission_default !== undefined) { vals.push(cleanMoney(commission_default)); sets.push(`commission_default = $${vals.length}`); }
   if (!sets.length) return listStaff();
   vals.push(Number(id));
   await q(`UPDATE staff SET ${sets.join(", ")} WHERE id = $${vals.length}`, vals);
@@ -178,16 +190,35 @@ export async function staffFromCredential(given) {
   } else return null;
   if (s.must_change && s.temp_expires && new Date(s.temp_expires) < new Date()) return null; // temporary password expired
   await q(`UPDATE staff SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')`, [s.id]).catch(() => {});
-  return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), row: s, password: pw };
+  return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), assignedOnly: Boolean(s.assigned_only), row: s, password: pw };
 }
 
+/** An invited person opens their link and chooses their password (the invite works once, for 3 days). */
+export async function acceptInvite(token, password) {
+  await ensureSchema();
+  const h = createHash("sha256").update(String(token || "")).digest("hex");
+  const [s] = await q(`SELECT * FROM staff WHERE invite_hash = $1 AND active AND invite_expires > now()`, [h]);
+  if (!s) throw new Error("This invite link has expired or was already used. Ask the owner for a new one.");
+  const problem = passwordProblem(password);
+  if (problem) throw new Error(problem);
+  const [row] = await q(`UPDATE staff SET pass_hash = $1, must_change = false, temp_expires = NULL, invite_hash = NULL, invite_expires = NULL, password_changed_at = now() WHERE id = $2 RETURNING *`, [hashPass(password), s.id]);
+  return row;
+}
+/** A fresh invite link (e.g. the first expired). */
+export async function newInvite(id) {
+  await ensureSchema();
+  const token = randomBytes(24).toString("base64url");
+  const [row] = await q(`UPDATE staff SET invite_hash = $1, invite_expires = now() + interval '${TEMP_DAYS} days', must_change = true WHERE id = $2 AND email IS NOT NULL RETURNING *`, [createHash("sha256").update(token).digest("hex"), Number(id)]);
+  if (!row) throw new Error("Add their email first");
+  return { staff: pub(row), invite_token: token };
+}
 /** A staff member by id (for a server-side session), shaped like staffFromCredential's answer. */
 export async function staffById(id) {
   await ensureSchema();
   const [s] = await q(`SELECT * FROM staff WHERE id = $1 AND active`, [Number(id)]);
   if (!s) return null;
   await q(`UPDATE staff SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')`, [s.id]).catch(() => {});
-  return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), row: s };
+  return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), assignedOnly: Boolean(s.assigned_only), row: s };
 }
 
 // ---------- Activity log ----------

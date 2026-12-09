@@ -346,3 +346,46 @@ test("login security: sessions, two-step login (app, email, recovery codes), log
   await S.saveSecSettings({ idle_minutes: 720, require_2fa_staff: false });
   assert.equal((await as(ADMIN)("GET", "/api/requests?view=all")).status, 200);
 });
+
+test("team: designer invited by email, sees only assigned orders (no payments), can't touch others; commission per job and monthly report", async () => {
+  const as = (cred) => (method, path, body) => h.call(method, path, body, { ...J, authorization: "Bearer " + cred });
+  const mail0 = h.sent.length;
+  const add = await h.action({ action: "staff_add", staff: { name: "Dami Designer", username: "dami", email: "dami@example.com", role: "Designer", perms: ["build"], assigned_only: true, commission_default: 1500, invite: true } });
+  assert.equal(add.status, 200, add.text);
+  assert.equal(add.json.password, null, "no temporary password with an invite");
+  assert.equal(add.json.emailed, true);
+  const mail = h.sent.slice(mail0).find((m) => m.to.includes("dami@example.com"));
+  const token = mail.html.match(/invite=([\w-]+)/)[1];
+  assert.equal((await h.call("POST", "/api/requests", { action: "staff_invite_accept", invite: token, password: "short" }, J)).status, 400);
+  const acc = await h.call("POST", "/api/requests", { action: "staff_invite_accept", invite: token, password: "Dami2026ok!" }, J);
+  assert.equal(acc.status, 200, acc.text);
+  assert.equal((await h.call("POST", "/api/requests", { action: "staff_invite_accept", invite: token, password: "Dami2026ok!" }, J)).status, 400, "an invite works once");
+  const dami = as(acc.json.token);
+  // Two orders; only one assigned to Dami.
+  const mk = async (n, c) => Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas sale this weekend", name: n, contact: c }, { ...J, "x-forwarded-for": "10.7.0." + c.slice(-2) })).json.ref.replace(/\D/g, ""));
+  const mineId = await mk("Mine Order", "08000005551"), otherId = await mk("Other Order", "08000005552");
+  await h.admin("PATCH", "/api/requests", { id: mineId, payments: [{ date: "2026-12-09", amount: 5000, kind: "project" }] });
+  const damiId = add.json.staff.id;
+  const as1 = await h.action({ action: "assign", id: mineId, staff_id: damiId });
+  assert.equal(as1.json.row.assigned_to, damiId); assert.equal(as1.json.row.desk.commission, 1500, "default commission");
+  const all = (await dami("GET", "/api/requests?view=all")).json;
+  assert.deepEqual(all.requests.map((r) => r.id), [mineId], "only their own orders");
+  assert.equal(all.requests[0].payments.length, 0, "no payments without Money");
+  assert.equal(all.team.length, 0, "no staff list");
+  assert.equal((await dami("PATCH", "/api/requests", { id: otherId, notes: "x" })).status, 403);
+  assert.equal((await dami("POST", "/api/requests", { action: "desk_move", id: otherId, to: "progress" })).json.error, "This order isn't assigned to you.");
+  assert.equal((await dami("POST", "/api/requests", { action: "desk_move", id: mineId, to: "progress" })).status, 200);
+  assert.equal((await dami("POST", "/api/requests", { action: "staff_list" })).status, 403, "no other staff");
+  assert.equal((await dami("POST", "/api/requests", { action: "settings", settings: {} })).status, 403, "no settings");
+  // Completed → in the month's report with the commission.
+  await h.action({ action: "assign", id: mineId, staff_id: damiId, commission: 2000 });
+  assert.equal((await h.action({ action: "desk_move", id: mineId, to: "delivered" })).status, 200);
+  const month = new Date(Date.now() + 3600e3).toISOString().slice(0, 7);
+  const rep = (await h.action({ action: "team_report", month })).json;
+  const d = rep.staff.find((x) => x.id === damiId);
+  assert.equal(d.completed, 1); assert.equal(d.commission, 2000); assert.equal(d.jobs[0].ref, `SGL-${String(mineId).padStart(4, "0")}`);
+  const own = (await dami("POST", "/api/requests", { action: "my_team_report", month })).json;
+  assert.equal(own.staff.length, 1); assert.equal(own.staff[0].commission, 2000);
+  assert.equal((await dami("POST", "/api/requests", { action: "team_report", month })).status, 403);
+  assert.equal((await dami("POST", "/api/requests", { action: "assign", id: otherId, staff_id: damiId })).status, 403, "can't assign without Money");
+});

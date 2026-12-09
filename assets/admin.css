@@ -756,3 +756,15 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .insp-tile b { overflow-wrap: anywhere; font-size: .9rem; } .insp-tile.is-open { border-color: #13254F; box-shadow: 0 0 0 2px #13254F33; }
 .insp-detail { grid-column: 1 / -1; border: 1px solid #E1E6EF; border-radius: 12px; padding: 12px; display: grid; gap: 8px; min-width: 0; background: #FBFCFE; }
 .insp-notes { display: grid; gap: 6px; } .insp-test { border-top: 1px solid #E1E6EF; padding-top: 8px; }
+/* 🧩 Design engine inside the design studio */
+.st-eng, .st-old { width: 100%; box-sizing: border-box; display: grid; gap: 12px; justify-self: stretch; }
+.st-engsec { border: 1px solid var(--line, #E1E6EF); border-radius: 12px; padding: 10px 12px; display: grid; gap: 10px; }
+.st-enghead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-enghead b { margin-right: auto; }
+.st-enghead select { min-height: 40px; }
+.st-old { border: 1px dashed var(--line, #E1E6EF); border-radius: 12px; padding: 10px 12px; justify-items: center; }
+.st-old > summary { justify-self: stretch; cursor: pointer; font-weight: 700; min-height: 32px; }
+.ed-ai--inline { padding: 0; }
+.ed-ai--inline .ed-tpls { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+.ed-brief { border: 1px solid var(--line, #E1E6EF); border-radius: 10px; padding: 8px 10px; }
+.ed-brief > summary { cursor: pointer; font-weight: 600; min-height: 32px; }

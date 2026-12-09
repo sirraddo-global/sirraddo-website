@@ -2273,7 +2273,7 @@
     var monoTimer;
     function refreshMono() { clearTimeout(monoTimer); monoTimer = setTimeout(function () { if (logos.some(function (l) { return l.mono; })) makeMono(true); else drawLogos(); }, 500); }
     lg.tagline.addEventListener('input', refreshMono); f.business.addEventListener('input', refreshMono); lg.what.addEventListener('input', refreshMono);
-    if (o.openLogos && !o.logoOnly) { logoBox.open = true; setTimeout(function () { logoBox.scrollIntoView({ block: 'start' }); }, 300); }
+    if (o.openLogos && !o.logoOnly && !(o.editApi && window.SirEditor)) { logoBox.open = true; setTimeout(function () { logoBox.scrollIntoView({ block: 'start' }); }, 300); }
     // The customer liked a monogram on the order form: make them straight away and say which one.
     var likedMono = String(o.prefer || '').match(/^Logo idea (\d+): (.+)$/);
     if (likedMono && o.openLogos) setTimeout(function () { makeMono(likedMono[2]); }, 400);
@@ -2531,18 +2531,47 @@
       return out.concat([F('main', 'Main colour', c1), F('accent', 'Accent colour', c2), F('light', 'Light colour (backgrounds)', c3),
         F('headFont', 'Heading font', fHead), F('bodyFont', 'Body font', fBody), F('icon', 'Icon in empty photo spaces', iconSel)]);
     }
+    // 🧩 New designs from the design engine come first (new layouts, looks and logos each time). The older quick layouts,
+    // with their animation, mockups and send box, are folded away and only drawn when opened (keeps phones fast).
+    var useEngine = !!o.editApi && !!(window.SirEditor && window.SirEditor.open);
+    var oldBox = useEngine && !o.logoOnly ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick layouts (animation, mockups, send)' }), preview, thumbs, dl, sendBox]) : null;
+    var engBox = useEngine ? engineBlock() : null;
     wrap.appendChild(el('div', { class: 'st-box' }, [el('div', { class: 'st-top' }, [el('b', { text: o.title || 'Design studio' }), chatBtn, close]),
-      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, [sampleBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
+      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, oldBox ? [sampleBox, engBox, oldBox, logoOut] : [sampleBox, engBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
+    if (oldBox) oldBox.addEventListener('toggle', function () { if (oldBox.open && state.stale) draw(); });
+    function engineBlock() {
+      var isLogo = !!o.openLogos || !!o.logoOnly, isMenu = state.mode === 'menu', isCard = state.mode === 'card', flyer = /flyer|poster|launch/i.test(o.title || '');
+      var promoSizes = isCard ? [['card', 'Business card', 'card']] : isMenu ? [['a4', 'A4 menu', 'menu'], ['post', 'Post', 'menu'], ['story', 'Status', 'menu']]
+        : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
+      var sections = [];
+      if (isLogo) sections.push({ title: '🔤 New logos', list: [['logo', 'Logo', 'logo']] });
+      if (!o.logoOnly) sections.push({ title: isCard ? '🪪 New business cards' : isMenu ? '📋 New menus' : '🧩 New designs', list: promoSizes });
+      var boxEl = el('div', { class: 'st-eng' }, [el('p', { class: 'admin-hint', text: 'New designs from your style library: a different layout, look and fonts each time, with their words, logo and photos. Tap "Open in editor" to finish, download or add it to the order.' })]);
+      sections.forEach(function (sec, n) {
+        var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, sec.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
+        var startBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Make them', onclick: function () { start(); } });
+        function start() {
+          var x = sec.list[Number(pick.value)]; host.textContent = ''; startBtn.hidden = true;
+          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: n === 0 ? 8 : 6, business: f.business.value, words: o.words || '', colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '' },
+            onPick: function (dr) { o.editApi({ draft: dr }); } });
+        }
+        pick.addEventListener('change', start);
+        boxEl.appendChild(el('div', { class: 'st-engsec' }, [el('div', { class: 'st-enghead' }, [el('b', { text: sec.title }), sec.list.length > 1 ? pick : null, startBtn]), host]));
+        if (n === 0) setTimeout(start, 300);
+      });
+      return boxEl;
+    }
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
     // Logo orders: the flyer drafts aren't needed. Show the logo tools first and make the monograms straight away.
     if (o.logoOnly) {
       [preview, thumbs, dl].forEach(function (x) { if (x) x.hidden = true; });
       [].forEach.call(panel.children, function (ch) { if (!(ch.tagName === 'H2' || ch === logoBox || ch === status || ch.contains(f.business) || ch.contains(themeRow))) ch.hidden = true; });
       var left = logoOut.parentNode;
-      left.insertBefore(el('p', { class: 'admin-hint st-logohint', text: '🔤 Logo order: 18 instant logos from their name, initials and what they do are below (tick ✨ Gold foil for a metallic finish) (✨ AI further down makes 3 more with an icon; the colours are there too). Pick the best, download PNG/SVG, or send them straight to the customer.' }), left.firstChild);
+      left.insertBefore(el('p', { class: 'admin-hint st-logohint', text: useEngine ? '🔤 Older quick monograms: tap "🔤 18 instant logos" in the logo panel to make them (✨ AI makes 3 more with an icon).' : '🔤 Logo order: 18 instant logos from their name, initials and what they do are below (tick ✨ Gold foil for a metallic finish) (✨ AI further down makes 3 more with an icon; the colours are there too). Pick the best, download PNG/SVG, or send them straight to the customer.' }), left.firstChild);
       left.insertBefore(logoMsg, left.children[1]); left.insertBefore(logoOut, left.children[2]);
       logoBox.open = true;
-      if (!likedMono) setTimeout(function () { makeMono(); }, 400);
+      if (useEngine) left.insertBefore(engBox, left.firstChild);
+      if (!likedMono && !useEngine) setTimeout(function () { makeMono(); }, 400);
     }
 
     THEMES.forEach(function (t) { themeRow.appendChild(el('button', { type: 'button', class: 'st-swatch', title: t.name, style: 'background:linear-gradient(135deg,' + t.bg + ' 60%,' + t.accent + ' 60%)', onclick: function () { state.theme = t; state.themePicked = true; c1.value = t.bg; c2.value = t.accent; draw(); } })); });
@@ -2722,7 +2751,8 @@
       var a = curAnim(), F = A.FORMATS[a.format], small = animLayers(240), big = animLayers(540);
       bigPrev.width = Math.round(F.w / 4); bigPrev.height = Math.round(F.h / 4);
       prevs.push(A.preview(bigPrev, big, a));
-      Array.prototype.forEach.call(styleRow.children, function (b) { var cv = b.querySelector('canvas'); cv.width = 96; cv.height = Math.round(96 * F.h / F.w); prevs.push(A.preview(cv, small, Object.assign({}, a, { style: b.dataset.id }))); });
+      Array.prototype.forEach.call(styleRow.children, function (b) { var cv = b.querySelector('canvas'); cv.width = 96; cv.height = Math.round(96 * F.h / F.w); A.frame(cv.getContext('2d'), cv.width, cv.height, small, Object.assign({}, a, { style: b.dataset.id, loop: false }), 0.45); });
+      if (window.IntersectionObserver && !bigPrev.__io) { bigPrev.__io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) { prevs.forEach(function (p) { p.stop(); }); prevs = []; bigPrev.__off = true; } else if (bigPrev.__off) { bigPrev.__off = false; animPreview(); } }); }); bigPrev.__io.observe(bigPrev); }
     }
     function buildStyles(lib) {
       if (!A) return; if (lib) A.setStyles(lib.custom, lib.off);
@@ -2738,7 +2768,7 @@
     anFor.addEventListener('change', syncAnim);
     var vidBox = el('div', { class: 'st-set an-box' }, [
       el('b', { text: o.animated ? '🎬 This order includes an animated video' : '🎬 Animation (extra)' }),
-      el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (live previews of this design). Any style works on any design.' }),
+      el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (the big preview plays the chosen one). Any style works on any design.' }),
       styleRow, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
@@ -2836,6 +2866,9 @@
       })();
     }
     function draw() {
+      // The older layouts are folded away: draw only the logos until they're opened.
+      if (oldBox && !oldBox.open) { state.stale = true; if (logos.length) drawLogos(); return; }
+      state.stale = false;
       if (A && state.mode !== 'card' && styleRow && styleRow.children.length) { clearTimeout(state.animT); state.animT = setTimeout(animPreview, 500); }
       if (logos.length) drawLogos();
       var s = curSize(), scale = 540 / s.w;

@@ -127,16 +127,19 @@
   function open(o) {
     o = o || {};
     var api = o.api;
-    var wrap = el('div', { class: 'st-wrap ed-wrap', role: 'dialog', 'aria-label': 'Design editor' });
-    var box = el('div', { class: 'st-box ed-box' });
-    wrap.appendChild(box); document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
+    // o.inline: a host element on another page (e.g. the design studio) that shows only the new-designs grid; picking one
+    // calls o.onPick, which opens the full editor.
+    var inline = o.inline || null;
+    var wrap = el('div', inline ? { class: 'ed-inline' } : { class: 'st-wrap ed-wrap', role: 'dialog', 'aria-label': 'Design editor' });
+    var box = el('div', { class: inline ? 'ed-inline-box' : 'st-box ed-box' });
+    wrap.appendChild(box); (inline || document.body).appendChild(wrap); if (!inline) document.body.style.overflow = 'hidden';
     var S = { id: null, size: null, W: 0, H: 0, title: '', dirty: false, versions: [], chat: [], requestId: o.order ? o.order.id : null, source: 'editor' };
     var canvas = null, hist = [], redo = [], quiet = false, saveTimer = null, ref = null;
     function close() {
       if (S.dirty && !confirm('You have changes that are not saved. Close anyway?')) return;
       window.removeEventListener('resize', fit); document.removeEventListener('keydown', keys);
       if (canvas) canvas.dispose();
-      if (wrap.parentNode) wrap.parentNode.removeChild(wrap); document.body.style.overflow = '';
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap); if (!inline) document.body.style.overflow = '';
       if (o.onClose) o.onClose();
     }
     function status(msg, bad) {
@@ -155,6 +158,7 @@
       if (o.draft) return startDraft(o.draft);
       if (o.flat) return startFlat(o.flat);
       if (o.logo) return startLogo('logo', o.logo);
+      if (o.engine) return engineForm(o.engine.size, o.engine);
       home();
     }).catch(function (e) { box.textContent = ''; box.appendChild(el('div', { class: 'ed-home' }, [el('p', { class: 'admin-error', text: e.message }), el('button', { class: 'admin-btn', type: 'button', text: 'Close', onclick: close })])); });
 
@@ -229,21 +233,24 @@
       })(0);
     }
     // ----- 🧩 Design engine: a pool of new, different designs from the brief (layouts × looks; no AI) -----
-    function engineForm(sizeKey) {
-      var z = SIZES[sizeKey], od = o.order || {};
+    function engineForm(sizeKey, pre) {
+      var z = SIZES[sizeKey], od = o.order || {}; pre = pre || {};
       box.textContent = '';
-      box.appendChild(el('div', { class: 'st-top' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: function () { starts(sizeKey); } }), el('b', { text: '🧩 New designs · ' + z.label }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]));
-      var body = el('div', { class: 'ed-home ed-ai' }); box.appendChild(body);
+      if (!inline) box.appendChild(el('div', { class: 'st-top' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: function () { starts(sizeKey); } }), el('b', { text: '🧩 New designs · ' + z.label }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]));
+      var page = el('div', { class: 'ed-home ed-ai' + (inline ? ' ed-ai--inline' : '') }); box.appendChild(page);
+      // Inline (studio): the brief is folded away; the designs are made straight away.
+      var body = inline ? el('details', { class: 'ed-brief' }, [el('summary', { text: '✏️ Change the words, colours or style' })]) : page;
+      if (inline) page.appendChild(body);
       var cat = el('select', { 'aria-label': 'What it is' }), count = el('select', { 'aria-label': 'How many' });
-      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === 8 })); });
-      var business = el('input', { maxlength: '120', value: od.business || od.name || '', placeholder: 'Business name' });
-      var what = el('input', { maxlength: '200', value: od.interest || '', placeholder: 'What they do, e.g. bakery, church, salon' });
-      var words = el('textarea', { rows: '7', maxlength: '4000', placeholder: 'The words, one per line: headline, offer or price, items with prices (Meatpie - ₦1,500), date, venue, phone number…' }); words.value = od.words || '';
-      var colours = el('input', { maxlength: '200', value: od.colours || '', placeholder: 'Their colours (optional), e.g. wine and gold, #13254F' });
-      var style = el('input', { maxlength: '200', placeholder: 'Style words (optional): luxury, playful, Christmas…' });
+      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === (pre.count || 8) })); });
+      var business = el('input', { maxlength: '120', value: pre.business || od.business || od.name || '', placeholder: 'Business name' });
+      var what = el('input', { maxlength: '200', value: pre.what || od.interest || '', placeholder: 'What they do, e.g. bakery, church, salon' });
+      var words = el('textarea', { rows: '7', maxlength: '4000', placeholder: 'The words, one per line: headline, offer or price, items with prices (Meatpie - ₦1,500), date, venue, phone number…' }); words.value = pre.words != null ? pre.words : od.words || '';
+      var colours = el('input', { maxlength: '200', value: pre.colours || od.colours || '', placeholder: 'Their colours (optional), e.g. wine and gold, #13254F' });
+      var style = el('input', { maxlength: '200', value: pre.style || '', placeholder: 'Style words (optional): luxury, playful, Christmas…' });
       var note = el('p', { class: 'admin-hint', role: 'status', 'aria-live': 'polite' }), out = el('div', { class: 'ed-tpls' }), more = el('div', { class: 'admin-actions' });
       var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🧩 Make the designs' });
-      body.appendChild(el('p', { class: 'admin-hint', text: 'Every design is new: a different layout, look, colours and fonts each time, built from your style library. Words, prices and phone numbers stay exactly as typed and stay editable. ' + ((od.photos || []).length ? 'The order\'s photos go into the photo spots.' : 'Photo layouts appear when the order has photos.') }));
+      if (!inline) body.appendChild(el('p', { class: 'admin-hint', text: 'Every design is new: a different layout, look, colours and fonts each time, built from your style library. Words, prices and phone numbers stay exactly as typed and stay editable. ' + ((od.photos || []).length ? 'The order\'s photos go into the photo spots.' : 'Photo layouts appear when the order has photos.') }));
       body.appendChild(el('label', { class: 'st-field' }, ['What it is', cat]));
       body.appendChild(el('label', { class: 'st-field' }, ['Business name', business]));
       body.appendChild(el('label', { class: 'st-field' }, ['Business type', what]));
@@ -270,9 +277,13 @@
       } });
       body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🖼 Their reference design (optional)', onclick: function () { refPick.click(); } }), refPick]));
       body.appendChild(refBox);
-      body.appendChild(el('div', { class: 'admin-actions' }, [count, go]));
-      body.appendChild(note); body.appendChild(out); body.appendChild(more);
-      api({ action: 'engine_cats', size: sizeKey }).then(function (j) { (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); }); }).catch(function () {});
+      (inline ? page : body).appendChild(el('div', { class: 'admin-actions' }, [count, go]));
+      page.appendChild(note); page.appendChild(out); page.appendChild(more);
+      api({ action: 'engine_cats', size: sizeKey }).then(function (j) {
+        (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); });
+        if (pre.category && (j.categories || []).some(function (c) { return c.key === pre.category; })) cat.value = pre.category;
+        if (pre.auto) run(null, false);
+      }).catch(function (e) { note.textContent = '⚠ ' + e.message; });
       var shown = [], attempt = 0, last = null;
       function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value }; }
       function run(opts, append) {
@@ -299,7 +310,8 @@
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                   api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
-                  startDraft({ size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName, data: ready.data, source: 'engine' });
+                  var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName, data: ready.data, source: 'engine' };
+                  if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }),
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
               ]));

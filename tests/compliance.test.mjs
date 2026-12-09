@@ -504,3 +504,46 @@ test("handover pack: customer checklist and 'I've received my handover' on the p
   page = (await h.call("GET", `/doc?t=${t}&type=handover`)).text;
   assert.match(page, /You confirmed you received your handover/);
 });
+
+test("support tickets from the order page, admin replies by email, solved/reopen; editable FAQ at /help and common questions", async () => {
+  const o = await h.call("POST", "/api/order", { service: "Flyer design", words: "Opening sale this weekend", name: "Ticket Person", contact: "08000008881", email: "ticket@example.com" }, { ...J, "x-forwarded-for": "10.9.0.88" });
+  const t = o.json.track.split("t=")[1];
+  const C = (b) => h.call("POST", "/api/order", { t, ...b }, { ...J, "x-forwarded-for": "10.9.1.88" });
+  assert.match((await h.call("GET", `/track?t=${t}`)).text, /Need help with this order/);
+  assert.equal((await C({ action: "ticket_open", text: "" })).status, 400);
+  assert.equal((await h.call("POST", "/api/order", { t: t.slice(0, -2) + "zz", action: "ticket_list" }, J)).status, 404);
+  const n0 = h.sent.length;
+  const op = await C({ action: "ticket_open", subject: "Wrong phone number", text: "Please change it to 08000000000" });
+  assert.equal(op.status, 200, op.text);
+  assert.equal(op.json.tickets.length, 1); const tk = op.json.tickets[0];
+  assert.equal(tk.no, `T-${String(tk.id).padStart(4, "0")}`); assert.equal(tk.waiting_on, "us");
+  assert.ok(h.sent.slice(n0).some((m) => /New support ticket/.test(m.subject)), "owner alerted");
+  // Admin sees it, replies (customer emailed), marks solved; customer reply reopens.
+  let list = (await h.action({ action: "tk_list" })).json;
+  assert.ok(list.counts.waiting >= 1);
+  const row = list.tickets.find((x) => x.id === tk.id); assert.equal(row.messages[0].text, "Please change it to 08000000000");
+  const n1 = h.sent.length;
+  const rep = await h.action({ action: "tk_reply", id: tk.id, text: "Done! Check now.", close: true });
+  assert.equal(rep.status, 200, rep.text);
+  const mail = h.sent.slice(n1).find((m) => m.to?.includes?.("ticket@example.com"));
+  assert.ok(mail, "customer emailed"); assert.match(mail.subject, /Wrong phone number/); assert.match(mail.html, /\/track\?t=/);
+  let mine = (await C({ action: "ticket_list" })).json.tickets[0];
+  assert.equal(mine.status, "closed"); assert.equal(mine.messages[1].by, "SIRRADDO");
+  mine = (await C({ action: "ticket_reply", ticket_id: tk.id, text: "Thanks, one more thing" })).json.tickets[0];
+  assert.equal(mine.status, "open"); assert.equal(mine.waiting_on, "us");
+  assert.equal((await h.action({ action: "tk_status", id: tk.id, to: "closed" })).json.tickets.some((x) => x.id === tk.id), false, "not in open list");
+  // Another order's link can't reply on this ticket.
+  const o2 = await h.call("POST", "/api/order", { service: "Flyer design", words: "Opening sale this weekend", name: "Other Person", contact: "08000008882" }, { ...J, "x-forwarded-for": "10.9.0.89" });
+  assert.equal((await h.call("POST", "/api/order", { t: o2.json.track.split("t=")[1], action: "ticket_reply", ticket_id: tk.id, text: "hi" }, J)).status, 404);
+  // FAQ: default list, edit, /help shows it, common questions for forms; owner only.
+  const f = (await h.action({ action: "faq_get" })).json;
+  assert.equal(f.custom, false); assert.ok(f.list.length > 10); assert.ok(!f.list.some((x) => /^Agents:/.test(x.q)));
+  assert.equal((await h.action({ action: "faq_save", list: [{ q: "Only a question", a: "" }] })).status, 400);
+  const saved = await h.action({ action: "faq_save", list: [{ q: "Do you print banners?", a: "Yes, see https://www.sirraddo.com.ng/print", on: true, common: true }, { q: "Hidden one", a: "Not shown", on: false }] });
+  assert.equal(saved.json.custom, true);
+  const help = (await h.call("GET", "/help")).text;
+  assert.match(help, /Do you print banners\?/); assert.doesNotMatch(help, /Hidden one/); assert.match(help, /<a href="https:\/\/www\.sirraddo\.com\.ng\/print">/);
+  const common = (await h.call("GET", "/api/policy?faq=1")).json.questions;
+  assert.deepEqual(common.map((x) => x.q), ["Do you print banners?"]);
+  assert.equal((await h.action({ action: "faq_reset" })).json.custom, false);
+});

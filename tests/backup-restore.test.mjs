@@ -13,7 +13,7 @@ after(async () => { await h.close(); delete process.env.BACKUP_DIR; delete proce
 
 test("alerts: each type can be switched off; deadlines within 24 hours are sent once a day", async () => {
   const a = (await h.action({ action: "desk_alerts" })).json;
-  assert.deepEqual(Object.values(a.alerts), [true, true, true, true, true, true, true]);
+  assert.deepEqual(Object.values(a.alerts), [true, true, true, true, true, true, true, true]);
   await h.action({ action: "desk_alerts_save", alerts: { new_order: false } });
   assert.equal((await h.action({ action: "desk_alerts" })).json.alerts.new_order, false);
   // A new order with new_order off: no new-order email (it's saved; it shows in admin).

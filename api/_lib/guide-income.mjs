@@ -68,7 +68,13 @@ MONEY VIEW: PROFIT, EXPENSES AND PROFIT & LOSS (Admin → Money)
 - Worked out for you (shown with "type your own below to replace it"): commission when the order is assigned, the printing cost from the print price list, and Paystack fees on each online payment (estimate from Money → Expenses & P&L → ⚙️ Paystack fee estimate: percent, flat fee, no flat fee under, cap; check your Paystack plan and match them).
 - Money → Profit: profit by service, month, customer or per order for a year, with a CSV. Profit = money received after refunds − costs on the order. Orders count in the month of their first payment.
 - Money → Expenses & P&L: log costs that are not tied to one order. Boxes: Category (Advertising, Printing, Freelancers, Commission, Payment fees, Software & hosting, Domains, Data & airtime, Transport, Rent & power, Salaries, Equipment, Bank charges, Other), Amount, Date, Note, For an order? (optional, e.g. SGL-0012). Sample: Data & airtime ₦4,000, "MTN data for the month". The monthly P&L shows money in, profit, order costs, expenses and ad spend (from Marketing → Ad spend), with CSVs for your accountant.
-- These are your own working figures, not tax or accounting advice; your accountant decides what goes in your tax returns.`;
+- These are your own working figures, not tax or accounting advice; your accountant decides what goes in your tax returns.
+
+SUPPORT, UPTIME AND HANDOVER
+- Support tickets: customers tap "Need help with this order?" on their tracking page (/track link). You get an email (alert "New support ticket or reply"). Reply in Admin → Questions → 🎫 Support tickets; the customer gets your reply by email and on their page. "Mark solved" closes it; a customer reply opens it again.
+- FAQ: Admin → Settings → FAQ. Each row: Question, Answer, Show, Common (up to 5 Common ones show under the order forms). Shown at /help. Sample: Q "Do you deliver printed flyers outside Ibadan?" A "Yes, anywhere in Nigeria. The delivery fee shows before you pay."
+- Uptime: Dashboard → 🟢 Uptime. Every live website is checked every 5 minutes; 2 failed checks → an email, and another when it's back. Care-plan customers (a "Website care plan" monthly service on their client card) get their uptime % by email on the 1st.
+- Handover pack link: shows the customer a Done / In progress checklist and an "I've received my handover" button; their confirmation is noted on the order.`;
 
 /** What is ON and OFF right now, in plain lines (no costs to staff without money access). */
 export async function incomeStatus({ money = true } = {}) {

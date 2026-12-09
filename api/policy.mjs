@@ -8,6 +8,11 @@ const PAGES = { "/privacy": "privacy", "/privacy.html": "privacy", "/terms": "te
 
 export default async function handler(req, res) {
   const path = String(req.url || "").split("?")[0].replace(/\/$/, "") || "/";
+  if (path === "/api/policy" && req.method !== "POST" && (req.query || {}).faq) {
+    res.setHeader("Cache-Control", "public, max-age=300");
+    const S = await import("./_lib/support.mjs");
+    return res.status(200).json({ questions: await S.commonQuestions().catch(() => []) });
+  }
   if (path === "/api/policy" && req.method !== "POST") {
     res.setHeader("Cache-Control", "public, max-age=300");
     try { return res.status(200).json(await formNotice()); } catch { return res.status(200).json({ notice: 'We use your details only to reply and do your order. See our <a href="/privacy">Privacy Policy</a>.', notice_v: 1, optin: "Yes, send me occasional offers. I can stop them at any time.", optin_v: 1 }); }
@@ -40,6 +45,17 @@ export default async function handler(req, res) {
     if (v.accepted) return res.end(page(`<p style="background:#E8F6EE;padding:10px 12px;border-radius:10px"><b>✅ Accepted</b> by ${esc(v.by)} on ${new Date(v.at).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}. Keep this page for your records.</p>${v.html}`));
     return res.end(page(`${v.html}<form id="f" style="margin-top:20px;border-top:1px solid #E1E6EF;padding-top:16px"><label style="display:block;font-weight:700;margin-bottom:6px">Your full name</label><input id="n" autocomplete="name" style="width:100%;box-sizing:border-box;padding:12px;font:inherit;border:1px solid #C8D0DC;border-radius:10px"><label style="display:flex;gap:10px;margin:14px 0"><input type="checkbox" id="a" style="width:22px;height:22px"> I have read this and accept it for ${esc(v.store)}.</label><p id="m" role="alert" style="color:#B42318;font-weight:600"></p><button style="width:100%;padding:14px;border:0;border-radius:12px;background:#D9A21B;color:#13254F;font:inherit;font-weight:800">Accept</button></form>
 <script>document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var m=document.getElementById('m');fetch(location.pathname+location.search,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:document.getElementById('n').value,agree:document.getElementById('a').checked})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Something went wrong');location.reload();});}).catch(function(er){m.textContent=er.message;});});</script>`));
+  }
+  // /help: the FAQ you edit in Admin → Settings → FAQ.
+  if (path === "/help" || path === "/help.html") {
+    const S = await import("./_lib/support.mjs");
+    const { readFile } = await import("node:fs/promises"); const { join } = await import("node:path");
+    const { PUBLIC_DIR } = await import("./_lib/policies.mjs");
+    const file = await readFile(join(PUBLIC_DIR(), "help.html"), "utf8").catch(() => null);
+    if (!file) return res.status(404).json({ error: "Not found" });
+    const faq = await S.faqHtml().catch(() => null);
+    res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Cache-Control", "public, max-age=120"); res.statusCode = 200;
+    return res.end(faq ? file.replace(/<!--faq-->[\s\S]*?<!--\/faq-->/, `<!--faq-->\n${faq}\n<!--/faq-->`) : file);
   }
   const doc = PAGES[path];
   if (!doc || !["GET", "HEAD"].includes(req.method)) return res.status(404).json({ error: "Not found" });

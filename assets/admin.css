@@ -688,3 +688,10 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .uptime-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--admin-line, #E1E6EF); }
 .uptime-row.is-down b { color: #B42318; }
 .uptime-row.is-paused { opacity: .6; }
+.tk-item { border-bottom: 1px solid var(--admin-line, #E1E6EF); padding: 8px 0; }
+.tk-item > summary { cursor: pointer; min-height: 40px; }
+.tk-item.is-waiting > summary b { color: #B54708; }
+.tk-msg { background: var(--admin-soft, #F5F7FB); border-radius: 10px; padding: 8px 10px; margin: 6px 0; white-space: pre-wrap; }
+.tk-msg.is-us { background: #FFF8E6; }
+.tk-item textarea, .faq-edit textarea, .faq-edit input { width: 100%; box-sizing: border-box; font-size: 16px; }
+.faq-edit { border-bottom: 1px solid var(--admin-line, #E1E6EF); padding: 10px 0; display: grid; gap: 6px; }

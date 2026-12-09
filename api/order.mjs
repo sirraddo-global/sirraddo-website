@@ -117,6 +117,17 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   const noteConsent = async (ref, form) => { const id = Number(String(ref || "").replace(/\D/g, "")); if (id) await (await import("./_lib/policies.mjs")).recordConsent({ form, requestId: id, contact: body.contact || body.phone || body.email, consent: body.consent }); };
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  // 🎫 Support tickets from the customer's private order link (rate-limited).
+  if (/^ticket_(list|open|reply)$/.test(String(body.action || ""))) {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip, "ticket", body.action === "ticket_list" ? 60 : 12)) return res.status(429).json({ error: "Too many messages. Please wait a few minutes, or WhatsApp us." });
+    const S = await import("./_lib/support.mjs");
+    try {
+      if (body.action === "ticket_open") return res.status(200).json({ tickets: await S.openTicket(body.t, body) });
+      if (body.action === "ticket_reply") return res.status(200).json({ tickets: await S.customerReply(body.t, body.ticket_id, body.text) });
+      return res.status(200).json({ tickets: await S.customerTickets(body.t) });
+    } catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+  }
   if (body.action === "review") {
     try { return res.status(200).json(await addReview(body.t, body)); } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
   }

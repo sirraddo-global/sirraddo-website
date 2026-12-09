@@ -2164,6 +2164,60 @@
     return card;
   }
 
+  // 🎫 Support tickets from customers' order pages: reply (they get an email), mark solved, reopen.
+  function ticketsCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎫 Support tickets' })]);
+    var st = state.tkStatus || 'open';
+    var bar = el('div', { class: 'admin-tabs admin-subtabs' }, [['open', 'Open'], ['closed', 'Solved'], ['all', 'All']].map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === st), text: t[1], onclick: function () { state.tkStatus = t[0]; render(); } }); }));
+    card.appendChild(bar);
+    var out = el('div'); card.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      card.querySelector('h2').textContent = '🎫 Support tickets' + (j.counts.waiting ? ' (' + j.counts.waiting + ' waiting for you)' : '');
+      if (!j.tickets.length) { out.appendChild(el('p', { class: 'admin-empty', text: st === 'open' ? 'No open tickets. Customers open one from "Need help?" on their order tracking page.' : 'Nothing here.' })); return; }
+      j.tickets.forEach(function (t) {
+        var d = el('details', { class: 'tk-item' + (t.status === 'open' && t.waiting_on === 'us' ? ' is-waiting' : '') }, [el('summary', null, [el('b', { text: t.no + ' · ' + t.subject }), el('div', { class: 'admin-meta', text: (t.business || t.name) + ' · ' + t.ref + ' · ' + (t.status === 'closed' ? 'Solved' : t.waiting_on === 'us' ? '⏳ Waiting for you' : 'Waiting for customer') + ' · ' + new Date(t.updated_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })])]);
+        d.open = t.status === 'open' && t.waiting_on === 'us';
+        t.messages.forEach(function (m) { d.appendChild(el('p', { class: 'tk-msg' + (m.from_customer ? '' : ' is-us') }, [el('span', { class: 'admin-meta', text: (m.from_customer ? (m.by_name || 'Customer') : (m.by_name || 'SIRRADDO')) + ' · ' + new Date(m.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }), el('br'), m.text])); });
+        var ta = el('textarea', { rows: 3, placeholder: 'Your reply (the customer gets it by email and on their order page)', 'aria-label': 'Reply' });
+        d.appendChild(ta);
+        function send(close) { if (!ta.value.trim() && !close) return; api('POST', { action: 'tk_reply', id: t.id, text: ta.value, close: close, status: st }).then(function (j2) { flash(close ? 'Sent and marked solved' : 'Reply sent' + (j2.emailed ? ' (emailed)' : '')); draw(j2); }).catch(fail); }
+        d.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Send reply', onclick: function () { send(false); } }),
+          t.status === 'open' ? el('button', { class: 'admin-btn', type: 'button', text: ta.value ? 'Send & mark solved' : '✓ Mark solved', onclick: function () { if (ta.value.trim()) send(true); else api('POST', { action: 'tk_status', id: t.id, to: 'closed', status: st }).then(draw).catch(fail); } })
+            : el('button', { class: 'admin-btn', type: 'button', text: 'Reopen', onclick: function () { api('POST', { action: 'tk_status', id: t.id, to: 'open', status: st }).then(draw).catch(fail); } })]));
+        out.appendChild(d);
+      });
+    }
+    api('POST', { action: 'tk_list', status: st }).then(draw).catch(fail);
+    return card;
+  }
+
+  // ❓ FAQ: shown at /help; ticked "Common" ones also appear on the order forms.
+  function faqCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '❓ FAQ' }),
+      el('p', { class: 'admin-hint' }, ['Shown on ', el('a', { href: '/help', target: '_blank', rel: 'noopener', text: '/help' }), '. Tick "Common" for up to 5 that show under the order forms. Plain text; links starting with https:// become clickable.'])]);
+    var rows = el('div'); card.appendChild(rows);
+    var info = el('p', { class: 'admin-meta' }); card.appendChild(info);
+    function addRow(x) {
+      var qq = el('input', { value: x.q || '', placeholder: 'Question', 'aria-label': 'Question' }), a = el('textarea', { rows: 3, placeholder: 'Answer', 'aria-label': 'Answer' }); a.value = x.a || '';
+      var on = el('input', { type: 'checkbox' }); on.checked = x.on !== false;
+      var common = el('input', { type: 'checkbox' }); common.checked = Boolean(x.common);
+      var row = el('div', { class: 'faq-edit' }, [qq, a, el('div', { class: 'admin-actions' }, [el('label', { class: 'admin-check' }, [on, ' Show']), el('label', { class: 'admin-check' }, [common, ' Common']),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↑', 'aria-label': 'Move up', onclick: function () { if (row.previousSibling) rows.insertBefore(row, row.previousSibling); } }),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Delete', onclick: function () { if (confirm('Delete this question?')) row.remove(); } })])]);
+      row._get = function () { return { q: qq.value, a: a.value, on: on.checked, common: common.checked }; };
+      rows.appendChild(row);
+    }
+    function load(j) { rows.textContent = ''; j.list.forEach(addRow); info.textContent = j.custom ? j.list.length + ' questions (your own list).' : j.list.length + ' questions, taken from the FAQ on the websites page. Save to make the list your own.'; }
+    card.appendChild(el('div', { class: 'admin-actions' }, [
+      el('button', { class: 'admin-btn', type: 'button', text: '+ Add a question', onclick: function () { addRow({ on: true }); rows.lastChild.querySelector('input').focus(); } }),
+      el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save FAQ', onclick: function () { api('POST', { action: 'faq_save', list: Array.prototype.map.call(rows.children, function (r) { return r._get(); }) }).then(function (j) { load(j); flash('FAQ saved'); }).catch(fail); } }),
+      el('button', { class: 'admin-btn', type: 'button', text: 'Back to the built-in list', onclick: function () { if (confirm('Replace your FAQ with the built-in one?')) api('POST', { action: 'faq_reset' }).then(load).catch(fail); } })]));
+    api('POST', { action: 'faq_get' }).then(load).catch(fail);
+    return card;
+  }
+
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).
   function passwordForm(forced, done) {
     var cur = el('input', { type: 'password', autocomplete: 'current-password' });
@@ -5368,6 +5422,7 @@
 
   // ---------- Unanswered questions ----------
   function renderQuestions(view) {
+    if (isOwner() || canDo('customers')) view.appendChild(ticketsCard());
     view.appendChild(el('p', { class: 'admin-intro', text: 'Questions the assistant could not answer from what it knows. Add the answers to the assistant (ask Claude to update api/_lib/knowledge.mjs), then tick them as done.' }));
     var qs = state.unanswered;
     if (!qs.length) { view.appendChild(el('p', { class: 'admin-empty', text: 'No unanswered questions yet.' })); return; }
@@ -5842,7 +5897,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -5873,6 +5928,7 @@
       });
       return form;
     }
+    if (pick === 'faq') { if (isOwner()) view.appendChild(faqCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change the FAQ.' })); }
     if (pick === 'wa') view.appendChild(waCostCard());
     if (pick === 'security') { view.appendChild(twofaCard()); view.appendChild(sessionsCard(true)); view.appendChild(secSettingsCard()); }
     if (pick === 'activity') view.appendChild(activityCard());

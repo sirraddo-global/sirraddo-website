@@ -1,6 +1,7 @@
 // Builds a customer's website from their project form (brief), uploaded photos and the AI text (draft_md).
 // Used for the preview link (/preview?t=...) and for "Download site" in admin (a .zip ready to upload to any host).
 // No AI here: it only lays out what is already written, so the result is predictable.
+import { contactBlock, phonesOf, parseSocials, CONTACT_CSS, isContactHeading, contactSectionBody } from "./sitecontact.mjs";
 import { kindFor } from "./brief-schema.mjs";
 import { toHtml as policyHtml } from "./policies.mjs";
 import { SITE_URL } from "../../site.config.mjs";
@@ -248,10 +249,14 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-11-26";
+export const SITE_LOOK = "2026-12-09";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
+  "2026-12-09": [
+    "A tidier “Get in touch” section and footer: each phone number, your email, address and opening hours on its own line with a small icon. Tap to call, email or get directions.",
+    "Your social media shows as each platform's logo with your username (for example your Instagram and TikTok), each linking straight to your profile.",
+  ],
   "2026-11-26": [
     "A richer look: your page now has a soft brand-tinted background, a patterned colour banner at the top and cards that stand out with a gentle shadow, instead of plain white.",
     "New page backgrounds you can choose in Manage my website: Brand tinted, Midnight dark, Warm cream & gold or Crisp light.",
@@ -370,14 +375,16 @@ export function buildSiteModel(row) {
     school: /school|academy|college|creche|nursery|kindergarten/i.test([b.business_name, b.description, b.gbp_category].join(" ")),
     giving: String(b.giving || "").trim().slice(0, 600),
     givingLink: /^https:\/\//.test(String(b.giving_link || "").trim()) ? String(b.giving_link).trim().slice(0, 300) : "",
-    phone: b.phone || row.contact || "",
-    whatsapp: waNumber(b.whatsapp || b.phone || row.contact),
+    phone: phonesOf(b, row.contact)[0] || b.phone || row.contact || "",
+    phones: phonesOf(b, row.contact),
+    whatsapp: waNumber(phonesOf({ phone: b.whatsapp })[0] || phonesOf(b, row.contact)[0] || row.contact), // one number (two numbers typed in one field used to be joined)
     // Once email forwarding works, the site shows their business address (info@theirdomain) instead of their Gmail.
     email: bizEmail(row) || b.email || "",
     address: b.address || "",
     cac: String(b.cac || "").replace(/[^A-Za-z0-9 ]/g, "").trim().slice(0, 20),
     hours: b.hours || "",
     socials,
+    socialLinks: parseSocials(Array.isArray(b.social_list) && b.social_list.length ? b.social_list : socials),
     logo: (files.logo || []).find(isImage) || null,
     photos: (files.photos || []).filter(isImage),
     // Photos on a product card that has no name yet wait for that product (never shown on another one).
@@ -421,7 +428,8 @@ footer{background:#07090C;border-top:1px solid #1C222C}`;
 }
 
 // ---------- Rendering ----------
-export function css(t) {
+export function css(t) { return cssBase(t) + CONTACT_CSS.replace("var(--p,#13254F)", t.primary); }
+function cssBase(t) {
   return `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:${t.body || "system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif"};color:#1F2933;line-height:1.6;background:#fff}
 img{max-width:100%;display:block}a{color:${t.primary}}
 h1,h2,h3{font-family:${t.head};font-weight:${t.weight};line-height:1.2;color:${t.primary};margin:0 0 .5em}
@@ -523,14 +531,9 @@ function waLink(site, text) {
   return site.whatsapp ? `https://wa.me/${site.whatsapp}${text ? "?text=" + encodeURIComponent(text) : ""}` : "";
 }
 function contactCard(site, mode) {
-  const rows = [];
-  if (site.phone) rows.push(["Phone", `<a href="tel:${esc(site.phone.replace(/\s/g, ""))}">${esc(site.phone)}</a>`]);
-  if (site.whatsapp) rows.push(["WhatsApp", `<a href="${waLink(site)}">Chat with us</a>`]);
-  if (site.email) rows.push(["Email", `<a href="mailto:${esc(site.email)}">${esc(site.email)}</a>`]);
-  if (site.address) rows.push(["Address", `${esc(site.address).replace(/\n/g, "<br>")}<br><a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(site.address)}">Open in Google Maps</a>`]);
-  if (site.hours) rows.push(["Opening hours", esc(site.hours) + openBadge(site)]);
-  if (!rows.length) return mode === "preview" ? `<p><mark class="todo">To be added: contact details</mark></p>` : "";
-  return `<div class="card contact"><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>${site.whatsapp ? `<a class="btn" href="${waLink(site)}">Message us on WhatsApp</a>` : ""}</div>`;
+  const block = contactBlock(site, { variant: "full", badge: openBadge(site) });
+  if (!block) return mode === "preview" ? `<p><mark class="todo">To be added: contact details</mark></p>` : "";
+  return `<div class="card contact">${block}${site.whatsapp ? `<a class="btn" href="${waLink(site)}">Message us on WhatsApp</a>` : ""}</div>`;
 }
 const cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, "") + "\u2026" : t; };
 // ---------- Page structure by type of business (new sites, see themeFor) ----------
@@ -1163,7 +1166,16 @@ function pageBody(site, page, mode, link, img) {
     if ((page.kind === "contact" || page.kind === "location") && contactBits.length && items.filter((i) => contactBits.some((c) => i.replace(/\s/g, "").includes(c)) || /hours|address|phone|email|whatsapp/.test(i)).length >= Math.ceil(items.length * 0.6)) return true;
     return false;
   };
+  let contactShown = false;
   for (const s of sections) {
+    // "Get in touch" written in the website text: the owner's words stay, the details come from the tidy block.
+    if (isContactHeading(s.fields.heading || s.name) && !contactShown && (site.phones.length || site.email || site.address || site.socialLinks.length || site.whatsapp)) {
+      const sec = sectionHtml({ ...s, body: contactSectionBody(s.body, site) }, mode);
+      const card = contactCard(site, mode);
+      out.push(sec ? sec.replace(/<\/div><\/section>$/, `${card}</div></section>`) : `<section class="block"><div class="wrap">${card}</div></section>`);
+      contactShown = true;
+      continue;
+    }
     if (repeats(s)) {
       const rest = { ...s, body: s.body.filter((l) => !/^\s*(?:[-*•]|\d+\.)\s+/.test(l)) };
       if (rest.body.some((l) => l.trim()) || rest.fields.heading) out.push(sectionHtml({ ...rest, fields: { ...rest.fields, heading: page.kind === "home" ? "" : rest.fields.heading } }, mode));
@@ -1210,7 +1222,7 @@ function pageBody(site, page, mode, link, img) {
     if (site.delivery || site.returns) extra("Delivery and returns", `${site.delivery ? `<p><strong>Delivery:</strong> ${esc(site.delivery)}</p>` : ""}${site.returns ? `<p><strong>Returns:</strong> ${esc(site.returns)}</p>` : ""}`);
   }
   if (page.kind === "blog") for (const post of site.blogPosts) extra("", `<article class="post"><h2>${esc(post.title)}</h2>${blocks(post.body, mode)}</article>`);
-  if (page.kind === "contact" || page.kind === "location") extra("", contactCard(site, mode));
+  if ((page.kind === "contact" || page.kind === "location") && !contactShown) extra("", contactCard(site, mode));
   // The map itself on the Location page (or on Contact when there's no Location page). No key needed.
   if (site.address && (page.kind === "location" || (page.kind === "contact" && !site.pages.some((p) => p.kind === "location")))) {
     extra("", `<div class="map"><iframe title="Map: ${esc(site.name)}" src="https://maps.google.com/maps?q=${encodeURIComponent(site.address.replace(/\s*\n\s*/g, ", "))}&amp;z=15&amp;output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe></div>`);
@@ -1228,11 +1240,10 @@ function pageBody(site, page, mode, link, img) {
 }
 
 function footer(site, link) {
-  const socials = site.socials.map((s) => (/^https?:\/\//.test(s) ? `<a href="${esc(s)}" rel="noopener">${esc(s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : esc(s))).join(" · ");
+  // The same contact block as "Get in touch" (one component), each detail on its own line; then share, © and credit.
   return `<footer><div class="wrap"><strong>${esc(site.name)}</strong>${site.tagline ? `<span>${esc(site.tagline)}</span>` : ""}
-<span>${[site.phone && esc(site.phone), site.email && `<a href="mailto:${esc(site.email)}">${esc(site.email)}</a>`, site.address && esc(site.address.split("\n")[0])].filter(Boolean).join(" · ")}</span>
-${socials ? `<span>${socials}</span>` : ""}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
-${site.noCredit ? "" : `<span class="credit">Website by <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">SIRRADDO</a> · <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">Get a website like this</a></span>`}</div></footer>
+${contactBlock({ ...site, whatsapp: "", hours: "" }, { variant: "foot" })}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
+${site.noCredit ? "" : `<span class="credit">Website by <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">SIRRADDO</a></span><span class="credit"><a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">Get a website like this</a></span>`}</div></footer>
 ${site.whatsapp ? `<a class="wa" href="${waLink(site, waHello(site))}" aria-label="Chat on WhatsApp">WhatsApp</a>` : ""}`;
 }
 
@@ -1344,7 +1355,7 @@ function seoHead(site, page, { title, desc, img, preview, notFound }) {
     if (site.address) biz.address = { "@type": "PostalAddress", streetAddress: site.address.replace(/\s*\n\s*/g, ", "), addressCountry: "NG" };
     if (shareImg) biz.image = shareImg;
     if (site.logo && abs(img(site.logo.url))) biz.logo = abs(img(site.logo.url));
-    const same = site.socials.filter((x) => /^https?:\/\//i.test(x));
+    const same = (site.socialLinks || []).map((x) => x.url);
     if (same.length) biz.sameAs = same;
     out.push(jsonLd(biz));
   }

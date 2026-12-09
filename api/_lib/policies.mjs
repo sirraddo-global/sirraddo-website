@@ -158,6 +158,7 @@ async function schema() {
 }
 
 const PUBLIC = () => join(process.cwd(), "public");
+export const PUBLIC_DIR = PUBLIC;
 async function builtIn(doc) {
   if (DEFAULT_SHORT[doc]) return DEFAULT_SHORT[doc];
   if (DEFAULT_TEMPLATES[doc]) return DEFAULT_TEMPLATES[doc];

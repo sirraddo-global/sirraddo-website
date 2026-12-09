@@ -386,6 +386,23 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🎫 Support tickets (customers permission) and the FAQ (owner).
+    if (req.method === "POST" && /^(tk_(list|reply|status)|faq_(get|save|reset))$/.test(String(b0.action || ""))) {
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      const S = await import("./_lib/support.mjs");
+      try {
+        if (/^faq_/.test(b0.action)) {
+          if (b0.action !== "faq_get" && me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (b0.action === "faq_save") { const out = await S.saveFaq(b0.list); await (await import("./_lib/security.mjs")).activity(me, "settings", "Changed the FAQ", { ip }).catch(() => {}); return res.status(200).json(out); }
+          if (b0.action === "faq_reset") return res.status(200).json(await S.resetFaq());
+          return res.status(200).json(await S.getFaq());
+        }
+        if (!(me.role === "owner" || (can(me, "customers") && !me.assignedOnly))) return res.status(403).json({ error: NOT_ALLOWED });
+        if (b0.action === "tk_reply") { const out = await S.staffReply(b0.id, b0.text, me.role === "owner" ? "SIRRADDO" : (me.name || "SIRRADDO"), { close: Boolean(b0.close) }); return res.status(200).json({ ...out, ...(await S.adminTickets({ status: b0.status })) }); }
+        if (b0.action === "tk_status") { await S.setTicketStatus(b0.id, b0.to, me.name || "Owner"); return res.status(200).json(await S.adminTickets({ status: b0.status })); }
+        return res.status(200).json(await S.adminTickets({ status: b0.status, requestId: b0.request_id }));
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🟢 Uptime: every live website checked every 5 minutes (view: build permission; pause / check now: owner).
     if (req.method === "POST" && /^uptime_(list|pause|now)$/.test(String(b0.action || ""))) {
       if (!(me.role === "owner" || (can(me, "build") && !me.assignedOnly))) return res.status(403).json({ error: NOT_ALLOWED });

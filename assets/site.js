@@ -121,5 +121,25 @@
   }
   function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('[data-consent]'), mount); }
   window.SirConsent = { mount: mount, value: value, scan: scan };
+  // ❓ Common questions under the order forms (the ones ticked "Common" in Admin → Settings → FAQ).
+  (function () {
+    var boxes = document.querySelectorAll('[data-faq-common]');
+    if (!boxes.length || !window.fetch) return;
+    fetch('/api/policy?faq=1').then(function (r) { return r.json(); }).then(function (j) {
+      var qs = (j && j.questions) || [];
+      if (!qs.length) return;
+      boxes.forEach(function (b) {
+        b.textContent = '';
+        var h = document.createElement('h3'); h.textContent = 'Common questions'; b.appendChild(h);
+        qs.forEach(function (x) {
+          var d = document.createElement('details'), s = document.createElement('summary'), p = document.createElement('p');
+          s.textContent = x.q; p.textContent = x.a; d.appendChild(s); d.appendChild(p); b.appendChild(d);
+        });
+        var more = document.createElement('p'); more.innerHTML = '<a href="/help">More answers</a> · Placed an order? Use <em>Need help?</em> on your tracking page.'; b.appendChild(more);
+        b.hidden = false;
+      });
+    }).catch(function () {});
+  })();
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(); }); else scan();
 })();

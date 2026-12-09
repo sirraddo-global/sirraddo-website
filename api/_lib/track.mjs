@@ -52,6 +52,7 @@ li strong{display:block;color:#13254F}li span{font-size:.9rem;color:#4A5568}li.t
 .share,.rv{border:1px solid #E1E6EF;border-radius:12px;padding:14px;margin-top:16px}.share input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit}
 .stars{display:flex;gap:6px;font-size:30px}.stars button{background:none;border:0;cursor:pointer;color:#C8D0DC;font-size:30px;padding:0}.stars button.on{color:#D9A21B}
 .rv textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;margin:8px 0}.promise{font-size:.88rem;color:#4A5568;border-top:1px solid #E1E6EF;margin-top:18px;padding-top:12px}
+#help textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;font-size:16px;margin:8px 0}#help input{font-size:16px;margin-top:6px}.tk{border-top:1px solid #E1E6EF;padding:8px 0}.tk summary{cursor:pointer;min-height:36px}.tk .msg{background:#F5F7FB;border-radius:10px;padding:8px 10px;margin:6px 0}.tk .msg.me{background:#FFF8E6}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head>
 <body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div><div class="sub">GLOBAL LIMITED</div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
@@ -70,6 +71,23 @@ function shrink(file,cb){if(!file)return cb('');var i=new Image();i.onload=funct
 document.getElementById('rvs').onclick=function(e){e.preventDefault();if(!n){m.textContent='Please tap the stars first.';return;}m.textContent='Sending…';
 shrink(document.getElementById('rvp').files[0],function(photo){fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'review',t:${JSON.stringify(t)},stars:n,text:document.getElementById('rvt').value,photo:photo})})
 .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');});}).then(function(){f.innerHTML='<b>🙏 Thank you!</b><p class=muted>Your review has been sent.</p>'+${JSON.stringify(google ? `<a class="btn btn2" href="${google}">Also leave it on Google (30 seconds)</a>` : "")};}).catch(function(x){m.textContent=x.message;});});};})();</script>`;
+}
+
+// 🎫 "Need help?": open a support ticket or reply, right on the private order page (answers also come by email).
+function helpBox(t) {
+  return `<div class="share" id="help"><b>🎫 Need help with this order?</b><p class="muted">Send us a message here. We reply on this page and by email if we have yours.</p>
+<div id="tk"></div>
+<form id="tkf"><input id="tks" maxlength="120" placeholder="Subject (e.g. Change the phone number)" aria-label="Subject"><textarea id="tkt" maxlength="2000" placeholder="How can we help?" aria-label="Your message"></textarea><a href="#" class="btn btn2" id="tkb">Send message</a><p class="muted" id="tkm" role="status"></p></form>
+<p class="muted"><a href="/help">Common questions</a></p></div>
+<script>(function(){var T=${JSON.stringify(t)},box=document.getElementById('tk'),m=document.getElementById('tkm');
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function call(b){return fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({t:T},b))}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');return j;});});}
+function draw(list){box.innerHTML='';list.forEach(function(k){var d=document.createElement('details');d.className='tk';d.open=k.status==='open';
+d.innerHTML='<summary><b>'+esc(k.no)+' · '+esc(k.subject)+'</b> <span class="muted">'+(k.status==='closed'?'Solved':k.waiting_on==='customer'?'We replied':'Waiting for us')+'</span></summary>'+k.messages.map(function(x){return '<p class="msg'+(x.from_customer?' me':'')+'"><span class="muted">'+esc(x.by)+' · '+new Date(x.at).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'</span><br>'+esc(x.text).replace(/\\n/g,'<br>')+'</p>';}).join('')+'<textarea maxlength="2000" placeholder="Reply'+(k.status==='closed'?' (opens it again)':'')+'" aria-label="Reply"></textarea><a href="#" class="btn btn2">Send reply</a>';
+d.querySelector('a').onclick=function(e){e.preventDefault();var ta=d.querySelector('textarea');if(!ta.value.trim())return;call({action:'ticket_reply',ticket_id:k.id,text:ta.value}).then(function(j){draw(j.tickets);}).catch(function(er){alert(er.message);});};box.appendChild(d);});}
+call({action:'ticket_list'}).then(function(j){draw(j.tickets);}).catch(function(){});
+document.getElementById('tkb').onclick=function(e){e.preventDefault();var tx=document.getElementById('tkt');if(!tx.value.trim()){m.textContent='Type your message first.';return;}m.textContent='Sending…';
+call({action:'ticket_open',subject:document.getElementById('tks').value,text:tx.value}).then(function(j){tx.value='';document.getElementById('tks').value='';m.textContent='✓ Sent. We usually reply within a working day.';draw(j.tickets);}).catch(function(er){m.textContent=er.message;});};})();</script>`;
 }
 
 export async function trackPage(req, res) {
@@ -107,5 +125,6 @@ ${(row.payments || []).length ? `<div class="share"><b>🎁 Share and save</b><p
 <input readonly value="https://www.sirraddo.com.ng/design?ref=${esc(ref)}" onclick="this.select()">
 <a class="btn btn2" href="https://wa.me/?text=${encodeURIComponent(`I get my flyers and designs from SIRRADDO. Use my link for ₦1,000 off your first design: https://www.sirraddo.com.ng/design?ref=${ref}`)}">Share on WhatsApp</a></div>` : ""}
 <a class="btn btn3" href="/design?again=${esc(t)}#order-title">🔁 Order again with the same details</a>
+${helpBox(t)}
 <p class="promise">⏱️ ${esc(ON_TIME_PROMISE)} Bookmark this page to check your order any time.</p>`);
 }

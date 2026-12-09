@@ -62,6 +62,7 @@ function lookScore(L, text, occ) {
   for (const tag of L.tags) if (tag !== "general" && text.includes(tag)) s += tag.length > 5 ? 2 : 1;
   if (occ && L.occasion === occ) s += 10;
   if (!occ && L.occasion) s -= 6; // festive looks only for festive briefs (unless the words ask for them)
+  if (occ && L.occasion && L.occasion !== occ) s -= 20; // and never another festival's look (no Easter look on a Christmas promo)
   return s;
 }
 const hash = (s) => parseInt(createHash("sha1").update(s).digest("hex").slice(0, 8), 16) || 1;

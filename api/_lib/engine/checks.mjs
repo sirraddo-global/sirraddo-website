@@ -159,7 +159,7 @@ export function checkDesign(ctx) {
   // 5) Facts: every phone number and price the customer wrote is on the design, exactly.
   if (ctx.brief && !["logo", "card", "letterhead", "certificate"].includes(ctx.category)) {
     const c = readContent(ctx.brief), all = texts.map((t) => t.text).join(" ").replace(/[\s -]/g, "");
-    const facts = [...new Set([...c.phones, ...c.items.map((x) => x.price), ...(/₦\s?\d/.test(c.offer) ? [c.offer] : [])])];
+    const facts = [...new Set([...c.phones, ...c.items.map((x) => x.price), ...(/₦\s?\d/.test(c.offer) ? [c.offer.match(/₦\s?[\d,.]+\s?[kmb]?/i)[0].trim()] : [])])]; // an offer's amount (its words may sit on another line)
     for (const f of facts) if (!all.includes(f.replace(/[\s -]/g, ""))) add("facts", null, `"${f}" from the customer's words isn't on the design.`, `Add "${f}" exactly as written, as its own line near the ${/₦|\d,\d{3}/.test(f) ? "item it belongs to" : "bottom (contact)"}, at least ${r0(minKey)}px. Don't change any other words.`);
   }
   // 6) Hierarchy

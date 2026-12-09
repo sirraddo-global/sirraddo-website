@@ -2649,6 +2649,103 @@
 
   // 🧩 Design engine: the style library (looks: Draft / Approved / Retired, palettes, fonts, margins, patterns),
   // pool sizes and the variety report. Only Approved looks are used for customers once 3 or more are approved.
+  function sizeText(n) { if (n == null) return '—'; return n > 1073741824 ? (n / 1073741824).toFixed(1) + ' GB' : n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+  // 🧪 The 30-brief test: run it after any change to the engine; each run keeps its numbers and a contact sheet.
+  function testBox() {
+    var box = el('div', { class: 'eng-test' }), res = el('div'), sheetBox = el('div', { class: 'eng-sheet' }), timer = null;
+    var runBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🧪 Run the 30-brief test', onclick: function () {
+      runBtn.disabled = true; api('POST', { action: 'engine_test_run' }).then(draw).catch(function (e) { res.textContent = e.message; runBtn.disabled = false; });
+    } });
+    function draw(j) {
+      res.textContent = ''; clearTimeout(timer);
+      var running = j.runs.some(function (r) { return r.status === 'running'; });
+      runBtn.disabled = running;
+      if (running) { res.appendChild(el('p', { class: 'admin-hint', text: '⏳ Running the 30 briefs (about a minute)…' })); timer = setTimeout(function () { api('POST', { action: 'engine_test_list' }).then(draw).catch(function () {}); }, 4000); }
+      if (!j.runs.length) { res.appendChild(el('p', { class: 'admin-hint', text: 'No runs yet.' })); return; }
+      var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Run', 'Designs passed', 'Short', 'Speed', ''].map(function (h) { return el('th', { text: h }); }))]);
+      j.runs.forEach(function (r) {
+        var s = r.summary || {};
+        t.appendChild(el('tr', { class: r.status === 'failed' || s.errors ? 'is-warn' : '' }, [el('td', { text: '#' + r.id + ' · ' + new Date(r.at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) }),
+          el('td', { text: r.status === 'done' ? s.designs + ' of ' + s.built + ' (' + s.passRate + '%)' : r.status === 'running' ? 'running…' : '⚠ ' + (s.error || r.status) }),
+          el('td', { text: r.status === 'done' ? String(s.short) : '' }), el('td', { text: r.status === 'done' ? s.avgMs + ' ms/brief' : '' }),
+          el('td', null, [r.status === 'done' ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Contact sheet', onclick: function () { contactSheet(r); } }) : null])]));
+      });
+      res.appendChild(el('div', { class: 'acc-scroll' }, [t]));
+    }
+    function contactSheet(r) {
+      sheetBox.textContent = ''; var s = r.summary;
+      sheetBox.appendChild(el('h4', { text: 'Run #' + r.id + ': ' + s.designs + ' designs · ' + s.passRate + '% passed the checks' }));
+      sheetBox.appendChild(el('p', { class: 'admin-hint', text: 'Loading the designs…' }));
+      api('POST', { action: 'engine_test_get', id: r.id }).then(function (j) {
+        sheetBox.lastChild.remove();
+        var queue = [];
+        j.designs.forEach(function (b) {
+          var row = s.rows.find(function (x) { return x.n === b.n; }) || {};
+          var grid = el('div', { class: 'eng-sheetgrid' });
+          sheetBox.appendChild(el('div', { class: 'eng-brief' }, [el('b', { text: b.n + '. ' + b.label }), el('small', { class: 'admin-meta', text: ' ' + (row.passed || 0) + '/' + (row.built || 0) + ' passed · ' + (row.layouts || 0) + ' layouts · ' + (row.looks || 0) + ' looks' + (row.short ? ' · ⚠ short' : '') }), grid]));
+          b.items.forEach(function (it) {
+            var fig = el('figure', { class: it.recommended ? 'is-rec' : '' }, [el('span', { class: 'eng-ph', text: '…' }), el('figcaption', { text: (it.recommended ? '⭐ ' : '') + it.name + ' · ' + it.look + (it.checks && it.checks.shouldFails ? ' · ⚠' + it.checks.shouldFails : '') })]);
+            grid.appendChild(fig); queue.push({ fig: fig, it: it, b: b });
+          });
+        });
+        // Drawn a few at a time so the phone stays smooth.
+        (function next() {
+          var x = queue.shift(); if (!x) return;
+          window.SirEditor.renderImage(x.it.data, x.b.width, x.b.height, 260, x.it.back).then(function (b64) { x.fig.replaceChild(el('img', { src: 'data:image/jpeg;base64,' + b64, alt: x.it.name, loading: 'lazy' }), x.fig.firstChild); })
+            .catch(function () { x.fig.firstChild.textContent = '⚠'; }).then(function () { setTimeout(next, 30); });
+        })();
+      }).catch(function (e) { sheetBox.textContent = e.message; });
+    }
+    box.appendChild(el('h3', { text: '🧪 30-brief test' }));
+    box.appendChild(el('p', { class: 'admin-hint', text: 'The same 30 everyday briefs (posts, flyers, menus, status, cards, logos, letterheads, banner, label, certificate) through the engine, 8 designs each. Run it after you change looks or settings; compare runs, and open a run\'s contact sheet to see every design. Command line: node scripts/engine-test.mjs' }));
+    box.appendChild(el('div', { class: 'admin-actions' }, [runBtn])); box.appendChild(res); box.appendChild(sheetBox);
+    api('POST', { action: 'engine_test_list' }).then(draw).catch(function (e) { res.textContent = e.message; });
+    return box;
+  }
+  // 🩺 Server health: disk, memory, the biggest folders, the database and the queues; clean-up you approve.
+  function healthCard() {
+    var card = el('div', { class: 'admin-card admin-settings health' }, [el('h2', { text: '🩺 Server health' })]), out = el('div', null, [el('p', { class: 'admin-hint', text: 'Checking…' })]), clean = el('div');
+    card.appendChild(out); card.appendChild(clean);
+    function bar(label, p, warn, extra) { return el('div', { class: 'hl-row' + (p > warn ? ' is-warn' : '') }, [el('div', { class: 'hl-top' }, [el('b', { text: label }), el('span', { text: p + '%' + (extra ? ' · ' + extra : '') })]), el('div', { class: 'hl-bar' }, [el('span', { style: 'width:' + Math.min(100, p) + '%' })])]); }
+    function load() {
+      api('POST', { action: 'server_health' }).then(function (j) {
+        out.textContent = '';
+        j.warnings.forEach(function (w) { out.appendChild(el('p', { class: 'admin-error', text: '⚠ ' + w })); });
+        if (!j.warnings.length) out.appendChild(el('p', { class: 'admin-meta', text: '✅ All within limits (warning above ' + j.settings.warnPct + '%). Checked ' + new Date(j.at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' }) + '.' }));
+        if (j.disk) out.appendChild(bar('💽 Disk', j.disk.pct, j.settings.warnPct, sizeText(j.disk.used) + ' of ' + sizeText(j.disk.total) + ' used'));
+        out.appendChild(bar('🧠 Memory', j.memory.pct, j.settings.warnPct, sizeText(j.memory.used) + ' of ' + sizeText(j.memory.total) + ' · this app ' + sizeText(j.memory.app)));
+        out.appendChild(el('p', { class: 'admin-meta', text: 'Load ' + j.memory.load.join(' / ') + ' (' + j.memory.cpus + ' CPU) · up ' + j.memory.uptimeHours + ' h · database ' + sizeText(j.database) + ' · videos queued ' + j.queues.videoQueued + ', making ' + j.queues.videoRunning + (j.queues.testsRunning ? ' · engine test running' : '') }));
+        out.appendChild(el('h3', { text: '📁 Stored files: ' + j.files.where + (j.files.total != null ? ' · ' + sizeText(j.files.total) : '') }));
+        if (j.files.folders) { var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Biggest folders', 'Size', 'Files'].map(function (h) { return el('th', { text: h }); }))]); j.files.folders.forEach(function (f) { t.appendChild(el('tr', null, [el('td', { text: f.folder }), el('td', { text: sizeText(f.size) }), el('td', { text: String(f.files) })])); }); out.appendChild(el('div', { class: 'acc-scroll' }, [t])); }
+        if (j.r2) out.appendChild(el('p', { class: 'admin-hint', text: '☁️ ' + j.r2 }));
+        // Settings
+        var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
+        out.appendChild(el('div', { class: 'eng-grid' }, [field('Warn above (%)', w), field('Old editor pictures after (days)', d), field('Keep engine test runs', k)]));
+        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'health_settings_save', settings: { warnPct: +w.value, tempDays: +d.value, keepTestRuns: +k.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } }),
+          el('button', { class: 'admin-btn', type: 'button', text: '↻ Check again', onclick: load })]));
+      }).catch(function (e) { out.textContent = e.message; });
+      cleanList();
+    }
+    function cleanList() {
+      clean.textContent = '';
+      clean.appendChild(el('h3', { text: '🧹 Clean-up (you approve)' }));
+      api('POST', { action: 'cleanup_list' }).then(function (c) {
+        if (!c.supported) { clean.appendChild(el('p', { class: 'admin-hint', text: 'Clean-up works when files are on this server\'s disk (the VPS).' })); return; }
+        if (!c.items.length) { clean.appendChild(el('p', { class: 'admin-hint', text: 'Nothing to clean: no editor pictures older than ' + c.days + ' days that nothing uses.' })); return; }
+        clean.appendChild(el('p', { class: 'admin-hint', text: c.count + ' editor picture(s) older than ' + c.days + ' days that no design, order, website or setting uses (' + sizeText(c.total) + '). Drafts and test backgrounds mostly. Untick any you want to keep.' }));
+        var boxes = [];
+        var list = el('div', { class: 'hl-clean' }, c.items.slice(0, 200).map(function (x) { var cb = el('input', { type: 'checkbox', checked: '' }); cb.dataset.key = x.key; boxes.push(cb); return el('label', { class: 'st-check' }, [cb, ' ' + x.key.split('/').pop() + ' · ' + sizeText(x.size) + ' · ' + x.days + ' days']); }));
+        clean.appendChild(list);
+        clean.appendChild(el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: 'Delete the ticked ones', onclick: function () {
+          var keys = boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.dataset.key; });
+          if (!keys.length || !confirm('Delete ' + keys.length + ' old editor picture(s)? This can\'t be undone.')) return;
+          api('POST', { action: 'cleanup_delete', keys: keys }).then(function (r) { flash('Deleted ' + r.deleted + ' (' + sizeText(r.bytes) + ' freed)'); cleanList(); }).catch(fail);
+        } }));
+      }).catch(function (e) { clean.appendChild(el('p', { class: 'admin-error', text: e.message })); });
+    }
+    load();
+    return card;
+  }
   // 📊 The month's design report and the look ranking (your Good / Poor and the customers' choices).
   function monthlyBox() {
     var box = el('div', { class: 'eng-monthly' }), monthSel = el('select', { 'aria-label': 'Month' }), res = el('div');
@@ -2691,6 +2788,7 @@
       out.appendChild(el('div', { class: 'acc-scroll' }, [rep]));
       if (j.report.some(function (r) { return r.warn; })) out.appendChild(el('p', { class: 'admin-hint', text: '⚠ A category with fewer than ' + j.settings.minLayoutsWarn + ' layouts for one of its sizes.' }));
       out.appendChild(monthlyBox());
+      out.appendChild(testBox());
       // Pool settings
       var st = j.settings, inputs = {};
       var grid = el('div', { class: 'admin-grid' });
@@ -6509,7 +6607,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['samples', 'Design samples'], ['engine', 'Design engine'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['samples', 'Design samples'], ['engine', 'Design engine'], ['health', 'Server health'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -6541,6 +6639,7 @@
       return form;
     }
     if (pick === 'engine') { if (isOwner()) view.appendChild(engineCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
+    if (pick === 'health') { if (isOwner()) view.appendChild(healthCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'samples') { if (isOwner()) view.appendChild(samplesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
     if (pick === 'faq') { if (isOwner()) view.appendChild(faqCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change the FAQ.' })); }
     if (pick === 'wa') view.appendChild(waCostCard());

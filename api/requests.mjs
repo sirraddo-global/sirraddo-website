@@ -407,6 +407,28 @@ export default async function handler(req, res) {
         return res.status(200).json({ ...extra, items: await I.listInspirations({ status: String(b0.status || "") }), settings: await I.inspSettings(), usage: await I.aiUsage(), categories: I.CATEGORIES, licences: I.LICENCES });
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🩺 Server health, clean-up (you approve) and the 🧪 30-brief engine test (owner).
+    if (req.method === "POST" && /^(server_health|health_settings_save|cleanup_list|cleanup_delete|engine_test_run|engine_test_list|engine_test_get)$/.test(String(b0.action || ""))) {
+      if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+      try {
+        const a = b0.action;
+        if (a.startsWith("engine_test")) {
+          const T = await import("./_lib/engine/testset.mjs");
+          if (a === "engine_test_run") return res.status(200).json({ started: await T.startRun(me.name || "Owner"), runs: await T.listRuns() });
+          if (a === "engine_test_get") return res.status(200).json({ designs: await T.runDesigns(b0.id) });
+          return res.status(200).json({ runs: await T.listRuns(), briefs: T.BRIEFS.length });
+        }
+        const HL = await import("./_lib/health.mjs");
+        if (a === "health_settings_save") await HL.saveHealthSettings(b0.settings || {});
+        if (a === "cleanup_list") return res.status(200).json(await HL.cleanupCandidates());
+        if (a === "cleanup_delete") {
+          const out = await HL.cleanupDelete(b0.keys);
+          await (await import("./_lib/security.mjs")).activity(me, "settings", `Clean-up: deleted ${out.deleted} old editor picture(s)`, { ip }).catch(() => {});
+          return res.status(200).json({ ...out, list: await HL.cleanupCandidates() });
+        }
+        return res.status(200).json(await HL.serverHealth());
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🧩 Design engine settings (owner): looks (Draft / Approved / Retired), pool sizes and the variety report.
     if (req.method === "POST" && /^engine_(looks|look_save|look_status|settings_save|report|monthly)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });

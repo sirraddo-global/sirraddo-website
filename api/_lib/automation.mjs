@@ -529,6 +529,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   report.removed = await cleanup(90);
   report.chatFilesRemoved = await deleteOldChatFiles(90, now).catch((e) => { console.error("chat files clean-up failed", e); return 0; });
   // Customers' reference designs (style notes for their order) are deleted after the retention period.
+  // 🩺 Server health: disk or memory above the limit → a warning on the Dashboard (and by email).
+  try { const H = await (await import("./health.mjs")).serverHealth(); report.serverWarnings = H.warnings; if (H.warnings.length) await (await import("./alerts.mjs")).recordFailure("server", H.warnings.join(" ")); }
+  catch (e) { console.error("health check failed", e?.message); }
   report.styleRefsRemoved = await (await import("./engine/inspiration.mjs")).purgeCustomerRefs(now).catch((e) => { console.error("style refs clean-up failed", e); return 0; });
   report.counts = { fresh: fresh.length, due: due.length, formsWaiting: formsWaiting.length, owing: owing.length, renewals: renewals.length, briefs: briefs.length, siteProblems: siteProblems.length, stale: stale.length, questions: questions.length };
   await setMeta("daily_run", new Date().toISOString()).catch(() => {});

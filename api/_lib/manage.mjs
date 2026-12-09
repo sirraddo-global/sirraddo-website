@@ -21,6 +21,8 @@ import { setReviewStatuses } from "./reviews.mjs";
 import { SITE_LOOK, SITE_LOOK_NOTES, FUEL, FUEL_STATUS, SURFACES, surfaceOf } from "./sitegen.mjs";
 import { PLATFORMS, parseSocials, phonesOf } from "./sitecontact.mjs";
 import { PRICE_NOTES } from "./sitemenu.mjs";
+import { LAYOUTS, saveMenuPhoto, photoFromUpload, suggestPhotos } from "./menuphotos.mjs";
+import { deleteFileByUrl, deletePrivateFile } from "./platform.mjs";
 
 // Stores call it "Manage my store"; other websites "Manage my website" (hours, numbers, notice, slogan, reviews).
 // For the Manage page: is a newer version of the website waiting, and what's in it.
@@ -123,6 +125,7 @@ export async function applyManage(r, input) {
     if (v !== String(b[key] || "")) { changes.push(`${label}: ${v || "(removed)"}`); patch[key] = v; }
   }
   applyContact(b, input, patch, changes);
+  await applyMenuPhotos(r, b, input, patch, changes);
   applyMenu(b, input, patch, changes);
   // Page background (Brand tinted / Midnight dark / Warm cream & gold / Crisp light).
   if (input.surface && SURFACES[input.surface] && input.surface !== surfaceOf(b.surface)) { changes.push(`Page background: ${SURFACES[input.surface]}`); patch.surface = SURFACES[input.surface]; }
@@ -189,8 +192,8 @@ export function applyContact(b, input, patch, changes) {
 }
 // Menu items (b.services): price, price note, short description, sold out, "Ask for price"; and "Show prices on my menu".
 export function applyMenu(b, input, patch, changes) {
-  const services = (b.services || []).map((s) => ({ ...s }));
-  let touched = false;
+  const services = (patch.services || b.services || []).map((s) => ({ ...s }));
+  let touched = Boolean(patch.services);
   for (const [k, v] of Object.entries(input.services || {})) {
     const s = services[Number(k)];
     if (!s || !String(s.name || "").trim() || !v) continue;
@@ -202,10 +205,62 @@ export function applyMenu(b, input, patch, changes) {
     if ("ask" in v) set("ask_price", v.ask ? true : false, v.ask ? "shows “Ask for price”" : "no “Ask for price”");
   }
   if (touched) patch.services = services;
+  if (input.layout && LAYOUTS[input.layout] && input.layout !== (LAYOUTS[b.menu_layout] ? b.menu_layout : "names")) { changes.push(`Menu layout: ${LAYOUTS[input.layout]}`); patch.menu_layout = input.layout; }
+  if (b.menu_photos_pending) { changes.push("Menu photos updated"); patch.menu_photos_pending = false; }
   if ("showPrices" in input) {
     const on = Boolean(input.showPrices), was = b.show_prices !== false;
     if (on !== was) { changes.push(on ? "Prices show on the menu" : "Prices hidden on the menu"); patch.show_prices = on; }
   }
+}
+
+// The owner's own project-form photos (the only ones that can be suggested for a menu item).
+async function ownPhotos(id) {
+  const f = (await q(`SELECT brief_files FROM customer_requests WHERE id = $1`, [id]).catch(() => []))[0]?.brief_files || {};
+  return [...(f.photos || []), ...(f.product_photos || [])].filter((x) => x?.url && /^image\/(jpeg|png|webp)$|\.(jpe?g|png|webp)$/i.test(x.type || x.name || x.url));
+}
+/** Suggested photo for each menu item without one: { [index]: { url, why } }. Shown in Manage; never used without a tick. */
+export async function menuSuggestions(r) {
+  const items = (r.brief?.services || []).map((s, i) => ({ ...s, i })).filter((s) => String(s.name || "").trim());
+  if (!items.some((s) => !s.photo)) return {};
+  const photos = await ownPhotos(r.id);
+  if (!photos.length) return {};
+  const labels = await import("./pictures.mjs").then((m) => m.labelsFor(photos.map((p) => p.url))).catch(() => ({}));
+  return suggestPhotos(items, photos, labels);
+}
+async function dropPhoto(ph) {
+  if (!ph) return;
+  await Promise.all([deleteFileByUrl(ph.thumb), deleteFileByUrl(ph.large), deletePrivateFile(ph.original)].map((p) => p.catch(() => {})));
+}
+// Confirmed suggestions (only their own project-form photos) and removed photos.
+async function applyMenuPhotos(r, b, input, patch, changes) {
+  const services = (b.services || []).map((s) => ({ ...s }));
+  let touched = false;
+  const use = Object.entries(input.usePhotos || {});
+  const own = use.length ? new Set((await ownPhotos(r.id)).map((p) => p.url)) : new Set();
+  for (const [k, url] of use) {
+    const s = services[Number(k)];
+    if (!s?.name || !own.has(url)) continue;
+    const ph = await photoFromUpload(r.id, s.name, url);
+    await dropPhoto(s.photo);
+    s.photo = ph; touched = true; changes.push(`${s.name}: photo added`);
+  }
+  for (const k of input.removePhotos || []) {
+    const s = services[Number(k)];
+    if (!s?.photo) continue;
+    await dropPhoto(s.photo); delete s.photo; touched = true; changes.push(`${s.name}: photo removed`);
+  }
+  if (touched) patch.services = services;
+}
+/** An uploaded photo for menu item i: checked, resized, saved on the item at once (the website changes on Save). */
+export async function setMenuPhoto(r, i, buf) {
+  const services = (r.brief?.services || []).map((s) => ({ ...s }));
+  const s = services[Number(i)];
+  if (!s || !String(s.name || "").trim()) throw Object.assign(new Error("That menu item wasn't found."), { status: 404 });
+  const ph = await saveMenuPhoto(r.id, s.name, buf);
+  await dropPhoto(s.photo);
+  s.photo = ph;
+  await mergeBrief(r.id, { services, menu_photos_pending: true });
+  return ph;
 }
 
 // After saving: update the live site (if it's published) and tell you what changed.

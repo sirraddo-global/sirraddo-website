@@ -2,6 +2,7 @@
 // Used for the preview link (/preview?t=...) and for "Download site" in admin (a .zip ready to upload to any host).
 // No AI here: it only lays out what is already written, so the result is predictable.
 import { menuItems, orderLine } from "./sitemenu.mjs";
+import { layoutOf } from "./menuphotos.mjs";
 import { contactBlock, phonesOf, parseSocials, CONTACT_CSS, isContactHeading, contactSectionBody } from "./sitecontact.mjs";
 import { kindFor } from "./brief-schema.mjs";
 import { toHtml as policyHtml } from "./policies.mjs";
@@ -250,11 +251,12 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-09b";
+export const SITE_LOOK = "2026-12-09c";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
-  "2026-12-09b": [
+  "2026-12-09c": [
+    "Menu photos: add a photo to any menu item in Manage my website and choose how your menu looks (names only, a list with small photos, or photo cards). Customers tap a photo to see it bigger.",
     "Menus: each item can show a price (like ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000), a short description, “Ask for price” or a Sold out tag. You can hide all prices with one switch in Manage my website.",
     "Food menus: customers tap “+ Add to WhatsApp order” on several items and send one message with the quantities and the total.",
     "In Manage my website you can now change up to 3 phone numbers, your email, address and social media usernames yourself, with a preview before saving.",
@@ -395,6 +397,7 @@ export function buildSiteModel(row) {
     productPhotos: (files.product_photos || []).filter(isImage).filter((f) => !(b.products || []).some((p) => !String(p?.name || "").trim() && (p?.photo === f.url || (Array.isArray(p?.photos) && p.photos.includes(f.url))))),
     services: menuItems(b.services, b.show_prices !== false), // Phase 13: price text, sold out, "Ask for price"
     showPrices: b.show_prices !== false,
+    menuLayout: layoutOf(b.menu_layout), // Names only (default) / List with small photos / Photo cards
     // i = position in the form (the cart and checkout use it); amount = price as a number, if it is one.
     products: (b.products || []).map((p, i) => ({ ...p, i })).filter((p) => p.name).map((p, pos) => ({
       ...p, pos, ...saleOf(p), options: parseOptions(p.options), text: noPrice((productText[p.name.toLowerCase()] || []).join(" ")),
@@ -433,7 +436,19 @@ footer{background:#07090C;border-top:1px solid #1C222C}`;
 }
 
 // ---------- Rendering ----------
-export function css(t) { return cssBase(t) + CONTACT_CSS.replace("var(--p,#13254F)", t.primary); }
+export function css(t) { return cssBase(t) + CONTACT_CSS.replace("var(--p,#13254F)", t.primary) + menuPhotoCss(t); }
+// Menu photos: small photos / photo cards with space kept (no jumping while they load), placeholders in the site colours,
+// and the larger view (swipe, close, arrow keys).
+const menuPhotoCss = (t) => `.mz{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:12px;overflow:hidden;-webkit-tap-highlight-color:transparent}.mz img{display:block;width:100%;height:100%;object-fit:cover}
+.mq-row.has-th{grid-template-columns:64px minmax(0,1fr) auto auto}.mq-th{width:64px;height:64px;border-radius:12px;flex:none;aspect-ratio:1}
+.mq-ph{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,${t.primary}22,${t.accent}44);color:${t.primary};font-weight:800;font-size:1.4rem}
+.mq-cards{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.mq-card{background:#fff;border:1px solid #EADCCB;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.mq-cimg{aspect-ratio:4/3;border-radius:0;width:100%}.mq-cb{padding:12px 14px 14px;display:grid;gap:6px;flex:1;align-content:start}.mq-cb .mq-order{justify-content:center;text-align:center;width:100%;box-sizing:border-box;margin-top:auto}.mq-card.is-sold .mq-cimg img{filter:grayscale(.8);opacity:.7}
+.card.has-photo{padding-top:0;overflow:hidden}.card-ph{aspect-ratio:4/3;width:calc(100% + 40px);margin:0 -20px 12px;border-radius:0}
+.mzb{position:fixed;inset:0;z-index:80;background:rgba(10,10,10,.92);display:flex;align-items:center;justify-content:center;padding:56px 8px}.mzb[hidden]{display:none}.mzb figure{margin:0;max-width:100%;max-height:100%;display:flex;flex-direction:column;align-items:center;gap:8px}
+.mzb img{max-width:100%;max-height:calc(100vh - 140px);object-fit:contain;border-radius:8px}.mzb figcaption{color:#fff;font-weight:700;text-align:center}
+.mzb button{position:absolute;background:rgba(255,255,255,.14);color:#fff;border:0;border-radius:999px;width:48px;height:48px;font-size:1.6rem;line-height:1;cursor:pointer}.mzx{top:10px;right:10px}.mzp{left:8px;top:50%;transform:translateY(-50%)}.mzn{right:8px;top:50%;transform:translateY(-50%)}.mzb button[hidden]{display:none}
+@media(max-width:560px){.mq-row.has-th{grid-template-columns:64px minmax(0,1fr) auto}.mq-row.has-th .mq-order{grid-column:1/-1}.mq-cards{grid-template-columns:1fr 1fr;gap:10px}.mq-cb{padding:10px}.mq-cb .mq-order{font-size:.85rem;padding:8px 10px}}`;
 function cssBase(t) {
   return `*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;font-family:${t.body || "system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif"};color:#1F2933;line-height:1.6;background:#fff}
 img{max-width:100%;display:block}a{color:${t.primary}}
@@ -544,15 +559,38 @@ const cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return 
 // ---------- Page structure by type of business (new sites, see themeFor) ----------
 // Food: a menu with prices and an Order button per dish. Fashion/beauty: an editorial lookbook grid.
 // Property: listing cards with a search and filters. Clinics/schools: services + a booking form that opens WhatsApp.
-function menuQuick(site) {
+// Menu photos (Phase 13): a small photo (lazy, space kept) that opens a larger view; placeholders in the site's own colours.
+const menuThumb = (s, i, img, cls) => s.photo?.thumb ? `<button type="button" class="${cls} mz" data-z="${i}" aria-label="See a bigger photo of ${esc(s.name)}"><img src="${img(s.photo.thumb)}" alt="${esc(s.name)}" width="${s.photo.tw || 480}" height="${s.photo.th || 360}" loading="lazy" decoding="async"></button>` : "";
+const menuPh = (s, cls) => `<span class="${cls} mq-ph" aria-hidden="true">${esc(String(s.name).trim().charAt(0).toUpperCase())}</span>`;
+function menuZoom(site, img) {
+  const list = site.services.map((s, i) => s.photo?.large ? { i, src: img(s.photo.large), alt: s.name } : null).filter(Boolean);
+  if (!list.length || site.menuLayout === "names") return "";
+  return `<div class="mzb" hidden role="dialog" aria-modal="true" aria-label="Photo"><button type="button" class="mzx" aria-label="Close">\u2715</button><button type="button" class="mzp" aria-label="Previous photo">\u2039</button><figure><img alt=""><figcaption></figcaption></figure><button type="button" class="mzn" aria-label="Next photo">\u203a</button></div>
+<script>(function(){var L=${JSON.stringify(list).replace(/</g, "\\u003c")},b=document.querySelector('.mzb'),im=b.querySelector('img'),cap=b.querySelector('figcaption'),k=0,back=null,x0=null;
+function show(n){k=(n+L.length)%L.length;im.src=L[k].src;im.alt=L[k].alt;cap.textContent=L[k].alt;b.querySelector('.mzp').hidden=b.querySelector('.mzn').hidden=L.length<2}
+function open(i){back=document.activeElement;var n=0;L.forEach(function(x,j){if(String(x.i)===String(i))n=j});show(n);b.hidden=false;document.body.style.overflow='hidden';b.querySelector('.mzx').focus()}
+function close(){b.hidden=true;document.body.style.overflow='';if(back)back.focus()}
+document.querySelectorAll('.mz').forEach(function(t){t.addEventListener('click',function(){open(t.getAttribute('data-z'))})});
+b.querySelector('.mzx').onclick=close;b.querySelector('.mzp').onclick=function(){show(k-1)};b.querySelector('.mzn').onclick=function(){show(k+1)};
+b.addEventListener('click',function(e){if(e.target===b)close()});
+document.addEventListener('keydown',function(e){if(b.hidden)return;if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(k-1);else if(e.key==='ArrowRight')show(k+1);else if(e.key==='Tab'){var f=[].slice.call(b.querySelectorAll('button')).filter(function(x){return !x.hidden});var a=f.indexOf(document.activeElement);e.preventDefault();f[(a+(e.shiftKey?-1:1)+f.length)%f.length].focus()}});
+b.addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});b.addEventListener('touchend',function(e){if(x0==null)return;var d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>40)show(k+(d<0?1:-1));x0=null})})();</script>`;
+}
+function menuQuick(site, img = (u) => u) {
+  const lay = site.menuLayout || "names";
   const rows = site.services.map((s, i) => {
     const price = s.priceText ? `<span class="mq-price">${esc(s.priceText)}</span>` : s.askPrice ? `<span class="mq-price mq-ask">Ask for price</span>` : "";
     const tag = s.soldOut ? `<span class="mq-sold">Sold out</span>` : "";
     const btn = !site.whatsapp ? ""
       : s.soldOut ? `<a class="mq-order mq-askwa" href="${waLink(site, `Hello ${site.name}, is ${s.name} available again?`)}">Ask on WhatsApp</a>`
       : `<a class="mq-order mq-add" href="${waLink(site, `Hello ${site.name}, I'd like to order: ${orderLine(s)}`)}" data-i="${i}" data-n="${esc(s.name)}" data-l="${esc(orderLine(s))}" data-a="${s.amount || ""}">+ Add to WhatsApp order</a>`;
-    return `<li class="mq-row${s.soldOut ? " is-sold" : ""}"><div class="mq-name"><b>${esc(s.name)}</b>${tag}${s.details ? `<span>${esc(s.details)}</span>` : ""}</div><i aria-hidden="true"></i>${price}${btn}</li>`;
-  }).join("");
+    const name = `<div class="mq-name"><b>${esc(s.name)}</b>${tag}${s.details ? `<span>${esc(s.details)}</span>` : ""}</div>`;
+    if (lay === "cards" && s.photo?.thumb) return { card: `<li class="mq-card${s.soldOut ? " is-sold" : ""}">${menuThumb(s, i, img, "mq-cimg")}<div class="mq-cb">${name}${price}${btn}</div></li>` };
+    const th = lay === "list" ? menuThumb(s, i, img, "mq-th") || menuPh(s, "mq-th") : "";
+    return { row: `<li class="mq-row${s.soldOut ? " is-sold" : ""}${th ? " has-th" : ""}">${th}${name}<i aria-hidden="true"></i>${price}${btn}</li>` };
+  });
+  const cards = rows.filter((r) => r.card).map((r) => r.card).join("");
+  const list = rows.filter((r) => r.row).map((r) => r.row).join("");
   // The WhatsApp order basket: several items, − / + for each, the total of priced items (no total is guessed).
   const bar = site.whatsapp ? `<div class="mq-bag" hidden role="region" aria-label="Your order"><ul class="mq-bl"></ul><div class="mq-bt"><span class="mq-sum" aria-live="polite"></span><a class="mq-send" href="#" target="_blank" rel="noopener">Send order on WhatsApp</a></div></div>
 <script>(function(){var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
@@ -563,7 +601,7 @@ var m='Hello '+N+", I'd like to order:\\n"+k.map(function(i){return '- '+B[i].q+
 function lab(i){var a=document.querySelector('.mq-add[data-i="'+i+'"]');if(a)a.textContent=B[i].q?'\\u2713 Added ('+B[i].q+')':'+ Add to WhatsApp order'}
 document.querySelectorAll('.mq-add').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var i=a.getAttribute('data-i');B[i]=B[i]||{n:a.getAttribute('data-n'),l:a.getAttribute('data-l'),a:Number(a.getAttribute('data-a'))||0,q:0};B[i].q++;lab(i);draw()})});
 list.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.getAttribute('data-p')||b.getAttribute('data-m');B[i].q=Math.max(0,B[i].q+(b.hasAttribute('data-p')?1:-1));lab(i);draw()})})();</script>` : "";
-  return `<ul class="mq">${rows}</ul>${site.whatsapp ? `<p class="mq-note">Tap <b>+ Add to WhatsApp order</b> for each item, then <b>Send order on WhatsApp</b>: your message is ready. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}${bar}`;
+  return `${cards ? `<ul class="mq-cards">${cards}</ul>` : ""}${list ? `<ul class="mq">${list}</ul>` : ""}${menuZoom(site, img)}${site.whatsapp ? `<p class="mq-note">Tap <b>+ Add to WhatsApp order</b> for each item, then <b>Send order on WhatsApp</b>: your message is ready. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}${bar}`;
 }
 function lookbook(site, img) {
   const pics = site.photos.slice(1, 9);
@@ -654,7 +692,7 @@ body.has-bag{padding-bottom:200px}body.has-bag a.wa{display:none}.card .sold{fon
 export function industryBlock(site, img) {
   const k = site.theme?.ind;
   if (!site.services.length || site.products.length) return "";
-  if (k === "food") return menuQuick(site);
+  if (k === "food") return menuQuick(site, img);
   if (k === "fashion") return lookbook(site, img);
   if (k === "property") return listings(site, img);
   if (k === "care") return booking(site);
@@ -662,9 +700,10 @@ export function industryBlock(site, img) {
   return "";
 }
 
-function serviceCards(site, showPrice) {
+function serviceCards(site, showPrice, img = (u) => u) {
   if (!site.services.length) return "";
-  return `<div class="cards">${site.services.map((s) => `<div class="card"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}</div>`).join("")}</div>`;
+  const pics = site.menuLayout !== "names";
+  return `<div class="cards">${site.services.map((s, i) => `<div class="card${pics && s.photo?.thumb ? " has-photo" : ""}">${pics ? menuThumb(s, i, img, "card-ph") : ""}<h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}</div>`).join("")}</div>${menuZoom(site, img)}`;
 }
 // A product's photo: the one named after it (ofada-rice-5kg.jpg), otherwise the photo in the same position.
 // 1) the photo chosen for it in the form, 2) the photo named after it (ofada-rice-5kg.jpg), 3) the remaining
@@ -1220,7 +1259,7 @@ function pageBody(site, page, mode, link, img) {
       const ib = industryBlock(site, img);
       const label = { food: "Menu", fashion: "The lookbook", property: "Listings", care: "Our services", hotel: "Rooms & rates" }[site.theme?.ind] || "What we offer";
       if (ib) extra(label, ib);
-      else extra("What we offer", serviceCards({ ...site, services: sp ? site.services.slice(0, 3) : site.services }, true) + (sp && site.services.length > 3 ? more(sp, "See all services") : ""));
+      else extra("What we offer", serviceCards({ ...site, services: sp ? site.services.slice(0, 3) : site.services }, true, img) + (sp && site.services.length > 3 ? more(sp, "See all services") : ""));
     }
     // Churches and charities: online giving (bank details with Copy, and their own Paystack giving page).
     if (site.giving || site.givingLink) extra("Online giving · Tithes & offerings", `<div class="card give">${site.giving ? `<p class="give-d">${esc(site.giving)}</p><button class="btn btn--line" type="button" onclick="var b=this;try{navigator.clipboard.writeText(this.previousElementSibling.textContent).then(function(){b.textContent='Copied ✓'})}catch(e){}">Copy account details</button>` : ""}${site.givingLink ? ` <a class="btn" href="${esc(site.givingLink)}" target="_blank" rel="noopener">Give online (card, transfer, USSD)</a>` : ""}<p class="give-n">Thank you for giving. Please add your name and what it's for (tithe, offering, project) in the transfer note.</p></div><style>.give{max-width:640px}.give-d{white-space:pre-line;font-weight:700;font-size:1.05rem}.btn--line{background:transparent;color:inherit;border:2px solid currentColor}.give-n{margin:12px 0 0;font-size:.92rem;opacity:.8}</style>`);
@@ -1238,9 +1277,12 @@ function pageBody(site, page, mode, link, img) {
       extra(gp ? "Our work" : "", gallery(site.photos.slice(1, gp ? 5 : 7), img) + more(gp, "See the gallery"));
     }
   }
-  if (page.kind === "services" || page.kind === "prices") extra("", industryBlock(site, img) || serviceCards(site, true));
+  if (page.kind === "services" || page.kind === "prices") extra("", industryBlock(site, img) || serviceCards(site, true, img));
   // No gallery photos yet: a store shows its product photos instead of an empty page.
-  const galleryPhotos = site.photos.length ? site.photos : site.productPhotos.slice(0, 12);
+  // Menu photos also appear in the gallery, once (a menu photo made from a gallery photo isn't added again).
+  const have = new Set(site.photos.map((p) => p.url));
+  const menuPics = site.services.filter((s) => s.photo?.large && !have.has(s.photo.from)).map((s) => ({ url: s.photo.large, name: s.name }));
+  const galleryPhotos = site.photos.length ? [...site.photos, ...menuPics] : menuPics.length ? menuPics : site.productPhotos.slice(0, 12);
   if (page.kind === "gallery") extra("", galleryPhotos.length ? gallery(galleryPhotos, img) : mode === "preview" ? `<p><mark class="todo">To be added: photos</mark></p>` : "");
   if (page.kind === "testimonials" && site.testimonials.length) extra("", `<div class="cards">${site.testimonials.map((t) => `<blockquote>${esc(t)}</blockquote>`).join("")}</div>`);
   if (page.kind === "testimonials") extra("", reviewsHtml(site, mode, { all: true }));
@@ -1504,7 +1546,7 @@ export function zip(files) {
 
 // Manage link live preview (Phase 13): the menu and the Get in touch card exactly as the website shows them, from unsaved edits.
 export function manageParts(site, img = (u) => u) {
-  const menu = site.products.length ? "" : industryBlock(site, img) || serviceCards(site, true);
+  const menu = site.products.length ? "" : industryBlock(site, img) || serviceCards(site, true, img);
   return `<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <style>${css(site.theme)}${GUARD_CSS}main section{padding:20px 0}.mq-bag{position:sticky}</style></head><body class="page-home kind-${site.kind}${site.theme?.ind ? " ind-" + site.theme.ind : ""} s-${site.theme?.surface || "tinted"}"><main>
 ${menu ? `<section><div class="wrap"><h2>Menu</h2>${menu}</div></section>` : ""}<section><div class="wrap"><h2>Get in touch</h2>${contactCard(site, "preview")}</div></section></main></body></html>`;

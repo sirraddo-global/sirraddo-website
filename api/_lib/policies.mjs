@@ -65,7 +65,7 @@ export const DOCS = {
   processor: { title: "Data processing agreement for store customers (template)" },
 };
 export const DEFAULT_SHORT = {
-  form_notice: "We use your name, phone and email (and anything you type or upload) only to reply, do this order and send your invoice and receipt. Payments go through Paystack. See our [Privacy Policy](/privacy).",
+  form_notice: "We use your name, phone and email (and anything you type or upload) only to reply, do this order and send your invoice and receipt. Pictures you upload for a design are checked by our AI provider to match the right picture to each design. Payments go through Paystack. See our [Privacy Policy](/privacy).",
   marketing_optin: "Yes, send me occasional offers and festive greetings by email or WhatsApp. I can stop them at any time.",
 };
 export const DEFAULT_TEMPLATES = {

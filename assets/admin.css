@@ -697,3 +697,14 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .tk-msg.is-us { background: #FFF8E6; }
 .tk-item textarea, .faq-edit textarea, .faq-edit input { width: 100%; box-sizing: border-box; font-size: 16px; }
 .faq-edit { border-bottom: 1px solid var(--admin-line, #E1E6EF); padding: 10px 0; display: grid; gap: 6px; }
+.pic-row { display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--admin-line, #E1E6EF); }
+.pic-row .admin-badge { margin-left: 6px; }
+.pic-th { width: 72px; height: 72px; object-fit: cover; border-radius: 10px; background: #EEF1F6; display: block; }
+.pic-none { display: flex; align-items: center; justify-content: center; font-size: 1.6rem; color: #98A2B3; }
+.pic-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+.pic-cell { display: grid; gap: 4px; }
+.pic-cell .pic-th, .pic-pick .pic-th { width: 100%; height: auto; aspect-ratio: 1; }
+.pic-cell select { font-size: 14px; min-height: 36px; }
+.pic-pick { padding: 0; border: 3px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
+.pic-pick.on { border-color: #D9A21B; }
+.pic-choose { background: var(--admin-soft, #F5F7FB); border-radius: 12px; padding: 10px; margin: 6px 0; }

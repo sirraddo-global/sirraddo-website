@@ -648,6 +648,7 @@
       }
       var ab = assignBox(r); if (ab) box.appendChild(ab);
       var pb = profitBox(r); if (pb) box.appendChild(pb);
+      var pk = picturesBox(r); if (pk) box.appendChild(pk);
       // 🧾 Invoice number and credit notes (refunds).
       if (canDo('money') && r.desk && (r.desk.invoice_no || (r.desk.credit_notes || []).length)) {
         box.appendChild(el('p', { class: 'admin-meta' }, ['🧾 ' + (r.desk.invoice_no ? 'Invoice ' + r.desk.invoice_no + (r.desk.vat ? ' (VAT ' + r.desk.vat.rate + '%)' : '') : '')].concat((r.desk.credit_notes || []).map(function (c) {
@@ -999,6 +1000,12 @@
     var m = String(details || '').match(new RegExp('^' + label + ':\\s*(.+)$', 'm')); return m ? m[1].trim() : '';
   }
   function openStudio(r) {
+    // Picture matching first (labels and the picture chosen for each design), so the studio starts with the right one.
+    if (!r._picv && canDo('build') && /^• .+: https?:/m.test(String(r.details || ''))) {
+      api('POST', { action: 'pic_view', id: r.id }).then(function (v) { r._picv = v; openStudio(r); }).catch(function () { r._picv = {}; openStudio(r); });
+      return;
+    }
+    var PV = r._picv || {}; r._picv = null;
     var details = String(r.details || '');
     var files = []; details.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
     var samples = []; details.replace(/^◦ (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { samples.push({ name: name, url: url }); return _; });
@@ -1018,7 +1025,7 @@
       if (!orderField(details, 'Address / area') && B.address) details += '\nAddress / area: ' + B.address;
       if (B.fonts && !/Fonts:/.test(details)) details += '\nFonts: ' + B.fonts;
     }
-    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
+    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -1031,7 +1038,13 @@
         address: orderField(details, 'Address / area'), socials: orderField(details, 'Social handles'), business: orderField(details, 'Business name') }, animated: /Animated WhatsApp status/i.test(details) });
   }
   // 🖌️ Free design editor: from an order (its photos and words come along), or from the Designs tab.
-  function orderFiles(r) { var files = []; String(r.details || '').replace(/^[•◦] (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; }); return files; }
+  function orderFiles(r) {
+    var files = []; String(r.details || '').replace(/^[•◦] (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
+    // Picture matching: the pictures chosen for the designs come first (photo spot 1, 2…), in design order.
+    var picks = ((r.desk && r.desk.pictures && r.desk.pictures.designs) || []).map(function (d) { return d.url; }).filter(Boolean), seen = {};
+    var first = []; picks.forEach(function (u) { if (seen[u]) return; seen[u] = 1; var f = files.filter(function (x) { return x.url === u; })[0]; if (f) first.push(f); });
+    return first.concat(files.filter(function (x) { return !seen[x.url]; }));
+  }
   function editorOrders() { return (state.requests || []).slice(0, 300).map(function (r) { return { id: r.id, label: r.name + ' · ' + r.interest }; }); }
   function openEditor(r, extra) {
     if (!window.SirEditor) { setError('The design editor is still loading. Try again in a moment.'); return; }
@@ -2238,6 +2251,69 @@
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save FAQ', onclick: function () { api('POST', { action: 'faq_save', list: Array.prototype.map.call(rows.children, function (r) { return r._get(); }) }).then(function (j) { load(j); flash('FAQ saved'); }).catch(fail); } }),
       el('button', { class: 'admin-btn', type: 'button', text: 'Back to the built-in list', onclick: function () { if (confirm('Replace your FAQ with the built-in one?')) api('POST', { action: 'faq_reset' }).then(load).catch(fail); } })]));
     api('POST', { action: 'faq_get' }).then(load).catch(fail);
+    return card;
+  }
+
+  // 🖼 Pictures: which picture each design uses and why; change it, re-label a picture, re-run matching.
+  var CONF = { high: ['Sure', 'is-won'], medium: ['Fairly sure', ''], low: ['Low confidence', 'is-due'], ask: ['Needs a choice', 'is-due'] };
+  function picturesBox(r) {
+    if (!canDo('build') || !/^• .+: https?:/m.test(String(r.details || ''))) return null;
+    var asks = ((r.desk && r.desk.pictures && r.desk.pictures.designs) || []).filter(function (d) { return !d.manual && (d.confidence === 'low' || d.confidence === 'ask'); }).length;
+    var wrap = el('details', { class: 'profit-box pic-box' }, [el('summary', { text: '🖼 Pictures' + (asks ? ' · ' + asks + ' to check' : '') })]);
+    var out = el('div'); wrap.appendChild(out);
+    var loaded = false;
+    wrap.addEventListener('toggle', function () { if (wrap.open && !loaded) { loaded = true; api('POST', { action: 'pic_view', id: r.id }).then(draw).catch(fail); } });
+    function keep(j) { r.desk = r.desk || {}; r.desk.pictures = { designs: j.designs, rules: j.rules }; }
+    function thumb(url, cls) { return el('img', { class: 'pic-th' + (cls ? ' ' + cls : ''), src: url, alt: '', loading: 'lazy' }); }
+    function draw(v) {
+      out.textContent = '';
+      if (v.note) out.appendChild(el('p', { class: 'admin-warn', text: v.note }));
+      out.appendChild(el('p', { class: 'admin-meta', text: 'AI picture labels today: ' + v.usage.used + ' of ' + v.usage.limit + (v.usage.on ? '' : ' (switched off)') }));
+      v.designs.forEach(function (d) {
+        var c = d.manual ? ['Chosen by hand', 'is-won'] : CONF[d.confidence] || CONF.medium;
+        var row = el('div', { class: 'pic-row' }, [d.url ? thumb(d.url) : el('div', { class: 'pic-th pic-none', text: '?' }), el('div', null, [
+          el('b', { text: d.title + (d.topic ? ' · ' + d.topic : '') }), el('span', { class: 'admin-badge ' + c[1], text: c[0] }),
+          el('div', { class: 'admin-meta', text: (d.label ? 'Picture: ' + d.label + '. ' : '') + (d.why || '') }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Change picture', onclick: function () { chooser(d, row); } })])]);
+        out.appendChild(row);
+      });
+      out.appendChild(el('h4', { text: 'Labels (tap to correct)' }));
+      var grid = el('div', { class: 'pic-grid' });
+      v.pictures.forEach(function (p) {
+        var sel = select([['', '— not labelled —']].concat(v.labels.map(function (l) { return [l, l]; })), p.label || '');
+        sel.addEventListener('change', function () { if (!sel.value) return; api('POST', { action: 'pic_label', id: r.id, url: p.url, label: sel.value }).then(function (j) { flash('Label saved'); draw(j); keep(j); }).catch(fail); });
+        grid.appendChild(el('div', { class: 'pic-cell' }, [thumb(p.url), sel, el('small', { class: 'admin-meta', text: (p.description || p.name || '') + (p.score != null ? ' · quality ' + Math.round(p.score * 100) + '%' : '') + (p.manual ? ' · by hand' : '') })]));
+      });
+      out.appendChild(grid);
+      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '↻ Re-run matching', onclick: function (e) { var b = e.currentTarget; b.disabled = true; api('POST', { action: 'pic_rerun', id: r.id }).then(function (j) { flash('Matched again'); draw(j); keep(j); }).catch(fail).then(function () { b.disabled = false; }); } })]));
+      function chooser(d, row) {
+        var box = el('div', { class: 'pic-choose' }, [el('b', { text: 'Which picture for ' + (d.what || d.title) + '?' })]);
+        var g = el('div', { class: 'pic-grid' }), rem = el('input', { type: 'checkbox' });
+        v.pictures.filter(function (p) { return ['logo', 'screenshot', 'document'].indexOf(p.label) < 0; }).forEach(function (p) {
+          g.appendChild(el('button', { type: 'button', class: 'pic-pick' + (p.url === d.url ? ' on' : ''), 'aria-label': 'Use this picture', onclick: function () {
+            api('POST', { action: 'pic_choose', id: r.id, i: d.i, url: p.url, remember: rem.checked }).then(function (j) { flash('Picture chosen'); draw(j); keep(j); }).catch(fail);
+          } }, [thumb(p.url)]));
+        });
+        box.appendChild(g);
+        if (d.topic) box.appendChild(el('label', { class: 'admin-check' }, [rem, ' Always use this for ' + d.topic + ' in this order']));
+        row.parentNode.insertBefore(box, row.nextSibling);
+      }
+    }
+    return wrap;
+  }
+
+  // 🖼 Picture matching limits (AI labels each uploaded picture once).
+  function picSettingsCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🖼 Picture matching' }),
+      el('p', { class: 'admin-hint', text: 'The AI looks at each picture a customer uploads once (all of an order’s pictures in one go) and labels it (cake, drink, logo…), so each design gets the right picture. When it’s off, over the limit or unsure, we ask you or the customer to pick.' })]);
+    api('POST', { action: 'pic_settings' }).then(function (j) {
+      var on = el('input', { type: 'checkbox' }); on.checked = j.settings.on;
+      var daily = el('input', { value: j.settings.daily, inputmode: 'numeric' }), per = el('input', { value: j.settings.per_order, inputmode: 'numeric' });
+      card.appendChild(el('label', { class: 'admin-check' }, [on, ' Label pictures with AI']));
+      card.appendChild(el('div', { class: 'admin-grid' }, [field('Pictures per day (limit)', daily), field('Pictures per order (most)', per)]));
+      card.appendChild(el('p', { class: 'admin-meta', text: 'Used today: ' + j.usage.used + ' of ' + j.usage.limit + '. About ₦1–3 a picture on a paid AI key.' }));
+      card.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'pic_settings_save', settings: { on: on.checked, daily: daily.value, per_order: per.value } }).then(function () { flash('Saved'); }).catch(fail); } }));
+    }).catch(fail);
     return card;
   }
 
@@ -5960,6 +6036,7 @@
     if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
+      if (isOwner()) view.appendChild(picSettingsCard());
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));

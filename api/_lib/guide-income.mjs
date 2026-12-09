@@ -74,7 +74,15 @@ SUPPORT, UPTIME AND HANDOVER
 - Support tickets: customers tap "Need help with this order?" on their tracking page (/track link). You get an email (alert "New support ticket or reply"). Reply in Admin → Questions → 🎫 Support tickets; the customer gets your reply by email and on their page. "Mark solved" closes it; a customer reply opens it again.
 - FAQ: Admin → Settings → FAQ. Each row: Question, Answer, Show, Common (up to 5 Common ones show under the order forms). Shown at /help. Sample: Q "Do you deliver printed flyers outside Ibadan?" A "Yes, anywhere in Nigeria. The delivery fee shows before you pay."
 - Uptime: Dashboard → 🟢 Uptime. Every live website is checked every 5 minutes; 2 failed checks → an email, and another when it's back. Care-plan customers (a "Website care plan" monthly service on their client card) get their uptime % by email on the 1st.
-- Handover pack link: shows the customer a Done / In progress checklist and an "I've received my handover" button; their confirmation is noted on the order.`;
+- Handover pack link: shows the customer a Done / In progress checklist and an "I've received my handover" button; their confirmation is noted on the order.
+
+PICTURE MATCHING (design orders, added 9 Dec 2026)
+- When a design order comes in with pictures, the AI looks at all of them once (one call) and labels each: cake, chinchin, small chops, pastry, drink, food, product, clothing, hair & beauty, person, event, shop front, logo, screenshot, document or other, with a short description and a quality score. Logos, screenshots and documents are never used as the main picture.
+- Each design (a flyer, or each post of a social pack) gets the picture that fits its words ("10% off cakes" → the cake picture), best quality first; posts on the same thing get different pictures. Nothing fits → the best picture, marked "Low confidence". AI off, failed or over the daily limit → nothing is guessed: you or the customer pick.
+- Where: the order → "🖼 Pictures": each design's picture with why and how sure (Sure / Fairly sure / Low confidence / Needs a choice); "Change picture" (tick "Always use this for cakes in this order"); correct a label with the box under each picture; "↻ Re-run matching". A hand choice always wins.
+- The customer sees "Which picture should we use for …?" on their tracking page when we're unsure, and can tap one.
+- The design studio and the editor start with the matched picture (editor photo spot 1 = design 1's picture).
+- Limits: Settings → Order desk → 🖼 Picture matching (on/off, pictures per day, per order); a counter shows today's use. About ₦1–3 a picture on a paid AI key. The privacy policy and form notice say pictures go to the AI provider (if you edited your own Privacy Policy or form notice in Settings → Policies, add that sentence yourself).`;
 
 /** What is ON and OFF right now, in plain lines (no costs to staff without money access). */
 export async function incomeStatus({ money = true } = {}) {

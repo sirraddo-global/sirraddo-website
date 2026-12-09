@@ -119,6 +119,14 @@ export async function startHarness() {
       globalThis.__LAST_AI_PARTS__ = parts0;
       if (p.includes("short vertical video ad")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"hook":{"title":"Your shop never close","sub":"Sell online any time"},"scenes":[{"type":"points","title":"Your own store","points":["Photos and prices","Pay online","Orders on WhatsApp","x","y"]},{"type":"price","label":"Online Store","price":"from ₦150,000","points":["Live in 7 days"]},{"type":"bogus"}],"end":"Start today","tag":"Shop Never Close!","caption":"Sell any time 🛒 #Ibadan"}\n```' }]); }
       if (p.includes("PRODUCT LISTING FROM A PHOTO")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"name":"Red Ankara Gown","category":"Fashion","details":"A flowing red Ankara gown with a fitted waist. Lovely for weddings and Sunday service."}\n```' }]); }
+      if (p.includes("PICTURE LABELS")) {
+        globalThis.__PIC_CALLS__ = (globalThis.__PIC_CALLS__ || 0) + 1; globalThis.__LAST_PIC_PARTS__ = parts0;
+        if (globalThis.__PIC_FAIL__) return new Response("busy", { status: 503 });
+        const names = [...p.matchAll(/(\d+)\. file name "([^"]*)"/g)].map((m) => m[2].toLowerCase());
+        const lab = (n) => /logo/.test(n) ? "logo" : /chin/.test(n) ? "chinchin" : /cake/.test(n) ? "cake" : /drink|juice|zobo/.test(n) ? "drink" : /shot|screen/.test(n) ? "screenshot" : /rice|food/.test(n) ? "food" : "other";
+        const q = (n) => (/blur/.test(n) ? 0.2 : /sharp|hq/.test(n) ? 0.95 : 0.7);
+        return reply([{ text: JSON.stringify({ pictures: names.map((n, i) => ({ n: i + 1, label: lab(n), description: lab(n) + " photo", confidence: 0.9, sharp: q(n), bright: 0.8, centred: 0.7 })) }) }]);
+      }
       if (p.includes("social media captions")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '["Caption one https://x", "Caption two", "Caption three"]' }]); }
       if (p.includes("CHANGE REQUEST FROM THE OWNER")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: globalThis.__AI_CHANGE_REPLY__ || '{"understood":"nothing","ops":[],"not_done":[]}' }]); }
       if (p.includes("Write the CSS that gives")) return reply([{ text: "```css\n/* fonts: Playfair Display, Inter */\nbody{font-family:Inter,sans-serif;background:#FBF7F2}\nh1,h2,h3{font-family:'Playfair Display',serif;letter-spacing:-.5px}\n.top{background:#2B0F3A;border-bottom:3px solid #C9971C}\n.hero{background:radial-gradient(circle at 80% 20%,#5B2A86,#2B0F3A 70%);padding:72px 0}\n.hero h1{font-size:clamp(2.2rem,8vw,3.6rem)}\n.card{border:0;box-shadow:0 10px 30px rgba(43,15,58,.12);border-top:4px solid #C9971C}\n.btn{border-radius:999px;padding:14px 26px}\nsection.block:nth-of-type(even){background:#F3ECF7}\n.bad{background:url(https://evil.example/x.png)} </style><script>alert(1)</script>\n@import url(https://evil.example/a.css);\n.cta{background:linear-gradient(90deg,#C9971C,#E8B600)}\n```" }]);

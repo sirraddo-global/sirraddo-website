@@ -35,7 +35,9 @@ export default async function handler(req, res) {
     const ip = String(req.headers["x-forwarded-for"] || req.headers["x-nf-client-connection-ip"] || "").split(",")[0].trim() || "?";
     if (body.action === "apply") {
       if (limited("a:" + ip, 5)) return res.status(429).json({ error: "Too many tries. Please wait a bit, or message us on WhatsApp." });
-      return res.status(200).json(await apply(body));
+      const out = await apply(body);
+      await (await import("./_lib/policies.mjs")).recordConsent({ form: "agent application", contact: body.phone, consent: body.consent });
+      return res.status(200).json(out);
     }
     if (body.action === "login") {
       if (limited("l:" + ip, 20)) return res.status(429).json({ error: "Too many tries. Please wait a bit, or message us on WhatsApp." });

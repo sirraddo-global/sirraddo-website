@@ -102,7 +102,7 @@
     e.preventDefault();
     var b = $('tool-go'), m = $('tool-err');
     b.disabled = true; b.textContent = 'Please wait…'; m.textContent = '';
-    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ action: 'tool_buy', name: v('tool-name'), contact: v('tool-wa'), email: v('tool-email') }, pending)) })
+    fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ consent: window.SirConsent ? window.SirConsent.value(dlg) : null, action: 'tool_buy', name: v('tool-name'), contact: v('tool-wa'), email: v('tool-email') }, pending)) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong.'); return j; }); })
       .then(function (j) { if (j.pay) location.href = j.pay; else throw new Error('Something went wrong. Please message us on WhatsApp.'); })
       .catch(function (er) { m.textContent = er.message; b.disabled = false; b.textContent = 'Continue to payment'; });

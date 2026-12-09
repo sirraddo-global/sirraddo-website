@@ -662,3 +662,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 @media (min-width: 700px) { .print-row { grid-template-columns: 1.4fr 1.4fr .8fr 1fr 1fr auto; } }
 .admin-sheet { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; margin: 8px 0; }
 .board-pkg { margin: 4px 0; font-weight: 600; font-size: .92rem; }
+.pol-text { width: 100%; box-sizing: border-box; font: inherit; font-size: .92rem; line-height: 1.45; }
+.admin-warn { background: #FFF7E0; border: 1px solid #F0D48A; color: #5C4300; padding: 10px 12px; border-radius: 10px; font-weight: 600; }

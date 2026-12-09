@@ -40,13 +40,13 @@
   $('bk-cancel').addEventListener('click', function () { dlg.close ? dlg.close() : dlg.removeAttribute('open'); });
   $('bulk-form').addEventListener('submit', function (e) {
     e.preventDefault(); var b = $('bk-go'); b.disabled = true; b.textContent = 'Please wait…'; $('bk-err').textContent = '';
-    post({ action: 'bulk_order', id: chosen.id, name: $('bk-name').value, business: $('bk-biz').value, contact: $('bk-wa').value, email: $('bk-email').value })
+    post({ consent: window.SirConsent ? window.SirConsent.value(dlg) : null, action: 'bulk_order', id: chosen.id, name: $('bk-name').value, business: $('bk-biz').value, contact: $('bk-wa').value, email: $('bk-email').value })
       .then(function (j) { location.href = j.pay; })
       .catch(function (er) { $('bk-err').textContent = er.message; b.disabled = false; b.textContent = 'Continue to payment'; });
   });
   $('bq-form').addEventListener('submit', function (e) {
     e.preventDefault(); var b = $('bq-go'); b.disabled = true; $('bq-err').textContent = '';
-    post({ action: 'bulk_quote', audience: $('bq-aud').value, need: $('bq-need').value, name: $('bq-name').value, business: $('bq-biz').value, contact: $('bq-wa').value, email: $('bq-email').value })
+    post({ consent: window.SirConsent ? window.SirConsent.value($('bq-form')) : null, action: 'bulk_quote', audience: $('bq-aud').value, need: $('bq-need').value, name: $('bq-name').value, business: $('bq-biz').value, contact: $('bq-wa').value, email: $('bq-email').value })
       .then(function (j) { $('bq-form').innerHTML = ''; var p = el('p', 'lead', '✅ Thank you! Your request number is ' + j.ref + '. We will reply on WhatsApp with a price.'); $('bq-form').appendChild(p); })
       .catch(function (er) { $('bq-err').textContent = er.message; b.disabled = false; });
   });

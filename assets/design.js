@@ -512,6 +512,7 @@
       email: $('ds-email').value, files: files, samples: samples, website: $('ds-hp').value, extras: chosenExtras(),
       info: (function () { var i = {}; ['sell', 'person', 'title', 'phone', 'bizmail', 'web', 'address', 'socials'].forEach(function (k) { var x = $('ds-' + k); if (x && !x.closest('[hidden]') && x.value.trim()) i[k] = x.value.trim(); }); return i; })(),
       from: window.sirraddoFrom ? window.sirraddoFrom() : '', ref: refCode, look: pvBox && !pvBox.hidden ? pickedLook : '',
+      consent: window.SirConsent ? window.SirConsent.value(form) : null,
     };
     if (!body.service) { $('ds-service').focus(); return say('Please choose a service.', true); }
     btn.disabled = true; say('Sending your order…');

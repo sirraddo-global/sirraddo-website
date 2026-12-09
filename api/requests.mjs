@@ -879,6 +879,16 @@ export default async function handler(req, res) {
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // 📜 Policies & notices (owner): every document, versions, and the consent records.
+      if (/^(policy_list|policy_save|consent_set)$/.test(body.action || "")) {
+        if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const P = await import("./_lib/policies.mjs");
+        try {
+          if (body.action === "consent_set") { await P.setMarketing(Number(body.id), body.on === true, me?.name || "Owner"); return res.status(200).json({ ok: true }); }
+          if (body.action === "policy_save") await P.saveDoc(String(body.doc || ""), body.body, me?.name || "Owner");
+          return res.status(200).json({ docs: await P.listDocs(), consents: await P.consentLog({ limit: 100 }) });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // 📦 Bulk packages: build them (owner), and "+1 done" on a package's linked job.
       if (/^(bulk_get|bulk_save|bulk_done|bulk_progress)$/.test(body.action || "")) {
         const B = await import("./_lib/bulk.mjs");

@@ -353,6 +353,8 @@ export default async function handler(req, res) {
       if (!row) return res.status(404).json({ error: "Not found" });
       row = await applyRules(row, changed); // automatic status, follow-up and renewal dates
       // Paid by transfer, recorded here: a paid download gets its private link now.
+      // A refund gets its own credit note (numbered in sequence).
+      if (changed.payments && (row.payments || []).some((p) => Number(p.amount) < 0)) await (await import("./_lib/accounts.mjs")).syncCreditNotes(id).catch((e) => console.error("credit note failed", e));
       if (changed.payments && row.desk?.package) row = (await (await import("./_lib/bulk.mjs")).afterPaid(id).catch((e) => { console.error("package jobs failed", e); return null; })) || row;
       if (changed.payments && row.desk?.print) row = (await (await import("./_lib/printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
       if (changed.payments && row.desk?.download) row = (await (await import("./_lib/downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
@@ -893,6 +895,25 @@ export default async function handler(req, res) {
         try { return res.status(200).json(await (await import("./_lib/policies.mjs")).saveStoreRefund(body.id, body)); }
         catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // 🧾 Money: transactions by customer and date, monthly summary, yearly CSV / PDF, VAT setting (owner).
+      if (/^acc_/.test(body.action || "")) {
+        const A = await import("./_lib/accounts.mjs");
+        const year = Number(body.year) || Number(new Date(Date.now() + 3600e3).toISOString().slice(0, 4));
+        try {
+          if (body.action === "acc_get") return res.status(200).json({ tax: await A.taxSettings(), note: A.E_INVOICE_NOTE, numbering_from: String(await A.numberingFrom()).slice(0, 10) });
+          if (body.action === "acc_tax_save") { if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ tax: await A.saveTax(body.tax || {}), note: A.E_INVOICE_NOTE }); }
+          if (body.action === "acc_tx") return res.status(200).json({ rows: (await A.transactions(body)).slice(0, 1000) });
+          if (body.action === "acc_summary") return res.status(200).json(await A.monthlySummary(year));
+          if (body.action === "acc_csv") {
+            const rows = await A.transactions(body.from || body.to ? body : { from: `${year}-01-01`, to: `${year}-12-31` });
+            const cols = [["date", "Date"], ["type", "Type"], ["number", "Number"], ["ref", "Order"], ["customer", "Customer"], ["service", "Service"], ["amount", "Amount (NGN)"], ["vat", "VAT inside (NGN)"], ["method", "Method"], ["note", "Reference / note"]];
+            if (body.kind === "summary") { const s = await A.monthlySummary(year); return res.status(200).json({ csv: A.toCsv(s.months, [["month", "Month"], ["invoiced", "Invoiced"], ["vat", "VAT inside"], ["received", "Received"], ["refunds", "Refunds"], ["net", "Net received"], ["credit_notes", "Credit notes"]]), name: `sirraddo-monthly-summary-${year}.csv` }); }
+            return res.status(200).json({ csv: A.toCsv(rows.slice().reverse(), cols), name: body.from ? `sirraddo-transactions-${body.from}-to-${body.to || "now"}.csv` : `sirraddo-records-${year}.csv` });
+          }
+          if (body.action === "acc_pdf") return res.status(200).json({ pdf: (await A.yearPdf(year)).toString("base64"), name: `sirraddo-records-${year}.pdf` });
+          return res.status(400).json({ error: "Unknown action" });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // 📝 Order agreement (scope): status and the private link to accept it (for bank transfers).
       if (body.action === "scope_status") {
         const r = await getRequest(Number(body.id));
@@ -1145,7 +1166,7 @@ export default async function handler(req, res) {
         const to = customerEmail(row);
         if (!to) throw new Bad("This customer has no email address. Add one under Edit customer details.");
         if (body.type === "handover") await addHandoverExtras(row);
-        const doc = buildDoc(row, body.type, await getSettings());
+        const doc = buildDoc(body.type === "invoice" ? await (await import("./_lib/accounts.mjs")).ensureInvoiceNo(row) : row, body.type, { ...(await getSettings()), cn: String(body.n || "") });
         if (doc.error) throw new Bad(doc.error);
         const link = `${SITE}/doc?t=${row.doc_token}&type=${body.type}`;
         const intro = body.type === "receipt" ? "Thank you for your payment. Your receipt is below."

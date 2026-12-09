@@ -24,7 +24,9 @@ export default async function handler(req, res) {
     if (!r) return message(res, 404, "This link is not valid");
     if (type === "handover") await addHandoverExtras(r);
     const sid = String(query.s || "");
-    const doc = buildDoc(r, type, { ...(await getSettings()), sid });
+    const A = await import("./_lib/accounts.mjs");
+    const row = type === "invoice" ? await A.ensureInvoiceNo(r) : r;
+    const doc = buildDoc(row, type, { ...(await getSettings()), sid, cn: String(query.n || "") });
     if (doc.error) return message(res, 404, "This document is not ready yet");
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/html; charset=utf-8");

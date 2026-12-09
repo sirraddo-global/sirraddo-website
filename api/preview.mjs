@@ -102,7 +102,7 @@ export default async function handler(req, res) {
       if (action === "approved" && bal > 0 && to && customerEmailConfigured() && !row.auto_sent?.balance_invoice) {
         try {
           const withDoc = (await ensureDocToken(row.id)) || row;
-          const doc = buildDoc(withDoc, "invoice", await getSettings());
+          const doc = buildDoc(await (await import("./_lib/accounts.mjs")).ensureInvoiceNo(withDoc), "invoice", await getSettings());
           if (!doc.error) {
             const link = `${SITE}/doc?t=${withDoc.doc_token}&type=invoice`;
             await sendCustomerEmail(to, `Your website is approved: balance invoice ${doc.number}`,

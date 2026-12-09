@@ -246,7 +246,7 @@ export async function downloadFile(t, which = "file") {
 // QR poster: their browser draws it (the QR code and their colours) and sends it with the order; it is kept
 // private and only released, with a print PDF made here, after payment.
 let toolsCtx = null;
-async function cvEngine() {
+export async function cvEngine() {
   if (toolsCtx) return toolsCtx;
   const vm = await import("node:vm"), { readFileSync } = await import("node:fs"), { join, dirname } = await import("node:path"), { fileURLToPath } = await import("node:url");
   const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets");

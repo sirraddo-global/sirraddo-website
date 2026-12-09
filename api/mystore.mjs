@@ -1,4 +1,5 @@
 import { stockAlerts, doneStockAlerts, unfinishedCarts, markCartNudged, storeReports, parseOptions } from "./_lib/storeplus.mjs";
+import { PLATFORMS, parseSocials, phonesOf } from "./_lib/sitecontact.mjs";
 import { googleClientId } from "./_lib/googleid.mjs";
 import * as ss from "./_lib/storestaff.mjs";
 // /api/mystore — the store owner's own admin (the page is /mystore). They log in with the username and password
@@ -207,7 +208,10 @@ export default async function handler(req, res) {
           was: p.was || "", saleEnds: p.saleEnds || "", options: optionsText(p.options), vstock: vstockText(p) })).filter((p) => p.name),
         ...(isOwner ? {} : { staffView: true, canPrices: ss.can(who, "prices"), canStock: ss.can(who, "stock") }),
         alerts: isOwner ? await stockAlerts(id).catch(() => []) : [],
-        details: !isOwner ? {} : { tagline: br.tagline || "", hours: br.hours || "", phone: br.phone || "", whatsapp: br.whatsapp || "", site_notice: br.site_notice || "" },
+        details: !isOwner ? {} : { tagline: br.tagline || "", hours: br.hours || "", phone: br.phone || "", whatsapp: br.whatsapp || "", site_notice: br.site_notice || "",
+          phones: phonesOf(br, r.contact), email: br.email || "", address: br.address || "",
+          socials: Object.fromEntries(parseSocials(Array.isArray(br.social_list) && (br.social_list.length || br.social_set) ? br.social_list : String(br.socials || "")).map((x) => [x.k, x.handle])),
+          platforms: PLATFORMS.map((p) => ({ k: p.k, name: p.name })) },
         reviews: !isOwner ? [] : (await listReviews(id).catch(() => [])).map((x) => ({ id: x.id, name: x.name, stars: x.stars, body: x.body, status: x.status, created_at: x.created_at, product: x.product || "", verified: Boolean(x.verified) })),
       });
     }
@@ -222,6 +226,10 @@ export default async function handler(req, res) {
       }
       if (isOwner) {
         for (const k of ["hours", "phone", "whatsapp", "site_notice", "tagline"]) if (body.details && k in body.details) input[k] = body.details[k];
+        // Contact details and social media, checked the same way as in the Manage link.
+        if (body.details && Array.isArray(body.details.phones)) { input.phones = body.details.phones.map(String); delete input.phone; }
+        for (const k of ["email", "address"]) if (body.details && k in body.details) input[k] = body.details[k];
+        if (body.details?.socials && typeof body.details.socials === "object") input.socials = body.details.socials;
         if (body.reviews && typeof body.reviews === "object") input.reviews = body.reviews;
       }
       const { changes, row } = await applyManage(r, input);

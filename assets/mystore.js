@@ -354,11 +354,26 @@
     api('products').then(function (j) {
       var d = j.details, inputs = {};
       var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: 'Shop details' })]);
-      [['tagline', 'Slogan', 100], ['hours', 'Opening hours', 120], ['phone', 'Phone number', 30], ['whatsapp', 'WhatsApp number', 30], ['site_notice', 'Notice at the top of your website (optional)', 200]].forEach(function (f) {
+      [['tagline', 'Slogan', 100], ['hours', 'Opening hours', 120], ['site_notice', 'Notice at the top of your website (optional)', 200]].forEach(function (f) {
         inputs[f[0]] = el(f[0] === 'site_notice' ? 'textarea' : 'input', { maxlength: f[2], value: d[f[0]] || '' });
         card.appendChild(field(f[1], inputs[f[0]]));
       });
-      card.appendChild(btn('Save shop details', function (e) { var details = {}; Object.keys(inputs).forEach(function (k) { details[k] = inputs[k].value; }); saveShop({ details: details }, e.currentTarget); }, 'admin-btn--primary'));
+      // Contact details: each shows on its own line on the website (Get in touch and the bottom of every page).
+      var phones = [0, 1, 2].map(function (i) { return el('input', { type: 'tel', maxlength: '30', value: (d.phones || [])[i] || '', placeholder: i ? 'Optional' : 'e.g. 0803 123 4567' }); });
+      phones.forEach(function (p, i) { card.appendChild(field(i ? 'Phone number ' + (i + 1) + ' (optional)' : 'Phone number', p)); });
+      inputs.whatsapp = el('input', { type: 'tel', maxlength: '30', value: d.whatsapp || '', placeholder: 'If different from the first phone number' }); card.appendChild(field('WhatsApp number', inputs.whatsapp));
+      inputs.email = el('input', { type: 'email', maxlength: '120', value: d.email || '', autocomplete: 'email' }); card.appendChild(field('Email', inputs.email));
+      inputs.address = el('textarea', { rows: '2', maxlength: '200' }); inputs.address.value = d.address || ''; card.appendChild(field('Address', inputs.address));
+      card.appendChild(el('h3', { text: 'Social media' }));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'Type just your username. Your website shows the logo and @username and links to your profile. Leave empty to hide.' }));
+      var so = {};
+      (d.platforms || []).forEach(function (p) { so[p.k] = el('input', { maxlength: '300', value: (d.socials || {})[p.k] || '', placeholder: '@username', autocapitalize: 'off', spellcheck: 'false' }); card.appendChild(field(p.name, so[p.k])); });
+      card.appendChild(btn('Save shop details', function (e) {
+        var details = {}; Object.keys(inputs).forEach(function (k) { details[k] = inputs[k].value; });
+        details.phones = phones.map(function (p) { return p.value; });
+        details.socials = {}; Object.keys(so).forEach(function (k) { details.socials[k] = so[k].value; });
+        saveShop({ details: details }, e.currentTarget);
+      }, 'admin-btn--primary'));
       v.appendChild(card);
       var rv = el('div', { class: 'admin-card' }, [el('h2', { text: 'Customer reviews' })]);
       var sel = {};

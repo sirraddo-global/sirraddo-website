@@ -21,7 +21,7 @@ import { setReviewStatuses } from "./reviews.mjs";
 import { SITE_LOOK, SITE_LOOK_NOTES, FUEL, FUEL_STATUS, SURFACES, surfaceOf } from "./sitegen.mjs";
 import { PLATFORMS, parseSocials, phonesOf } from "./sitecontact.mjs";
 import { PRICE_NOTES } from "./sitemenu.mjs";
-import { LAYOUTS, saveMenuPhoto, photoFromUpload, suggestPhotos } from "./menuphotos.mjs";
+import { LAYOUTS, menuLayoutOf, saveMenuPhoto, photoFromUpload, suggestPhotos } from "./menuphotos.mjs";
 import { deleteFileByUrl, deletePrivateFile } from "./platform.mjs";
 
 // Stores call it "Manage my store"; other websites "Manage my website" (hours, numbers, notice, slogan, reviews).
@@ -207,7 +207,7 @@ export function applyMenu(b, input, patch, changes) {
     if ("hide" in v) set("hidden", v.hide ? true : false, v.hide ? "hidden from the website" : "shown on the website again");
   }
   if (touched) patch.services = services;
-  if (input.layout && LAYOUTS[input.layout] && input.layout !== (LAYOUTS[b.menu_layout] ? b.menu_layout : "names")) { changes.push(`Menu layout: ${LAYOUTS[input.layout]}`); patch.menu_layout = input.layout; }
+  if (input.layout && LAYOUTS[input.layout] && input.layout !== menuLayoutOf(b)) { changes.push(`Menu layout: ${LAYOUTS[input.layout]}`); patch.menu_layout = input.layout; }
   if (b.menu_photos_pending) { changes.push("Menu photos updated"); patch.menu_photos_pending = false; }
   if ("showPrices" in input) {
     const on = Boolean(input.showPrices), was = b.show_prices !== false;
@@ -230,7 +230,7 @@ export async function menuSuggestions(r) {
   return suggestPhotos(items, photos, labels);
 }
 async function dropPhoto(ph) {
-  if (!ph) return;
+  if (!ph || typeof ph === "string") return; // a project-form photo stays in their files; it's only taken off the item
   await Promise.all([deleteFileByUrl(ph.thumb), deleteFileByUrl(ph.large), deletePrivateFile(ph.original)].map((p) => p.catch(() => {})));
 }
 // Confirmed suggestions (only their own project-form photos) and removed photos.

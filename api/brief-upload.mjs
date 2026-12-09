@@ -41,6 +41,11 @@ export default async function handler(req, res) {
 
     const body = await readRaw(req);
     if (!body.length) return res.status(400).json({ error: "Empty file" });
+    // Service / menu photos go on the website menu: they must really be pictures (checked by their bytes).
+    if (field.key === "service_photos") {
+      const { sniffImage } = await import("./_lib/menuphotos.mjs");
+      if (!sniffImage(body)) return res.status(415).json({ error: "Please choose a photo (JPG, PNG or WebP)." });
+    }
     const name = String(query.name || "file").replace(/[^\w.\- ]+/g, "_").slice(0, 80) || "file";
     const blob = await putFile(`briefs/${row.id}/${field.key}/${name}`, body, { contentType: type });
     const files = await addBriefFile(token, field.key, { url: blob.url, name, size: body.length, type }, field.max);

@@ -199,3 +199,7 @@
 .brief-pv-foot { background: var(--pm); color: #fff; padding: 14px; display: grid; gap: 3px; font-size: 12px; }
 .brief-pv-wa { position: sticky; bottom: 10px; float: right; margin: -44px 10px 10px 0; background: #25D366; color: #fff; font-weight: 800; border-radius: 999px; padding: 7px 12px; font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
 .brief-pv-close { border: 0; background: var(--gold, #D9A21B); color: #13254F; font: inherit; font-weight: 800; border-radius: 12px; padding: 12px 22px; cursor: pointer; }
+/* Optional photo on a service row */
+.brief-rowph { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.brief-rowph img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+.brief-rowph-btn { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 12px; border: 1.5px dashed #94A3B8; border-radius: 10px; background: #fff; font: inherit; font-weight: 600; cursor: pointer; }

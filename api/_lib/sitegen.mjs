@@ -2,7 +2,7 @@
 // Used for the preview link (/preview?t=...) and for "Download site" in admin (a .zip ready to upload to any host).
 // No AI here: it only lays out what is already written, so the result is predictable.
 import { menuItems, orderLine } from "./sitemenu.mjs";
-import { layoutOf } from "./menuphotos.mjs";
+import { menuLayoutOf } from "./menuphotos.mjs";
 import { contactBlock, phonesOf, parseSocials, CONTACT_CSS, isContactHeading, contactSectionBody } from "./sitecontact.mjs";
 import { kindFor } from "./brief-schema.mjs";
 import { toHtml as policyHtml } from "./policies.mjs";
@@ -251,11 +251,12 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-09d";
+export const SITE_LOOK = "2026-12-09e";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
-  "2026-12-09d": [
+  "2026-12-09e": [
+    "Hotels: each room has a “Book this room” button that fills in your booking form. Clinics and schools: “Book this” / “Ask about this” on each service. Property: visitors add several listings to one WhatsApp enquiry.",
     "Customers can now tap “+ Add to my WhatsApp request” on several of your services and send them in one WhatsApp message.",
     "Your WhatsApp and opening hours now also show at the bottom of every page. You can hide an item from your website in Manage my website (and show it again any time).",
     "Menu photos: add a photo to any menu item in Manage my website and choose how your menu looks (names only, a list with small photos, or photo cards). Customers tap a photo to see it bigger.",
@@ -397,9 +398,10 @@ export function buildSiteModel(row) {
     photos: (files.photos || []).filter(isImage),
     // Photos on a product card that has no name yet wait for that product (never shown on another one).
     productPhotos: (files.product_photos || []).filter(isImage).filter((f) => !(b.products || []).some((p) => !String(p?.name || "").trim() && (p?.photo === f.url || (Array.isArray(p?.photos) && p.photos.includes(f.url))))),
-    services: menuItems(b.services, b.show_prices !== false), // Phase 13: price text, sold out, "Ask for price"
+    services: menuItems(formPhotos(b.services, files.service_photos), b.show_prices !== false), // Phase 13: price text, sold out, "Ask for price"
     showPrices: b.show_prices !== false,
-    menuLayout: layoutOf(b.menu_layout), // Names only (default) / List with small photos / Photo cards
+    // Names only (default) / List with small photos / Photo cards. Photos from the form show as a small-photo list.
+    menuLayout: menuLayoutOf(b),
     // i = position in the form (the cart and checkout use it); amount = price as a number, if it is one.
     products: (b.products || []).map((p, i) => ({ ...p, i })).filter((p) => p.name && !p.hidden).map((p, pos) => ({
       ...p, pos, ...saleOf(p), options: parseOptions(p.options), text: noPrice((productText[p.name.toLowerCase()] || []).join(" ")),
@@ -447,7 +449,7 @@ const menuPhotoCss = (t) => `.mq-bag{position:fixed;left:0;right:0;bottom:0;z-in
 body.has-bag{padding-bottom:200px}body.has-bag a.wa{display:none}.card .sold{font-weight:800;color:#6B7280;margin:0}
 @media(max-width:760px){body:has(.qbar) .mq-bag{bottom:calc(58px + env(safe-area-inset-bottom))}body.has-bag{padding-bottom:260px}}
 @media(max-width:560px){.mq-bt{flex-direction:column;align-items:stretch}.mq-sum{text-align:center}.mq-send{justify-content:center}}
-.wa-add{display:flex;justify-content:center;text-align:center;margin-top:10px;background:${t.accent};color:${t.accentText};text-decoration:none;font-weight:700;border-radius:999px;padding:10px 14px;min-height:44px;align-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}.wa-add.mq-askwa{background:transparent;color:${t.primary};border:1.5px solid currentColor}
+.wa-add{display:flex;justify-content:center;text-align:center;margin-top:10px;background:${t.accent};color:${t.accentText};text-decoration:none;font-weight:700;border-radius:999px;padding:10px 14px;min-height:44px;align-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}button.wa-add{border:0;font:inherit;font-weight:700;width:100%}.wa-add.mq-askwa{background:transparent;color:${t.primary};border:1.5px solid currentColor}
 .mz{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:12px;overflow:hidden;-webkit-tap-highlight-color:transparent}.mz img{display:block;width:100%;height:100%;object-fit:cover}
 .mq-row.has-th{grid-template-columns:64px minmax(0,1fr) auto auto}.mq-th{width:64px;height:64px;border-radius:12px;flex:none;aspect-ratio:1}
 .mq-ph{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,${t.primary}22,${t.accent}44);color:${t.primary};font-weight:800;font-size:1.4rem}
@@ -568,6 +570,12 @@ const cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return 
 // ---------- Page structure by type of business (new sites, see themeFor) ----------
 // Food: a menu with prices and an Order button per dish. Fashion/beauty: an editorial lookbook grid.
 // Property: listing cards with a search and filters. Clinics/schools: services + a booking form that opens WhatsApp.
+// A photo picked on a service row of the project form is a plain link to that upload (already made smaller on the
+// phone). Only links from their own "service_photos" uploads are used; Manage-link photos are { thumb, large }.
+function formPhotos(services, uploads) {
+  const ok = new Set((uploads || []).map((f) => f.url));
+  return (services || []).map((s) => (typeof s?.photo === "string" ? (ok.has(s.photo) ? { ...s, photo: { thumb: s.photo, large: s.photo, from: s.photo } } : { ...s, photo: undefined }) : s));
+}
 // Menu photos (Phase 13): a small photo (lazy, space kept) that opens a larger view; placeholders in the site's own colours.
 const menuThumb = (s, i, img, cls) => s.photo?.thumb ? `<button type="button" class="${cls} mz" data-z="${i}" aria-label="See a bigger photo of ${esc(s.name)}"><img src="${img(s.photo.thumb)}" alt="${esc(s.name)}" width="${s.photo.tw || 480}" height="${s.photo.th || 360}" loading="lazy" decoding="async"></button>` : "";
 const menuPh = (s, cls) => `<span class="${cls} mq-ph" aria-hidden="true">${esc(String(s.name).trim().charAt(0).toUpperCase())}</span>`;
@@ -587,10 +595,23 @@ b.addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:tr
 }
 // The WhatsApp basket (food menus: an order; other businesses: a request): several items, − / + for each, and the
 // total of priced items (no total is ever guessed). Without JavaScript each button still opens WhatsApp for that item.
+// The words fit the business: only food (and shops) "order"; hotels book, clinics make appointments, property is an enquiry.
 const BASKET = {
-  food: { add: "+ Add to WhatsApp order", send: "Send order on WhatsApp", intro: "I'd like to order:", label: "Your order" },
-  other: { add: "+ Add to my WhatsApp request", send: "Send on WhatsApp", intro: "I'm interested in:", label: "Your request" },
+  food: { add: "+ Add to WhatsApp order", send: "Send order on WhatsApp", intro: "I'd like to order:", label: "Your order", unit: ["item", "items"] },
+  hotel: { add: "+ Add to my booking request", send: "Send booking request on WhatsApp", intro: "I'd like to book:", label: "Your booking request", unit: ["room", "rooms"] },
+  care: { add: "+ Add to my appointment request", send: "Send on WhatsApp", intro: "I'd like to book an appointment for:", label: "Your appointment request", unit: ["service", "services"] },
+  school: { add: "+ Add to my enquiry", send: "Send enquiry on WhatsApp", intro: "I'd like to ask about:", label: "Your enquiry", unit: ["item", "items"] },
+  property: { add: "+ Add to my enquiry", send: "Send enquiry on WhatsApp", intro: "I'm interested in these properties:", label: "Your enquiry", unit: ["property", "properties"] },
+  other: { add: "+ Add to my WhatsApp request", send: "Send on WhatsApp", intro: "I'm interested in:", label: "Your request", unit: ["item", "items"] },
 };
+export function basketWords(site) {
+  const k = site.theme?.ind;
+  if (k === "food") return BASKET.food;
+  if (k === "hotel") return BASKET.hotel;
+  if (k === "property") return BASKET.property;
+  if (k === "care") return site.school ? BASKET.school : BASKET.care;
+  return BASKET.other;
+}
 function basketButton(site, s, i, W, cls) {
   if (!site.whatsapp) return "";
   if (s.soldOut) return `<a class="${cls} mq-askwa" href="${waLink(site, `Hello ${site.name}, is ${s.name} available again?`)}">Ask on WhatsApp</a>`;
@@ -599,10 +620,10 @@ function basketButton(site, s, i, W, cls) {
 function basketBar(site, W) {
   if (!site.whatsapp) return "";
   return `<div class="mq-bag" hidden role="region" aria-label="${esc(W.label)}"><ul class="mq-bl"></ul><div class="mq-bt"><span class="mq-sum" aria-live="polite"></span><a class="mq-send" href="#" target="_blank" rel="noopener">${esc(W.send)}</a></div></div>
-<script>(function(){if(window.__mqB)return;window.__mqB=1;var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},I=${JSON.stringify(W.intro)},AD=${JSON.stringify(W.add)},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
+<script>(function(){if(window.__mqB)return;window.__mqB=1;var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},I=${JSON.stringify(W.intro)},AD=${JSON.stringify(W.add)},U=${JSON.stringify(W.unit || ["item", "items"])},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
 function f(n){return '\\u20a6'+Number(n).toLocaleString('en-NG')}function x(t){return String(t).replace(/[<>&"]/g,'')}
 function draw(){var k=Object.keys(B).filter(function(i){return B[i].q>0}),c=0,t=0,p=0,h='';k.forEach(function(i){var l=B[i];c+=l.q;if(l.a){t+=l.a*l.q;p++}h+='<li><span>'+x(l.n)+'</span><button type="button" data-m="'+i+'" aria-label="One less '+x(l.n)+'">\\u2212</button><b>'+l.q+'</b><button type="button" data-p="'+i+'" aria-label="One more '+x(l.n)+'">+</button></li>'});
-list.innerHTML=h;bag.hidden=!c;document.body.classList.toggle('has-bag',c>0);sum.textContent=c+(c==1?' item':' items')+(t?' \\u00b7 '+f(t)+(p<k.length?' + prices to confirm':''):'');
+list.innerHTML=h;bag.hidden=!c;document.body.classList.toggle('has-bag',c>0);sum.textContent=c+' '+(c==1?U[0]:U[1])+(t?' \\u00b7 '+f(t)+(p<k.length?' + prices to confirm':''):'');
 var m='Hello '+N+', '+I+'\\n'+k.map(function(i){return '- '+B[i].q+' \\u00d7 '+B[i].l}).join('\\n')+(t?'\\nTotal: '+f(t)+(p<k.length?' (plus items whose price you will confirm)':''):'');send.href='https://wa.me/'+W+'?text='+encodeURIComponent(m)}
 function lab(i){document.querySelectorAll('.mq-add[data-i="'+i+'"]').forEach(function(a){a.textContent=B[i].q?'\\u2713 Added ('+B[i].q+')':AD})}
 document.querySelectorAll('.mq-add').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var i=a.getAttribute('data-i');B[i]=B[i]||{n:a.getAttribute('data-n'),l:a.getAttribute('data-l'),a:Number(a.getAttribute('data-a'))||0,q:0};B[i].q++;lab(i);draw()})});
@@ -627,33 +648,35 @@ function menuQuick(site, img = (u) => u) {
 function lookbook(site, img) {
   const pics = site.photos.slice(1, 9);
   const grid = pics.length ? `<div class="lb">${pics.map((p, i) => `<figure class="lb-i${i % 3 === 0 ? " lb-tall" : ""}"><img src="${img(p.url)}" alt="" loading="lazy" decoding="async">${site.services[i] ? `<figcaption>${esc(site.services[i].name)}</figcaption>` : ""}</figure>`).join("")}</div>` : "";
-  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s, i) => `<li${site.whatsapp ? ' class="has-add"' : ""}><span>${esc(s.name)}</span>${s.priceText ? `<b>${esc(s.priceText)}</b>` : s.soldOut ? `<b>Sold out</b>` : ""}${basketButton(site, s, i, BASKET.other, "wa-add")}</li>`).join("")}</ul>` : "";
-  return grid + list + basketBar(site, BASKET.other);
+  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s, i) => `<li${site.whatsapp ? ' class="has-add"' : ""}><span>${esc(s.name)}</span>${s.priceText ? `<b>${esc(s.priceText)}</b>` : s.soldOut ? `<b>Sold out</b>` : ""}${basketButton(site, s, i, basketWords(site), "wa-add")}</li>`).join("")}</ul>` : "";
+  return grid + list + basketBar(site, basketWords(site));
 }
 function listings(site, img) {
   const types = ["Rent", "Sale", "Land", "Shortlet", "Lease", "Duplex", "Flat", "Bungalow", "Office", "Shop"].filter((w) => site.services.some((s) => new RegExp(`\\b${w}`, "i").test(`${s.name} ${s.details}`)));
   const cards = site.services.map((s, i) => {
     const text = `${s.name} ${s.details || ""}`, place = (String(s.name).match(/\b(?:in|at)\s+([A-Z][\w'-]+(?:\s(?!For\b|With\b)[A-Z][\w'-]+)?)\s*$/) || [])[1] || "";
     const p = site.photos[i + 1] || site.photos[0];
-    return `<article class="ls" data-t="${esc(text.toLowerCase())}" data-p="${(s.priceText && priceAmount(s.price)) || 0}">${p ? `<img src="${img(p.url)}" alt="" loading="lazy" decoding="async">` : `<div class="ls-ph"></div>`}<div class="ls-b">${s.priceText ? `<span class="ls-price">${esc(s.priceText)}</span>` : ""}${s.soldOut ? `<span class="ls-price">Taken</span>` : ""}<h3>${esc(s.name)}</h3>${place ? `<p class="ls-loc">\ud83d\udccd ${esc(place)}</p>` : ""}${s.details ? `<p>${esc(cut(s.details, 120))}</p>` : ""}${site.whatsapp ? `<a class="btn" href="${waLink(site, `Hello ${site.name}, I'm interested in: ${s.name}`)}">Ask about it</a>` : ""}</div></article>`;
+    return `<article class="ls" data-t="${esc(text.toLowerCase())}" data-p="${(s.priceText && priceAmount(s.price)) || 0}">${p ? `<img src="${img(p.url)}" alt="" loading="lazy" decoding="async">` : `<div class="ls-ph"></div>`}<div class="ls-b">${s.priceText ? `<span class="ls-price">${esc(s.priceText)}</span>` : ""}${s.soldOut ? `<span class="ls-price">Taken</span>` : ""}<h3>${esc(s.name)}</h3>${place ? `<p class="ls-loc">\ud83d\udccd ${esc(place)}</p>` : ""}${s.details ? `<p>${esc(cut(s.details, 120))}</p>` : ""}${basketButton(site, s, i, BASKET.property, "wa-add")}</div></article>`;
   }).join("");
   const chips = types.length ? `<div class="lf-chips" role="group" aria-label="Type"><button type="button" class="on" data-k="">All</button>${types.map((w) => `<button type="button" data-k="${w.toLowerCase()}">${w}</button>`).join("")}</div>` : "";
-  return `<div class="lf"><input type="search" placeholder="Search by area or type" aria-label="Search listings"><select aria-label="Most you want to pay"><option value="0">Any price</option><option value="1000000">Up to ₦1m</option><option value="5000000">Up to ₦5m</option><option value="20000000">Up to ₦20m</option><option value="50000000">Up to ₦50m</option><option value="100000000">Up to ₦100m</option></select></div>${chips}<div class="lsg">${cards}</div><p class="lf-none" hidden data-m="No listing matches. Try another search, or ask us on WhatsApp."></p>
+  return `<div class="lf"><input type="search" placeholder="Search by area or type" aria-label="Search listings"><select aria-label="Most you want to pay"><option value="0">Any price</option><option value="1000000">Up to ₦1m</option><option value="5000000">Up to ₦5m</option><option value="20000000">Up to ₦20m</option><option value="50000000">Up to ₦50m</option><option value="100000000">Up to ₦100m</option></select></div>${chips}<div class="lsg">${cards}</div><p class="lf-none" hidden data-m="No listing matches. Try another search, or ask us on WhatsApp."></p>${basketBar(site, BASKET.property)}
 <script>(function(){var b=document.currentScript.parentNode,q=b.querySelector('.lf input'),m=b.querySelector('.lf select'),k='';function go(){var t=q.value.toLowerCase().trim(),max=+m.value,n=0;b.querySelectorAll('.ls').forEach(function(c){var ok=(!t||c.dataset.t.indexOf(t)>-1)&&(!k||c.dataset.t.indexOf(k)>-1)&&(!max||!+c.dataset.p||+c.dataset.p<=max);c.hidden=!ok;if(ok)n++});var z=b.querySelector('.lf-none');z.hidden=n>0;if(!n)z.textContent=z.dataset.m}q.addEventListener('input',go);m.addEventListener('change',go);b.querySelectorAll('.lf-chips button').forEach(function(x){x.addEventListener('click',function(){k=x.dataset.k;b.querySelectorAll('.lf-chips button').forEach(function(y){y.classList.toggle('on',y===x)});go()})})})();</script>`;
 }
 function booking(site) {
-  const cards = `<div class="cards care">${site.services.map((s) => `<div class="card"><h3>\u2714\ufe0e ${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : ""}${s.soldOut ? `<p class="sold">Not available right now</p>` : ""}</div>`).join("")}</div>`;
+  // Each service has a button that picks it in the appointment form below (one form, never an "order").
+  const pick = (s) => site.whatsapp && !s.soldOut ? `<button type="button" class="wa-add bk-pick" data-s="${esc(s.name)}">${site.school ? "Ask about this" : "Book this"}</button>` : "";
+  const cards = `<div class="cards care">${site.services.map((s) => `<div class="card"><h3>\u2714\ufe0e ${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : ""}${s.soldOut ? `<p class="sold">Not available right now</p>` : ""}${pick(s)}</div>`).join("")}</div>`;
   if (!site.whatsapp) return cards;
   return `${cards}<form class="bk" data-wa="${esc(site.whatsapp)}" data-n="${esc(site.name)}" data-v="${site.school ? "a school visit" : "an appointment"}"><h3>${site.school ? "Book a school visit" : "Book an appointment"}</h3><label>Your name<input name="n" required autocomplete="name"></label><label>Phone number<input name="p" type="tel" required autocomplete="tel"></label><label>What for?<select name="s">${site.services.map((s) => `<option>${esc(s.name)}</option>`).join("")}<option>Something else</option></select></label><label>Preferred day<input name="d" type="date"></label><button class="btn" type="submit">Send on WhatsApp</button><p class="bk-note">We reply to confirm the time. Nothing is booked until we confirm.</p></form>
-<script>(function(){var f=document.currentScript.previousElementSibling;f.addEventListener('submit',function(e){e.preventDefault();var g=function(n){return f.elements[n].value.trim()};var t='Hello '+f.dataset.n+', I would like to book '+f.dataset.v+'.\\nName: '+g('n')+'\\nPhone: '+g('p')+'\\nFor: '+g('s')+(g('d')?'\\nPreferred day: '+g('d'):'');location.href='https://wa.me/'+f.dataset.wa+'?text='+encodeURIComponent(t)})})();</script>`;
+<script>(function(){var f=document.currentScript.previousElementSibling;document.querySelectorAll('.bk-pick').forEach(function(b){b.addEventListener('click',function(){f.elements.s.value=b.getAttribute('data-s');f.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(function(){f.elements.n.focus({preventScroll:true})},400)})});f.addEventListener('submit',function(e){e.preventDefault();var g=function(n){return f.elements[n].value.trim()};var t='Hello '+f.dataset.n+', I would like to book '+f.dataset.v+'.\\nName: '+g('n')+'\\nPhone: '+g('p')+'\\nFor: '+g('s')+(g('d')?'\\nPreferred day: '+g('d'):'');location.href='https://wa.me/'+f.dataset.wa+'?text='+encodeURIComponent(t)})})();</script>`;
 }
 // Hotels & short-lets: rooms with nightly rates, and a booking request (dates, room, guests) on WhatsApp with the nights worked out.
 function rooms(site) {
-  const cards = `<div class="rm">${site.services.map((s) => `<div class="rm-c"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="rm-p">${esc(s.priceText)} <small>/ night</small></p>` : ""}${s.soldOut ? `<p class="sold">Fully booked</p>` : ""}</div>`).join("")}</div>`;
+  const cards = `<div class="rm">${site.services.map((s) => `<div class="rm-c"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="rm-p">${esc(s.priceText)} <small>/ night</small></p>` : ""}${s.soldOut ? `<p class="sold">Fully booked</p>` : site.whatsapp ? `<button type="button" class="wa-add rb-pick" data-s="${esc(s.name)}">Book this room</button>` : ""}</div>`).join("")}</div>`;
   if (!site.whatsapp) return cards;
   const opts = site.services.map((s) => `<option value="${esc(s.name)}" data-p="${(s.priceText && priceAmount(s.price)) || ""}">${esc(s.name)}${s.priceText ? ` · ${esc(s.priceText)}/night` : ""}</option>`).join("");
   return `<form class="rb" data-wa="${esc(site.whatsapp)}" data-n="${esc(site.name)}"><h3>Check availability</h3><div class="rb-g"><label>Check-in<input name="i" type="date" required></label><label>Check-out<input name="o" type="date" required></label><label>Room<select name="r">${opts}</select></label><label>Guests<input name="g" type="number" min="1" max="20" value="2"></label></div><p class="rb-est" aria-live="polite"></p><button class="btn" type="submit">Check availability on WhatsApp</button><p class="bk-note">We reply to confirm. Nothing is booked until we confirm.</p></form>
-${cards}<script>(function(){var f=document.currentScript.parentNode.querySelector('.rb');if(!f)return;var d=new Date(),iso=function(x){return x.toISOString().slice(0,10)};f.elements.i.value=iso(d);d.setDate(d.getDate()+1);f.elements.o.value=iso(d);f.elements.i.min=iso(new Date());
+${cards}<script>(function(){var f=document.currentScript.parentNode.querySelector('.rb');if(!f)return;var d=new Date(),iso=function(x){return x.toISOString().slice(0,10)};f.elements.i.value=iso(d);d.setDate(d.getDate()+1);f.elements.o.value=iso(d);f.elements.i.min=iso(new Date());document.querySelectorAll('.rb-pick').forEach(function(b){b.addEventListener('click',function(){f.elements.r.value=b.getAttribute('data-s');est();f.scrollIntoView({behavior:'smooth',block:'start'});setTimeout(function(){f.elements.i.focus({preventScroll:true})},400)})});
 function n(){return Math.max(1,Math.round((new Date(f.elements.o.value)-new Date(f.elements.i.value))/864e5)||1)}function p(){var o=f.elements.r.options[f.elements.r.selectedIndex];return Number(o&&o.dataset.p)||0}
 function est(){var k=n(),t=p()*k;f.querySelector('.rb-est').textContent=k+' night'+(k>1?'s':'')+(t?' · about \u20a6'+t.toLocaleString('en-NG'):'');return t}f.addEventListener('change',est);est();
 f.addEventListener('submit',function(e){e.preventDefault();var k=n(),t=est();var m='Hello '+f.dataset.n+', is this available?\\nRoom: '+f.elements.r.value+'\\nCheck-in: '+f.elements.i.value+'\\nCheck-out: '+f.elements.o.value+' ('+k+' night'+(k>1?'s':'')+')\\nGuests: '+f.elements.g.value+(t?'\\nEstimate: \u20a6'+t.toLocaleString('en-NG'):'');location.href='https://wa.me/'+f.dataset.wa+'?text='+encodeURIComponent(m)})})();</script>`;
@@ -719,7 +742,7 @@ export function industryBlock(site, img) {
 function serviceCards(site, showPrice, img = (u) => u) {
   if (!site.services.length) return "";
   const pics = site.menuLayout !== "names";
-  return `<div class="cards">${site.services.map((s, i) => `<div class="card${pics && s.photo?.thumb ? " has-photo" : ""}">${pics ? menuThumb(s, i, img, "card-ph") : ""}<h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}${basketButton(site, s, i, BASKET.other, "wa-add")}</div>`).join("")}</div>${menuZoom(site, img)}${basketBar(site, BASKET.other)}`;
+  return `<div class="cards">${site.services.map((s, i) => `<div class="card${pics && s.photo?.thumb ? " has-photo" : ""}">${pics ? menuThumb(s, i, img, "card-ph") : ""}<h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}${basketButton(site, s, i, basketWords(site), "wa-add")}</div>`).join("")}</div>${menuZoom(site, img)}${basketBar(site, basketWords(site))}`;
 }
 // A product's photo: the one named after it (ofada-rice-5kg.jpg), otherwise the photo in the same position.
 // 1) the photo chosen for it in the form, 2) the photo named after it (ofada-rice-5kg.jpg), 3) the remaining

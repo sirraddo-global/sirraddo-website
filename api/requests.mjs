@@ -1239,7 +1239,7 @@ export default async function handler(req, res) {
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
           if (body.action === "desk_file") {
-            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data }, by);
+            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option }, by);
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });

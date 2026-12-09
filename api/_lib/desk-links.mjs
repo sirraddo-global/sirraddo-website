@@ -71,14 +71,16 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data }, by) {
+export async function addFile(id, kind, { name, data, part, option }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
   const list = (r.desk?.files?.[kind] || []);
   if (list.length >= 30) throw bad("30 files at most here. Remove some first.");
   const { url } = await putFile(`orders/${r.id}/${kind}/${f.name}`, f.buf, { contentType: f.mime });
-  const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined };
+  const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined,
+    // A choice for the customer: which part of the order it's an option for (Logo, Business card…) and its label.
+    ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60) } : {}) };
   const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
@@ -123,11 +125,32 @@ export async function byToken(col, t) {
   return row ? getRequest(row.id) : null;
 }
 // The customer's answer. Revisions after the free ones are flagged as paid (we confirm the cost with them).
-export async function answerApproval(t, { action, text }) {
+export async function answerApproval(t, { action, text, picks }) {
   const r = await byToken("approve_token", t);
   if (!r) throw bad("This link is not valid.", 404);
   const a = r.desk?.approval;
   if (!a?.round) throw bad("There is nothing to approve yet.", 409);
+  if (a.answer === "chosen") throw bad("We have your choices. Thank you! We'll send the finished designs to check on this same link.", 409);
+  // ⭐ Options to choose from (one per part: logo, card, flyer…): the customer's picks, with an optional note. Choosing
+  // isn't a revision.
+  if (action === "choices") {
+    const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === a.round && d.part);
+    const parts = [...new Set(designs.map((d) => d.part))];
+    if (!parts.length) throw bad("There is nothing to choose here.", 409);
+    const chosen = {};
+    for (const p of parts) {
+      const i = Number((picks || {})[p]);
+      const d = designs.find((x) => x.part === p && x.i === i);
+      if (!d) throw bad(`Please choose one for: ${p}.`);
+      chosen[p] = { i: d.i, name: d.option || d.name, url: d.url };
+    }
+    const note = clean(text, 2000), now = new Date().toISOString();
+    const summary = parts.map((p) => `${p}: ${chosen[p].name}`).join(" · ");
+    await setDesk(r.id, { approval: { ...a, answer: "chosen", at: now, picks: chosen, note }, picks: chosen, reply: { kind: "chosen", text: `Chose ${summary}${note ? ` — note: ${note}` : ""}`, at: now } });
+    await addHistory(r.id, { what: "chosen", by: "Customer", text: `Chose ${summary}${note ? ` (note: ${note})` : ""}` });
+    await notifyOwner(r, `⭐ ${r.name} chose their designs`, `<p><b>${esc(r.name)}</b> chose: ${esc(summary)}.</p>${note ? `<blockquote style="border-left:3px solid #D9A21B;margin:0;padding:4px 12px;white-space:pre-wrap">${esc(note)}</blockquote>` : ""}<p>Finish them in Admin → the order → design studio.</p>`, "reply");
+    return { message: "Thank you! We have your choices. We'll finish them and send them to you to check on this same link." };
+  }
   if (a.answer) throw bad(a.answer === "approved" ? "You already approved this design. Thank you!" : "We have your changes and are working on them. You'll get a new link to check.", 409);
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0); // + any "extra revisions" add-on bought
   if (action === "approved") {
@@ -253,6 +276,8 @@ export async function approvePage(req, res, ip) {
   if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true); }
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0);
   const used = r.desk?.revisions || 0;
+  const parts = [...new Set(designs.filter((d) => d.part).map((d) => d.part))];
+  if (parts.length) return choicesPage(res, qy.t, r, a, designs, parts);
   const pics = designs.map((d) => d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
   const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> We'll send your final files shortly.</div>`
     : a.answer === "changes" ? `<div class="note"><b>✏️ We have your changes</b> and are working on them. You'll get a new version to check on this same link.</div>` : "";
@@ -267,6 +292,25 @@ ${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">�
 <script>(function(){var m=document.getElementById('m');function go(action){m.textContent='Sending…';fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${JSON.stringify(String(qy.t))},action:action,text:document.getElementById('tx').value})})
 .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="'+(action==='approved'?'ok':'note')+'"><b>'+(action==='approved'?'✅ ':'✏️ ')+'</b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});}
 document.getElementById('ok').onclick=function(){if(confirm('Approve this design? We will prepare your final files.'))go('approved');};document.getElementById('ch').onclick=function(){if(document.getElementById('tx').value.trim().length<3){m.textContent='Please write what you want changed.';return;}go('changes');};})();</script>` : "")}`, "Approve your design");
+}
+// ⭐ The customer picks one option for each part of their order (logo, business card, flyer…).
+function choicesPage(res, t, r, a, designs, parts) {
+  const T = encodeURIComponent(t), js = (x) => JSON.stringify(x).replace(/</g, "\\u003c");
+  const groups = parts.map((p, n) => {
+    const opts = designs.filter((d) => d.part === p);
+    const chosen = a.picks?.[p]?.i;
+    return `<section class="grp"><h2>${n + 1}. ${esc(p)} <span class="muted">· ${opts.length} option${opts.length === 1 ? "" : "s"}</span></h2>
+<div class="opts">${opts.map((d) => `<button type="button" class="opt${chosen === d.i ? " on" : ""}" data-p="${esc(p)}" data-i="${d.i}" aria-pressed="${chosen === d.i}">${d.image ? `<img src="/approve?t=${T}&amp;f=${d.i}" alt="${esc(d.option || d.name)}" loading="lazy">` : `<span>📄 ${esc(d.name)}</span>`}<b>${esc(d.option || d.name)}</b><span class="tick">✓ Chosen</span></button>`).join("")}</div></section>`;
+  }).join("");
+  const done = a.answer === "chosen" ? `<div class="ok"><b>⭐ We have your choices:</b> ${esc(parts.map((p) => `${p}: ${a.picks?.[p]?.name || "-"}`).join(" · "))}. We'll finish them and send them here for you to check.</div>` : "";
+  return page(res, 200, `<h1>Hello ${esc(first(r))}, pick your favourites</h1><p class="muted">Order ${esc(reference(r.id))} · ${esc(r.interest)}. Tap the one you like best in each group. You can add a note for small changes.</p>
+<style>.grp{margin:18px 0}.grp h2{font-size:1.05rem;color:#13254F;margin:0 0 8px}.opts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.opt{display:grid;gap:6px;justify-items:center;padding:8px;border:2px solid #E1E6EF;border-radius:14px;background:#fff;font:inherit;color:#1B2433;cursor:pointer;text-align:center}.opt img{width:100%;border-radius:8px;background:#eee}.opt b{font-size:.85rem}.opt .tick{display:none;color:#127A3E;font-weight:800;font-size:.85rem}.opt.on{border-color:#127A3E;box-shadow:0 0 0 3px #CDEBD8}.opt.on .tick{display:block}</style>
+${groups}${done || `<form id="f"><textarea id="tx" maxlength="2000" placeholder="Optional note, e.g. Use the logo from option 2 but in our green"></textarea>
+<button class="btn" type="button" id="ok">⭐ Send my choices</button><p class="muted" id="m"></p></form>
+<script>(function(){var P=${js(parts)},picks={},m=document.getElementById('m');
+[].forEach.call(document.querySelectorAll('.opt'),function(b){b.onclick=function(){var p=b.getAttribute('data-p');picks[p]=+b.getAttribute('data-i');[].forEach.call(document.querySelectorAll('.opt'),function(x){if(x.getAttribute('data-p')===p){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);}});m.textContent='';};});
+document.getElementById('ok').onclick=function(){var miss=P.filter(function(p){return picks[p]==null;});if(miss.length){m.textContent='Please choose one for: '+miss.join(', ')+'.';return;}m.textContent='Sending…';
+fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${js(String(t))},action:'choices',picks:picks,text:document.getElementById('tx').value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="ok"><b>⭐ </b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});};})();</script>`}`, "Choose your designs");
 }
 export async function getPage(req, res, ip) {
   const qy = req.query || {};

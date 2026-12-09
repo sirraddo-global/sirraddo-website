@@ -322,7 +322,7 @@
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
-              ].concat(pre.extra ? pre.extra({ name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
+              ].concat(pre.extra ? pre.extra({ id: d.id + '.' + (d.structure || ''), name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
               setTimeout(function () { next(i + 1); }, 20);
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
           })(0);
@@ -1354,5 +1354,20 @@
       });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers };
+  // A design as a JPEG (base64, no prefix) for sending: the longest side maxSide; a card's back goes under its front.
+  function renderImage(data, W, H, maxSide, back) {
+    return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
+      var k = Math.min(1, (maxSide || 1600) / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
+      function one(d) {
+        var sc = new fabric.StaticCanvas(document.createElement('canvas'), { width: w, height: h, renderOnAddRemove: false, enableRetinaScaling: false });
+        return sc.loadFromJSON(JSON.parse(JSON.stringify(d))).then(function () { sc.setZoom(k); sc.renderAll(); var c = sc.toCanvasElement(); sc.dispose(); return c; });
+      }
+      return Promise.all([one(data), back ? one(back) : null]).then(function (cs) {
+        var gap = cs[1] ? Math.round(h * 0.06) : 0, out = document.createElement('canvas'); out.width = w; out.height = h * (cs[1] ? 2 : 1) + gap;
+        var x = out.getContext('2d'); x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, out.width, out.height); x.drawImage(cs[0], 0, 0); if (cs[1]) x.drawImage(cs[1], 0, h + gap);
+        return out.toDataURL('image/jpeg', 0.9).split(',')[1];
+      });
+    });
+  }
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage };
 })();

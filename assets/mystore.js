@@ -266,16 +266,17 @@
         var price = el('input', { value: p.price, inputmode: 'decimal', 'aria-label': 'Price of ' + p.name });
         var stock = el('input', { value: String(p.stock), inputmode: 'numeric', placeholder: 'not counted', 'aria-label': 'Stock of ' + p.name });
         var sold = el('input', { type: 'checkbox', checked: p.soldout });
+        var hid = el('input', { type: 'checkbox', checked: p.hidden });
         var top = el('input', { type: 'checkbox', checked: p.top });
         var was = el('input', { value: p.was || '', inputmode: 'decimal', placeholder: 'Empty = no sale', 'aria-label': 'Old price of ' + p.name });
         var ends = el('input', { type: 'datetime-local', value: String(p.saleEnds || '').slice(0, 16), 'aria-label': 'Sale ends for ' + p.name });
         var opts = el('input', { value: p.options || '', placeholder: 'e.g. Size: 40, 41, 42 | Colour: Black, Brown', 'aria-label': 'Sizes or colours of ' + p.name });
         var vst = el('textarea', { rows: '3', placeholder: 'e.g.\n41 / Black = 3\n42 / Brown = 0', 'aria-label': 'Stock per choice of ' + p.name }); vst.value = p.vstock || '';
-        rows[p.i] = { price: price, stock: stock, sold: sold, top: top, was: was, ends: ends, opts: opts, vst: vst };
+        rows[p.i] = { price: price, stock: stock, sold: sold, hid: hid, top: top, was: was, ends: ends, opts: opts, vst: vst };
         // Staff: only what their position allows can be changed (prices or stock).
-        if (j.staffView) { [price, was, ends].forEach(function (x) { x.disabled = !j.canPrices; }); [stock, sold, opts, vst].forEach(function (x) { x.disabled = !j.canStock; }); top.disabled = true; }
+        if (j.staffView) { [price, was, ends].forEach(function (x) { x.disabled = !j.canPrices; }); [stock, sold, hid, opts, vst].forEach(function (x) { x.disabled = !j.canStock; }); top.disabled = true; }
         var card = el('div', { class: 'admin-card', 'data-s': (p.name + ' ' + p.category).toLowerCase() }, [el('h3', { text: p.name }), p.category ? el('p', { class: 'admin-meta', text: p.category }) : null,
-          el('div', { class: 'admin-grid' }, [field('Price', price), field('In stock', stock)]), el('label', { class: 'admin-check' }, [sold, ' Sold out']), el('label', { class: 'admin-check' }, [top, ' Show at the top of my home page']),
+          el('div', { class: 'admin-grid' }, [field('Price', price), field('In stock', stock)]), el('label', { class: 'admin-check' }, [sold, ' Sold out']), el('label', { class: 'admin-check' }, [hid, ' Hide from my website']), el('label', { class: 'admin-check' }, [top, ' Show at the top of my home page']),
           el('details', { class: 'admin-more' }, [el('summary', { text: 'Sale, sizes & colours' + (p.was ? ' · ON SALE' : '') + (p.options ? ' · has choices' : '') }),
             el('div', { class: 'admin-grid' }, [field('Old price (₦), crossed out', was, 'The price above is the sale price.'), field('Sale ends (optional)', ends, 'After this, the old price comes back by itself.')]),
             field('Sizes / colours (optional)', opts, 'Customers must choose one of each. Separate groups with |'),
@@ -284,7 +285,7 @@
       });
       find.addEventListener('input', function () { var w = find.value.toLowerCase(); Array.prototype.forEach.call(box.querySelectorAll('[data-s]'), function (c) { c.hidden = w && c.getAttribute('data-s').indexOf(w) < 0; }); });
       box.appendChild(el('div', { class: 'admin-actions' }, [btn('Save products', function (e) {
-        var products = {}; Object.keys(rows).forEach(function (i) { var R = rows[i]; products[i] = { price: R.price.value, stock: R.stock.value, soldout: R.sold.checked, top: R.top.checked, was: R.was.value, saleEnds: R.ends.value, options: R.opts.value };
+        var products = {}; Object.keys(rows).forEach(function (i) { var R = rows[i]; products[i] = { price: R.price.value, stock: R.stock.value, soldout: R.sold.checked, hidden: R.hid.checked, top: R.top.checked, was: R.was.value, saleEnds: R.ends.value, options: R.opts.value };
           if (R.opts.value.trim()) products[i].vstock = R.vst.value; });
         saveShop({ products: products }, e.currentTarget);
       }, 'admin-btn--primary')]));

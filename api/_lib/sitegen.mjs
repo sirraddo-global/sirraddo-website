@@ -251,11 +251,13 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-09c";
+export const SITE_LOOK = "2026-12-09d";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
-  "2026-12-09c": [
+  "2026-12-09d": [
+    "Customers can now tap “+ Add to my WhatsApp request” on several of your services and send them in one WhatsApp message.",
+    "Your WhatsApp and opening hours now also show at the bottom of every page. You can hide an item from your website in Manage my website (and show it again any time).",
     "Menu photos: add a photo to any menu item in Manage my website and choose how your menu looks (names only, a list with small photos, or photo cards). Customers tap a photo to see it bigger.",
     "Menus: each item can show a price (like ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000), a short description, “Ask for price” or a Sold out tag. You can hide all prices with one switch in Manage my website.",
     "Food menus: customers tap “+ Add to WhatsApp order” on several items and send one message with the quantities and the total.",
@@ -399,7 +401,7 @@ export function buildSiteModel(row) {
     showPrices: b.show_prices !== false,
     menuLayout: layoutOf(b.menu_layout), // Names only (default) / List with small photos / Photo cards
     // i = position in the form (the cart and checkout use it); amount = price as a number, if it is one.
-    products: (b.products || []).map((p, i) => ({ ...p, i })).filter((p) => p.name).map((p, pos) => ({
+    products: (b.products || []).map((p, i) => ({ ...p, i })).filter((p) => p.name && !p.hidden).map((p, pos) => ({
       ...p, pos, ...saleOf(p), options: parseOptions(p.options), text: noPrice((productText[p.name.toLowerCase()] || []).join(" ")),
     })),
     get allProducts() { return this.products; },
@@ -439,7 +441,14 @@ footer{background:#07090C;border-top:1px solid #1C222C}`;
 export function css(t) { return cssBase(t) + CONTACT_CSS.replace("var(--p,#13254F)", t.primary) + menuPhotoCss(t); }
 // Menu photos: small photos / photo cards with space kept (no jumping while they load), placeholders in the site colours,
 // and the larger view (swipe, close, arrow keys).
-const menuPhotoCss = (t) => `.mz{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:12px;overflow:hidden;-webkit-tap-highlight-color:transparent}.mz img{display:block;width:100%;height:100%;object-fit:cover}
+const menuPhotoCss = (t) => `.mq-bag{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;color:#1F2937;border-top:1px solid #E5E7EB;box-shadow:0 -8px 24px rgba(0,0,0,.12);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.mq-bag[hidden]{display:none}.mq-bl{list-style:none;margin:0 auto 8px;padding:0;max-width:820px;max-height:30vh;overflow:auto}
+.mq-bl li{display:grid;grid-template-columns:minmax(0,1fr) 44px 28px 44px;align-items:center;gap:4px;padding:4px 0;border-bottom:1px solid #F1F5F9}.mq-bl li span{overflow-wrap:anywhere}.mq-bl b{text-align:center}.mq-bl button{min-height:44px;font:inherit;font-size:1.2rem;font-weight:800;border:1px solid #D1D5DB;background:#fff;border-radius:10px;cursor:pointer;color:inherit}
+.mq-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;max-width:820px;margin:0 auto}.mq-sum{font-weight:800}.mq-send{background:#1F8A4C;color:#fff;text-decoration:none;font-weight:800;border-radius:999px;padding:12px 18px;min-height:44px;display:inline-flex;align-items:center}
+body.has-bag{padding-bottom:200px}body.has-bag a.wa{display:none}.card .sold{font-weight:800;color:#6B7280;margin:0}
+@media(max-width:760px){body:has(.qbar) .mq-bag{bottom:calc(58px + env(safe-area-inset-bottom))}body.has-bag{padding-bottom:260px}}
+@media(max-width:560px){.mq-bt{flex-direction:column;align-items:stretch}.mq-sum{text-align:center}.mq-send{justify-content:center}}
+.wa-add{display:flex;justify-content:center;text-align:center;margin-top:10px;background:${t.accent};color:${t.accentText};text-decoration:none;font-weight:700;border-radius:999px;padding:10px 14px;min-height:44px;align-items:center;cursor:pointer;-webkit-tap-highlight-color:transparent}.wa-add.mq-askwa{background:transparent;color:${t.primary};border:1.5px solid currentColor}
+.mz{display:block;padding:0;border:0;background:none;cursor:zoom-in;border-radius:12px;overflow:hidden;-webkit-tap-highlight-color:transparent}.mz img{display:block;width:100%;height:100%;object-fit:cover}
 .mq-row.has-th{grid-template-columns:64px minmax(0,1fr) auto auto}.mq-th{width:64px;height:64px;border-radius:12px;flex:none;aspect-ratio:1}
 .mq-ph{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,${t.primary}22,${t.accent}44);color:${t.primary};font-weight:800;font-size:1.4rem}
 .mq-cards{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}.mq-card{background:#fff;border:1px solid #EADCCB;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
@@ -576,14 +585,35 @@ b.addEventListener('click',function(e){if(e.target===b)close()});
 document.addEventListener('keydown',function(e){if(b.hidden)return;if(e.key==='Escape')close();else if(e.key==='ArrowLeft')show(k-1);else if(e.key==='ArrowRight')show(k+1);else if(e.key==='Tab'){var f=[].slice.call(b.querySelectorAll('button')).filter(function(x){return !x.hidden});var a=f.indexOf(document.activeElement);e.preventDefault();f[(a+(e.shiftKey?-1:1)+f.length)%f.length].focus()}});
 b.addEventListener('touchstart',function(e){x0=e.touches[0].clientX},{passive:true});b.addEventListener('touchend',function(e){if(x0==null)return;var d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>40)show(k+(d<0?1:-1));x0=null})})();</script>`;
 }
+// The WhatsApp basket (food menus: an order; other businesses: a request): several items, − / + for each, and the
+// total of priced items (no total is ever guessed). Without JavaScript each button still opens WhatsApp for that item.
+const BASKET = {
+  food: { add: "+ Add to WhatsApp order", send: "Send order on WhatsApp", intro: "I'd like to order:", label: "Your order" },
+  other: { add: "+ Add to my WhatsApp request", send: "Send on WhatsApp", intro: "I'm interested in:", label: "Your request" },
+};
+function basketButton(site, s, i, W, cls) {
+  if (!site.whatsapp) return "";
+  if (s.soldOut) return `<a class="${cls} mq-askwa" href="${waLink(site, `Hello ${site.name}, is ${s.name} available again?`)}">Ask on WhatsApp</a>`;
+  return `<a class="${cls} mq-add" href="${waLink(site, `Hello ${site.name}, ${W.intro} ${orderLine(s)}`)}" data-i="${i}" data-n="${esc(s.name)}" data-l="${esc(orderLine(s))}" data-a="${s.amount || ""}">${esc(W.add)}</a>`;
+}
+function basketBar(site, W) {
+  if (!site.whatsapp) return "";
+  return `<div class="mq-bag" hidden role="region" aria-label="${esc(W.label)}"><ul class="mq-bl"></ul><div class="mq-bt"><span class="mq-sum" aria-live="polite"></span><a class="mq-send" href="#" target="_blank" rel="noopener">${esc(W.send)}</a></div></div>
+<script>(function(){if(window.__mqB)return;window.__mqB=1;var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},I=${JSON.stringify(W.intro)},AD=${JSON.stringify(W.add)},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
+function f(n){return '\\u20a6'+Number(n).toLocaleString('en-NG')}function x(t){return String(t).replace(/[<>&"]/g,'')}
+function draw(){var k=Object.keys(B).filter(function(i){return B[i].q>0}),c=0,t=0,p=0,h='';k.forEach(function(i){var l=B[i];c+=l.q;if(l.a){t+=l.a*l.q;p++}h+='<li><span>'+x(l.n)+'</span><button type="button" data-m="'+i+'" aria-label="One less '+x(l.n)+'">\\u2212</button><b>'+l.q+'</b><button type="button" data-p="'+i+'" aria-label="One more '+x(l.n)+'">+</button></li>'});
+list.innerHTML=h;bag.hidden=!c;document.body.classList.toggle('has-bag',c>0);sum.textContent=c+(c==1?' item':' items')+(t?' \\u00b7 '+f(t)+(p<k.length?' + prices to confirm':''):'');
+var m='Hello '+N+', '+I+'\\n'+k.map(function(i){return '- '+B[i].q+' \\u00d7 '+B[i].l}).join('\\n')+(t?'\\nTotal: '+f(t)+(p<k.length?' (plus items whose price you will confirm)':''):'');send.href='https://wa.me/'+W+'?text='+encodeURIComponent(m)}
+function lab(i){document.querySelectorAll('.mq-add[data-i="'+i+'"]').forEach(function(a){a.textContent=B[i].q?'\\u2713 Added ('+B[i].q+')':AD})}
+document.querySelectorAll('.mq-add').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var i=a.getAttribute('data-i');B[i]=B[i]||{n:a.getAttribute('data-n'),l:a.getAttribute('data-l'),a:Number(a.getAttribute('data-a'))||0,q:0};B[i].q++;lab(i);draw()})});
+list.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.getAttribute('data-p')||b.getAttribute('data-m');B[i].q=Math.max(0,B[i].q+(b.hasAttribute('data-p')?1:-1));lab(i);draw()})})();</script>`;
+}
 function menuQuick(site, img = (u) => u) {
   const lay = site.menuLayout || "names";
   const rows = site.services.map((s, i) => {
     const price = s.priceText ? `<span class="mq-price">${esc(s.priceText)}</span>` : s.askPrice ? `<span class="mq-price mq-ask">Ask for price</span>` : "";
     const tag = s.soldOut ? `<span class="mq-sold">Sold out</span>` : "";
-    const btn = !site.whatsapp ? ""
-      : s.soldOut ? `<a class="mq-order mq-askwa" href="${waLink(site, `Hello ${site.name}, is ${s.name} available again?`)}">Ask on WhatsApp</a>`
-      : `<a class="mq-order mq-add" href="${waLink(site, `Hello ${site.name}, I'd like to order: ${orderLine(s)}`)}" data-i="${i}" data-n="${esc(s.name)}" data-l="${esc(orderLine(s))}" data-a="${s.amount || ""}">+ Add to WhatsApp order</a>`;
+    const btn = basketButton(site, s, i, BASKET.food, "mq-order");
     const name = `<div class="mq-name"><b>${esc(s.name)}</b>${tag}${s.details ? `<span>${esc(s.details)}</span>` : ""}</div>`;
     if (lay === "cards" && s.photo?.thumb) return { card: `<li class="mq-card${s.soldOut ? " is-sold" : ""}">${menuThumb(s, i, img, "mq-cimg")}<div class="mq-cb">${name}${price}${btn}</div></li>` };
     const th = lay === "list" ? menuThumb(s, i, img, "mq-th") || menuPh(s, "mq-th") : "";
@@ -591,23 +621,14 @@ function menuQuick(site, img = (u) => u) {
   });
   const cards = rows.filter((r) => r.card).map((r) => r.card).join("");
   const list = rows.filter((r) => r.row).map((r) => r.row).join("");
-  // The WhatsApp order basket: several items, − / + for each, the total of priced items (no total is guessed).
-  const bar = site.whatsapp ? `<div class="mq-bag" hidden role="region" aria-label="Your order"><ul class="mq-bl"></ul><div class="mq-bt"><span class="mq-sum" aria-live="polite"></span><a class="mq-send" href="#" target="_blank" rel="noopener">Send order on WhatsApp</a></div></div>
-<script>(function(){var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
-function f(n){return '\\u20a6'+Number(n).toLocaleString('en-NG')}function x(t){return String(t).replace(/[<>&"]/g,'')}
-function draw(){var k=Object.keys(B).filter(function(i){return B[i].q>0}),c=0,t=0,p=0,h='';k.forEach(function(i){var l=B[i];c+=l.q;if(l.a){t+=l.a*l.q;p++}h+='<li><span>'+x(l.n)+'</span><button type="button" data-m="'+i+'" aria-label="One less '+x(l.n)+'">\\u2212</button><b>'+l.q+'</b><button type="button" data-p="'+i+'" aria-label="One more '+x(l.n)+'">+</button></li>'});
-list.innerHTML=h;bag.hidden=!c;document.body.classList.toggle('has-bag',c>0);sum.textContent=c+(c==1?' item':' items')+(t?' \\u00b7 '+f(t)+(p<k.length?' + prices to confirm':''):'');
-var m='Hello '+N+", I'd like to order:\\n"+k.map(function(i){return '- '+B[i].q+' \\u00d7 '+B[i].l}).join('\\n')+(t?'\\nTotal: '+f(t)+(p<k.length?' (plus items whose price you will confirm)':''):'');send.href='https://wa.me/'+W+'?text='+encodeURIComponent(m)}
-function lab(i){var a=document.querySelector('.mq-add[data-i="'+i+'"]');if(a)a.textContent=B[i].q?'\\u2713 Added ('+B[i].q+')':'+ Add to WhatsApp order'}
-document.querySelectorAll('.mq-add').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var i=a.getAttribute('data-i');B[i]=B[i]||{n:a.getAttribute('data-n'),l:a.getAttribute('data-l'),a:Number(a.getAttribute('data-a'))||0,q:0};B[i].q++;lab(i);draw()})});
-list.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.getAttribute('data-p')||b.getAttribute('data-m');B[i].q=Math.max(0,B[i].q+(b.hasAttribute('data-p')?1:-1));lab(i);draw()})})();</script>` : "";
-  return `${cards ? `<ul class="mq-cards">${cards}</ul>` : ""}${list ? `<ul class="mq">${list}</ul>` : ""}${menuZoom(site, img)}${site.whatsapp ? `<p class="mq-note">Tap <b>+ Add to WhatsApp order</b> for each item, then <b>Send order on WhatsApp</b>: your message is ready. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}${bar}`;
+  const bar = basketBar(site, BASKET.food);
+  return `${cards ? `<ul class="mq-cards">${cards}</ul>` : ""}${list ? `<ul class="mq">${list}</ul>` : ""}${menuZoom(site, img)}${site.whatsapp ? `<p class="mq-note">Tap <b>${BASKET.food.add}</b> for each item, then <b>${BASKET.food.send}</b>: your message is ready. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}${bar}`;
 }
 function lookbook(site, img) {
   const pics = site.photos.slice(1, 9);
   const grid = pics.length ? `<div class="lb">${pics.map((p, i) => `<figure class="lb-i${i % 3 === 0 ? " lb-tall" : ""}"><img src="${img(p.url)}" alt="" loading="lazy" decoding="async">${site.services[i] ? `<figcaption>${esc(site.services[i].name)}</figcaption>` : ""}</figure>`).join("")}</div>` : "";
-  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s) => `<li><span>${esc(s.name)}</span>${s.priceText ? `<b>${esc(s.priceText)}</b>` : s.soldOut ? `<b>Sold out</b>` : ""}</li>`).join("")}</ul>` : "";
-  return grid + list;
+  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s, i) => `<li${site.whatsapp ? ' class="has-add"' : ""}><span>${esc(s.name)}</span>${s.priceText ? `<b>${esc(s.priceText)}</b>` : s.soldOut ? `<b>Sold out</b>` : ""}${basketButton(site, s, i, BASKET.other, "wa-add")}</li>`).join("")}</ul>` : "";
+  return grid + list + basketBar(site, BASKET.other);
 }
 function listings(site, img) {
   const types = ["Rent", "Sale", "Land", "Shortlet", "Lease", "Duplex", "Flat", "Bungalow", "Office", "Shop"].filter((w) => site.services.some((s) => new RegExp(`\\b${w}`, "i").test(`${s.name} ${s.details}`)));
@@ -664,19 +685,14 @@ export const INDUSTRY_CSS = {
 .mq-order{background:${t.accent};color:${t.accentText};text-decoration:none;font-weight:700;border-radius:999px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center}.mq-note{opacity:.8;font-size:.95rem}
 .mq-ask{font-weight:600;opacity:.8}.mq-sold{display:table;margin:3px 0;background:#6B7280;color:#fff;font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 9px;text-transform:uppercase;letter-spacing:.04em}.mq-row.is-sold .mq-name b,.mq-row.is-sold .mq-price{opacity:.55}.mq-row.is-sold .mq-name b{text-decoration:line-through}
 .mq-order.mq-askwa{background:transparent;color:${t.primary};border:1.5px solid currentColor}.mq-add{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.mq-bag{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;color:#1F2937;border-top:1px solid #E5E7EB;box-shadow:0 -8px 24px rgba(0,0,0,.12);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.mq-bag[hidden]{display:none}.mq-bl{list-style:none;margin:0 auto 8px;padding:0;max-width:820px;max-height:30vh;overflow:auto}
-.mq-bl li{display:grid;grid-template-columns:minmax(0,1fr) 44px 28px 44px;align-items:center;gap:4px;padding:4px 0;border-bottom:1px solid #F1F5F9}.mq-bl li span{overflow-wrap:anywhere}.mq-bl b{text-align:center}.mq-bl button{min-height:44px;font:inherit;font-size:1.2rem;font-weight:800;border:1px solid #D1D5DB;background:#fff;border-radius:10px;cursor:pointer;color:inherit}
-.mq-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;max-width:820px;margin:0 auto}.mq-sum{font-weight:800}.mq-send{background:#1F8A4C;color:#fff;text-decoration:none;font-weight:800;border-radius:999px;padding:12px 18px;min-height:44px;display:inline-flex;align-items:center}
-body.has-bag{padding-bottom:200px}body.has-bag a.wa{display:none}.card .sold{font-weight:800;color:#6B7280;margin:0}
-@media(max-width:760px){body:has(.qbar) .mq-bag{bottom:calc(58px + env(safe-area-inset-bottom))}body.has-bag{padding-bottom:260px}}
-@media(max-width:560px){.mq-row{grid-template-columns:1fr auto;}.mq-row i{display:none}.mq-order{grid-column:1/-1;justify-content:center}.mq-bt{flex-direction:column;align-items:stretch}.mq-sum{text-align:center}.mq-send{justify-content:center}}`,
+@media(max-width:560px){.mq-row{grid-template-columns:1fr auto;}.mq-row i{display:none}.mq-order{grid-column:1/-1;justify-content:center}}`,
 
   fashion: (t) => `.ind-fashion .hero{background:radial-gradient(rgba(31,26,28,.07) 1px,transparent 1.6px) 0 0/20px 20px,linear-gradient(135deg,#F6F1EC,#EADFD3);color:#1F1A1C;border-bottom:4px solid ${t.accent}}.ind-fashion .hero h1{color:#1F1A1C;font-size:clamp(2.2rem,5vw,3.4rem)}.ind-fashion .hero p{opacity:.8}.ind-fashion .hero .btn{border-radius:0;background:#1F1A1C;color:#fff}
 @media(min-width:820px){.ind-fashion .hero .wrap{grid-template-columns:.9fr 1.1fr}.ind-fashion .hero .wrap>img{order:-1;aspect-ratio:4/5;max-height:600px;border-radius:0;box-shadow:none}}
 .ind-fashion main h2{text-transform:uppercase;letter-spacing:.14em;font-size:1.05rem}.ind-fashion .card{border-radius:0;border-color:#E8DFD6}
 .lb{display:grid;grid-template-columns:repeat(2,1fr);grid-auto-rows:190px;grid-auto-flow:dense;gap:10px}@media(min-width:760px){.lb{grid-template-columns:repeat(4,1fr);grid-auto-rows:240px}}.lb-i{margin:0;position:relative;overflow:hidden}.lb-i img{width:100%;height:100%;object-fit:cover}.lb-tall{grid-row:span 2}
 .lb-i figcaption{position:absolute;left:0;bottom:0;background:#fff;color:#1F1A1C;font-size:.8rem;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px}
-.lb-list{list-style:none;padding:0;margin:24px 0 0;max-width:720px}.lb-list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #E8DFD6}.lb-list b{white-space:nowrap}`,
+.lb-list{list-style:none;padding:0;margin:24px 0 0;max-width:720px}.lb-list li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #E8DFD6}.lb-list b{white-space:nowrap}.lb-list li.has-add{flex-wrap:wrap}.lb-list li.has-add .wa-add{flex-basis:100%;margin-top:6px}`,
   property: (t) => `.ind-property .hero .wrap>div{border-left:4px solid ${t.accent};padding-left:20px}
 .lf{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:10px;margin-bottom:10px}.lf input,.lf select{min-width:0;max-width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px;border:1px solid #CBD5E1;border-radius:10px;min-height:46px;background:#fff}
 .lf-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}.lf-chips button{font:inherit;font-weight:700;border:1.5px solid #CBD5E1;background:#fff;border-radius:999px;padding:8px 14px;min-height:40px;cursor:pointer}.lf-chips button.on{background:${t.primary};border-color:${t.primary};color:#fff}
@@ -703,7 +719,7 @@ export function industryBlock(site, img) {
 function serviceCards(site, showPrice, img = (u) => u) {
   if (!site.services.length) return "";
   const pics = site.menuLayout !== "names";
-  return `<div class="cards">${site.services.map((s, i) => `<div class="card${pics && s.photo?.thumb ? " has-photo" : ""}">${pics ? menuThumb(s, i, img, "card-ph") : ""}<h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}</div>`).join("")}</div>${menuZoom(site, img)}`;
+  return `<div class="cards">${site.services.map((s, i) => `<div class="card${pics && s.photo?.thumb ? " has-photo" : ""}">${pics ? menuThumb(s, i, img, "card-ph") : ""}<h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}${basketButton(site, s, i, BASKET.other, "wa-add")}</div>`).join("")}</div>${menuZoom(site, img)}${basketBar(site, BASKET.other)}`;
 }
 // A product's photo: the one named after it (ofada-rice-5kg.jpg), otherwise the photo in the same position.
 // 1) the photo chosen for it in the form, 2) the photo named after it (ofada-rice-5kg.jpg), 3) the remaining
@@ -1311,7 +1327,7 @@ function pageBody(site, page, mode, link, img) {
 function footer(site, link) {
   // The same contact block as "Get in touch" (one component), each detail on its own line; then share, © and credit.
   return `<footer><div class="wrap"><strong>${esc(site.name)}</strong>${site.tagline ? `<span>${esc(site.tagline)}</span>` : ""}
-${contactBlock({ ...site, whatsapp: "", hours: "" }, { variant: "foot" })}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
+${contactBlock(site, { variant: "foot" })}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
 ${site.noCredit ? "" : `<span class="credit">Website by <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">SIRRADDO</a></span><span class="credit"><a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">Get a website like this</a></span>`}</div></footer>
 ${site.whatsapp ? `<a class="wa" href="${waLink(site, waHello(site))}" aria-label="Chat on WhatsApp">WhatsApp</a>` : ""}`;
 }

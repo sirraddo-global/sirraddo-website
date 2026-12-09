@@ -203,7 +203,7 @@ export default async function handler(req, res) {
       ss.need(who, "sell", "prices", "stock");
       const br = r.brief || {};
       return res.status(200).json({
-        products: (br.products || []).map((p, i) => ({ i, name: p.name, category: p.category || "", price: p.price || "", stock: p.stock ?? "", soldout: Boolean(p.soldout), top: Boolean(p.top),
+        products: (br.products || []).map((p, i) => ({ i, name: p.name, category: p.category || "", price: p.price || "", stock: p.stock ?? "", soldout: Boolean(p.soldout), hidden: Boolean(p.hidden), top: Boolean(p.top),
           was: p.was || "", saleEnds: p.saleEnds || "", options: optionsText(p.options), vstock: vstockText(p) })).filter((p) => p.name),
         ...(isOwner ? {} : { staffView: true, canPrices: ss.can(who, "prices"), canStock: ss.can(who, "stock") }),
         alerts: isOwner ? await stockAlerts(id).catch(() => []) : [],
@@ -216,7 +216,7 @@ export default async function handler(req, res) {
       const input = {};
       if (body.products && typeof body.products === "object") {
         // Staff change only what their position allows: prices (and sales) or stock (counts, sold out, sizes).
-        const PRICE = ["price", "was", "saleEnds"], STOCK = ["stock", "soldout", "vstock", "options"];
+        const PRICE = ["price", "was", "saleEnds"], STOCK = ["stock", "soldout", "hidden", "vstock", "options"];
         input.products = isOwner ? body.products : Object.fromEntries(Object.entries(body.products).map(([k, v]) => [k, Object.fromEntries(Object.entries(v || {}).filter(([f]) =>
           (PRICE.includes(f) && ss.can(who, "prices")) || (STOCK.includes(f) && ss.can(who, "stock"))))]));
       }

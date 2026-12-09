@@ -19,7 +19,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Stock: the owner types how many they have in their Manage link ("" = not counted). Paid online orders take it down;
 // at 0 the product is sold out by itself.
 export const stockOf = (p) => (/^\d{1,6}$/.test(String(p?.stock ?? "").trim()) ? Number(p.stock) : null);
-export const isSoldOut = (p) => Boolean(p?.soldout) || stockOf(p) === 0;
+export const isSoldOut = (p) => Boolean(p?.soldout) || Boolean(p?.hidden) || stockOf(p) === 0; // hidden = can't be ordered either
 // Sale prices (old price crossed out, until the sale ends), sizes/colours and stock per choice are worked out here.
 export function shopProducts(brief, now = Date.now()) {
   return (brief?.products || []).map((p, i) => {

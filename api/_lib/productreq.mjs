@@ -3,7 +3,7 @@
 // New product requests, plus an email alert), check it, set a fee (or ₦0 = free) and send them a payment link, then
 // tap "Add to website" when you're ready (usually after they pay). They see each request's status on their page.
 // Photos get the same checks as menu photos (real JPG/PNG/WebP only, resized, no location data, original private).
-import { q, ensureSchema, getRequest, getBriefById, mergeBrief, ensureDocToken, sendCustomerEmail, customerEmailConfigured, customerEmail, reference, esc } from "./store.mjs";
+import { q, ensureSchema, getMeta, setMeta, getRequest, getBriefById, mergeBrief, ensureDocToken, sendCustomerEmail, customerEmailConfigured, customerEmail, reference, esc } from "./store.mjs";
 import { saveMenuPhoto } from "./menuphotos.mjs";
 import { PRICE_NOTES } from "./sitemenu.mjs";
 import { alert } from "./alerts.mjs";
@@ -77,7 +77,18 @@ export async function adminProductRequests({ status = "open" } = {}) {
   const where = status === "open" ? `p.status IN ('new','quoted','paid')` : status === "done" ? `p.status IN ('added','declined')` : "true";
   const rows = await q(`SELECT p.*, r.name AS client, r.business, r.website_url FROM product_requests p JOIN customer_requests r ON r.id = p.request_id WHERE ${where} ORDER BY (p.status = 'paid') DESC, (p.status = 'new') DESC, p.created_at DESC LIMIT 100`, []);
   const counts = (await q(`SELECT status, count(*)::int AS n FROM product_requests GROUP BY status`, [])).reduce((o, x) => ({ ...o, [x.status]: x.n }), {});
-  return { requests: rows.map((x) => ({ ...view(x), request_id: x.request_id, ref: reference(x.request_id), client: x.business || x.client, website: x.website_url || "" })), counts };
+  return { requests: rows.map((x) => ({ ...view(x), request_id: x.request_id, ref: reference(x.request_id), client: x.business || x.client, website: x.website_url || "" })), counts, defaultFee: await defaultFee() };
+}
+/** Your usual fee for adding one product (fills the fee box; you can still change it each time). "" = none set. */
+export async function defaultFee() {
+  const v = (await getMeta(["preq_fee"]).catch(() => ({}))).preq_fee;
+  return v === undefined || v === null || v === "" ? "" : Number(v);
+}
+export async function saveDefaultFee(fee) {
+  const raw = String(fee ?? "").trim();
+  if (raw && !/^\d{1,7}$/.test(raw)) throw bad("Type the fee in naira, e.g. 1000 (or leave it empty).");
+  await setMeta("preq_fee", raw);
+  return adminProductRequests();
 }
 async function one(id) {
   await schema();

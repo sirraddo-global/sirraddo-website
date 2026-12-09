@@ -2186,8 +2186,18 @@
     card.appendChild(el('div', { class: 'admin-tabs admin-subtabs' }, [['open', 'Open'], ['done', 'Done'], ['all', 'All']].map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === st), text: t[1], onclick: function () { state.preqStatus = t[0]; st = t[0]; load(); } }); })));
     card.appendChild(out);
     var naira = function (n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); };
+    var feeBox = el('div');
+    card.appendChild(feeBox);
+    function drawFee(j) {
+      feeBox.textContent = '';
+      if (!isOwner()) return;
+      var f = el('input', { type: 'number', min: '0', step: '100', inputmode: 'numeric', value: j.defaultFee === '' ? '' : String(j.defaultFee), placeholder: 'e.g. 1000', 'aria-label': 'Standard fee per product' });
+      feeBox.appendChild(el('div', { class: 'admin-grid preq-fee' }, [field('Your standard fee per product (₦)', f, 'Fills the fee box on each request; you can still change it. Empty = type it each time.'),
+        el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save fee', onclick: function () { api('POST', { action: 'preq_fee', fee: f.value, status: st }).then(function (j2) { flash('Standard fee saved'); draw(j2); }).catch(fail); } })])]));
+    }
     function draw(j) {
       out.textContent = '';
+      drawFee(j);
       var c = j.counts || {}, waiting = (c['new'] || 0) + (c.paid || 0);
       card.querySelector('summary .admin-meta').textContent = waiting ? ' ' + (c['new'] || 0) + ' new · ' + (c.paid || 0) + ' paid, ready to add · ' + (c.quoted || 0) + ' waiting for payment' : (c.quoted ? ' ' + c.quoted + ' waiting for payment' : ' none waiting');
       if (waiting) card.open = true;
@@ -2204,7 +2214,7 @@
         box.appendChild(field('Name', nm)); box.appendChild(field('Price' + (x.price_note ? ' (' + x.price_note + ')' : ''), pr)); box.appendChild(field('Description', de)); box.appendChild(field('Category', ca));
         if (x.note) box.appendChild(el('p', { class: 'admin-meta', text: 'Note: ' + x.note }));
         if (editable) {
-          var fee = el('input', { type: 'number', min: '0', step: '100', inputmode: 'numeric', value: x.fee != null ? String(x.fee) : '', placeholder: 'e.g. 1000 (0 = free)', 'aria-label': 'Fee in naira' });
+          var fee = el('input', { type: 'number', min: '0', step: '100', inputmode: 'numeric', value: x.fee != null ? String(x.fee) : j.defaultFee !== '' && j.defaultFee != null ? String(j.defaultFee) : '', placeholder: 'e.g. 1000 (0 = free)', 'aria-label': 'Fee in naira' });
           var note = el('input', { placeholder: 'Note for the client (optional)', 'aria-label': 'Note' });
           var acts = el('div', { class: 'admin-actions' });
           if (x.status === 'new' || x.status === 'quoted') {

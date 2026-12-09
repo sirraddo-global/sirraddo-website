@@ -76,6 +76,7 @@ export async function applyManage(r, input) {
         if (raw !== "" && Number(raw) > 0 && p.soldout) sold = false; // restocked
       }
     }
+    if (v && "hidden" in v) { const hid = v.hidden === true || v.hidden === "1" || v.hidden === "on"; if (hid !== Boolean(p.hidden)) { changes.push(`${p.name}: ${hid ? "hidden from the website" : "shown on the website again"}`); if (hid) p.hidden = true; else delete p.hidden; } }
     if (sold !== Boolean(p.soldout)) { changes.push(`${p.name}: ${sold ? "SOLD OUT" : "back in stock"}`); if (sold) p.soldout = true; else delete p.soldout; }
     // Sale: the old price (crossed out on the website) and when the sale ends (then the old price comes back by itself).
     if (v && "was" in v) {
@@ -203,6 +204,7 @@ export function applyMenu(b, input, patch, changes) {
     if ("details" in v) { const d = clean(v.details, 160); set("details", d, d ? "description updated" : "description removed"); }
     if ("sold" in v) set("sold_out", v.sold ? true : false, v.sold ? "SOLD OUT" : "available again");
     if ("ask" in v) set("ask_price", v.ask ? true : false, v.ask ? "shows “Ask for price”" : "no “Ask for price”");
+    if ("hide" in v) set("hidden", v.hide ? true : false, v.hide ? "hidden from the website" : "shown on the website again");
   }
   if (touched) patch.services = services;
   if (input.layout && LAYOUTS[input.layout] && input.layout !== (LAYOUTS[b.menu_layout] ? b.menu_layout : "names")) { changes.push(`Menu layout: ${LAYOUTS[input.layout]}`); patch.menu_layout = input.layout; }

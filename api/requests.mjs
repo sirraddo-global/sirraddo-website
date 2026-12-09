@@ -387,7 +387,7 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🎫 Support tickets (customers permission) and the FAQ (owner).
-    if (req.method === "POST" && /^(tk_(list|reply|status)|faq_(get|save|reset))$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^(tk_(list|reply|status)|faq_(get|save|reset|add))$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
       const S = await import("./_lib/support.mjs");
       try {
@@ -395,6 +395,12 @@ export default async function handler(req, res) {
           if (b0.action !== "faq_get" && me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
           if (b0.action === "faq_save") { const out = await S.saveFaq(b0.list); await (await import("./_lib/security.mjs")).activity(me, "settings", "Changed the FAQ", { ip }).catch(() => {}); return res.status(200).json(out); }
           if (b0.action === "faq_reset") return res.status(200).json(await S.resetFaq());
+          if (b0.action === "faq_add") {
+            const out = await S.addFaq(b0);
+            if (b0.question_id) await q(`UPDATE unanswered_questions SET resolved = true WHERE id = $1`, [Number(b0.question_id)]).catch(() => {});
+            await (await import("./_lib/security.mjs")).activity(me, "settings", "Added a question to the FAQ", { ip }).catch(() => {});
+            return res.status(200).json(out);
+          }
           return res.status(200).json(await S.getFaq());
         }
         if (!(me.role === "owner" || (can(me, "customers") && !me.assignedOnly))) return res.status(403).json({ error: NOT_ALLOWED });

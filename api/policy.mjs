@@ -11,6 +11,7 @@ export default async function handler(req, res) {
   if (path === "/api/policy" && req.method !== "POST" && (req.query || {}).faq) {
     res.setHeader("Cache-Control", "public, max-age=300");
     const S = await import("./_lib/support.mjs");
+    if (String(req.query.faq) === "all") return res.status(200).json(await S.allQuestions().catch(() => ({ custom: false, questions: [] })));
     return res.status(200).json({ questions: await S.commonQuestions().catch(() => []) });
   }
   if (path === "/api/policy" && req.method !== "POST") {

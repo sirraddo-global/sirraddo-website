@@ -2193,10 +2193,32 @@
     return card;
   }
 
+  // ➕ Add a question to the FAQ (from Questions), or ✨ let the Assistant write the entry first.
+  function askAssistantFaq(text) {
+    state.asstPrefill = 'Customers keep asking: "' + text + '". Write the FAQ entry for me (Question, Answer, Common).';
+    setTab('assistant');
+  }
+  function faqAddBox(qq) {
+    var wrap = el('div', { class: 'admin-actions' });
+    var open = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '➕ Add to FAQ', onclick: function () {
+      wrap.textContent = '';
+      var qi = el('input', { value: qq.question, 'aria-label': 'Question' }), a = el('textarea', { rows: 3, placeholder: 'Answer (short and plain)', 'aria-label': 'Answer' });
+      var common = el('input', { type: 'checkbox' });
+      var box = el('div', { class: 'faq-edit' }, [field('Question', qi), field('Answer', a), el('label', { class: 'admin-check' }, [common, ' Common (show under the order forms)']),
+        el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save to FAQ', onclick: function () {
+          api('POST', { action: 'faq_add', q: qi.value, a: a.value, common: common.checked, question_id: qq.id }).then(function () { qq.resolved = true; flash('Added to the FAQ'); render(); }).catch(fail);
+        } }), el('button', { class: 'admin-btn', type: 'button', text: '✨ Ask the Assistant', onclick: function () { askAssistantFaq(qi.value); } })])]);
+      wrap.appendChild(box); a.focus();
+    } });
+    wrap.appendChild(open);
+    wrap.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Ask the Assistant', onclick: function () { askAssistantFaq(qq.question); } }));
+    return wrap;
+  }
+
   // ❓ FAQ: shown at /help; ticked "Common" ones also appear on the order forms.
   function faqCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '❓ FAQ' }),
-      el('p', { class: 'admin-hint' }, ['Shown on ', el('a', { href: '/help', target: '_blank', rel: 'noopener', text: '/help' }), '. Tick "Common" for up to 5 that show under the order forms. Plain text; links starting with https:// become clickable.'])]);
+      el('p', { class: 'admin-hint' }, ['Shown on ', el('a', { href: '/help', target: '_blank', rel: 'noopener', text: '/help' }), '. The website chat answers from this list too. Tick "Common" for up to 5 that show under the order forms. Plain text; links starting with https:// become clickable. Not sure how to word one? ✨ Ask the Assistant.'])]);
     var rows = el('div'); card.appendChild(rows);
     var info = el('p', { class: 'admin-meta' }); card.appendChild(info);
     function addRow(x) {
@@ -2212,6 +2234,7 @@
     function load(j) { rows.textContent = ''; j.list.forEach(addRow); info.textContent = j.custom ? j.list.length + ' questions (your own list).' : j.list.length + ' questions, taken from the FAQ on the websites page. Save to make the list your own.'; }
     card.appendChild(el('div', { class: 'admin-actions' }, [
       el('button', { class: 'admin-btn', type: 'button', text: '+ Add a question', onclick: function () { addRow({ on: true }); rows.lastChild.querySelector('input').focus(); } }),
+      el('button', { class: 'admin-btn', type: 'button', text: '✨ Ask the Assistant to write one', onclick: function () { state.asstPrefill = 'Customers keep asking: "…". Write the FAQ entry for me (Question, Answer, Common).'; setTab('assistant'); } }),
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save FAQ', onclick: function () { api('POST', { action: 'faq_save', list: Array.prototype.map.call(rows.children, function (r) { return r._get(); }) }).then(function (j) { load(j); flash('FAQ saved'); }).catch(fail); } }),
       el('button', { class: 'admin-btn', type: 'button', text: 'Back to the built-in list', onclick: function () { if (confirm('Replace your FAQ with the built-in one?')) api('POST', { action: 'faq_reset' }).then(load).catch(fail); } })]));
     api('POST', { action: 'faq_get' }).then(load).catch(fail);
@@ -3365,6 +3388,7 @@
     if (asst.busy) log.appendChild(el('div', { class: 'asst-msg asst-msg--assistant', text: 'Thinking…' }));
     view.appendChild(log);
     var input = el('textarea', { rows: 3, placeholder: 'Ask a question, or describe what went wrong…', 'aria-label': 'Your question' });
+    if (state.asstPrefill) { input.value = state.asstPrefill; state.asstPrefill = ''; setTimeout(function () { input.focus(); }, 50); }
     asst.pending = asst.pending || [];
     var chips = el('div', { class: 'asst-files' });
     function drawChips() {
@@ -5423,7 +5447,7 @@
   // ---------- Unanswered questions ----------
   function renderQuestions(view) {
     if (isOwner() || canDo('customers')) view.appendChild(ticketsCard());
-    view.appendChild(el('p', { class: 'admin-intro', text: 'Questions the assistant could not answer from what it knows. Add the answers to the assistant (ask Claude to update api/_lib/knowledge.mjs), then tick them as done.' }));
+    view.appendChild(el('p', { class: 'admin-intro', text: 'Questions the website chat could not answer. Tap ➕ Add to FAQ to answer one: it goes on /help and the chat uses it from then on. ✨ Ask the Assistant writes the answer for you.' }));
     var qs = state.unanswered;
     if (!qs.length) { view.appendChild(el('p', { class: 'admin-empty', text: 'No unanswered questions yet.' })); return; }
     view.appendChild(el('div', { class: 'admin-list' }, qs.map(function (q) {
@@ -5436,6 +5460,7 @@
       return el('div', { class: 'admin-card admin-q' + (q.resolved ? ' is-done' : '') }, [
         el('label', { for: 'q' + q.id, class: 'admin-check' }, [box, ' ' + q.question]),
         el('small', { text: when(q.created_at) }),
+        isOwner() && !q.resolved ? faqAddBox(q) : null,
         !canDo('customers') ? null : el('button', { class: 'admin-x', type: 'button', 'aria-label': 'Delete question', text: '×', onclick: function () {
           api('POST', { action: 'question', id: q.id, remove: true }).then(function () {
             state.unanswered = state.unanswered.filter(function (x) { return x.id !== q.id; }); render();

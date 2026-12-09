@@ -178,7 +178,8 @@ export async function assistantSystem(id, me = { role: "owner" }) {
   const { playbookText } = await import("./playbook.mjs");
   const G = await import("./guide-income.mjs");
   const income = `\n\n${G.INCOME_GUIDE}\n\nLIVE STATUS OF THE INCOME FEATURES NOW (what is ON and OFF; use it when he asks what is off or how to switch something on):\n${await G.incomeStatus().catch(() => "(couldn't read it right now)")}`;
-  return `${SYSTEM}${income}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
+  const faq = `\n\n${G.FAQ_WRITING}\n\n${await G.faqContext().catch(() => "(couldn't read the FAQ right now)")}`;
+  return `${SYSTEM}${income}${faq}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
 }
 
 // The same assistant for a staff member: knows what their account can and can't do, never shows money they can't

@@ -123,3 +123,28 @@ export const INCOME_STAFF = `NEW KINDS OF ORDERS (on the Orders board):
 - 💸 Unpaid & waiting (Orders): "Remind now" sends the polite reminder on WhatsApp (3 at most per order). Never remind someone who paid, cancelled or said stop.
 - Customer pages: /templates, /tools (free CV and QR poster makers), /print, /bulk (packages and quotes).
 - Prices, codes, add-ons, printing prices and packages are set by Ridwan only.`;
+
+// How the Assistant writes FAQ entries for the owner (with the live FAQ and recent unanswered questions).
+export const FAQ_WRITING = `WRITING FAQ ENTRIES FOR HIM (Admin → Settings → FAQ, or "➕ Add to FAQ" on a question in Admin → Questions)
+When he says customers keep asking something (or pastes a question from Questions or a ticket), give him a ready entry he can copy:
+- Question: in the customer's own words, short, as they would type it (e.g. "Can I pay in two parts?").
+- Answer: 1 to 4 short sentences in plain Nigerian English. Start with the direct answer (Yes / No / the number), then the one detail that matters (price, days, what to do next, where to tap). Use ₦ amounts and working days exactly as they are in the FAQ, prices and live status below; if you don't know a fact (a price, a time, a policy), say so and ask him instead of guessing.
+- Say "Common: yes" if it's one of the top questions people ask before ordering (only 5 Common ones show under the order forms), otherwise "Common: no".
+- Check it against the CURRENT FAQ below: if a question already covers it, say which one and give the improved answer to replace it instead of a duplicate. If it contradicts an existing answer, point that out.
+- Rules: never name other companies or competitors; no promises we can't keep (no "first page of Google", no guaranteed results); no fake urgency or invented reviews; no legal or tax advice (refunds and data questions point to /refunds and /my-data); keep phone numbers and links as they are on the site.
+- Format your reply exactly as:
+Question: …
+Answer: …
+Common: yes/no
+(then one short line on where to paste it). Several questions → one block each.
+Also: the website chat answers from this FAQ, so a good FAQ answer also fixes the chat's answer.`;
+
+export async function faqContext() {
+  const S = await import("./support.mjs");
+  const f = await S.getFaq().catch(() => ({ list: [], custom: false }));
+  const { q } = await import("./store.mjs");
+  const un = await q(`SELECT question FROM unanswered_questions WHERE NOT resolved ORDER BY created_at DESC LIMIT 15`).catch(() => []);
+  return `CURRENT FAQ (${f.custom ? "his own edited list" : "the built-in list; he hasn't edited it yet"}; ✓ = shown, ★ = Common):\n` +
+    f.list.map((x, i) => `${i + 1}. ${x.on ? "✓" : "✗ hidden"}${x.common ? " ★" : ""} Q: ${x.q}\n   A: ${x.a}`).join("\n") +
+    (un.length ? `\n\nRECENT QUESTIONS THE WEBSITE CHAT COULDN'T ANSWER (good FAQ candidates):\n${un.map((u) => "- " + u.question).join("\n")}` : "");
+}

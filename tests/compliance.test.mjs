@@ -547,3 +547,30 @@ test("support tickets from the order page, admin replies by email, solved/reopen
   assert.deepEqual(common.map((x) => x.q), ["Do you print banners?"]);
   assert.equal((await h.action({ action: "faq_reset" })).json.custom, false);
 });
+
+test("one FAQ everywhere: chat and websites page use the edited FAQ; Add to FAQ from Questions; Assistant knows how to write entries", async () => {
+  const S = await import("../api/_lib/support.mjs");
+  await h.action({ action: "faq_get" });
+  await h.sql(`INSERT INTO unanswered_questions (question) VALUES ('Do you design church programmes?')`);
+  const [uq] = await h.sql(`SELECT id FROM unanswered_questions WHERE question = 'Do you design church programmes?'`);
+  let txt = await S.faqText();
+  assert.match(txt, /How long does it take\?/); assert.match(txt, /Agents:/);
+  const add = await h.action({ action: "faq_add", q: "Do you design church programmes?", a: "Yes. Order a Flyer design and say it's a programme; it's ready in 1 to 2 working days.", common: false, question_id: uq.id });
+  assert.equal(add.status, 200, add.text); assert.equal(add.json.custom, true);
+  assert.ok(add.json.list.some((x) => x.q === "Do you design church programmes?"));
+  assert.equal((await h.sql(`SELECT resolved FROM unanswered_questions WHERE id = $1`, [uq.id]))[0].resolved, true, "question marked done");
+  txt = await S.faqText();
+  assert.match(txt, /church programmes/, "chat uses the edited FAQ"); assert.match(txt, /Agents:/, "agents' FAQ kept");
+  const all = (await h.call("GET", "/api/policy?faq=all")).json;
+  assert.equal(all.custom, true); assert.ok(all.questions.some((x) => /church programmes/.test(x.q)));
+  // Hidden questions leave the chat too.
+  const list = add.json.list.map((x) => (x.q === "Do you design church programmes?" ? { ...x, on: false } : x));
+  await h.action({ action: "faq_save", list });
+  assert.doesNotMatch(await S.faqText(), /church programmes/);
+  // The Assistant's instructions include how to write entries and the current FAQ.
+  const A = await import("../api/_lib/assistant.mjs");
+  const sys = await A.assistantSystem(null);
+  assert.match(sys, /WRITING FAQ ENTRIES/); assert.match(sys, /CURRENT FAQ \(his own edited list/); assert.match(sys, /✗ hidden/);
+  await h.action({ action: "faq_reset" });
+  assert.doesNotMatch(await S.faqText(), /church programmes/);
+});

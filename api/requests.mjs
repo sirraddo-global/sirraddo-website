@@ -386,6 +386,36 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🎨 Design samples page (owner): pack order, hidden packs/sets, season dates, turnaround, photos per set.
+    if (req.method === "POST" && /^samples_(get|save|photo|ai)$/.test(String(b0.action || ""))) {
+      if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+      const SM = await import("./_lib/samples.mjs"), SC = await import("./_lib/samples-config.mjs");
+      const view = async () => ({ settings: await SM.samplesSettings(), packs: SC.PACKS, sets: SC.SETS.map(({ id, title, business, photos, prompts }) => ({ id, title, business, builtin: photos || [], prompts: prompts || [] })), windows: SM.windows(await SM.samplesSettings()),
+        services: ["flyer", "social", "card", "logo", "invite", "xmas", "ramadan", "sallah", "easter", "independence"].map((k) => { const x = (QUICK_SERVICES || []).find((q) => q.key === k); return x ? { key: k, name: x.interest, days: x.days } : null; }).filter(Boolean) });
+      try {
+        if (b0.action === "samples_save") await SM.saveSamplesSettings(b0.settings || {});
+        if (b0.action === "samples_photo" || b0.action === "samples_ai") {
+          const set = SC.SETS.find((x) => x.id === b0.set); if (!set) return res.status(400).json({ error: "Unknown set" });
+          const cur = await SM.samplesSettings(); const list = [...(cur.photos[set.id] || [])];
+          if (list.length >= 8) return res.status(400).json({ error: "8 photos per set at most. Remove one first." });
+          let urls = [];
+          if (b0.action === "samples_photo") {
+            const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(b0.data || ""));
+            if (!m) return res.status(400).json({ error: "Send a JPG, PNG or WebP picture." });
+            const buf = Buffer.from(m[2], "base64"); if (buf.length > 3 * 1024 * 1024) return res.status(400).json({ error: "3 MB at most (it's made smaller on your phone first)." });
+            const { putFile } = await import("./_lib/platform.mjs");
+            urls = [(await putFile(`samples/${set.id}/photo.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` })).url];
+          } else {
+            const IG = await import("./_lib/imagegen.mjs");
+            const prompt = String(b0.prompt || set.prompts?.[0] || "").slice(0, 600);
+            const out = await IG.generatePictures({ description: prompt + ". Photo for a sample flyer; no text, no logos, no brand names.", count: 1, aspect: "4:5", by: me.name || "Owner" });
+            urls = out.pictures.map((x) => x.url);
+          }
+          await SM.saveSamplesSettings({ photos: { ...cur.photos, [set.id]: [...list, ...urls] } });
+        }
+        return res.status(200).json(await view());
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🎬 Animation: an order's settings (build); the style library and export limits (owner).
     if (req.method === "POST" && /^anim_(get|save|lib|lib_save|limits_save)$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });

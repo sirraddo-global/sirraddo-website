@@ -718,3 +718,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .an-big { width: min(270px, 70vw); height: auto; border-radius: 12px; background: #13254F; }
 .an-ctrl select, .an-box input[type=number] { min-height: 40px; font-size: 16px; }
 .an-box input[type=number] { width: 80px; }
+.smp-pack { border-bottom: 1px solid var(--admin-line, #E1E6EF); padding: 8px 0; }

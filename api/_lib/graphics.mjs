@@ -341,6 +341,16 @@ export const QUALITY_CHECKS = [
 ];
 export const ON_TIME_PROMISE = "If we deliver after the promised date, you get 20% off your next order.";
 
+// Season dates you set in Admin → Design samples → Seasons replace the ones above (pack id → { from, to, label, also }).
+const BUILT_SEASONS = {};
+export function setSeasonOverrides(map = {}) {
+  for (const svc of QUICK_SERVICES) {
+    if (!svc.season && !BUILT_SEASONS[svc.key]) continue;
+    if (!BUILT_SEASONS[svc.key]) BUILT_SEASONS[svc.key] = svc.season;
+    const o = map[svc.key];
+    svc.season = o && o.from && o.to ? { ...o } : BUILT_SEASONS[svc.key];
+  }
+}
 /** Is a seasonal pack in its selling window today? (MM-DD windows repeat every year and may cross New Year.) */
 export function inSeason(svc, today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10)) {
   if (!svc.season) return true;

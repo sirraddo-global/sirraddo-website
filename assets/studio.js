@@ -1721,7 +1721,8 @@
   function previewDesigns(o, width) {
     o = o || {}; width = width || 300;
     // A social media pack is a set of separate posts (one per line), never a menu, however many lines they typed.
-    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts/i.test(o.service || '') ? 'promo' : parseMenu(o).items.length >= 4 ? 'menu' : 'promo';
+    // Invitations and greetings are never menus, however many lines they have (date, time, venue, dress code…).
+    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts|invit|wedding|birthday|naming|burial|funeral|anniversary|graduation/i.test(o.service || '') ? 'promo' : parseMenu(o).items.length >= 4 ? 'menu' : 'promo';
     var urls = (o.photos || []).filter(function (p) { return /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || '') || /^blob:/.test(p.url || ''); }).slice(0, 6);
     return Promise.all([loadLookFonts()].concat(urls.map(function (p) {
       if (prevCache[p.url]) return prevCache[p.url];
@@ -2936,5 +2937,5 @@
     return { draw: draw, render: render, state: state };
   }
 
-  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu, withPlace: withPlace, seasonOf: seasonOf, badgeText: badgeText };
+  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu, withPlace: withPlace, seasonOf: seasonOf, badgeText: badgeText, seasonTheme: function (k, i) { var S = SEASONS[k]; return S ? Object.assign({}, S.themes[(i || 0) % S.themes.length]) : null; }, loadFonts: loadLookFonts };
 })();

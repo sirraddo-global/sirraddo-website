@@ -1263,3 +1263,30 @@ body { overflow-x: clip; }
 .ds-anim { min-width: 0; max-width: 100%; box-sizing: border-box; }
 .ds-anim select { box-sizing: border-box; max-width: 100%; min-width: 0; }
 .ds-claims { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
+/* Design samples (live) */
+.dsx-prices { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+.dsx-price { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: .86rem; }
+.dsx-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 4px; }
+.dsx-filters select { min-height: 44px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: var(--surface); color: var(--ink); min-width: 0; width: 100%; }
+.dsx-filters .btn { min-height: 44px; }
+.dsx-count { grid-column: 1 / -1; margin: 0; font-size: .88rem; color: var(--muted); min-height: 1.2em; }
+@media (min-width: 900px) { .dsx-filters { grid-template-columns: repeat(4, 1fr) auto; } .dsx-count { grid-column: auto; align-self: center; } }
+.dsx-canvas { position: relative; aspect-ratio: 4 / 5; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #eef0f4, #f7f8fa); display: flex; align-items: center; justify-content: center; }
+.dsx-canvas.dsx-k-card { aspect-ratio: 1080 / 1350; }
+.dsx-canvas.dsx-k-banner { aspect-ratio: 3 / 1; }
+.dsx-canvas.dsx-k-letterhead { aspect-ratio: 1240 / 1754; }
+.dsx-canvas.dsx-k-label { aspect-ratio: 3 / 2; }
+.dsx-canvas.dsx-k-logo { aspect-ratio: 4 / 5; }
+.dsx-canvas.dsx-tall { aspect-ratio: 9 / 16; }
+.dsx-canvas.is-drawn { aspect-ratio: auto; background: none; display: block; }
+.dsx-cv { width: 100%; height: auto; display: block; border-radius: 6px; }
+.dsx-load { color: var(--muted); font-size: .85rem; }
+.dsx-anim { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
+.dsx-biz { color: var(--muted); font-size: .84rem; }
+.dsx-order { width: 100%; text-align: center; padding: 10px 12px; min-height: 44px; }
+.dsx-more > summary { cursor: pointer; font-weight: 600; font-size: .86rem; min-height: 32px; display: flex; align-items: center; }
+.dsx-cats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.dsx-cats a { font-size: .84rem; border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; text-decoration: none; color: var(--ink); }
+.dsx-cats a[aria-current] { border-color: var(--gold); font-weight: 700; }
+.page-hero .dsx-price { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.28); color: #fff; }
+.page-hero .dsx-price b { color: var(--gold); }

@@ -19,7 +19,10 @@
   try { var sv = JSON.parse(localStorage.getItem('sirraddo-lead') || '{}'); ['name', 'business', 'contact', 'email'].forEach(function (k) { if (sv[k] && !$('ds-' + k).value) $('ds-' + k).value = sv[k]; }); } catch (_) { /* ignore */ }
   var sel = $('ds-service');
   var pre = new URLSearchParams(location.search).get('d');
-  if (pre) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === pre) sel.value = pre; });
+  if (pre) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === pre || o.getAttribute('data-svc') === pre) sel.value = o.value; });
+  // "Order this look" from /design-samples: the look, layout, size and animation come already chosen.
+  var fromSample = window.SirSamplesLib ? window.SirSamplesLib.parseOrder(location.search) : {};
+  if (fromSample.sizeLabel && $('ds-size')) Array.prototype.forEach.call($('ds-size').options, function (o) { if (o.textContent === fromSample.sizeLabel) $('ds-size').value = o.value || o.textContent; });
 
   // The question and file hint follow the chosen service.
   var wordsLabel = $('ds-words-label'), filesLabel = $('ds-files-label');
@@ -107,7 +110,7 @@
     Array.prototype.slice.call(extrasBox.querySelectorAll('label')).forEach(function (l) { l.remove(); });
     list.forEach(function (k) {
       var l = document.createElement('label'); l.className = 'ds-check';
-      var i = document.createElement('input'); i.type = 'checkbox'; i.value = k; i.checked = keep.indexOf(k) !== -1;
+      var i = document.createElement('input'); i.type = 'checkbox'; i.value = k; i.checked = keep.indexOf(k) !== -1 || (k === 'animated' && fromSample.animated && !fromSample._animUsed && (fromSample._animUsed = true));
       i.addEventListener('change', function () { drawTotal(); animPicker(); });
       var t = document.createElement('span');
       t.innerHTML = '<b>' + EXTRAS[k][0] + ' (+' + naira(EXTRAS[k][1]) + ')</b><small>' + EXTRAS[k][2] + '</small>';
@@ -330,6 +333,7 @@
   // ---------- 🎬 Animated version: moving previews of THEIR design in each style; tap one ----------
   var lastPv = null, animChoice = null, animRun = 0, animStops = [], animLib = null;
   try { animChoice = JSON.parse(localStorage.getItem('sirraddo-anim') || 'null'); } catch (e) { animChoice = null; }
+  if (fromSample.anim) animChoice = { all: { style: fromSample.anim, format: 'story' } };
   function animPicker() {
     animStops = animStops || [];
     var want = extrasBox && chosenExtras().indexOf('animated') >= 0 && window.SirAnim && window.SirStudio && lastPv && lastPv.kind !== 'card';
@@ -375,6 +379,7 @@
 
   // ---------- Live preview: 3 rough drafts that update as they type ----------
   var pvBox = $('ds-preview'), pvRow = $('ds-preview-row'), pvTimer = null, pickedLook = '', pvRun = 0;
+  if (fromSample.layout) pickedLook = 'Look 1: ' + fromSample.layout + (fromSample.look ? ' \u00B7 ' + fromSample.look : '');
   function previewNow() {
     var run = ++pvRun; // a slower, older draw must never show after the service changed
     // After the order is sent the form is replaced by the thank-you message: nothing left to preview.
@@ -396,6 +401,8 @@
     var szv = $('ds-size') ? $('ds-size').value : '';
     lastPv = { size: /status/.test(szv) ? 'status' : /square/.test(szv) ? 'square' : 'post', kind: key === 'card' ? 'card' : '', service: sel.value, words: words, business: $('ds-business').value.trim(), contact: info.phone || $('ds-contact').value,
       colours: v('ds-colours'), info: info, photos: files };
+    if (fromSample.layout && key !== 'card' && key !== 'logo') { lastPv.layout = fromSample.layout; if (fromSample.look) lastPv.looks = [fromSample.look]; }
+    if (fromSample.layout && key === 'card') lastPv.layout = fromSample.layout;
     window.SirStudio.preview(lastPv, 260).then(function (cvs) {
       if (run !== pvRun) return;
       if (!cvs || !cvs.length) { pvBox.hidden = true; return; }

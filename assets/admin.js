@@ -2665,7 +2665,7 @@
       // Pool settings
       var st = j.settings, inputs = {};
       var grid = el('div', { class: 'admin-grid' });
-      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts'], ['recommendCount', '⭐ Recommended per set']].forEach(function (f) {
+      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts'], ['recommendCount', '⭐ Recommended per set'], ['aiCheckDaily', '🤖 AI checks per day']].forEach(function (f) {
         inputs[f[0]] = el('input', { type: 'number', inputmode: 'numeric', value: String(st[f[0]]) }); grid.appendChild(field(f[1], inputs[f[0]]));
       });
       out.appendChild(el('h3', { text: 'Pool' })); out.appendChild(grid);

@@ -801,3 +801,12 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-tpl.is-rec { outline: 3px solid #E8B230; outline-offset: 2px; border-radius: 10px; }
 .ed-rec { justify-self: start; font-size: .8rem; font-weight: 800; background: #E8B230; color: #13254F; padding: 2px 8px; border-radius: 999px; }
 .st-lock { font-weight: 700; padding: 8px 10px; border-radius: 10px; background: #EEF2FA; }
+/* 🤖 Check with AI + before/after */
+.ed-ai-issue textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 15px; min-height: 64px; border-radius: 8px; border: 1px solid var(--line, #C8D0DC); padding: 8px; }
+.ed-ai-issue.is-fix { border-left: 4px solid #B42318; padding-left: 8px; }
+.ed-ai-issue.is-check { border-left: 4px solid #E8B230; padding-left: 8px; }
+.ed-ai-issue.is-tip { border-left: 4px solid #2E9E5B; padding-left: 8px; }
+.ed-compare { display: grid; gap: 6px; margin-top: 6px; }
+.ed-compare-row { display: grid; grid-template-columns: repeat(2, minmax(0, 140px)); gap: 8px; }
+.ed-compare-row figure { margin: 0; display: grid; gap: 4px; font-size: .8rem; }
+.ed-compare-row img { width: 100%; border-radius: 6px; border: 1px solid var(--line, #E1E6EF); }

@@ -860,7 +860,7 @@ export default async function handler(req, res) {
       }
       // 🧩 Design engine: a pool of new, different, editable designs from the brief (no AI; free and instant).
       // ✅ The checklist on any design in the editor (parts measured by the editor with the real fonts).
-      if (body.action === "editor_check") {
+      if (body.action === "editor_check" || body.action === "editor_ai_check") {
         const CK = await import("./_lib/engine/checks.mjs"), { EDITOR_SIZES } = await import("./_lib/editor.mjs"), EN = await import("./_lib/engine/index.mjs"), LK = await import("./_lib/engine/looks.mjs");
         const W = Math.round(Number(body.width)), H = Math.round(Number(body.height));
         if (!(W > 50 && W < 20000 && H > 50 && H < 20000)) throw new Bad("Unknown design size");
@@ -876,6 +876,13 @@ export default async function handler(req, res) {
           const item = { key: "original", label: "Original (not too close to a saved reference)", severity: "must", status: sim.tooClose ? "fail" : "pass",
             problems: sim.tooClose ? [{ i: null, name: "", detail: `It looks ${Math.round(sim.score * 100)}% like ${sim.title}.`, fix: "Change the layout so it no longer looks like the reference: move the photo to the other side, change the background colour and use a different headline style. Don't change the words." }] : [] };
           out.items.push(item); if (sim.tooClose) { out.mustFails++; out.passed = false; out.fixAll = [out.fixAll, item.problems[0].fix].filter(Boolean).join(" Then: "); }
+        }
+        // 🤖 Check with AI: the checklist plus the AI's eyes on a picture of the design, each problem with a chat prompt.
+        if (body.action === "editor_ai_check") {
+          const AC = await import("./_lib/engine/aicheck.mjs");
+          const rq = Number(body.request_id) ? await getRequest(Number(body.request_id)) : null;
+          const ai = await AC.aiCheck({ thumb: body.image, rules: out, brief: { words: b?.words || "", business: String(body.business || rq?.business || "").slice(0, 120) }, r: rq }, Math.min(45000, FUNCTION_BUDGET_MS() - 3000));
+          return res.status(200).json({ ...ai, rules: { mustFails: out.mustFails, shouldFails: out.shouldFails, passed: out.passed }, premium: AC.PREMIUM_PROMPT });
         }
         return res.status(200).json(out);
       }

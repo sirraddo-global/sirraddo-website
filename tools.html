@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free CV Maker and QR Poster Maker | SIRRADDO</title>
+  <meta name="description" content="Make your CV or a Scan-to-chat QR poster for free and see it straight away. Pay a small fee only if you want the clean PDF or picture.">
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SIRRADDO GLOBAL LIMITED">
+  <meta property="og:title" content="Free CV Maker and QR Poster Maker | SIRRADDO">
+  <meta property="og:description" content="Make your CV or a Scan-to-chat QR poster for free and see it straight away. Pay a small fee only if you want the clean PDF or picture.">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://www.sirraddo.com.ng/tools">
+  <meta property="og:locale" content="en_NG">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Free CV Maker and QR Poster Maker | SIRRADDO">
+  <meta name="twitter:description" content="Make your CV or a Scan-to-chat QR poster for free and see it straight away. Pay a small fee only if you want the clean PDF or picture.">
+  <link rel="canonical" href="https://www.sirraddo.com.ng/tools">
+
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/chat.js" defer></script>
+  <script src="/assets/greeting.js" defer></script>
+  <script src="/assets/qrcode.js" defer></script>
+  <script src="/assets/cvmaker.js" defer></script>
+  <script src="/assets/qrposter.js" defer></script>
+  <script src="/assets/tools.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#products">Products</a></li>
+          <li><a href="/websites">Websites</a></li>
+          <li><a href="/design" aria-current="page">Designs</a></li>
+          <li data-svc-page="services" hidden><a href="/services">Services</a></li>
+          <li><a href="/#compliance">Compliance</a></li>
+          <li><a class="btn btn--navy" href="/#contact">Contact us</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Free tools</p>
+        <h1>Make your CV or a QR poster, free</h1>
+        <p class="lead">Type your details and see the result straight away. It's free to make and look at. If you want the clean file (no PREVIEW marks) to send or print, pay a small fee and download it at once.</p>
+        <div class="btn-row"><a class="btn btn--gold" href="#cv">CV maker</a><a class="btn btn--outline-light" href="#qr">QR poster maker</a></div>
+      </div>
+    </section>
+
+    <section class="section" id="cv"><div class="container">
+      <h2>Free CV maker</h2>
+      <p class="lead">One clean column with real text, so company screening software can read it. Use only true details.</p>
+      <div class="tool-grid">
+        <div class="tool-form">
+          <label for="cv-name">Full name</label><input id="cv-name" autocomplete="name" maxlength="80">
+          <label for="cv-headline">Job title you want</label><input id="cv-headline" maxlength="120" placeholder="e.g. Accountant">
+          <label for="cv-phone">Phone</label><input id="cv-phone" inputmode="tel" autocomplete="tel" maxlength="60">
+          <label for="cv-email">Email</label><input id="cv-email" type="email" autocomplete="email" maxlength="100">
+          <label for="cv-location">Town</label><input id="cv-location" maxlength="80" placeholder="e.g. Ibadan, Oyo">
+          <label for="cv-summary">About you (2–4 lines)</label><textarea id="cv-summary" rows="3" maxlength="900"></textarea>
+          <label for="cv-jobs">Work experience</label>
+          <textarea id="cv-jobs" rows="6" maxlength="4000" placeholder="Accountant | Shoprite | Ibadan | 2020 - now&#10;- Closed the books every month&#10;- Trained 3 new staff&#10;&#10;Cashier | Mega Stores | Lagos | 2018 - 2020"></textarea>
+          <small class="tool-hint">One job per block: Job | Company | Town | Dates, then a line starting with - for each thing you did. Leave an empty line between jobs.</small>
+          <label for="cv-edu">Education</label>
+          <textarea id="cv-edu" rows="3" maxlength="1500" placeholder="BSc Accounting | University of Ibadan | 2019&#10;WAEC | Ibadan Grammar School | 2013"></textarea>
+          <label for="cv-skills">Skills (separate with commas)</label><input id="cv-skills" maxlength="600" placeholder="Excel, Sage, Customer service">
+        </div>
+        <div class="tool-out">
+          <div class="tool-pv" id="cv-pv" aria-live="polite"><p class="tool-hint">Your CV appears here as you type.</p></div>
+          <p class="tool-hint" id="cv-note"></p>
+          <button class="btn btn--gold btn--block" type="button" id="cv-buy" hidden>Get the clean PDF + Word file</button>
+          <p class="tool-up">Want a professional to write it for you, with strong bullet points? <a href="/services#sv-cv">Order our CV writing service</a>.</p>
+        </div>
+      </div>
+    </div></section>
+
+    <section class="section" id="qr"><div class="container">
+      <h2>Free QR poster maker</h2>
+      <p class="lead">A poster customers scan to chat with you on WhatsApp, or to open your menu or website.</p>
+      <div class="tool-grid">
+        <div class="tool-form">
+          <label for="qr-link">Your WhatsApp number, or a link</label><input id="qr-link" maxlength="300" placeholder="0801 234 5678, or https://…">
+          <label for="qr-business">Business name</label><input id="qr-business" maxlength="60">
+          <label for="qr-headline">Big words</label><input id="qr-headline" maxlength="80" value="Scan to chat with us on WhatsApp">
+          <label for="qr-sub">Small words</label><input id="qr-sub" maxlength="100" value="Ask questions, order and get updates">
+          <div class="tool-two"><label>Main colour<input id="qr-main" type="color" value="#13254F"></label><label>Second colour<input id="qr-accent" type="color" value="#E8B230"></label></div>
+          <label for="qr-size">Size</label><select id="qr-size"><option value="a5">A5 to print (148 × 210 mm)</option><option value="a4">A4 to print (210 × 297 mm)</option><option value="status">WhatsApp status</option></select>
+        </div>
+        <div class="tool-out">
+          <div class="tool-pv" id="qr-pv" aria-live="polite"><p class="tool-hint">Type your number to see your poster.</p></div>
+          <p class="tool-hint" id="qr-note"></p>
+          <button class="btn btn--gold btn--block" type="button" id="qr-buy" hidden>Get the clean picture + print PDF</button>
+          <p class="tool-up">Want your WhatsApp Business account set up properly (catalogue, greeting, quick replies), with the poster? <a href="/services#sv-whatsapp">See our WhatsApp Business setup</a>.</p>
+        </div>
+      </div>
+    </div></section>
+
+    <dialog class="tpl-buy" id="tool-buy" aria-labelledby="tool-buy-h">
+      <form id="tool-form" method="dialog">
+        <h2 id="tool-buy-h">Get the clean file</h2>
+        <p class="tpl-buy-what" id="tool-buy-what"></p>
+        <label for="tool-name">Your name</label><input id="tool-name" autocomplete="name" required maxlength="120">
+        <label for="tool-wa">WhatsApp number <small>(optional)</small></label><input id="tool-wa" inputmode="tel" autocomplete="tel" maxlength="20">
+        <label for="tool-email">Email (your download link goes here)</label><input id="tool-email" type="email" autocomplete="email" required maxlength="200">
+        <p class="tpl-err" id="tool-err" role="alert"></p>
+        <div class="tpl-buy-row"><button class="btn btn--gold" type="submit" id="tool-go">Continue to payment</button><button class="btn btn--outline" type="button" id="tool-cancel">Cancel</button></div>
+        <p class="tool-hint">After payment you download it straight away, and the link comes to your email too.</p>
+      </form>
+    </dialog>
+  </main>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo logo--light" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+      <nav aria-label="Footer">
+        <div class="footer-cols">
+          <div><h4>Services</h4><ul class="footer-links">
+            <li><a href="/websites">Websites</a></li>
+            <li><a href="/design">Flyers &amp; graphics</a></li>
+            <li><a href="/design-samples">Design samples</a></li>
+            <li><a href="/templates">Template shop</a></li>
+            <li><a href="/tools">Free CV &amp; QR tools</a></li>
+            <li><a href="/services">Quick services</a></li>
+            <li><a href="/agents">Earn as an agent</a></li>
+          </ul></div>
+          <div><h4>Website templates</h4><ul class="footer-links">
+            <li><a href="/school-websites-nigeria">School websites</a></li>
+            <li><a href="/real-estate-websites-nigeria">Real estate websites</a></li>
+            <li><a href="/ecommerce-online-store-nigeria">Online stores</a></li>
+            <li><a href="/clinic-hospital-websites-nigeria">Clinic &amp; pharmacy websites</a></li>
+            <li><a href="/hotel-websites-nigeria">Hotel &amp; short-let websites</a></li>
+            <li><a href="/filling-station-websites-nigeria">Filling station &amp; gas plant websites</a></li>
+            <li><a href="/demo">Live demo websites</a></li>
+          </ul></div>
+          <div><h4>Company &amp; legal</h4><ul class="footer-links">
+            <li><a href="https://zappipay.com.ng" target="_blank" rel="noopener">ZAPPI PAY<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+            <li><a href="/#about">About us</a></li>
+            <li><a href="/#compliance">Compliance</a></li>
+            <li><a href="/#contact">Contact</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms</a></li>
+          </ul></div>
+        </div>
+      </nav>
+      <p class="footer-legal">© 2026 SIRRADDO GLOBAL LIMITED · RC 9939920 · TIN 2623092457685 · SCUML SC 311502618</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -13,8 +13,8 @@ import { projectPaid } from "./docs.mjs";
 
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, n);
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
-export const TEMPLATE_CATS = ["Flyers", "Social posts", "WhatsApp status", "Business cards", "Menus & price lists", "Invitations", "Church & mosque", "Sales & offers", "Other"];
-export const DEFAULT_DL = { days: 7, max_downloads: 20 };
+export const TEMPLATE_CATS = ["Flyers", "Social posts", "WhatsApp status", "Business cards", "CV templates", "Menus & price lists", "Invitations", "Church & mosque", "Sales & offers", "Other"];
+export const DEFAULT_DL = { days: 7, max_downloads: 20, cv_price: 1500, qr_price: 1000, tools_on: true };
 
 let ready = false;
 async function schema() {
@@ -33,11 +33,16 @@ export async function dlSettings() {
   let s = {};
   try { s = JSON.parse((await getMeta(["downloads"])).downloads || "{}"); } catch { s = {}; }
   const n = (v, d, lo, hi) => { const x = Math.round(Number(v)); return Number.isFinite(x) && x >= lo && x <= hi ? x : d; };
-  return { days: n(s.days, DEFAULT_DL.days, 1, 90), max_downloads: n(s.max_downloads, DEFAULT_DL.max_downloads, 1, 200) };
+  return { days: n(s.days, DEFAULT_DL.days, 1, 90), max_downloads: n(s.max_downloads, DEFAULT_DL.max_downloads, 1, 200),
+    cv_price: n(s.cv_price, DEFAULT_DL.cv_price, 100, 1000000), qr_price: n(s.qr_price, DEFAULT_DL.qr_price, 100, 1000000), tools_on: s.tools_on !== false };
 }
 export async function saveDlSettings(s = {}) {
   const n = (v, lo, hi, name) => { const x = Math.round(Number(v)); if (!Number.isFinite(x) || x < lo || x > hi) throw bad(`${name}: ${lo} to ${hi}.`); return x; };
-  const out = { days: n(s.days, 1, 90, "Link lasts (days)"), max_downloads: n(s.max_downloads, 1, 200, "Downloads per link") };
+  const cur = await dlSettings();
+  const out = { days: n(s.days ?? cur.days, 1, 90, "Link lasts (days)"), max_downloads: n(s.max_downloads ?? cur.max_downloads, 1, 200, "Downloads per link"),
+    cv_price: n(String(s.cv_price ?? cur.cv_price).replace(/[^\d]/g, ""), 100, 1000000, "Free CV maker: clean download price"),
+    qr_price: n(String(s.qr_price ?? cur.qr_price).replace(/[^\d]/g, ""), 100, 1000000, "QR poster maker: clean download price"),
+    tools_on: s.tools_on === undefined ? cur.tools_on : s.tools_on !== false };
   await setMeta("downloads", JSON.stringify(out));
   return out;
 }
@@ -147,7 +152,15 @@ export async function afterPaid(id) {
   const r = await getRequest(id);
   const dl = r?.desk?.download;
   if (!dl || dl.token || !paidInFull(r)) return r;
-  return issueLink(r, { by: "Automatic (paid)" });
+  if (dl.kind !== "template" && !dl.file_key) {
+    try { await makeToolFiles(r); }
+    catch (e) {
+      console.error("download files failed", r.id, e);
+      try { const { recordFailure } = await import("./alerts.mjs"); await recordFailure("download", `${r.name} paid for ${dl.title} (${reference(r.id)}) but the file couldn't be made: ${e.message}. Open the order and tap Send link again.`); } catch { /* ignore */ }
+      return r;
+    }
+  }
+  return issueLink(await getRequest(id), { by: "Automatic (paid)" });
 }
 async function issueLink(r, { by, email = true } = {}) {
   const s = await dlSettings();
@@ -178,7 +191,8 @@ export async function resendLink(id, { by = "Owner", email = true } = {}) {
   const r = await getRequest(id);
   if (!r?.desk?.download) throw bad("This order has no download.", 404);
   if (!paidInFull(r)) throw bad("Not fully paid yet: the download stays locked until it is.", 409);
-  const row = await issueLink(r, { by, email });
+  if (r.desk.download.kind !== "template" && !r.desk.download.file_key) await makeToolFiles(r);
+  const row = await issueLink(await getRequest(id), { by, email });
   return { link: downloadLink(row), expires: row.desk.download.expires, emailed: Boolean(email && customerEmail(row) && customerEmailConfigured()) };
 }
 
@@ -199,7 +213,8 @@ export async function downloadInfo(t) {
   let edit = false, link = "";
   if (dl.kind === "template") { await schema(); const [tp] = await q(`SELECT edit_key, edit_link FROM shop_templates WHERE id = $1`, [Number(dl.ref)]); edit = Boolean(tp?.edit_key); link = tp?.edit_link || ""; }
   else edit = Boolean(dl.edit_key);
-  return { state: "ok", ref: reference(r.id), title: dl.title, expires: dl.expires, left: Math.max(0, s.max_downloads - (dl.count || 0)), edit, editLink: link, name: String(r.name || "").split(" ")[0] };
+  return { state: "ok", ref: reference(r.id), title: dl.title, expires: dl.expires, left: Math.max(0, s.max_downloads - (dl.count || 0)), edit, editLink: link, name: String(r.name || "").split(" ")[0],
+    fileLabel: dl.file_label || "Download the design", editLabel: dl.edit_label || "Download the editable copy" };
 }
 /** The file: { data, type, name } or an error with status. which: "file" | "edit". Counts each download. */
 export async function downloadFile(t, which = "file") {
@@ -224,3 +239,93 @@ export async function downloadFile(t, which = "file") {
   await q(`UPDATE customer_requests SET desk = jsonb_set(desk, '{download,count}', to_jsonb($2::int)) WHERE id = $1`, [r.id, (dl.count || 0) + 1]);
   return { data: f.data, type: type || f.type || "application/octet-stream", name: name || "download" };
 }
+
+// ---------- Free tools, paid download (/tools: CV maker, QR poster) ----------
+// The customer sees a PREVIEW-marked result for free. "Get the clean file" makes an order at the price you set.
+// CV: the clean PDF and Word file are made HERE on the server, only after payment, from the CV they typed.
+// QR poster: their browser draws it (the QR code and their colours) and sends it with the order; it is kept
+// private and only released, with a print PDF made here, after payment.
+let toolsCtx = null;
+async function cvEngine() {
+  if (toolsCtx) return toolsCtx;
+  const vm = await import("node:vm"), { readFileSync } = await import("node:fs"), { join, dirname } = await import("node:path"), { fileURLToPath } = await import("node:url");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "assets");
+  const ctx = { console, setTimeout, clearTimeout, TextEncoder, TextDecoder, atob, btoa, Uint8Array, ArrayBuffer, Blob, URL, navigator: { userAgent: "node" },
+    document: { createElement: () => ({ getContext: () => null, style: {} }), createTextNode: () => ({}) } };
+  ctx.window = ctx; ctx.self = ctx; ctx.globalThis = ctx;
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(root, "vendor", "jspdf.umd.min.js"), "utf8"), ctx);
+  vm.runInContext(readFileSync(join(root, "cvmaker.js"), "utf8"), ctx);
+  return (toolsCtx = ctx);
+}
+export async function cvFiles(cv, layout = "classic") {
+  const ctx = await cvEngine();
+  const pdf = Buffer.from(ctx.SirCV._toPdf(cv, layout, ["cv"], false).output("arraybuffer"));
+  const docx = Buffer.from(await ctx.SirCV._toDocx(cv, layout, "cv").arrayBuffer());
+  return { pdf, docx };
+}
+async function pngPdf(png, mm) {
+  const ctx = await cvEngine();
+  const doc = new ctx.jspdf.jsPDF({ unit: "mm", format: mm });
+  doc.addImage(new Uint8Array(png), "PNG", 0, 0, mm[0], mm[1]);
+  return Buffer.from(doc.output("arraybuffer"));
+}
+const QR_SIZES = { a5: { w: 1748, h: 2480, mm: [148, 210], label: "A5" }, a4: { w: 2480, h: 3508, mm: [210, 297], label: "A4" }, status: { w: 1080, h: 1920, mm: null, label: "WhatsApp status" } };
+const pngSize = (b) => (b.length > 24 && b.readUInt32BE(0) === 0x89504e47 ? { w: b.readUInt32BE(16), h: b.readUInt32BE(20) } : null);
+
+async function makeToolFiles(r) {
+  const dl = r.desk.download, slug = String(r.name || "file").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "file";
+  let patch;
+  if (dl.kind === "cv") {
+    const { pdf, docx } = await cvFiles(dl.data.cv, dl.data.layout);
+    patch = { file_key: await putPrivateFile(`tools/cv-${r.id}.pdf`, pdf, "application/pdf"), file_type: "application/pdf", file_name: `${slug}-cv.pdf`, file_label: "Download my CV (PDF)",
+      edit_key: await putPrivateFile(`tools/cv-${r.id}.docx`, docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+      edit_type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", edit_name: `${slug}-cv.docx`, edit_label: "Word file (to edit)" };
+  } else if (dl.kind === "qr") {
+    const f = await getPrivateFile(dl.pending_key);
+    if (!f) throw bad("The poster file is missing.", 500);
+    const S = QR_SIZES[dl.data.size] || QR_SIZES.a5;
+    patch = { file_key: dl.pending_key, file_type: "image/png", file_name: `${slug}-qr-poster.png`, file_label: "Download the poster (PNG)" };
+    if (S.mm) Object.assign(patch, { edit_key: await putPrivateFile(`tools/qr-${r.id}.pdf`, await pngPdf(f.data, S.mm), "application/pdf"), edit_type: "application/pdf", edit_name: `${slug}-qr-poster.pdf`, edit_label: "PDF (to print)" });
+  } else return;
+  await q(`UPDATE customer_requests SET desk = jsonb_set(desk, '{download}', (desk->'download') || $2::jsonb) WHERE id = $1`, [r.id, JSON.stringify(patch)]);
+}
+
+/** A free-tool customer wants the clean file: an order at your price. tool: "cv" | "qr". Returns { ref, pay }. */
+export async function buyTool({ tool, name, contact, email, cv, layout, poster } = {}) {
+  const s = await dlSettings();
+  if (!s.tools_on) throw bad("Clean downloads are paused right now. Please message us on WhatsApp.", 503);
+  name = clip(name, 120); contact = clip(contact, 120); email = clip(email, 200).toLowerCase();
+  if (name.length < 2) throw bad("Please enter your name.");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw bad("Please enter your email: your download link goes there.");
+  let interest, price, title, data, pendingKey = null;
+  if (tool === "cv") {
+    const { cleanCv } = await import("./cv.mjs");
+    const c = cleanCv(cv || {});
+    if (c.name.length < 2) throw bad("Put your full name on the CV.");
+    if (!c.summary && !c.experience.length && !c.education.length) throw bad("Add a few details (about you, work or education) first.");
+    delete c.letter; delete c.questions;
+    layout = layout === "modern" ? "modern" : "classic";
+    interest = "CV download"; price = s.cv_price; title = `CV (${layout === "modern" ? "Modern" : "Classic"} layout)`; data = { cv: c, layout };
+  } else if (tool === "qr") {
+    const p = poster || {}, size = QR_SIZES[p.size] ? p.size : "a5", S = QR_SIZES[size];
+    const m = String(p.png || "").match(/^data:image\/png;base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) throw bad("Please make the poster again.");
+    const png = Buffer.from(m[1], "base64"), dim = pngSize(png);
+    if (!dim || dim.w !== S.w || dim.h !== S.h || png.length > 12 * 1048576) throw bad("Please make the poster again.");
+    const design = clip(p.design, 20) || "Poster";
+    pendingKey = await putPrivateFile(`tools/qr-${size}.png`, png, "image/png");
+    interest = "QR poster download"; price = s.qr_price; title = `QR poster (${design}, ${S.label})`;
+    data = { size, design, business: clip(p.business, 80), link: clip(p.link, 300) };
+  } else throw bad("Unknown tool.");
+  const details = `FREE TOOL DOWNLOAD: ${title}\nPrice: ₦${price.toLocaleString("en-NG")}\nMade by the customer on /tools. The clean file is released by a private download link once paid.`;
+  const saved = await saveRequest({ sessionId: `tool-${tool}-${(contact || email).toLowerCase().replace(/[^\da-z@.]/g, "")}-${randomBytes(4).toString("hex")}`,
+    source: "tools", name, contact, email, interest, details, page: "/tools", transcript: [] });
+  if (!saved) throw bad("Couldn't save right now. Please message us on WhatsApp.", 503);
+  await q(`UPDATE customer_requests SET desk = desk || $2::jsonb WHERE id = $1`, [saved.id, JSON.stringify({
+    download: { kind: tool, title, data, ...(pendingKey ? { pending_key: pendingKey } : {}) }, lines: [{ label: title, amount: price }] })]);
+  await updateRequest(saved.id, { quote_amount: price, deposit_pct: 100 });
+  const row = await ensureDocToken(saved.id);
+  return { ref: reference(saved.id), pay: `/pay?t=${row.doc_token}`, id: saved.id };
+}
+export async function toolPrices() { const s = await dlSettings(); return { cv: s.cv_price, qr: s.qr_price, on: s.tools_on }; }

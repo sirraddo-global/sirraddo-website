@@ -610,6 +610,21 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
       }
+      // 📝 Order agreement (scope): accepted before the first payment (pay page) or by link (bank transfer).
+      if (r.quote_amount && ['Design template', 'CV download', 'QR poster download'].indexOf(r.interest) < 0) {
+        var sc = (r.desk || {}).scope;
+        var scBox = el('p', { class: 'admin-meta' }, ['📝 ' + (sc ? 'Agreement accepted ' + when(sc.accepted_at) + (sc.via === 'pay' ? ' on the payment page' : ' by link') + ' (₦' + Number(sc.total || 0).toLocaleString('en-NG') + ')' + (sc.payment ? ' · first payment ' + sc.payment : '') : 'Order agreement not accepted yet') + ' ',
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: sc ? 'Check / resend' : 'Send agreement (WhatsApp)', onclick: function (e) {
+            var b = e.currentTarget; b.disabled = true;
+            api('POST', { action: 'scope_status', id: r.id }).then(function (j) {
+              b.disabled = false;
+              if (j.accepted) { flash('Accepted and up to date'); window.open(j.link, '_blank', 'noopener'); return; }
+              var n = waNumber(r.contact);
+              window.open('https://wa.me/' + (n || '') + '?text=' + encodeURIComponent('Hello ' + String(r.name).split(' ')[0] + ', here is your order agreement (what is included, changes, delivery and price). Please read it and tap Accept before we start' + (j.changed ? ' (it was updated)' : '') + ':\n' + j.link), '_blank', 'noopener');
+            }).catch(function (er) { b.disabled = false; fail(er); });
+          } })]);
+        box.appendChild(scBox);
+      }
       // 🔏 What they agreed to on the form: the privacy notice version and the separate marketing opt-in.
       var cs = r.desk && r.desk.consent;
       box.appendChild(el('p', { class: 'admin-meta' }, ['🔏 ' + (cs ? 'Saw privacy notice v' + cs.notice_v + ' (' + cs.form + ', ' + when(cs.at) + ') · marketing: ' + (cs.marketing ? '✅ yes' : 'no') : 'No consent record (order from before 9 Dec 2026, or added by hand)') + ' ',
@@ -4348,6 +4363,7 @@
     box.appendChild(storeOwnerBlock(r));
     box.appendChild(storeStaffBlock(r));
     if (isOwner()) box.appendChild(dpaBlock(r));
+    if (isOwner()) box.appendChild(storeRefundBlock(r));
     box.appendChild(storeOptionsBlock(r));
     return box;
   }
@@ -4410,6 +4426,19 @@
 
   // Staff & sales records (staff logins, positions, sales per person) and the Branches add-on: only you switch them,
   // and only you set how many branches a store may have. Turning Branches off keeps everything.
+  // The store's own "Refunds and returns" page (filled from the template in Settings → Policies & notices).
+  function storeRefundBlock(r) {
+    var S = (r.desk || {}).store_refund || {};
+    var on = el('input', { type: 'checkbox' }); on.checked = !!S.on;
+    var rd = el('input', { value: S.return_days || 7, inputmode: 'numeric' }), fd = el('input', { value: S.refund_days || 7, inputmode: 'numeric' }), nr = el('input', { value: S.no_return_items || 'Food, cosmetics and underwear once opened, for hygiene reasons' });
+    var pv = el('textarea', { rows: '8', readonly: 'readonly', class: 'pol-text' }); pv.value = S.text || '';
+    return el('div', { class: 'admin-sub' }, [el('h4', { text: '↩️ Refunds and returns page' }),
+      el('p', { class: 'admin-hint', text: 'Adds a "Refunds and returns" page to their store (link in the footer), from the template in Settings → Policies & notices, filled with their name, phone and email. Agree the details with the store owner; it is their policy. Then Update live site.' }),
+      el('label', { class: 'admin-check' }, [on, ' Show the page on their store']),
+      el('div', { class: 'admin-grid' }, [field('Days to report a problem / return', rd), field('Working days to pay a refund', fd), field('Items that can\u2019t be returned', nr)]),
+      S.text ? pv : null,
+      el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'store_refund_save', id: r.id, on: on.checked, return_days: rd.value, refund_days: fd.value, no_return_items: nr.value }).then(function (j) { pv.value = j.text; flash(j.on ? 'Saved: tap Update live site to publish it' : 'Saved (page off)'); return load(); }).catch(fail); } })]);
+  }
   // 🛡 The data processing agreement the store owner accepts (their buyers' data, our role as processor).
   function dpaBlock(r) {
     var dpa = (r.desk || {}).dpa || {};

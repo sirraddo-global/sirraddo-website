@@ -237,3 +237,25 @@ export async function consentLog({ requestId, limit = 200 } = {}) {
 export async function setMarketing(requestId, on, by = "Owner") {
   await recordConsent({ form: `admin (${String(by).slice(0, 30)})`, requestId, consent: { marketing: Boolean(on) } });
 }
+
+/** A store customer's own refund and returns page: the template filled with their details and choices. */
+export async function saveStoreRefund(id, input = {}) {
+  const { getRequest } = await import("./store.mjs");
+  const r = await getRequest(Number(id));
+  if (!r) throw bad("Not found", 404);
+  const n = (v, d, lo, hi, name) => { if (v === undefined || v === "") return d; const x = Math.round(Number(v)); if (!Number.isFinite(x) || x < lo || x > hi) throw bad(`${name}: ${lo} to ${hi}.`); return x; };
+  const cur = r.desk?.store_refund || {};
+  const opts = { on: input.on === undefined ? Boolean(cur.on) : input.on === true,
+    return_days: n(input.return_days ?? cur.return_days, 7, 1, 90, "Days to report a problem / return"),
+    refund_days: n(input.refund_days ?? cur.refund_days, 7, 1, 30, "Working days to pay a refund"),
+    no_return_items: String(input.no_return_items ?? cur.no_return_items ?? "Food, cosmetics and underwear once opened, for hygiene reasons").replace(/[<>]/g, "").trim().slice(0, 300) || "None" };
+  const b = r.brief || {};
+  const d = await getDoc("store_refund");
+  const fill = { store_name: r.business || b.business_name || r.name, store_phone: b.whatsapp || b.phone || r.contact || "", store_email: b.email || r.email || "",
+    store_address: String(b.address || "").split("\n")[0] || "", return_days: opts.return_days, refund_days: opts.refund_days, no_return_items: opts.no_return_items,
+    date: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" }) };
+  const text = d.body.replace(/\{(\w+)\}/g, (m, k) => (k in fill ? String(fill[k]) : m)).replace(/WhatsApp\s+or by email\s*\./, "WhatsApp.");
+  const saved = { ...opts, text, version: d.version, saved_at: new Date().toISOString() };
+  await q(`UPDATE customer_requests SET desk = desk || $2::jsonb WHERE id = $1`, [r.id, JSON.stringify({ store_refund: saved })]);
+  return saved;
+}

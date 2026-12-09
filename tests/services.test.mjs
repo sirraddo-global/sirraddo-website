@@ -54,7 +54,7 @@ test("switches: hidden services can't be ordered; switched on, a yearly one adds
   assert.doesNotMatch(r.details, /Size/);
 
   const t = new URL("http://x" + res.json.pay).searchParams.get("t");
-  const start = await h.call("POST", "/api/pay", { t, email: "bola@example.com", for: "deposit" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "bola@example.com", for: "deposit" });
   assert.equal(start.status, 200, start.text);
   const [body, headers] = signed({ event: "charge.success", data: { reference: new URL(start.json.url).searchParams.get("ref") } });
   assert.equal((await h.call("POST", "/api/paystack-webhook", body, headers)).status, 200);
@@ -96,7 +96,7 @@ test("extras add to the price; seasonal packs only in season; paid order gets a 
   assert.equal(page.status, 200); assert.match(page.text, /Order received/); assert.match(page.text, /Pay ₦8,000 now/);
 
   const t = new URL("http://x" + res.json.pay).searchParams.get("t");
-  const start = await h.call("POST", "/api/pay", { t, email: "ife@example.com", for: "deposit" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "ife@example.com", for: "deposit" });
   const [body, headers] = signed({ event: "charge.success", data: { reference: new URL(start.json.url).searchParams.get("ref") } });
   await h.call("POST", "/api/paystack-webhook", body, headers);
   r = await h.row(id);

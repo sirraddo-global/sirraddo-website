@@ -5,7 +5,7 @@ import { isQuick } from "./graphics.mjs";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import {
   getRequest, addPaymentOnce, ensureBriefToken, ensureDocToken, updateRequest, getSettings, customerEmail,
-  customerEmailConfigured, sendCustomerEmail, sendEmail, emailConfigured, reference, esc,
+  customerEmailConfigured, sendCustomerEmail, sendEmail, emailConfigured, reference, esc, q,
 } from "./store.mjs";
 import { applyRules, emailBriefLink, todayLagos, addYear, daysBetween, SITE } from "./automation.mjs";
 import { serviceDue, dueServices, findService, advanceService } from "./services.mjs";
@@ -140,6 +140,8 @@ export async function recordPayment(tx) {
     row = (await ensureBriefToken(id)) || row;
     await emailBriefLink(row);
   }
+  // The first payment follows the accepted order agreement: note which payment it was.
+  if (row.desk?.scope && !row.desk.scope.payment) await q(`UPDATE customer_requests SET desk = jsonb_set(desk, '{scope,payment}', to_jsonb($2::text)) WHERE id = $1`, [id, String(tx.reference)]).catch(() => {});
   if (row.desk?.package) row = (await (await import("./bulk.mjs")).afterPaid(id).catch((e) => { console.error("package jobs failed", e); return null; })) || row;
   if (row.desk?.print) row = (await (await import("./printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
   // Template shop / paid downloads: fully paid → the private download link (emailed, and on the thank-you page).

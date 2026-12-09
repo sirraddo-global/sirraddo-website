@@ -143,3 +143,54 @@ test("breach log with 72-hour reminder, compliance checklist (blank until filled
   const sys = await A.assistantSystem(id, { role: "owner" });
   assert.ok(!sys.includes("08000000990")); assert.match(sys, /0800\*\*\*\*990/);
 });
+
+test("order agreement: shown on the pay page, required before the first payment, saved with time and IP, linked to the payment; link for transfers; changes need a new acceptance", async () => {
+  const o = await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas sale this weekend", name: "Grace Obi", contact: "08000000555", email: "grace@example.com" }, J);
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  let r = await h.row(id);
+  const pg = await h.call("GET", `/pay?t=${r.doc_token}`);
+  assert.match(pg.text, /Your order agreement/); assert.match(pg.text, /What&#39;s included|What's included/); assert.match(pg.text, /rounds of changes/); assert.match(pg.text, /id="ag"/);
+  const no = await h.call("POST", "/api/pay", { t: r.doc_token, email: "grace@example.com" }, J);
+  assert.equal(no.status, 400); assert.match(no.json.error, /order agreement/);
+  const yes = await h.call("POST", "/api/pay", { t: r.doc_token, email: "grace@example.com", agree: true }, { ...J, "x-forwarded-for": "102.89.1.2" });
+  assert.equal(yes.status, 200, yes.text);
+  r = await h.row(id);
+  assert.equal(r.desk.scope.via, "pay"); assert.equal(r.desk.scope.ip, "102.89.1.2"); assert.match(r.desk.scope.text, /Total: ₦5,000/);
+  assert.ok(r.desk.history.some((x) => /Accepted the order agreement/.test(x.text)));
+  // Paid on Paystack: the first payment is linked to the agreement.
+  const ref = yes.json.url.split("ref=")[1];
+  await h.call("GET", `/pay?t=${r.doc_token}&reference=${ref}`);
+  assert.equal((await h.row(id)).desk.scope.payment, ref);
+  // Not shown again once accepted.
+  // Bank transfer customer: private link; a price change needs a new acceptance.
+  const o2 = await h.call("POST", "/api/order", { service: "Flyer design", words: "New year sale this weekend", name: "Bayo", contact: "08000000556" }, J);
+  const id2 = Number(o2.json.ref.replace(/\D/g, ""));
+  const st = (await h.action({ action: "scope_status", id: id2 })).json;
+  assert.equal(st.needed, true); assert.equal(st.accepted, false);
+  const path = st.link.replace(/^https?:\/\/[^/]+/, "");
+  assert.match((await h.call("GET", path)).text, /I&#39;ve read this|I've read this/);
+  assert.equal((await h.call("POST", "/agree", { t: path.split("t=")[1], agree: false }, J)).status, 400);
+  assert.equal((await h.call("POST", "/agree", { t: path.split("t=")[1], agree: true }, J)).status, 200);
+  assert.equal((await h.action({ action: "scope_status", id: id2 })).json.accepted, true);
+  await h.admin("PATCH", "/api/requests", { id: id2, quote_amount: 9000 });
+  await h.sql(`UPDATE customer_requests SET desk = desk - 'lines' WHERE id = $1`, [id2]);
+  const st2 = (await h.action({ action: "scope_status", id: id2 })).json;
+  assert.equal(st2.accepted, false); assert.equal(st2.changed, true);
+});
+
+test("store refund page: template filled with the store's details, shown in its footer and as its own page", async () => {
+  const id = (await h.action({ action: "create", name: "Ada Obi", contact: "08000000123", interest: "Online Store", business: "Ada Shoes" })).json.id;
+  assert.match((await h.action({ action: "store_refund_save", id, on: true, return_days: 200 })).json.error, /1 to 90/);
+  const s = await h.action({ action: "store_refund_save", id, on: true, return_days: 14, refund_days: 5, no_return_items: "Worn shoes" });
+  assert.equal(s.status, 200, s.text);
+  assert.match(s.json.text, /Ada Shoes/); assert.match(s.json.text, /14 days/); assert.match(s.json.text, /Worn shoes/); assert.ok(!/\{store_name\}/.test(s.json.text));
+  const { buildSiteModel, exportFiles } = await import("../api/_lib/sitegen.mjs");
+  const brief = { business_name: "Ada Shoes", phone: "08000000123", whatsapp: "08000000123", products: [{ name: "Sandals", price: "4500" }] };
+  const site = buildSiteModel({ ...(await h.row(id)), brief, draft_md: "# Website text\n## Page: Home\n### Hero\nAda Shoes\nShoes in Ibadan." });
+  const files = exportFiles(site).pages;
+  const page = files.find((x) => x.name === "refund-policy.html");
+  assert.ok(page, "the page is published"); assert.match(page.html, /Refunds and returns at Ada Shoes/);
+  assert.match(files.find((x) => x.name === "index.html").html, /href="refund-policy.html">Refunds and returns</);
+  await h.action({ action: "store_refund_save", id, on: false });
+  assert.ok(!exportFiles(buildSiteModel({ ...(await h.row(id)), brief, draft_md: "# Website text\n## Page: Home\n### Hero\nAda Shoes\nShoes." })).pages.some((x) => x.name === "refund-policy.html"));
+});

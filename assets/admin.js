@@ -1329,9 +1329,56 @@
     api('POST', { action: 'print_get' }).then(function (j) { draw(j.print); }).catch(fail);
     return card;
   }
+  // Packages → 📦 Bulk packages: lines from your quick services (with add-ons), price, deposit, validity, on/off.
+  function bulkCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '📦 Bulk packages' }),
+      el('p', { class: 'admin-hint', text: 'For schools, churches, events and shops with branches. Customers order on sirraddo.com.ng/bulk or ask for a quote. The page shows what the lines cost separately (from your live prices), so the saving is real. When the deposit is paid, each line becomes a linked job on the Orders board with "+1 done".' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw(d) {
+      out.textContent = '';
+      var list = d.packages.map(function (p) { return { id: p.id, name: p.name, audience: p.audience, note: p.note, price: p.price, deposit_pct: p.deposit_pct, valid_days: p.valid_days, on: p.on, show_saving: p.show_saving, items: p.items.map(function (i) { return { key: i.key, qty: i.qty, label: i.label, addons: (i.addons || []).slice() }; }), _v: p.view, _o: p.orders, _r: p.revenue }; });
+      var box = el('div'); out.appendChild(box);
+      function svcSel(v) { return select(d.services.map(function (x) { return [x.key, x.name]; }), v); }
+      function drawList() {
+        box.textContent = '';
+        list.forEach(function (p, pi) {
+          var nm = el('input', { value: p.name, maxlength: '80' }), pr = el('input', { value: p.price || '', inputmode: 'numeric' }), dep = el('input', { value: p.deposit_pct || 100, inputmode: 'numeric' }), val = el('input', { value: p.valid_days || 90, inputmode: 'numeric' });
+          var au = select(d.audiences.map(function (a) { return [a, a]; }), p.audience || 'Anyone'), nt = el('input', { value: p.note || '', maxlength: '300', placeholder: 'Optional: who it suits, what is included' }), on = el('input', { type: 'checkbox' }); on.checked = p.on !== false;
+          nm.oninput = function () { p.name = nm.value; }; pr.oninput = function () { p.price = pr.value; }; dep.oninput = function () { p.deposit_pct = dep.value; }; val.oninput = function () { p.valid_days = val.value; }; au.onchange = function () { p.audience = au.value; }; nt.oninput = function () { p.note = nt.value; }; on.onchange = function () { p.on = on.checked; };
+          var lines = el('div', { class: 'print-rows' });
+          p.items.forEach(function (it, ii) {
+            var sv = svcSel(it.key), qn = el('input', { value: it.qty, inputmode: 'numeric', 'aria-label': 'How many' }), lb = el('input', { value: it.label || '', placeholder: 'e.g. flyers', 'aria-label': 'Short name' });
+            sv.onchange = function () { it.key = sv.value; it.addons = []; drawList(); }; qn.oninput = function () { it.qty = qn.value; }; lb.oninput = function () { it.label = lb.value; };
+            var svc = d.services.filter(function (x) { return x.key === it.key; })[0] || { addons: [] };
+            var adds = el('div', { class: 'admin-actions' }, svc.addons.map(function (a) { var c = el('input', { type: 'checkbox' }); c.checked = it.addons.indexOf(a.id) >= 0; c.onchange = function () { it.addons = c.checked ? it.addons.concat([a.id]) : it.addons.filter(function (x) { return x !== a.id; }); }; return el('label', { class: 'admin-check' }, [c, ' ' + a.label]); }));
+            lines.appendChild(el('div', { class: 'print-row' }, [el('label', null, ['Service', sv]), el('label', null, ['How many', qn]), el('label', null, ['Short name', lb]),
+              el('button', { class: 'admin-btn', type: 'button', text: '✕', 'aria-label': 'Remove line', onclick: function () { p.items.splice(ii, 1); drawList(); } }), svc.addons.length ? adds : null]));
+          });
+          box.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: (p.name || 'New package') + (p.price ? ' · ' + naira(p.price) : '') + (p._o ? ' · ' + p._o + ' ordered (' + naira(p._r) + ' taken)' : '') + (p.on === false ? ' · off' : '') }),
+            el('div', { class: 'admin-grid' }, [field('Name', nm), field('For', au), field('Package price (₦)', pr), field('Deposit to start (%)', dep), field('Valid for (days after payment)', val), field('Note', nt)]),
+            p._v ? el('p', { class: 'admin-meta', text: 'Separately (each line counted as that many orders of the service, at today’s prices): ' + naira(p._v.worth) + ' · saving ' + naira(p._v.saving) }) : null,
+            (function () { var c = el('input', { type: 'checkbox' }); c.checked = p.show_saving === true; c.onchange = function () { p.show_saving = c.checked; }; return el('label', { class: 'admin-check' }, [c, ' Show "separately ₦… · you save ₦…" on the website (only if it is a fair comparison: some services, like social media designs, are sets)']); })(),
+            el('b', { text: 'What’s in it' }), lines,
+            el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '＋ Line', onclick: function () { p.items.push({ key: d.services[0].key, qty: 10, label: '', addons: [] }); drawList(); } }),
+              el('label', { class: 'admin-check' }, [on, ' On the website']),
+              el('button', { class: 'admin-btn', type: 'button', text: 'Remove package', onclick: function () { if (window.confirm('Remove ' + p.name + '? Orders already made keep working.')) { list.splice(pi, 1); drawList(); } } })])]));
+        });
+        box.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ New package', onclick: function () { list.push({ name: '', audience: 'Schools', price: '', deposit_pct: 50, valid_days: 90, on: true, items: [{ key: d.services[0].key, qty: 10, label: '', addons: [] }] }); drawList(); } }));
+      }
+      drawList();
+      out.appendChild(el('button', { class: 'btn btn--navy', type: 'button', text: 'Save packages', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true;
+        api('POST', { action: 'bulk_save', packages: list.map(function (p) { return { id: p.id, name: p.name, audience: p.audience, note: p.note, price: p.price, deposit_pct: p.deposit_pct, valid_days: p.valid_days, on: p.on, show_saving: p.show_saving, items: p.items }; }) })
+          .then(function (j) { flash('Packages saved'); draw(j); }).catch(fail).then(function () { b.disabled = false; });
+      } }));
+    }
+    api('POST', { action: 'bulk_get' }).then(draw).catch(fail);
+    return card;
+  }
   function pkgQuick(view) {
     if (isOwner()) view.appendChild(catalogCard());
     if (isOwner()) view.appendChild(printCard());
+    if (isOwner()) view.appendChild(bulkCard());
     var list = state.quick || [];
     var vis = quickVisible();
     view.appendChild(el('div', { class: 'admin-card' }, [
@@ -3284,6 +3331,20 @@
   // ---------- Orders board (design and other quick orders): New → Waiting for customer → In progress → For approval → Delivered ----------
   var BOARD = [['new', 'New'], ['waiting', 'Waiting for customer'], ['progress', 'In progress'], ['approval', 'For approval'], ['printing', 'Printing'], ['ready', 'Ready for delivery or pickup'], ['delivered', 'Delivered']];
   function isPrintRow(r) { return Boolean(r.desk && r.desk.print); }
+  // 📦 "+1 done" on a package's linked job. The last piece of a package needs it paid in full (or the owner's recorded reason).
+  function pkgDone(r, delta, btn, extra) {
+    if (btn) btn.disabled = true;
+    api('POST', Object.assign({ action: 'bulk_done', id: r.id, delta: delta }, extra || {})).then(function (j) { replaceRequest(j.child); if (j.parent) replaceRequest(j.parent); flash(j.child.desk.pkg_line.done + ' of ' + j.child.desk.pkg_line.qty + ' done'); render(); })
+      .catch(function (e) {
+        if (btn) btn.disabled = false;
+        if (/Not paid yet/.test(e.message) && isOwner() && !extra) {
+          var why = window.prompt(e.message + '\n\nThis finishes the whole package. To finish it anyway, write the reason (it is recorded):');
+          if (why) return pkgDone(r, delta, btn, { override_unpaid: true, override_reason: why });
+          return;
+        }
+        fail(e);
+      });
+  }
   function flowOf(r) { var f = isPrintRow(r) ? ['new', 'waiting', 'printing', 'ready', 'delivered'] : ['new', 'waiting', 'progress', 'approval', 'delivered']; return BOARD.filter(function (b) { return f.indexOf(b[0]) >= 0; }); }
   function printBox(r) {
     var p = r.desk.print;
@@ -3443,10 +3504,13 @@
   function boardCard(r) {
     var FL = flowOf(r), col = boardCol(r), cd = countdown(r), i = FL.map(function (b) { return b[0]; }).indexOf(col), next = FL[i + 1];
     if (isPrintRow(r) && next && next[0] === 'waiting') next = FL[i + 2];
+    if (((r.desk || {}).pkg_line && next && next[0] === 'delivered') || (r.desk || {}).package) next = null;
     var unpaid = isUnpaid(r);
     var card = el('div', { class: 'admin-card board-card' + (cd && cd.late ? ' is-late' : '') }, [
       el('div', { class: 'board-top' }, [el('b', { text: r.name }), (r.desk || {}).rush ? badge('⚡ Rush', 'is-due') : null, unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
       el('p', { class: 'admin-meta', text: r.interest + ' · SGL-' + String(r.id).padStart(4, '0') + (r.business ? ' · ' + r.business : '') }),
+      (r.desk || {}).pkg_line ? el('p', { class: 'board-pkg', text: '📦 ' + r.desk.pkg_line.label + ': ' + (r.desk.pkg_line.done || 0) + ' of ' + r.desk.pkg_line.qty + ' done · ' + (r.desk.pkg_line.qty - (r.desk.pkg_line.done || 0)) + ' left · ' + r.desk.pkg_line.name + ' (SGL-' + String(r.desk.pkg_line.parent).padStart(4, '0') + ')' + (r.desk.pkg_line.until ? (r.desk.pkg_line.until < todayNg() ? ' · ⚠️ expired ' : ' · valid until ') + niceDay(r.desk.pkg_line.until) : '') }) : null,
+      (r.desk || {}).package ? el('p', { class: 'board-pkg', text: '📦 ' + r.desk.package.name + ': ' + r.desk.package.lines.map(function (l) { return l.qty + ' × ' + l.label; }).join(', ') + ((r.desk.package.jobs || []).length ? ' · linked jobs made' : ' · jobs start when the deposit is paid') }) : null,
       isPrintRow(r) ? el('p', { class: 'admin-meta', text: '🖨 ' + r.desk.print.item_label + ', ' + r.desk.print.size + ', ' + r.desk.print.paper + ' × ' + r.desk.print.qty + ' · ' + (r.desk.print.method === 'delivery' ? '🚚 ' + r.desk.print.area_label : '🏢 Pickup') + (r.desk.print.printed_by ? ' · printed by ' + r.desk.print.printed_by : '') }) : null,
       cd ? el('p', { class: 'board-due' + (cd.late ? ' is-late' : cd.soon ? ' is-soon' : ''), text: (cd.late ? '🔴 ' : cd.soon ? '🟠 ' : '🕒 ') + cd.text }) : null,
       (r.desk || {}).waiting ? el('p', { class: 'admin-meta', text: '⏳ Waiting for the customer since ' + when(r.desk.waiting_since) }) : null,
@@ -3461,6 +3525,8 @@
     card.appendChild(el('div', { class: 'admin-actions' }, [
       next ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '→ ' + next[1], onclick: function (e) { moveOrder(r, next[0], e.currentTarget); } }) : null,
       isPrintRow(r) ? el('button', { class: 'admin-btn', type: 'button', text: '📄 Order sheet', onclick: function (e) { sheetFor(r, e.currentTarget); } }) : null,
+      (r.desk || {}).pkg_line && (r.desk.pkg_line.done || 0) < r.desk.pkg_line.qty ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '+1 done (' + ((r.desk.pkg_line.done || 0) + 1) + ' of ' + r.desk.pkg_line.qty + ')', onclick: function (e) { pkgDone(r, 1, e.currentTarget); } }) : null,
+      (r.desk || {}).pkg_line && (r.desk.pkg_line.done || 0) > 0 ? el('button', { class: 'admin-btn', type: 'button', text: '−1', 'aria-label': 'Undo one done', onclick: function (e) { pkgDone(r, -1, e.currentTarget); } }) : null,
       sel,
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', text: 'WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Open', onclick: function () { openOrder(r); } }),
@@ -3632,7 +3698,7 @@
   function briefUrl(r) { return location.origin + '/brief?t=' + r.brief_token; }
   function previewUrl(r) { return location.origin + '/preview?t=' + r.preview_token; }
   // Quick services (flyers, cards, CVs…) are not websites: no project form, preview or renewal messages.
-  function isQuickRow(r) { return (state.quick || []).some(function (q) { return q.interest === r.interest; }) || ['Printing', 'Design template', 'CV download', 'QR poster download'].indexOf(r.interest) >= 0; }
+  function isQuickRow(r) { return (state.quick || []).some(function (q) { return q.interest === r.interest; }) || ['Printing', 'Bulk package', 'Design template', 'CV download', 'QR poster download'].indexOf(r.interest) >= 0; }
   // Quick services that are one-page websites: they also show under Clients, with preview and Go live.
   function isOnePage(r) { return r.interest === 'Mini website' || r.interest === 'QR menu / price list'; }
   var QUICK_TPLS = ['tpl_payment', 'tpl_invoice', 'tpl_receipt'];

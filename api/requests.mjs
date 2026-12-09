@@ -353,6 +353,7 @@ export default async function handler(req, res) {
       if (!row) return res.status(404).json({ error: "Not found" });
       row = await applyRules(row, changed); // automatic status, follow-up and renewal dates
       // Paid by transfer, recorded here: a paid download gets its private link now.
+      if (changed.payments && row.desk?.package) row = (await (await import("./_lib/bulk.mjs")).afterPaid(id).catch((e) => { console.error("package jobs failed", e); return null; })) || row;
       if (changed.payments && row.desk?.print) row = (await (await import("./_lib/printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
       if (changed.payments && row.desk?.download) row = (await (await import("./_lib/downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
       // Quick services (flyers, cards, CVs…) sent their details with the order: no website project form.
@@ -877,6 +878,22 @@ export default async function handler(req, res) {
           if (body.run) return res.status(200).json({ made: await B.dailyLocalBackup(new Date(), Number((await getSettings()).backup_keep_days) || 14), ...(await B.listLocalBackups()) });
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // 📦 Bulk packages: build them (owner), and "+1 done" on a package's linked job.
+      if (/^(bulk_get|bulk_save|bulk_done|bulk_progress)$/.test(body.action || "")) {
+        const B = await import("./_lib/bulk.mjs");
+        try {
+          if (body.action === "bulk_done") {
+            if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
+            const out = await B.markDone(Number(body.id), Number(body.delta) < 0 ? -1 : 1, me?.name || "Owner", { override: Boolean(body.override_unpaid), reason: body.override_reason });
+            await logStaff(me, `Package job ${Number(body.delta) < 0 ? "−1" : "+1"} done`, Number(body.id));
+            return res.status(200).json(out);
+          }
+          if (body.action === "bulk_progress") return res.status(200).json({ progress: await B.progress(Number(body.id)) });
+          if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (body.action === "bulk_save") await B.saveBulk(body.packages || []);
+          return res.status(200).json(await B.adminBulk());
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 ? { unpaid: true } : {}) }); }
       }
       // 🖨 Printing: the price list (owner) and the printer-ready order sheet for one order.
       if (/^(print_get|print_save|print_sheet)$/.test(body.action || "")) {

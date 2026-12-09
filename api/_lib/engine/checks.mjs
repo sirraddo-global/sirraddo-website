@@ -68,7 +68,7 @@ export function partsFromEditor(data, W, H) {
     if (o.type === "Circle") { const r = (o.radius || 0) * sx; x = o.originX === "center" ? o.left - r : o.left; y = o.originY === "center" ? o.top - r : o.top; w = h = r * 2; kind = "circle"; }
     else if (o.type === "Polygon") { const R = Math.max(1, ...(o.points || []).map((p) => Math.hypot(p.x, p.y))) * sx; x = o.left - R; y = o.top - R; w = h = R * 2; kind = "poly"; }
     else if (o.originX === "center") { x = o.left - w / 2; y = o.top - h / 2; }
-    const photo = Boolean(o.slot) && o.name !== "Logo spot" || (o.type === "Image" && !/logo/i.test(o.name || ""));
+    const photo = !/^QR/i.test(o.name || "") && (Boolean(o.slot) && o.name !== "Logo spot" || (o.type === "Image" && !/logo/i.test(o.name || "")));
     const logo = o.name === "Logo spot" || /logo/i.test(o.name || "") && (o.type === "Image" || o.slot);
     out.push({ i, type: o.type === "Image" ? "image" : kind, name: o.name || kind, x, y, w, h, fill: typeof o.fill === "string" ? o.fill : o.fill && o.fill.colorStops ? o.fill.colorStops[0].color : null,
       stroke: o.stroke || null, opacity: o.opacity ?? 1, photo: photo && !logo, logo, empty: Boolean(o.slot) && !o.slot.url, stretch: o.type === "Image" ? sx / sy : 1, angle: o.angle || 0, background: o.name === "Background" });

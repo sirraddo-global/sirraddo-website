@@ -77,3 +77,20 @@ test("⭐ recommended: the best few of each set are marked (how many is a settin
   assert.ok(L.json.candidates.every((c) => c.look === LOOK && c.fonts === 0), "one look and font pair for all");
   assert.ok(L.json.candidates.some((c) => JSON.stringify(c.data).includes("logo-option-2.png")), "their chosen logo is on the designs");
 });
+
+test("🔳 business card backs carry a QR code (WhatsApp chat from their number, else their website) on a white square", async () => {
+  const { qrTarget, qrDataUrl } = await import("../api/_lib/engine/qr.mjs");
+  assert.deepEqual(qrTarget({ phones: ["08031234567"], business: "Kassy Treat & More" }), { url: "https://wa.me/2348031234567?text=Hello%20Kassy%20Treat%20%26%20More", label: "Scan to chat on WhatsApp" });
+  assert.equal(qrTarget({ phones: [], details: ["kassytreats.com.ng"] }).url, "https://kassytreats.com.ng");
+  assert.equal(qrTarget({ phones: [] }), null);
+  const svg = Buffer.from(qrDataUrl("https://wa.me/2348000000000").split(",")[1], "base64").toString();
+  assert.match(svg, /^<svg[^>]+viewBox="0 0 (\d+) \1"/); assert.match(svg, /<path d="M/);
+  const r = await h.action({ action: "engine_pool", category: "card", size: "card", count: 4, brief: { business: "Kassy Treat & More", what: "bakery", words } });
+  for (const c of r.json.candidates) {
+    const q = c.back.objects.find((o) => o.name === "QR code");
+    assert.ok(q && /^data:image\/svg\+xml;base64,/.test(q.slot.url), c.structure);
+    assert.ok(c.back.objects.some((o) => o.name === "QR panel" && /^#fff(fff)?$/i.test(o.fill)));
+    assert.match(texts(c.back), /Scan to chat on\s+WhatsApp/);
+    assert.ok(c.checks.passed, "the QR isn't mistaken for a photo by the checks");
+  }
+});

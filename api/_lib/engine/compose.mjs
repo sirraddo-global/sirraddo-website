@@ -3,6 +3,7 @@
 // a list of simple parts (the same format as the AI drafts), then the editor's format. Text is measured and wrapped
 // before it is placed, so nothing overflows or overlaps; facts (prices, phones, dates, names) are never shortened.
 import { fit, linesHeight, textWidth, floors } from "./text.mjs";
+import { qrTarget, qrDataUrl } from "./qr.mjs";
 
 // ---------- colours ----------
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -427,16 +428,26 @@ function cardBack(ctx, ro, m, head, body) {
   const parts = [R({ name: "Background", x: 0, y: 0, w: W, h: H, fill: bg })];
   if (st.accent === "frame") parts.push(R({ name: "Frame", x: m * 0.4, y: m * 0.4, w: W - m * 0.8, h: H - m * 0.8, fill: "none", stroke: acc, strokeWidth: 3 * U }));
   else if (st.accent === "band-top" || st.accent === "band-bottom") parts.push(R({ name: "Accent", x: 0, y: st.accent === "band-top" ? H * 0.94 : 0, w: W, h: H * 0.06, fill: acc }));
-  const ls = 190 * U, top = H * 0.16;
-  if (ctx.logo) parts.push({ type: "logo", name: "Logo", x: (W - ls * 1.4) / 2, y: top, w: ls * 1.4, h: ls });
-  else parts.push(T({ name: "Initials", text: initials(c.business || c.headline), x: m, y: top, w: W - m * 2, size: ls * 0.82, font: head.font, weight: head.weight, upper: true, color: acc, align: "center", lineHeight: 1 }));
+  // 🔳 A QR code (WhatsApp chat, or their website) on the right, on a white square so every phone can scan it.
+  const qr = ctx.qr !== false ? qrTarget(c) : null;
+  const qs = qr ? H * 0.44 : 0, colW = qr ? W - m * 2 - qs - 50 * U : W - m * 2, x0 = m, cx = x0 + colW / 2;
+  if (qr) {
+    const qx = W - m - qs, qy = (H - qs) / 2 - 18 * U, pad = 12 * U;
+    parts.push(R({ name: "QR panel", x: qx - pad, y: qy - pad, w: qs + pad * 2, h: qs + pad * 2, fill: "#FFFFFF", radius: 3 }));
+    parts.push({ type: "qr", name: "QR code", x: qx, y: qy, w: qs, h: qs, url: qrDataUrl(qr.url) });
+    const lab = fit(qr.label, qs + 60 * U, 18 * U, 15 * U, 2, body.font, 600);
+    parts.push(T({ name: "QR label", text: lab.lines.join("\n"), x: qx - 30 * U, y: qy + qs + pad + 10 * U, w: qs + 60 * U, size: lab.size, font: body.font, weight: 600, color: ink, align: "center", lineHeight: 1.15 }));
+  }
+  const ls = (qr ? 160 : 190) * U, top = H * (qr ? 0.2 : 0.16);
+  if (ctx.logo) parts.push({ type: "logo", name: "Logo", x: cx - (ls * 1.4) / 2, y: top, w: ls * 1.4, h: ls });
+  else parts.push(T({ name: "Initials", text: initials(c.business || c.headline), x: x0, y: top, w: colW, size: ls * 0.82, font: head.font, weight: head.weight, upper: true, color: acc, align: "center", lineHeight: 1 }));
   let y = top + ls + 26 * U;
-  const nm = fit(c.business || c.headline || "", W - m * 2, 36 * U, 22 * U, 1, head.font, head.weight, head.upper);
-  parts.push(T({ name: "Business name", text: nm.lines.join("\n"), x: m, y, w: W - m * 2, size: nm.size, font: head.font, weight: head.weight, upper: head.upper, color: ink, align: "center", lineHeight: 1.05 }));
+  const nm = fit(c.business || c.headline || "", colW, 36 * U, 20 * U, 2, head.font, head.weight, head.upper);
+  parts.push(T({ name: "Business name", text: nm.lines.join("\n"), x: x0, y, w: colW, size: nm.size, font: head.font, weight: head.weight, upper: head.upper, color: ink, align: "center", lineHeight: 1.05 }));
   y += linesHeight(nm.lines.length, nm.size, 1.05) + 14 * U;
-  parts.push(R({ name: "Line", x: W / 2 - 40 * U, y, w: 80 * U, h: 3 * U, fill: acc }));
+  parts.push(R({ name: "Line", x: cx - 40 * U, y, w: 80 * U, h: 3 * U, fill: acc }));
   const line = c.tagline || c.sub || (c.items || []).slice(0, 3).map((i) => i.name).join(" · ");
-  if (line) { const tg = fit(line, W - m * 2, 24 * U, 18 * U, 2, body.font, body.weight); parts.push(T({ name: "Tagline", text: tg.lines.join("\n"), x: m, y: y + 22 * U, w: W - m * 2, size: tg.size, font: body.font, weight: body.weight, color: ink, align: "center", lineHeight: 1.2 })); }
+  if (line) { const tg = fit(line, colW, 24 * U, 18 * U, 2, body.font, body.weight); parts.push(T({ name: "Tagline", text: tg.lines.join("\n"), x: x0, y: y + 22 * U, w: colW, size: tg.size, font: body.font, weight: body.weight, color: ink, align: "center", lineHeight: 1.2 })); }
   return { parts, background: bg };
 }
 const initials = (name) => String(name || "").split(/[\s&]+/).filter((w) => /^[A-Za-z]/.test(w) && !/^(and|of|the|ltd|limited|enterprises?|ventures?|global|nig|nigeria)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || String(name || "?").slice(0, 1).toUpperCase();

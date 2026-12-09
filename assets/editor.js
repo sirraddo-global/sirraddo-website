@@ -601,7 +601,7 @@
         var k = contain ? Math.min(bw / img.width, bh / img.height) : Math.max(bw / img.width, bh / img.height);
         if (!contain) { var cw = bw / k, ch = bh / k; img.set({ cropX: (img.width - cw) / 2, cropY: (img.height - ch) / 2, width: cw, height: ch }); }
         var ctr = r.getCenterPoint();
-        img.set({ originX: 'center', originY: 'center', left: ctr.x, top: ctr.y, scaleX: k, scaleY: k, angle: r.angle || 0, opacity: r.opacity == null ? 1 : r.opacity, name: contain ? 'Logo' : 'Photo' });
+        img.set({ originX: 'center', originY: 'center', left: ctr.x, top: ctr.y, scaleX: k, scaleY: k, angle: r.angle || 0, opacity: r.opacity == null ? 1 : r.opacity, name: r.slot && r.slot.as ? r.slot.as : contain ? 'Logo' : 'Photo' });
         var shape = r.slot && r.slot.shape, m = Math.min(img.width, img.height);
         if (shape === 'circle') img.set('clipPath', new fabric.Circle({ radius: m / 2, originX: 'center', originY: 'center' }));
         if (shape === 'rounded') img.set('clipPath', new fabric.Rect({ width: img.width, height: img.height, rx: m * 0.08, ry: m * 0.08, originX: 'center', originY: 'center' }));
@@ -1147,7 +1147,7 @@
         var img = o instanceof fabric.FabricImage;
         return { i: i, type: img ? 'image' : o instanceof fabric.Circle ? 'circle' : o instanceof fabric.Polygon ? 'poly' : 'rect', name: name || (img ? 'Picture' : 'Shape'), x: b.left, y: b.top, w: b.width, h: b.height,
           fill: typeof o.fill === 'string' ? o.fill : o.fill && o.fill.colorStops ? o.fill.colorStops[0].color : null, opacity: o.opacity == null ? 1 : o.opacity,
-          photo: (img && !/logo|background/i.test(name)) || (!!o.slot && name !== 'Logo spot'), logo: /logo/i.test(name), empty: !!o.slot && !(o.slot && o.slot.url) && !img, stretch: img ? (o.scaleX || 1) / (o.scaleY || 1) : 1, background: name === 'Background', angle: o.angle || 0 };
+          photo: !/^QR/i.test(name) && ((img && !/logo|background/i.test(name)) || (!!o.slot && name !== 'Logo spot')), logo: /logo/i.test(name), empty: !!o.slot && !(o.slot && o.slot.url) && !img, stretch: img ? (o.scaleX || 1) / (o.scaleY || 1) : 1, background: name === 'Background', angle: o.angle || 0 };
       });
     }
     function runCheck() {

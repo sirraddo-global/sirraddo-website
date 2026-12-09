@@ -97,6 +97,9 @@ export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
       const sc = colour(p.stroke);
       objects.push({ type: "Polygon", name: clip(p.name, 30) || "Shape", points: pts, left: px(p.x), top: py(p.y), fill: colour(p.fill, "#E8B230"),
         stroke: sc || null, strokeWidth: sc ? (num(p.strokeWidth, 0, 5, 0) / 100) * W : 0, ...common(p), originX: "center", originY: "center" });
+    } else if (t === "qr" && /^data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+$/.test(String(p.url || ""))) {
+      // A QR code (made by the engine): a picture spot filled with it, kept whole.
+      objects.push({ type: "Rect", name: "QR code", left: px(p.x), top: py(p.y), width: pw(p.w, 2), height: ph(p.h, 2), rx: 0, ry: 0, fill: "#FFFFFF", strokeWidth: 0, slot: { url: String(p.url), shape: "contain", as: "QR code" }, ...common(p) });
     } else if (t === "photo" || t === "logo") {
       const isLogo = t === "logo";
       const url = isLogo ? logo : photos.length ? photos[(Math.round(num(p.slot, 1, 20, slotN + 1)) - 1) % photos.length] : null;
@@ -161,7 +164,7 @@ function colourAt(objects, upTo, x, y, background) {
 export function fixShapes(objects, background, W, H) {
   const palette = [...new Set([background, ...objects.map((o) => (typeof o.fill === "string" ? o.fill : null))].filter((c) => rgb(c) && rgb(c)[3] === 1).map((c) => toHex(rgb(c))))];
   objects.forEach((o, i) => {
-    if (o.type === "Textbox" || o.slot || o.name === "Line" || o.name === "Background" || typeof o.fill !== "string") return;
+    if (o.type === "Textbox" || o.slot || o.name === "Line" || o.name === "Background" || /^QR/.test(o.name || "") || typeof o.fill !== "string") return; // a QR stays on white
     const fc = rgb(o.fill); if (!fc || fc[3] * (o.opacity ?? 1) < 0.6) return;
     const area = o.type === "Circle" ? Math.PI * o.radius ** 2 : o.type === "Polygon" ? Math.PI * Math.max(...o.points.map((p) => Math.hypot(p.x, p.y))) ** 2 * 0.8 : o.width * o.height;
     if (area > W * H * 0.6) return;

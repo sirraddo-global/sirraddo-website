@@ -7,6 +7,7 @@ import { setupStatus } from "./setup.mjs";
 import { balance } from "./docs.mjs";
 import { todayLagos } from "./automation.mjs";
 import { ideasText } from "./ideas.mjs";
+import { maskContact } from "./policies.mjs";
 
 export const REGISTRAR_GUIDE = `CHANGING NAMESERVERS AT DOMAIN SELLERS (menu names change over time; if a step doesn't match, ask for a screenshot, or tell them to search the seller's help for "change nameservers" or ask its support chat)
 - General: log in where the domain was bought → find the domain (Domains / My Domains / Domain list) → Manage → Nameservers (or DNS / Name servers) → choose custom nameservers → replace ALL existing ones with exactly the 2 Cloudflare nameservers → Save. Leave extra boxes empty. Turn DNSSEC off first if it's on.
@@ -133,7 +134,7 @@ export function jobFacts(r, settings = {}) {
   const paid = (r.payments || []).filter((p) => !p.kind || p.kind === "project").reduce((s, p) => s + Number(p.amount || 0), 0);
   const h = r.hosting || {};
   const lines = [
-    `Job ${reference(r.id)}: ${r.name}${r.business ? " (" + r.business + ")" : ""}, ${r.interest}. Contact ${r.contact}${r.email ? ", email " + r.email : ", no email"}.`,
+    `Job ${reference(r.id)}: ${r.name}${r.business ? " (" + r.business + ")" : ""}, ${r.interest}. Contact ${maskContact(r.contact)}${r.email ? ", email " + maskContact(r.email) : ", no email"} (masked: the AI never needs their full number or email).`,
     `Status ${r.status}; stage ${r.project_stage || "not started"}; added ${String(r.created_at || "").slice(0, 10)}${r.follow_up_on ? "; follow up " + r.follow_up_on : ""}.`,
     r.quote_amount != null ? `Quote ${naira(r.quote_amount)}; paid ${naira(paid)}; balance ${naira(balance(r))}.` : "No quote yet.",
     `Project form: ${r.brief_submitted_at ? "submitted " + String(r.brief_submitted_at).slice(0, 10) : r.brief_saved_at ? "started, not sent" : r.brief_token ? "link sent, not started" : "not sent"}.`,

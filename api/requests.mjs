@@ -465,6 +465,22 @@ export default async function handler(req, res) {
         return res.status(200).json({ ...(await P.pictureView(b0.id)), labels: P.LABELS });
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🆕 New product requests from clients (customers permission): set the fee + payment link, add to website, decline.
+    if (req.method === "POST" && /^preq_(list|quote|add|decline)$/.test(String(b0.action || ""))) {
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      if (!(me.role === "owner" || (can(me, "customers") && !me.assignedOnly))) return res.status(403).json({ error: NOT_ALLOWED });
+      const P = await import("./_lib/productreq.mjs");
+      try {
+        let out;
+        if (b0.action === "preq_quote") out = await P.quoteProductRequest(b0.id, b0.fee, b0.note);
+        else if (b0.action === "preq_add") out = await P.addProductToSite(b0.id, b0.edits || {});
+        else if (b0.action === "preq_decline") out = await P.declineProductRequest(b0.id, b0.note);
+        else out = await P.adminProductRequests({ status: b0.status });
+        if (b0.action !== "preq_list") await (await import("./_lib/security.mjs")).activity(me, "customers", `New product request #${Number(b0.id)}: ${b0.action.slice(5)}`, { ip }).catch(() => {});
+        if (b0.action !== "preq_list" && b0.status && b0.status !== "open") out = { ...out, ...(await P.adminProductRequests({ status: b0.status })) };
+        return res.status(200).json(out);
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🎫 Support tickets (customers permission) and the FAQ (owner).
     if (req.method === "POST" && /^(tk_(list|reply|status)|faq_(get|save|reset|add))$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });

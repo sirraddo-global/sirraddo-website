@@ -719,3 +719,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .an-ctrl select, .an-box input[type=number] { min-height: 40px; font-size: 16px; }
 .an-box input[type=number] { width: 80px; }
 .smp-pack { border-bottom: 1px solid var(--admin-line, #E1E6EF); padding: 8px 0; }
+/* 🆕 New product requests */
+.preq-card > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.preq { border-top: 1px solid var(--admin-line, #E1E6EF); padding: 12px 0; display: grid; gap: 6px; min-width: 0; }
+.preq.is-paid > b { color: #067647; } .preq.is-new > b { color: #B54708; }
+.preq-ph { display: flex; gap: 8px; overflow-x: auto; }
+.preq-ph img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; display: block; }
+.preq input, .preq textarea { max-width: 100%; min-width: 0; }
+.np-row { display: flex; gap: 10px; align-items: center; padding: 6px 0; flex-wrap: wrap; } .np-row img { border-radius: 8px; object-fit: cover; } .np-row .admin-btn { margin-left: 6px; }

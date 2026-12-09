@@ -44,10 +44,15 @@ export function amountDue(r, want = "") {
   };
   // Monthly / yearly services: for = "service-<id>".
   if (/^service-[a-z0-9]{6,16}$/.test(want)) { const s = serviceDue(r, want.slice(8)); return s ? { for: want, ...s } : null; }
+  // One-off charges you set in admin (e.g. adding a new product): for = "extra-<id>".
+  const extra = (id) => { const x = (r.desk?.extras || []).find((e) => e.id === id && !e.paid && e.amount > 0); return x ? { for: "extra-" + x.id, kind: "extra", amount: x.amount, label: x.label, extra_id: x.id } : null; };
+  if (/^extra-[a-z0-9]{4,24}$/.test(want)) return extra(want.slice(6));
   if (want) return options[want] ? { for: want, ...options[want] } : null;
   for (const k of ["deposit", "balance", "renewal"]) if (options[k]) return { for: k, ...options[k] };
   const svc = dueServices(r)[0];
-  return svc ? { for: "service-" + svc.id, ...serviceDue(r, svc.id) } : null;
+  if (svc) return { for: "service-" + svc.id, ...serviceDue(r, svc.id) };
+  const x = (r.desk?.extras || []).find((e) => !e.paid && e.amount > 0);
+  return x ? extra(x.id) : null;
 }
 
 export const payLink = (r, want = "") => (r.doc_token ? `${SITE}/pay?t=${r.doc_token}${want ? "&for=" + want : ""}` : "");
@@ -62,7 +67,7 @@ export async function startPayment(r, due, email) {
     reference: ref,
     callback_url: `${SITE}/pay?t=${r.doc_token}`,
     metadata: {
-      request_id: r.id, for: due.for, kind: due.kind, renewal_due: due.renewal_due || null, service_id: due.service_id || null, service_due: due.service_due || null,
+      request_id: r.id, for: due.for, kind: due.kind, renewal_due: due.renewal_due || null, service_id: due.service_id || null, service_due: due.service_due || null, extra_id: due.extra_id || null,
       custom_fields: [
         { display_name: "Reference", variable_name: "sgl_ref", value: reference(r.id) },
         { display_name: "For", variable_name: "for", value: due.label },
@@ -110,11 +115,13 @@ export async function recordPayment(tx) {
   if (!Number.isInteger(id) || !/^SGL\d+-/.test(tx.reference || "")) return null;
   const amount = Math.round(Number(tx.amount) / 100);
   if (!(amount > 0)) return null;
-  const kind = meta.kind === "renewal" ? "renewal" : meta.kind === "service" ? "service" : "project";
+  const kind = meta.kind === "renewal" ? "renewal" : meta.kind === "service" ? "service" : meta.kind === "extra" ? "extra" : "project";
   const date = String(tx.paid_at || tx.paidAt || "").slice(0, 10) || todayLagos();
   const svc = kind === "service" ? findService(await getRequest(id), meta.service_id) : null;
   if (kind === "service" && !svc) return null;
-  const note = kind === "service" ? `Paystack · ${svc.name} due ${meta.service_due}` : kind === "renewal" ? `Paystack · renewal${meta.renewal_due ? " due " + meta.renewal_due : ""}` : `Paystack · ${meta.for === "deposit" ? "deposit" : "balance"}`;
+  const extraRow = kind === "extra" ? (await getRequest(id))?.desk?.extras?.find((e) => e.id === meta.extra_id) : null;
+  if (kind === "extra" && !extraRow) return null;
+  const note = kind === "extra" ? `Paystack · ${extraRow.label}` : kind === "service" ? `Paystack · ${svc.name} due ${meta.service_due}` : kind === "renewal" ? `Paystack · renewal${meta.renewal_due ? " due " + meta.renewal_due : ""}` : `Paystack · ${meta.for === "deposit" ? "deposit" : "balance"}`;
   let row = await addPaymentOnce(id, { date, amount, kind, note, ref: tx.reference, ...(svc ? { service_id: svc.id } : {}) });
   if (!row) return { row: await getRequest(id), added: false }; // already recorded
   const changed = { payments: row.payments };
@@ -123,6 +130,7 @@ export async function recordPayment(tx) {
     row = (await updateRequest(id, { renewal_due: addYear(meta.renewal_due) })) || row;
   }
   if (kind === "service" && meta.service_due) row = (await advanceService(id, svc.id, meta.service_due)) || row;
+  if (kind === "extra") { await (await import("./productreq.mjs")).extraPaid(id, extraRow.id, tx.reference).catch((e) => console.error("extra paid failed", e)); row = (await getRequest(id)) || row; }
   row = await applyRules(row, changed); // deposit -> won, renewal defaults, stage
   if (kind === "renewal" && row.hosting?.pausedAt && (row.hosting.pauseReason || "renewal") === "renewal") {
     // Paid: switch their website (and email forwarding) back on straight away.
@@ -146,12 +154,12 @@ export async function recordPayment(tx) {
   if (row.desk?.print) row = (await (await import("./printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
   // Template shop / paid downloads: fully paid → the private download link (emailed, and on the thank-you page).
   if (row.desk?.download) row = (await (await import("./downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
-  await notifyPayment(row, amount, kind, svc ? svc.name : meta.for, tx.reference).catch((e) => console.error("payment emails failed", e));
+  await notifyPayment(row, amount, kind, svc ? svc.name : extraRow ? extraRow.label : meta.for, tx.reference).catch((e) => console.error("payment emails failed", e));
   return { row, added: true };
 }
 
 async function notifyPayment(row, amount, kind, forWhat, ref) {
-  const what = kind === "renewal" ? "renewal" : kind === "service" ? forWhat : forWhat === "deposit" ? "deposit" : "balance";
+  const what = kind === "renewal" ? "renewal" : kind === "service" || kind === "extra" ? forWhat : forWhat === "deposit" ? "deposit" : "balance";
   const { alertOn } = await import("./alerts.mjs");
   if (emailConfigured() && await alertOn("payment")) {
     await sendEmail(`💳 ${naira(amount)} paid online by ${row.name} (${what}, ${reference(row.id)})`,

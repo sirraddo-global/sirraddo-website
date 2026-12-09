@@ -184,6 +184,21 @@ export default async function handler(req, res) {
       if (!o || o.request_id !== id) return res.status(404).json({ error: "Order not found" });
       return res.status(200).json(await eraseBuyer(id, { phone: o.buyer?.phone }));
     }
+    // ＋ New products: sent to SIRRADDO, who confirms the cost and adds them (never live by itself).
+    if (/^preq_(mine|new|photo)$/.test(action)) {
+      if (!isOwner) ss.need(who, "prices");
+      const P = await import("./_lib/productreq.mjs");
+      try {
+        if (action === "preq_new") return res.status(200).json({ id: (await P.createProductRequest(r, body, isOwner ? "My Store (owner)" : `My Store (${who.user.name})`)).id });
+        if (action === "preq_photo") {
+          const data = String(body.data || "").replace(/^data:[^,]*,/, "");
+          if (data.length > 12 * 1024 * 1024) return res.status(413).json({ error: "That photo is too big (max 8 MB)." });
+          await P.addRequestPhoto(r, body.id, Buffer.from(data, "base64"));
+          return res.status(200).json({ ok: true });
+        }
+        return res.status(200).json({ requests: await P.ownerRequests(r) });
+      } catch (e) { if (!e.status) console.error("my store product request failed", id, e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+    }
     if (action === "products") {
       ss.need(who, "sell", "prices", "stock");
       const br = r.brief || {};

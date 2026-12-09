@@ -92,6 +92,12 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (path === "/approve" && req.method === "POST") {
       if (L.limited(ip0, "approve-post", 15)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
       let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }
+      if (b?.action === "music") {
+        const r0 = await L.byToken("approve_token", b.t).catch(() => null);
+        if (!r0 || !(r0.desk?.addons || []).includes("animated")) return res.status(404).json({ error: "Link not found" });
+        try { const V = await import("./_lib/videojobs.mjs"); return res.status(200).json({ music: await V.setMusic(r0.id, { name: b.name, data: b.data === null ? null : b.data, rights: b.rights === true }, "customer") }); }
+        catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+      }
       if (b?.action === "anim") {
         const r0 = await L.byToken("approve_token", b.t).catch(() => null);
         if (!r0) return res.status(404).json({ error: "Link not found" });

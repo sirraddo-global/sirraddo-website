@@ -104,14 +104,17 @@
     var src = layers.picture || layers.flat, aw = layers.w || (src && src.width) || W, ah = layers.h || (src && src.height) || H;
     var box = fitBox(W, H, aw, ah);
     if (Math.abs(box.w - W) > 2 || Math.abs(box.h - H) > 2) backdrop(c, W, H, layers.full || src, layers.bg); else { c.fillStyle = layers.bg || '#13254F'; c.fillRect(0, 0, W, H); }
-    var loopT = st.loop ? t % Math.max(T.end + 2.5, 4) : t; // previews repeat; the video plays once then holds
+    var textDur = S.type === 'typewriter' ? T.dur * 1.6 : T.dur, endAll = Math.max(T.picture + T.dur, T.text + textDur);
+    // A short video still ends with everything in place: the entrances speed up to finish by 85% of the length.
+    if (!st.loop && endAll > st.length * 0.85) t = t * endAll / (st.length * 0.85);
+    var loopT = st.loop ? t % Math.max(endAll + 2.5, 4) : t; // previews repeat; the video plays once then holds
     var still = S.id === 'none';
     if (layers.flat) {
       var fs = S.type === 'typewriter' ? byId('wipe') : S;
       part(c, box, still ? 1 : (loopT - T.picture) / T.dur, fs, layers.flat, aw, ah, false);
     } else {
       part(c, box, still ? 1 : (loopT - T.picture) / T.dur, S.type === 'typewriter' ? byId('fade') : S, layers.picture, aw, ah, false);
-      if (layers.texts && layers.texts.length) part(c, box, still ? 1 : (loopT - T.text) / (S.type === 'typewriter' ? T.dur * 1.6 : T.dur), S, layers.texts, aw, ah, true);
+      if (layers.texts && layers.texts.length) part(c, box, still ? 1 : (loopT - T.text) / textDur, S, layers.texts, aw, ah, true);
     }
   }
   /** Loops a live preview on a canvas until stop(). Pauses when the canvas is off screen. */

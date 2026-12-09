@@ -82,7 +82,15 @@ PICTURE MATCHING (design orders, added 9 Dec 2026)
 - Where: the order → "🖼 Pictures": each design's picture with why and how sure (Sure / Fairly sure / Low confidence / Needs a choice); "Change picture" (tick "Always use this for cakes in this order"); correct a label with the box under each picture; "↻ Re-run matching". A hand choice always wins.
 - The customer sees "Which picture should we use for …?" on their tracking page when we're unsure, and can tap one.
 - The design studio and the editor start with the matched picture (editor photo spot 1 = design 1's picture).
-- Limits: Settings → Order desk → 🖼 Picture matching (on/off, pictures per day, per order); a counter shows today's use. About ₦1–3 a picture on a paid AI key. The privacy policy and form notice say pictures go to the AI provider (if you edited your own Privacy Policy or form notice in Settings → Policies, add that sentence yourself).`;
+- Limits: Settings → Order desk → 🖼 Picture matching (on/off, pictures per day, per order); a counter shows today's use. About ₦1–3 a picture on a paid AI key. The privacy policy and form notice say pictures go to the AI provider (if you edited your own Privacy Policy or form notice in Settings → Policies, add that sentence yourself).
+
+ANIMATION STYLES AND VIDEO EXPORT (added 9 Dec 2026)
+- Styles (any style on any design): none, fade, slide from left / right / bottom, zoom in, bounce, pop-in, typewriter text, reveal wipe, plus his own. Settings → Order desk → 🎬 Animation styles: tick to switch a style off; "＋ Add your own style": Name, Movement (stays / from left / right / top / bottom), How far, Size (grows from small…), Easing (smooth stop, gentle, overshoots, bounces, steady), Wipe, Seconds, Fades in. Sample: "Slide up slowly" = from the bottom, half way, grows a little, overshoots a little, 1.4 s.
+- Per design: speed, picture or words first, delay, loop (previews), format 9:16 (status, TikTok) / 1:1 (Instagram) / 16:9, length. One style for all designs or per post.
+- Customers choose from moving previews of their own design: on the order form when they tick the animated extra (⭐ = suggestion for their trade: playful for bakeries, calm for clinics…), and on their approval link (all designs or per design, plus music upload). Their choice wins and is remembered for their next order.
+- Making the video: the order → 🎨 Instant draft (studio) → 🎬 Animation → pick/adjust → "Make the video". The phone/computer records it (keep the screen open), then the server makes an MP4 for WhatsApp (and a GIF), adds the music, and puts them in the order's final files: send the download link as usual. Progress shows; "Try again" if it failed.
+- Music: studio "🎵 Music or voiceover" or the customer's approval link; only music they have the right to use (own recording, licensed, or free-to-use), with a tick.
+- Load and limits: one video at a time, lowest priority on one CPU core (payments and other apps first); a 15 s video takes about 5–20 s and ₦0 extra. Limits in the same Settings card: longest video (default 15 s, up to 30), time per job (90 s), retries (2), most waiting (20), GIF on/off and width. Videos are removed once the download link expires.`;
 
 /** What is ON and OFF right now, in plain lines (no costs to staff without money access). */
 export async function incomeStatus({ money = true } = {}) {

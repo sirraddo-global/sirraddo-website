@@ -1025,7 +1025,7 @@
       if (!orderField(details, 'Address / area') && B.address) details += '\nAddress / area: ' + B.address;
       if (B.fonts && !/Fonts:/.test(details)) details += '\nFonts: ' + B.fonts;
     }
-    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
+    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, music: (r.desk && r.desk.music) || null, videoApi: canDo('build') ? function (blob, meta, msg, out) { videoExport(r, blob, meta, msg, out); } : null, musicApi: canDo('build') ? function (m) { return api('POST', Object.assign({ action: 'video_music', id: r.id }, m)); } : null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -2350,11 +2350,37 @@
       out.appendChild(el('h3', { text: 'Video export limits' }));
       out.appendChild(el('div', { class: 'admin-grid' }, [field('Longest video (seconds, 5–30)', ml), field('Time limit per job (s)', js), field('Retries', rt), field('Most jobs waiting', qm), field('GIF width (px)', gw)]));
       out.appendChild(el('label', { class: 'admin-check' }, [gif, ' Also make a GIF']));
+      var qi = el('p', { class: 'admin-meta', text: 'Video queue: checking…' }); out.appendChild(qi);
+      api('POST', { action: 'video_queue' }).then(function (q) { qi.textContent = 'Video queue: ' + q.running + ' making now, ' + q.queued + ' waiting' + (q.failed_today ? ', ' + q.failed_today + ' failed today' : '') + '. One at a time, lowest priority, so payments and other apps aren\u2019t slowed down.'; }).catch(function () { qi.textContent = ''; });
       out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Save limits', onclick: function () { api('POST', { action: 'anim_limits_save', limits: { max_len: ml.value, job_seconds: js.value, retries: rt.value, queue_max: qm.value, gif_width: gw.value, gif: gif.checked } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail); } }));
       function save() { api('POST', { action: 'anim_lib_save', library: { custom: custom, off: off } }).then(function (j2) { flash('Styles saved'); draw(j2); }).catch(fail); }
     }
     api('POST', { action: 'anim_lib' }).then(draw).catch(fail);
     return card;
+  }
+
+  // 🎬 Send a recording to the server's video queue (MP4 for WhatsApp, GIF, music); shows progress until it's done.
+  function videoExport(r, blob, meta, msg, out) {
+    msg.textContent = 'Sending the recording to the server…';
+    var rd = new FileReader();
+    rd.onload = function () {
+      api('POST', { action: 'video_job', id: r.id, data: String(rd.result).split(',')[1], name: meta.name, anim: meta.anim }).then(function (j) { watch(j.job); }).catch(function (e) { msg.textContent = (e && e.message) || 'Could not send it.'; });
+    };
+    rd.readAsDataURL(blob);
+    function watch(job) {
+      if (job.status === 'done') {
+        msg.textContent = '✅ Video ready (' + Math.round((job.ms || 0) / 1000) + ' s on the server). It’s in this order’s final files: send the download link as usual.';
+        (job.outputs || []).forEach(function (f) { out.appendChild(f.url ? el('a', { class: 'admin-btn', href: f.url, target: '_blank', rel: 'noopener', text: '⬇ ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)' }) : el('small', { class: 'admin-hint', text: f.name + ': ' + f.skipped })); });
+        return;
+      }
+      if (job.status === 'failed') {
+        msg.textContent = '❌ The server couldn’t finish it: ' + (job.error || 'unknown error') + '. ';
+        msg.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Try again', onclick: function () { api('POST', { action: 'video_retry', id: r.id, job: job.id }).then(function (j) { watch(j.job); }).catch(fail); } }));
+        return;
+      }
+      msg.textContent = job.status === 'queued' ? '⏳ In the queue' + (job.ahead ? ' (' + job.ahead + ' ahead)' : '') + '…' : '⚙️ Making the MP4' + (job.attempts > 1 ? ' (try ' + job.attempts + ')' : '') + '… ' + job.progress + '%';
+      setTimeout(function () { api('POST', { action: 'video_status', job: job.id }).then(function (j) { watch(j.job); }).catch(function () { setTimeout(function () { watch(job); }, 4000); }); }, 2000);
+    }
   }
 
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).

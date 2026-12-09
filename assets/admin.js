@@ -2717,7 +2717,7 @@
         out.appendChild(el('p', { class: 'admin-meta', text: 'Load ' + j.memory.load.join(' / ') + ' (' + j.memory.cpus + ' CPU) · up ' + j.memory.uptimeHours + ' h · database ' + sizeText(j.database) + ' · videos queued ' + j.queues.videoQueued + ', making ' + j.queues.videoRunning + (j.queues.testsRunning ? ' · engine test running' : '') }));
         out.appendChild(el('h3', { text: '📁 Stored files: ' + j.files.where + (j.files.total != null ? ' · ' + sizeText(j.files.total) : '') }));
         if (j.files.folders) { var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Biggest folders', 'Size', 'Files'].map(function (h) { return el('th', { text: h }); }))]); j.files.folders.forEach(function (f) { t.appendChild(el('tr', null, [el('td', { text: f.folder }), el('td', { text: sizeText(f.size) }), el('td', { text: String(f.files) })])); }); out.appendChild(el('div', { class: 'acc-scroll' }, [t])); }
-        if (j.r2) out.appendChild(el('p', { class: 'admin-hint', text: '☁️ ' + j.r2 }));
+        if (j.r2) out.appendChild(r2Box(j.r2));
         // Settings
         var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
         out.appendChild(el('div', { class: 'eng-grid' }, [field('Warn above (%)', w), field('Old editor pictures after (days)', d), field('Keep engine test runs', k)]));
@@ -2725,6 +2725,35 @@
           el('button', { class: 'admin-btn', type: 'button', text: '↻ Check again', onclick: load })]));
       }).catch(function (e) { out.textContent = e.message; });
       cleanList();
+    }
+    // ☁️ Cloudflare R2: start using it (new files there, old ones copied in the background), then free the disk.
+    function r2Box(r) {
+      var b = el('div', { class: 'hl-r2' }, [el('h3', { text: '☁️ Cloudflare R2' })]), msg = el('p', { class: 'admin-meta', role: 'status' });
+      if (!r.configured) { b.appendChild(el('p', { class: 'admin-hint', text: 'Not set up. Create the bucket and token in Cloudflare (R2 object storage), then add the four R2 keys in Settings → Keys & connections and tap Test. Then come back here and tap "Start using R2".' })); return b; }
+      if (!r.on) {
+        b.appendChild(el('p', { class: 'admin-hint', text: 'The R2 keys are in. "Start using R2" sends new files to R2 straight away and copies the ones on this server to R2 in the background (each copy is checked). Links don\'t change. Nothing is deleted from this server until you tap "Free the disk" afterwards.' }));
+        b.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '☁️ Start using R2', onclick: function (e) {
+          if (!confirm('Start using Cloudflare R2? New files go there from now on, and existing files are copied there in the background.')) return;
+          e.currentTarget.disabled = true; api('POST', { action: 'r2_start' }).then(function () { flash('Started: copying to R2'); load(); }).catch(function (er) { msg.textContent = '⚠ ' + er.message; e.target.disabled = false; });
+        } }));
+        b.appendChild(msg); return b;
+      }
+      var line = r.status === 'copying' || r.running ? '⏳ Copying to R2: ' + (r.done || 0) + ' of ' + (r.total || 0) + ' files (' + (r.copied || 0) + ' copied, ' + (r.skipped || 0) + ' already there, ' + (r.failed || 0) + ' failed)…'
+        : r.status === 'done' ? '✅ Every file is in R2 (' + r.total + ' files' + (r.bytes ? ', ' + sizeText(r.bytes) + ' copied' : '') + ').' + (r.freed ? ' Disk freed: ' + (r.freedFiles || 0) + ' files, ' + sizeText(r.freedBytes || 0) + '.' : '')
+        : r.status === 'done-with-failures' ? '⚠ Copied with ' + r.failed + ' failure(s): run it again (it skips what\'s already there).' : 'R2 is on.';
+      b.appendChild(el('p', { class: 'admin-meta', text: '☁️ R2 is on: new files go there. ' + line }));
+      if (r.usage && !r.usage.error) b.appendChild(el('p', { class: 'admin-meta', text: 'R2 holds ' + r.usage.files + ' files · ' + sizeText(r.usage.bytes) + ' (free up to 10 GB a month).' }));
+      b.appendChild(el('p', { class: 'admin-hint', text: 'The daily backup still saves the database and the files left on this server; files in R2 are kept safe by Cloudflare (stored several times over).' }));
+      (r.errors || []).slice(0, 3).forEach(function (x) { b.appendChild(el('p', { class: 'admin-error', text: x })); });
+      if (r.status === 'copying' || r.running) setTimeout(load, 5000);
+      var acts = el('div', { class: 'admin-actions' });
+      if (r.status === 'done-with-failures') acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '↻ Copy again', onclick: function () { api('POST', { action: 'r2_start' }).then(load).catch(function (er) { msg.textContent = '⚠ ' + er.message; }); } }));
+      if (r.status === 'done' && !r.freed) acts.appendChild(el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: '🧹 Free the disk', onclick: function () {
+        if (!confirm('Delete the copies on this server of every file that R2 has (same size)? The files stay in R2 and every link keeps working. This can\'t be undone.')) return;
+        api('POST', { action: 'r2_free' }).then(function (x) { flash('Freed ' + sizeText(x.freed.bytes) + ' (' + x.freed.deleted + ' files)'); load(); }).catch(function (er) { msg.textContent = '⚠ ' + er.message; });
+      } }));
+      b.appendChild(acts); b.appendChild(msg);
+      return b;
     }
     function cleanList() {
       clean.textContent = '';

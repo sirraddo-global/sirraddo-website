@@ -57,3 +57,26 @@ test("the customer's style is saved with an animated order and remembered for th
   assert.equal(sv.status, 200, sv.text); assert.equal(sv.json.anim.all.style, "typewriter"); assert.equal(sv.json.anim.all.length, 12);
   assert.equal((await h.action({ action: "anim_get", id: id1 })).json.anim.all.style, "typewriter");
 });
+
+test("approval page: moving previews of their own design; the customer's style (all or per design) is saved by the private link", async () => {
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const o = await h.call("POST", "/api/order", { service: "Social media designs", words: "Post 1: Cakes\nPost 2: Drinks", name: "Approve Anim", contact: "08000009981", extras: ["animated"] }, { ...J, "x-forwarded-for": "10.30.1.1" });
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  await h.action({ action: "desk_file", id, kind: "design", name: "post1.png", data: PNG });
+  await h.action({ action: "desk_file", id, kind: "design", name: "post2.png", data: PNG });
+  const s1 = await h.action({ action: "desk_approval", id });
+  const t = new URL(s1.json.link).searchParams.get("t");
+  const pg = (await h.call("GET", `/approve?t=${t}`)).text;
+  assert.match(pg, /How should your animated video move/); assert.match(pg, /Only design 2/); assert.match(pg, /\/assets\/anim\.js/);
+  const r = await h.call("POST", "/approve", { t, action: "anim", anim: { all: { style: "fade", format: "square" }, per: { 1: { style: "zoom-in" } } } }, J);
+  assert.equal(r.status, 200, r.text);
+  const a = (await h.row(id)).desk.anim;
+  assert.equal(a.all.style, "fade"); assert.equal(a.all.format, "square"); assert.equal(a.per["1"].style, "zoom-in"); assert.equal(a.by, "customer");
+  assert.equal((await h.call("POST", "/approve", { t: t.slice(0, -2) + "zz", action: "anim", anim: {} }, J)).status, 404);
+  // Orders without the animated extra don't show it.
+  const o2 = await h.call("POST", "/api/order", { service: "Flyer design", words: "Plain flyer for my shop", name: "Approve Anim", contact: "08000009982" }, { ...J, "x-forwarded-for": "10.30.1.2" });
+  const id2 = Number(o2.json.ref.replace(/\D/g, ""));
+  await h.action({ action: "desk_file", id: id2, kind: "design", name: "v1.png", data: PNG });
+  const t2 = new URL((await h.action({ action: "desk_approval", id: id2 })).json.link).searchParams.get("t");
+  assert.doesNotMatch((await h.call("GET", `/approve?t=${t2}`)).text, /How should your animated video move/);
+});

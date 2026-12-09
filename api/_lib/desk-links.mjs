@@ -116,7 +116,7 @@ export async function sendForApproval(id, by) {
 export const approveUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/approve?t=${r.approve_token}`;
 export const getUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/get?t=${r.deliver_token}`;
 
-async function byToken(col, t) {
+export async function byToken(col, t) {
   if (!okToken(t)) return null;
   await ensureSchema();
   const [row] = await q(`SELECT id FROM customer_requests WHERE ${col} = $1`, [String(t)]);
@@ -197,7 +197,7 @@ function page(res, code, body, title = "Your order") {
 .logo{font-weight:900;font-size:24px;letter-spacing:-1px}.ln{color:#13254F}.logo b{color:#D9A21B}h1{color:#13254F;font-size:1.3rem;margin:12px 0 4px}.muted{color:#4A5568;font-size:.92rem}
 .pic{display:block;width:100%;border-radius:12px;border:1px solid #E1E6EF;margin:12px 0;background:#eee}.file{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #E1E6EF;border-radius:12px;padding:12px;margin:8px 0}
 .btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:12px;background:#127A3E;color:#fff;font:inherit;font-weight:800;border:0;border-radius:12px;padding:15px;text-decoration:none;cursor:pointer}
-.btn2{background:#13254F}.btn3{background:#fff;color:#13254F;border:2px solid #13254F;width:auto;display:inline-block;margin:0;padding:10px 14px}textarea{width:100%;box-sizing:border-box;min-height:110px;padding:12px;border:1px solid #C8D0DC;border-radius:10px;font:inherit;margin-top:8px}
+.anb{border:1px solid #E1E6EF;border-radius:12px;padding:14px;margin:16px 0}.anf{display:grid;gap:8px;margin:8px 0}.anf select{width:100%;box-sizing:border-box;min-width:0;min-height:44px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #C8D0DC;padding:0 10px;background:#fff}.ans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.an{display:grid;gap:4px;justify-items:center;padding:6px;border:2px solid #E1E6EF;border-radius:12px;background:#fff;font:inherit;font-size:.8rem;font-weight:600;color:#1B2433;cursor:pointer}.an.on{border-color:#D9A21B}.an canvas{width:100%;height:auto;border-radius:8px;background:#13254F}.btn2{background:#13254F}.btn3{background:#fff;color:#13254F;border:2px solid #13254F;width:auto;display:inline-block;margin:0;padding:10px 14px}textarea{width:100%;box-sizing:border-box;min-height:110px;padding:12px;border:1px solid #C8D0DC;border-radius:10px;font:inherit;margin-top:8px}
 .note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
@@ -214,6 +214,28 @@ async function streamFile(res, f, inline) {
   return res.end(data);
 }
 const first = (r) => String(r.name || "").split(" ")[0];
+// 🎬 Animated orders: moving previews of THEIR design (the images sent for approval) in every style; one style for
+// all designs or one per design, and the video shape. Saved straight away and remembered for their next order.
+function animBox(t, r, designs) {
+  const js = (x) => JSON.stringify(x).replace(/</g, "\\u003c");
+  const imgs = designs.filter((d) => d.image).map((d) => `/approve?t=${encodeURIComponent(t)}&f=${d.i}`);
+  if (!imgs.length) return "";
+  return `<div class="anb" id="anb"><b>🎬 How should your animated video move?</b><p class="muted">Moving previews of your own design. Tap the style you like.</p>
+<div class="anf"><select id="anfor" aria-label="Which design">${imgs.length > 1 ? `<option value="all">All designs</option>${imgs.map((_, i) => `<option value="${i}">Only design ${i + 1}</option>`).join("")}` : `<option value="all">My design</option>`}</select><select id="anfmt" aria-label="Video shape"></select></div>
+<div class="ans" id="ans"></div><p class="muted" id="anm"></p></div>
+<script src="/assets/anim.js"></script>
+<script>(function(){var T=${js(String(t))},IM=${js(imgs)},A=window.SirAnim,cur=${js(r.desk?.anim ? { all: r.desk.anim.all, per: r.desk.anim.per || {} } : null)},sug=A.suggest(${js([r.business, r.interest, r.details].join(" ").slice(0, 600))});
+cur=cur||{all:A.clean({style:sug}),per:{}};var row=document.getElementById('ans'),fo=document.getElementById('anfor'),fm=document.getElementById('anfmt'),m=document.getElementById('anm'),imgs=[],stops=[];
+Object.keys(A.FORMATS).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=A.FORMATS[k].label;fm.appendChild(o);});
+function now(){return fo.value==='all'?cur.all:(cur.per[fo.value]||cur.all);}
+function draw(){stops.forEach(function(x){x.stop();});stops=[];row.innerHTML='';var a=A.clean(now()),F=A.FORMATS[a.format],img=imgs[fo.value==='all'?0:+fo.value]||imgs[0];fm.value=a.format;if(!img)return;
+A.styles().forEach(function(S){if(S.id==='none')return;var b=document.createElement('button');b.type='button';b.className='an'+(S.id===a.style?' on':'');var c=document.createElement('canvas');c.width=120;c.height=Math.round(120*F.h/F.w);b.appendChild(c);var l=document.createElement('span');l.textContent=S.label+(S.id===sug?' ⭐':'');b.appendChild(l);
+b.onclick=function(){set({style:S.id});m.textContent='✓ '+S.label+' saved'+(fo.value==='all'?' for all designs':' for design '+(+fo.value+1))+'.';};row.appendChild(b);stops.push(A.preview(c,{flat:img,bg:'#13254F'},Object.assign({},a,{style:S.id})));});}
+function set(p){var k=fo.value,n=A.clean(Object.assign({},now(),p));if(k==='all')cur.all=n;else cur.per[k]=n;draw();
+fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:T,action:'anim',anim:cur})}).then(function(r){if(!r.ok)throw 0;}).catch(function(){m.textContent='Could not save. Please try again.';});}
+fo.onchange=draw;fm.onchange=function(){set({format:fm.value});};
+fetch('/api/order?anim=1').then(function(r){return r.json();}).then(function(j){A.setStyles(j.custom,j.off);}).catch(function(){}).then(function(){var n=0;IM.forEach(function(u,i){var im=new Image();im.onload=function(){imgs[i]=im;if(++n===IM.length)draw();};im.onerror=function(){if(++n===IM.length)draw();};im.src=u;});});})();</script>`;
+}
 export async function approvePage(req, res, ip) {
   const qy = req.query || {};
   if (limited(ip, "approve", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
@@ -230,6 +252,7 @@ export async function approvePage(req, res, ip) {
   const left = Math.max(0, freeRevisions - used);
   return page(res, 200, `<h1>Hello ${esc(first(r))}, here is your ${esc(r.interest)}</h1><p class="muted">Order ${esc(reference(r.id))}${round > 1 ? ` · version ${round}` : ""}. Look at it closely, then approve it or tell us what to change.</p>
 ${pics || `<p class="note">Your design isn't ready yet. We'll message you when it is.</p>`}
+${(r.desk?.addons || []).includes("animated") ? animBox(qy.t, r, designs) : ""}
 ${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">✅ Approve this design</button>
 <p class="muted" style="margin-top:18px"><b>Want something changed?</b> ${left ? `You have ${left} free revision${left === 1 ? "" : "s"} left.` : `Your ${freeRevisions} free revision${freeRevisions === 1 ? " is" : "s are"} used: more changes have a small charge (we confirm it first).`}</p>
 <textarea id="tx" maxlength="2000" placeholder="e.g. Make the phone number bigger, use our green, change the date to 20 December"></textarea>

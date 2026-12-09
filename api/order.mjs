@@ -92,6 +92,12 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (path === "/approve" && req.method === "POST") {
       if (L.limited(ip0, "approve-post", 15)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
       let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }
+      if (b?.action === "anim") {
+        const r0 = await L.byToken("approve_token", b.t).catch(() => null);
+        if (!r0) return res.status(404).json({ error: "Link not found" });
+        try { const AN = await import("./_lib/animation.mjs"); return res.status(200).json({ anim: await AN.saveOrderAnim(r0.id, b.anim || {}, "customer") }); }
+        catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
+      }
       try { return res.status(200).json(await L.answerApproval(b?.t, { action: b?.action === "approved" ? "approved" : "changes", text: b?.text })); }
       catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
     }

@@ -185,6 +185,7 @@
       state.quick = j.quick || [];
       state.quickExtras = j.quick_extras || {}; state.extraGuides = j.extra_guides || {}; state.qc = j.quality_checks || []; state.jobStages = j.job_stages || [];
       state.me = j.me || { role: 'owner', perms: [] };
+      if (state.me.needs2fa) state.tab = 'access';
       if (STAFF_PAGE !== (state.me.role === 'staff')) {
         logout();
         $('login-error').textContent = STAFF_PAGE ? 'This is the staff login. Owner: log in at sirraddo.com.ng/admin.' : 'This is the owner login. Staff: log in at sirraddo.com.ng/staff.';
@@ -2158,6 +2159,7 @@
   };
   function renderAccess(view) {
     var me = state.me || {};
+    if (me.needs2fa) view.appendChild(el('div', { class: 'admin-card admin-callout' }, [el('strong', { text: '🔐 Set up two-step login first: the owner requires it. Scroll down to "Two-step login".' })]));
     var aw = awayInfo();
     if (aw) view.appendChild(el('div', { class: 'admin-card admin-callout' }, [el('strong', { text: 'The owner is away until ' + niceDay(aw.until) + '. You are the first contact for customers.' }),
       el('p', { class: 'admin-hint', text: 'Reply quickly and kindly. Do what your account allows; for everything else tell the customer the team will get back to them. Message the owner only for urgent things: money, an angry customer, or a website that is down. Never tell customers the owner is away.' })]));
@@ -2184,6 +2186,8 @@
     view.appendChild(el('h2', { class: 'admin-h2', text: 'Your login' }));
     view.appendChild(el('p', { class: 'admin-hint', text: 'Username: ' + (me.username || '') + '. Forgot your password? Ask the owner to reset it: you get a temporary one and choose a new one when you log in.' }));
     view.appendChild(el('details', { class: 'admin-card pb-item' }, [el('summary', { text: 'Change my password' }), passwordForm(false, function () { render(); })]));
+    view.appendChild(twofaCard());
+    view.appendChild(sessionsCard(false));
     view.appendChild(el('h2', { class: 'admin-h2', text: 'Golden rules' }));
     view.appendChild(el('ul', { class: 'admin-mini' }, ['Reply to customers within an hour during the day, politely, in their language.', 'Never ask customers for passwords, card numbers or Paystack keys.', 'Never share one customer’s details with another.', 'Never promise prices, discounts or dates that aren’t in the Playbook policies.', 'Not sure? Ask the assistant, then the owner.'].map(function (t) { return el('li', { text: t }); })));
   }
@@ -5300,6 +5304,107 @@
     draw();
   }
 
+  // ---------- 🔐 Login security (Phase 8): two-step login, sessions, timeout, activity log ----------
+  function twofaCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🔐 Two-step login' })]);
+    var out = el('div'); card.appendChild(out);
+    function showRecovery(codes) {
+      out.textContent = '';
+      out.appendChild(el('p', { class: 'admin-warn', text: '✅ Two-step login is on. Save these 10 recovery codes somewhere safe (not on this phone). Each works once if you lose your phone. They are shown only now.' }));
+      var ta = el('textarea', { rows: '6', readonly: 'readonly', class: 'admin-sheet' }); ta.value = codes.join('\n'); out.appendChild(ta);
+      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Copy codes', onclick: function () { try { navigator.clipboard.writeText(codes.join('\n')); flash('Copied'); } catch (e) { ta.select(); } } }),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'I saved them', onclick: function () { load2(); } })]));
+    }
+    function load2() {
+      api('POST', { action: 'twofa_status' }).then(function (st) {
+        out.textContent = '';
+        if (st.on) {
+          out.appendChild(el('p', { class: 'admin-meta', text: '✅ On: ' + (st.method === 'totp' ? 'authenticator app' : 'email codes to ' + st.email) + ' since ' + when(st.since) + ' · ' + st.recovery_left + ' recovery codes left' }));
+          var code = el('input', { inputmode: 'numeric', placeholder: 'Current code or a recovery code' });
+          out.appendChild(field('Switch it off (needs a current code)', code));
+          out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Switch off two-step login', onclick: function () { if (!window.confirm('Switch off two-step login? Your account becomes easier to break into.')) return; api('POST', { action: 'twofa_disable', code: code.value }).then(function () { flash('Switched off'); load2(); }).catch(fail); } }));
+          return;
+        }
+        out.appendChild(el('p', { class: 'admin-hint', text: (st.required ? '⚠️ The owner requires two-step login for your account. ' : '') + 'After your password, you also type a 6-digit code, so a stolen password alone can\u2019t open your admin. Best: a free authenticator app (Google Authenticator, Microsoft Authenticator or similar).' }));
+        var setup = el('div');
+        out.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 Set up authenticator app', onclick: function () {
+            api('POST', { action: 'twofa_totp_start' }).then(function (j) {
+              setup.textContent = '';
+              var qrBox = el('div', { class: 'admin-qr' });
+              try { var qr = window.qrcode(0, 'M'); qr.addData(j.uri); qr.make(); qrBox.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); } catch (e) { /* show the key instead */ }
+              var code = el('input', { inputmode: 'numeric', placeholder: '123456', autocomplete: 'one-time-code' });
+              setup.appendChild(el('ol', null, [el('li', { text: 'Open the authenticator app → Add (+) → Scan a QR code, and scan this. On the same phone? Tap "Enter a setup key" and type the key below.' }), el('li', { text: 'Type the 6-digit code it shows.' })]));
+              setup.appendChild(qrBox); setup.appendChild(el('p', { class: 'admin-meta', text: 'Setup key: ' + j.secret.replace(/(.{4})/g, '$1 ').trim() }));
+              setup.appendChild(field('Code from the app', code));
+              setup.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Switch on', onclick: function () { api('POST', { action: 'twofa_totp_confirm', code: code.value }).then(function (k) { showRecovery(k.recovery); }).catch(fail); } }));
+            }).catch(fail);
+          } }),
+          el('button', { class: 'admin-btn', type: 'button', text: '✉️ Use email codes instead', onclick: function () {
+            setup.textContent = '';
+            var em = el('input', { type: 'email', placeholder: 'you@example.com' }), code = el('input', { inputmode: 'numeric', placeholder: '123456' });
+            setup.appendChild(field('Email for the codes', em));
+            setup.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Send a code', onclick: function () { api('POST', { action: 'twofa_email_start', email: em.value }).then(function (j) { flash('Code sent to ' + j.sent_to); }).catch(fail); } }));
+            setup.appendChild(field('Code from the email', code));
+            setup.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Switch on', onclick: function () { api('POST', { action: 'twofa_email_confirm', code: code.value }).then(function (k) { showRecovery(k.recovery); }).catch(fail); } }));
+          } })]));
+        out.appendChild(setup);
+      }).catch(fail);
+    }
+    load2();
+    return card;
+  }
+  function sessionsCard(ownerView) {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '📱 Where you\u2019re logged in' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw() {
+      api('POST', { action: 'sessions_list', all: ownerView && isOwner() }).then(function (j) {
+        out.textContent = '';
+        if (!j.sessions.length) out.appendChild(el('p', { class: 'admin-meta', text: 'No sessions listed (older "keep me logged in" devices are ended by Log out everywhere).' }));
+        j.sessions.forEach(function (x) {
+          out.appendChild(el('div', { class: 'acc-row' }, [el('b', { text: x.name + (x.id === j.current ? ' (this device)' : '') }), el('span', { text: x.method || '' }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'End', onclick: function () { api('POST', { action: 'session_end', id: x.id }).then(function () { flash('Ended'); draw(); }).catch(fail); } }),
+            el('span', { class: 'acc-desc', text: (x.agent || 'Unknown device').replace(/\).*$/, ')').slice(0, 70) + ' · ' + (x.ip || '') + ' · last used ' + when(x.last_seen) })]));
+        });
+        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Log out everywhere', onclick: function () { if (!window.confirm('Log out on every device (this one too)?')) return; api('POST', { action: 'logout_all' }).then(function () { logout(); }).catch(fail); } }),
+          ownerView && isOwner() ? el('button', { class: 'admin-btn', type: 'button', text: 'Log everyone out (staff too)', onclick: function () { if (!window.confirm('Log out every staff member and you, on every device?')) return; api('POST', { action: 'logout_all', everyone: true }).then(function () { logout(); }).catch(fail); } }) : null]));
+      }).catch(fail);
+    }
+    draw();
+    return card;
+  }
+  function secSettingsCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '⏱ Timeout and staff' })]);
+    api('POST', { action: 'sec_get' }).then(function (j) {
+      var idle = select([[30, '30 minutes'], [60, '1 hour'], [240, '4 hours'], [720, '12 hours'], [1440, '1 day'], [10080, '7 days']].map(function (x) { return [String(x[0]), x[1]]; }), String(j.settings.idle_minutes));
+      var req = el('input', { type: 'checkbox' }); req.checked = j.settings.require_2fa_staff;
+      card.appendChild(field('Log out after this long without using the admin', idle));
+      card.appendChild(el('label', { class: 'admin-check' }, [req, ' Staff must use two-step login (they set it up in My access before doing anything else)']));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'Wrong passwords: 10 tries in 15 minutes, then that connection waits. Wrong two-step codes: 5 per login. A staff member who lost their phone and recovery codes: Settings → Staff, then "Reset two-step" below.' }));
+      var sid = el('input', { inputmode: 'numeric', placeholder: 'Staff number (from Settings → Staff)' });
+      card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'sec_save', settings: { idle_minutes: Number(idle.value), require_2fa_staff: req.checked } }).then(function () { flash('Saved'); }).catch(fail); } }),
+        sid, el('button', { class: 'admin-btn', type: 'button', text: 'Reset two-step', onclick: function () { if (sid.value && window.confirm('Reset two-step login for staff #' + sid.value + '? They set it up again at their next login.')) api('POST', { action: 'twofa_reset_staff', staff_id: Number(sid.value) }).then(function () { flash('Reset'); }).catch(fail); } })]));
+    }).catch(fail);
+    return card;
+  }
+  function activityCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '📋 Activity log' }), el('p', { class: 'admin-hint', text: 'Who did what and when: logins (and failed ones), price changes, refunds, deletions, permission and settings changes. It can\u2019t be edited. Phone numbers and emails are hidden.' })]);
+    var kind = select([['', 'Everything']].concat(['login', 'login_failed', 'logout', 'security', 'price', 'refund', 'delete', 'permission', 'settings'].map(function (k) { return [k, k.replace('_', ' ')]; })), '');
+    var text = el('input', { placeholder: 'Search words' }), from = el('input', { type: 'date' }), to = el('input', { type: 'date' }), out = el('div');
+    card.appendChild(el('div', { class: 'admin-grid' }, [field('Kind', kind), field('Contains', text), field('From', from), field('To', to)]));
+    function args() { return { kind: kind.value, text: text.value, from: from.value, to: to.value }; }
+    function find() {
+      api('POST', Object.assign({ action: 'activity_list' }, args())).then(function (j) {
+        out.textContent = '';
+        if (!j.rows.length) out.appendChild(el('p', { class: 'admin-empty', text: 'Nothing found.' }));
+        j.rows.forEach(function (x) { out.appendChild(el('div', { class: 'acc-row' }, [el('span', { text: when(x.at) }), el('b', { text: x.name }), el('span', { text: x.kind }), el('span', { class: 'acc-desc', text: x.what + (x.request_id ? ' · SGL-' + String(x.request_id).padStart(4, '0') : '') + (x.ip ? ' · ' + x.ip : '') })])); });
+      }).catch(fail);
+    }
+    card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Find', onclick: find }),
+      el('button', { class: 'admin-btn', type: 'button', text: '⬇ CSV', onclick: function () { api('POST', Object.assign({ action: 'activity_csv' }, args())).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+    card.appendChild(out); find();
+    return card;
+  }
+
   // ---------- 💬 WhatsApp costs (Phase 8): free wa.me links now; ready for the paid platform later ----------
   function waCostCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '💬 WhatsApp costs' }),
@@ -5545,7 +5650,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -5577,6 +5682,8 @@
       return form;
     }
     if (pick === 'wa') view.appendChild(waCostCard());
+    if (pick === 'security') { view.appendChild(twofaCard()); view.appendChild(sessionsCard(true)); view.appendChild(secSettingsCard()); }
+    if (pick === 'activity') view.appendChild(activityCard());
     if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
@@ -5909,41 +6016,52 @@
   }
 
   // ---------- Start ----------
+  // Log in: the password (or username + password) once → a server-side session token; with two-step login on, a code
+  // from the authenticator app (or email) first. The password itself is never stored on the device.
+  function keepToken(token, remember) {
+    password = token;
+    try {
+      if (remember) { localStorage.setItem(LONG, token); sessionStorage.removeItem(KEY); }
+      else { sessionStorage.setItem(KEY, token); localStorage.removeItem(LONG); }
+    } catch (err) { /* ignore */ }
+    state.remember = remember;
+    load();
+  }
+  function askCode(j, remember) {
+    var form = $('login'), err = $('login-error');
+    var box = el('div', { class: 'admin-2fa' }, [el('h2', { text: 'Two-step login' }),
+      el('p', { class: 'admin-hint', text: j.method === 'email' ? 'We emailed a 6-digit code to ' + (j.sent_to || 'your email') + '. Type it here (it works for 10 minutes).' : 'Open your authenticator app and type the 6-digit code for SIRRADDO admin.' })]);
+    var code = el('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', 'aria-label': 'Code', maxlength: '13' });
+    var go = el('button', { class: 'btn btn--navy', type: 'button', text: 'Continue' });
+    box.appendChild(code); box.appendChild(go);
+    box.appendChild(el('p', { class: 'admin-hint', text: 'Lost your phone? Type one of your recovery codes (like a1b2c3-d4e5f6) instead.' }));
+    form.style.display = 'none'; form.parentNode.insertBefore(box, form);
+    code.focus();
+    function send() {
+      err.textContent = ''; go.disabled = true;
+      fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'login_2fa', ticket: j.ticket, code: code.value }) })
+        .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw Object.assign(new Error(x.error || 'Failed'), { status: r.status }); return x; }); })
+        .then(function (x) { box.remove(); form.style.display = ''; keepToken(x.token, remember); })
+        .catch(function (e2) { go.disabled = false; if (e2.status === 401 && /expired|again/i.test(e2.message)) { box.remove(); form.style.display = ''; } box.appendChild(el('p', { class: 'admin-error', text: e2.message })); });
+    }
+    go.addEventListener('click', send);
+    code.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+  }
   $('login').addEventListener('submit', function (e) {
     e.preventDefault();
     $('login-error').textContent = '';
     var user = ($('username') && $('username').value || '').trim().toLowerCase();
-    var remember = $('remember') && $('remember').checked;
+    var remember = !!($('remember') && $('remember').checked);
     if (STAFF_PAGE) {
       if (!user) { $('login-error').textContent = 'Type your username.'; return; }
-      // Staff: swap username + password for a session token straight away; the password is never stored.
       typedPw = $('password').value;
       password = 'su.' + b64url(user) + '.' + b64url(typedPw);
-      $('password').value = '';
-      api('POST', { action: 'session' }).then(function (j) {
-        password = j.token;
-        try {
-          if (remember) { localStorage.setItem(LONG, j.token); sessionStorage.removeItem(KEY); }
-          else { sessionStorage.setItem(KEY, j.token); localStorage.removeItem(LONG); }
-        } catch (err) { /* ignore */ }
-        state.remember = remember;
-        load();
-      }).catch(function (err) { logout(); $('login-error').textContent = err.message; });
-      return;
-    }
-    password = $('password').value;
+    } else password = $('password').value;
     $('password').value = '';
-    if (!remember) {
-      try { sessionStorage.setItem(KEY, password); localStorage.removeItem(LONG); } catch (err) { /* ignore */ }
-      load();
-      return;
-    }
-    // Swap the password for a 30-day token and keep only the token on this device.
-    api('POST', { action: 'session' }).then(function (j) {
-      password = j.token;
-      try { localStorage.setItem(LONG, j.token); sessionStorage.removeItem(KEY); } catch (err) { /* ignore */ }
-      load();
-    }).catch(fail);
+    api('POST', { action: 'login', remember: remember }).then(function (j) {
+      if (j.need_2fa) { password = null; askCode(j, remember); return; }
+      keepToken(j.token, remember);
+    }).catch(function (err) { logout(); $('login-error').textContent = err.message; });
   });
   $('logout').addEventListener('click', logout);
   Array.prototype.forEach.call(document.querySelectorAll('.admin-tabs button'), function (b) {

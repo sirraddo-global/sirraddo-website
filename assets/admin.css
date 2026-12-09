@@ -672,3 +672,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .acc-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 .acc-table th, .acc-table td { padding: 8px 6px; border-bottom: 1px solid var(--admin-line, #E1E6EF); text-align: right; white-space: nowrap; }
 .acc-table th:first-child, .acc-table td:first-child { text-align: left; }
+.admin-qr svg { width: 200px; height: 200px; background: #fff; padding: 6px; border-radius: 10px; }
+.admin-2fa { max-width: 420px; margin: 24px auto; display: flex; flex-direction: column; gap: 12px; }
+.admin-2fa input { font: inherit; font-size: 1.4rem; letter-spacing: 4px; text-align: center; padding: 12px; border-radius: 10px; border: 1px solid #C8D0DC; }

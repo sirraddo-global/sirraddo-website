@@ -270,3 +270,79 @@ test("WhatsApp: free links logged by category, cost settings, monthly estimate, 
   assert.equal(stop.ok, false); assert.match(stop.why, /limit/);
   assert.equal((await h.action({ action: "wa_log", to: "08000002002", category: "marketing" })).json.marketing_ok, false);
 });
+
+test("login security: sessions, two-step login (app, email, recovery codes), log out everywhere, idle timeout, staff must set up two steps, activity log", async () => {
+  const S = await import("../api/_lib/security.mjs");
+  const { ADMIN } = await import("./harness.mjs");
+  const { loginCredential } = await import("../api/_lib/staff.mjs");
+  const as = (cred) => (method, path, body) => h.call(method, path, body, { ...J, authorization: "Bearer " + cred });
+  // Password → session (two steps off).
+  const l1 = await as(ADMIN)("POST", "/api/requests", { action: "login", remember: true });
+  assert.match(l1.json.token, /^s3\.\d+\.[\w-]{43}$/);
+  const own = as(l1.json.token);
+  assert.equal((await own("GET", "/api/requests?view=all")).status, 200);
+  // Switch on the authenticator app.
+  const st = (await own("POST", "/api/requests", { action: "twofa_totp_start" })).json;
+  assert.match(st.uri, /^otpauth:\/\/totp\/SIRRADDO/);
+  assert.equal((await own("POST", "/api/requests", { action: "twofa_totp_confirm", code: "000000" })).status, 400);
+  const on = (await own("POST", "/api/requests", { action: "twofa_totp_confirm", code: S.totp(st.secret) })).json;
+  assert.equal(on.recovery.length, 10);
+  // The password alone no longer opens the admin; login asks for the second step.
+  const raw = await as(ADMIN)("GET", "/api/requests?view=all");
+  assert.equal(raw.status, 401); assert.equal(raw.json.relogin, true);
+  const step1 = (await as(ADMIN)("POST", "/api/requests", { action: "login" })).json;
+  assert.equal(step1.need_2fa, true); assert.equal(step1.token, undefined);
+  assert.equal((await h.call("POST", "/api/requests", { action: "login_2fa", ticket: step1.ticket, code: "123456" }, J)).status, 401);
+  const step2 = await h.call("POST", "/api/requests", { action: "login_2fa", ticket: step1.ticket, code: S.totp(st.secret) }, J);
+  assert.equal(step2.status, 200, step2.text);
+  assert.equal((await h.call("POST", "/api/requests", { action: "login_2fa", ticket: step1.ticket, code: S.totp(st.secret) }, J)).status, 401, "a ticket works once");
+  // A recovery code works once.
+  const t2 = (await as(ADMIN)("POST", "/api/requests", { action: "login" })).json.ticket;
+  assert.equal((await h.call("POST", "/api/requests", { action: "login_2fa", ticket: t2, code: on.recovery[0] }, J)).status, 200);
+  const t3 = (await as(ADMIN)("POST", "/api/requests", { action: "login" })).json.ticket;
+  assert.equal((await h.call("POST", "/api/requests", { action: "login_2fa", ticket: t3, code: on.recovery[0] }, J)).status, 401);
+  // Sessions: listed, one ended, then everywhere.
+  const tok = step2.json.token, me2 = as(tok);
+  const list = (await me2("POST", "/api/requests", { action: "sessions_list" })).json.sessions;
+  assert.ok(list.length >= 3);
+  assert.ok(list.every((x) => !/\d+\.\d+\.\d+\.\d+$/.test(x.ip || "") || /\.x$/.test(x.ip)), "IP masked");
+  await me2("POST", "/api/requests", { action: "session_end", id: Number(l1.json.token.split(".")[1]) });
+  assert.equal((await own("GET", "/api/requests?view=all")).status, 401, "ended session stops");
+  // Idle timeout.
+  await me2("POST", "/api/requests", { action: "sec_save", settings: { idle_minutes: 15 } });
+  await h.sql(`UPDATE admin_sessions SET last_seen = now() - interval '20 minutes' WHERE id = $1`, [Number(tok.split(".")[1])]);
+  assert.equal((await me2("GET", "/api/requests?view=all")).status, 401, "idle too long");
+  const t4 = (await as(ADMIN)("POST", "/api/requests", { action: "login" })).json.ticket;
+  const tok4 = (await h.call("POST", "/api/requests", { action: "login_2fa", ticket: t4, code: on.recovery[1] }, J)).json.token;
+  const me4 = as(tok4);
+  await me4("POST", "/api/requests", { action: "sec_save", settings: { idle_minutes: 720, require_2fa_staff: true } });
+  // Staff must set up two steps first (email codes here).
+  const add = await me4("POST", "/api/requests", { action: "staff_add", staff: { name: "Sade Staff", username: "sade", phone: "08000004444", perms: ["customers"] } });
+  const ch = await as(loginCredential("sade", add.json.password))("POST", "/api/requests", { action: "my_password", current: add.json.password, password: "Sade2026ok!" });
+  const staff = as(ch.json.token);
+  const blocked = await staff("POST", "/api/requests", { action: "assistant", messages: [] });
+  assert.equal(blocked.status, 403); assert.equal(blocked.json.need_2fa_setup, true);
+  assert.equal((await staff("GET", "/api/requests?view=all")).json.me.needs2fa, true);
+  globalThis.__TEST_CODES__ = [];
+  await staff("POST", "/api/requests", { action: "twofa_email_start", email: "sade@example.com" });
+  const code = globalThis.__TEST_CODES__.pop().code;
+  assert.equal((await staff("POST", "/api/requests", { action: "twofa_email_confirm", code })).status, 200);
+  const sLogin = (await as(loginCredential("sade", "Sade2026ok!"))("POST", "/api/requests", { action: "login" })).json;
+  assert.equal(sLogin.method, "email"); assert.match(sLogin.sent_to, /\*\*\*@example\.com/);
+  const sTok = (await h.call("POST", "/api/requests", { action: "login_2fa", ticket: sLogin.ticket, code: globalThis.__TEST_CODES__.pop().code }, J)).json.token;
+  assert.equal((await as(sTok)("GET", "/api/requests?view=all")).json.me.needs2fa, false);
+  // Activity log: logins, failed logins, security and settings; personal data masked; CSV.
+  await S.activity({ role: "owner", name: "Owner" }, "order", "Called 08031234567 and emailed ada@example.com");
+  const act = (await me4("POST", "/api/requests", { action: "activity_list" })).json.rows;
+  for (const k of ["login", "login_failed", "security", "settings", "permission"]) assert.ok(act.some((x) => x.kind === k), k);
+  assert.ok(!act.some((x) => /08031234567|ada@example\.com/.test(x.what)), "masked");
+  assert.match((await me4("POST", "/api/requests", { action: "activity_csv" })).json.csv.split("\n")[0], /^Time \(UTC\),Who,Kind,What/);
+  // Log out everywhere ends every session of the owner.
+  await me4("POST", "/api/requests", { action: "logout_all" });
+  assert.equal((await me4("GET", "/api/requests?view=all")).status, 401);
+  // Back to normal for the other tests: two steps off, staff rule off.
+  await S.logoutEverywhere("owner");
+  await h.sql(`DELETE FROM twofa`); await h.sql(`DELETE FROM meta WHERE key IN ('_security', 'security')`).catch(() => {});
+  await S.saveSecSettings({ idle_minutes: 720, require_2fa_staff: false });
+  assert.equal((await as(ADMIN)("GET", "/api/requests?view=all")).status, 200);
+});

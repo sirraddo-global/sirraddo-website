@@ -197,7 +197,11 @@
     pump();
   }
   // One at a time, between frames, so scrolling stays smooth on a slow phone.
-  function pump() { if (busy || !queue.length) return; busy = true; var job = queue.shift(); (window.requestIdleCallback || setTimeout)(function () { job().then(function () { busy = false; pump(); }); }); }
+  // A picture that never arrives can't hold up the rest: each one gets 12 seconds, then the next is drawn.
+  function pump() { if (busy || !queue.length) return; busy = true; var job = queue.shift(); (window.requestIdleCallback || setTimeout)(function () {
+    var done = false, next = function () { if (done) return; done = true; busy = false; pump(); };
+    setTimeout(next, 12000); Promise.resolve().then(job).then(next, next);
+  }); }
   ready(function () {
     window.SirAnim && fetch('/api/order?anim=1').then(function (r) { return r.json(); }).then(function (j) { window.SirAnim.setStyles(j.custom, j.off); }).catch(function () {});
     var fonts = window.SirStudio.loadFonts ? window.SirStudio.loadFonts() : Promise.resolve();

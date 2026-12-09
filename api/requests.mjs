@@ -84,11 +84,28 @@ function authorised(req) {
 }
 // Who is calling: the owner (ADMIN_PASSWORD or its session), a staff member (their password or session), or nobody.
 async function whoIs(req) {
-  if (authorised(req)) return { role: "owner", name: "Owner", perms: Object.keys(PERMS) };
   if ((process.env.ADMIN_PASSWORD || "").length < 12) return null;
   const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  // Server-side sessions (after login, with two steps when switched on): listed, timed out when idle, can be ended.
+  if (given.startsWith("s3.")) {
+    if (!dbConfigured()) return null;
+    const S = await import("./_lib/security.mjs");
+    const s = await S.sessionFrom(given).catch(() => null);
+    if (!s) return null;
+    if (s.who === "owner") return { role: "owner", name: "Owner", perms: Object.keys(PERMS), sessionId: s.sessionId, viaSession: true };
+    const st = await (await import("./_lib/staff.mjs")).staffById(Number(s.who.split(":")[1])).catch(() => null);
+    return st ? { ...st, sessionId: s.sessionId, viaSession: true } : null;
+  }
+  // Older "keep me logged in" tokens stop after "Log out everywhere".
+  const oldTok = /^s1\.(\d{10,16})\./.exec(given) || /^s2\.\d{1,9}\.(\d{10,16})\./.exec(given);
+  if (oldTok && dbConfigured()) {
+    const epoch = Number(await (await import("./_lib/security.mjs")).sessionEpoch().catch(() => "0"));
+    if (Number(oldTok[1]) - SESSION_DAYS * 86400000 < epoch) return null;
+  }
+  if (authorised(req)) return { role: "owner", name: "Owner", perms: Object.keys(PERMS), passwordOnly: true };
   if (!/^(su|s2)\./.test(given) || !dbConfigured()) return null;
-  return staffFromCredential(given).catch(() => null);
+  const st = await staffFromCredential(given).catch(() => null);
+  return st ? { ...st, passwordOnly: true } : null;
 }
 const CHANGE_FIRST = "Choose your new password first.";
 // Files attached to a question for the admin assistant: pictures and PDFs go to the AI as they are; text files
@@ -108,6 +125,29 @@ function assistantFiles(files) {
 const NOT_ALLOWED = "Your account can't do this. Ask the owner (Ridwan) to do it, or to give your account access.";
 
 class Bad extends Error {}
+
+// What goes in the activity log for an admin change (nothing personal: no phone numbers, emails or passwords).
+function activityFor(method, b, query) {
+  const id = Number(b.id ?? query.id) || null;
+  if (method === "DELETE") return { kind: "delete", what: `Deleted order ${id ? "SGL-" + String(id).padStart(4, "0") : ""} (money records kept if paid)`, id };
+  if (method === "PATCH") {
+    if (Array.isArray(b.payments) && b.payments.some((p) => p?.refund || Number(p?.amount) < 0)) return { kind: "refund", what: "Payments changed (includes a refund)", id };
+    if ("quote_amount" in b) return { kind: "price", what: `Price set to ₦${Number(b.quote_amount || 0).toLocaleString("en-NG")}`, id };
+    if (Array.isArray(b.payments)) return { kind: "order", what: "Payments changed", id };
+    return null;
+  }
+  const a = String(b.action || "");
+  const map = {
+    catalog_save: ["price", "Changed service prices or add-ons"], print_save: ["price", "Changed the printing price list"], bulk_save: ["price", "Changed bulk packages"], tpl_save: ["price", "Changed a template"],
+    mk_code_save: ["price", "Changed a discount code"], mk_code_delete: ["delete", "Deleted a discount code"], acc_tax_save: ["settings", "Changed VAT settings"],
+    staff_add: ["permission", "Added a staff account"], staff_update: ["permission", "Changed a staff account or its permissions"], staff_delete: ["delete", "Deleted a staff account"], staff_reset: ["permission", "Reset a staff password"],
+    settings: ["settings", "Changed settings"], policy_save: ["settings", "Saved a new version of a policy"], wa_save: ["settings", "Changed WhatsApp cost settings"], dp_save: ["settings", "Changed data protection settings"],
+    dp_erase: ["delete", "Erased a person's data (data request)"], dp_retention_approve: ["delete", "Approved deletion of old data (retention)"], tpl_delete: ["delete", "Deleted a template"],
+    chat_delete: ["delete", "Deleted a chat"], company_doc_remove: ["delete", "Removed a company document"], vault_save: ["settings", "Changed a key in Keys & connections"], vault_remove: ["delete", "Removed a key in Keys & connections"],
+  };
+  if (map[a]) return { kind: map[a][0], what: map[a][1] + (a === "tpl_save" && b.template?.price ? ` (₦${Number(String(b.template.price).replace(/\D/g, "")).toLocaleString("en-NG")})` : ""), id: Number.isInteger(id) && !/^(staff_|tpl_|mk_code|dp_)/.test(a) ? id : null };
+  return null;
+}
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const text = (v, n) => {
   if (v === null || v === undefined) return "";
@@ -222,8 +262,24 @@ export default async function handler(req, res) {
   const recent = (failed.get(ip) || []).filter((t) => now - t < 15 * 60 * 1000);
   if (recent.length >= 10) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
 
+  // Second step of a two-step login: the ticket from the first step and a code (no password).
+  if (req.method === "POST" && readBody(req).action === "login_2fa") {
+    if (!dbConfigured()) return res.status(503).json({ error: "DATABASE_URL is not set" });
+    const S = await import("./_lib/security.mjs");
+    const b = readBody(req);
+    try {
+      const out = await S.finishLogin(b.ticket, b.code, { ip, agent: req.headers["user-agent"], staffById: (await import("./_lib/staff.mjs")).staffById });
+      await S.activity(out.me, "login", "Logged in (2-step)", { ip });
+      return res.status(200).json({ token: out.token });
+    } catch (e) {
+      recent.push(now); failed.set(ip, recent);
+      await S.activity(null, "login_failed", "Wrong 2-step code", { ip });
+      return res.status(e.status || 400).json({ error: e.message });
+    }
+  }
   const me = await whoIs(req);
   if (!me) {
+    if (dbConfigured()) await (await import("./_lib/security.mjs")).activity(null, "login_failed", "Wrong password or expired login", { ip }).catch(() => {});
     recent.push(now);
     failed.set(ip, recent);
     const configured = (process.env.ADMIN_PASSWORD || "").length >= 12;
@@ -235,6 +291,58 @@ export default async function handler(req, res) {
   if (!dbConfigured()) return res.status(503).json({ error: "DATABASE_URL is not set" });
 
   const query = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
+  // 🔐 Login security: password → (second step if on) → a server-side session. With two steps on, the password alone
+  // only opens the login; staff can be required to set up two steps before doing anything else.
+  {
+    const S = await import("./_lib/security.mjs");
+    const b0 = req.method === "POST" ? readBody(req) : {};
+    const who = S.whoKey(me);
+    if (req.method === "POST" && b0.action === "login") {
+      if (me.viaSession) return res.status(200).json({ token: String(req.headers.authorization || "").replace(/^Bearer\s+/i, "") });
+      const out = await S.startLogin(me, { remember: b0.remember === true, ip, agent: req.headers["user-agent"] });
+      if (out.token) await S.activity(me, "login", "Logged in", { ip });
+      return res.status(200).json(out);
+    }
+    const tf = await S.twofaStatus(who).catch(() => ({ on: false }));
+    if (me.passwordOnly && tf.on) return res.status(401).json({ error: "Two-step login is on: log in again.", relogin: true });
+    const sec = await S.secSettings();
+    const mustSetUp = me.role === "staff" && sec.require_2fa_staff && !tf.on;
+    me.needs2fa = mustSetUp;
+    if (mustSetUp && req.method !== "GET" && !/^(twofa_|sessions_|session_end|logout_all|my_password|session$)/.test(String(b0.action || ""))) return res.status(403).json({ error: "Set up two-step login first (My access → Two-step login).", need_2fa_setup: true });
+    if (req.method === "POST" && /^(twofa_|sessions_list|session_end|logout_all|sec_|activity_)/.test(String(b0.action || ""))) {
+      const isOwner = me.role === "owner";
+      try {
+        switch (b0.action) {
+          case "twofa_status": return res.status(200).json({ ...tf, required: mustSetUp || (me.role === "staff" && sec.require_2fa_staff) });
+          case "twofa_totp_start": return res.status(200).json(await S.startTotp(who, me.role === "owner" ? "owner" : me.username || me.name));
+          case "twofa_totp_confirm": { const out = await S.confirmTotp(who, b0.code); await S.activity(me, "security", "Switched on two-step login (authenticator app)", { ip }); return res.status(200).json(out); }
+          case "twofa_email_start": return res.status(200).json(await S.startEmail2fa(who, b0.email));
+          case "twofa_email_confirm": { const out = await S.confirmEmail2fa(who, b0.code); await S.activity(me, "security", "Switched on two-step login (email codes)", { ip }); return res.status(200).json(out); }
+          case "twofa_disable": await S.disable2fa(who, b0.code); await S.activity(me, "security", "Switched off two-step login", { ip }); return res.status(200).json({ ok: true });
+          case "twofa_reset_staff": if (!isOwner) return res.status(403).json({ error: NOT_ALLOWED }); await S.resetStaff2fa(b0.staff_id); await S.activity(me, "security", `Reset two-step login for staff #${Number(b0.staff_id)}`, { ip }); return res.status(200).json({ ok: true });
+          case "sessions_list": return res.status(200).json({ sessions: await S.listSessions(isOwner && b0.all ? null : who), current: me.sessionId || null });
+          case "session_end": await S.endSession(b0.id, isOwner ? null : who); await S.activity(me, "logout", `Ended a session (#${Number(b0.id)})`, { ip }); return res.status(200).json({ ok: true });
+          case "logout_all": await S.logoutEverywhere(who, { everyone: isOwner && b0.everyone === true }); await S.activity(me, "logout", isOwner && b0.everyone ? "Logged everyone out everywhere" : "Logged out everywhere", { ip }); return res.status(200).json({ ok: true });
+          case "sec_get": if (!isOwner) return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ settings: sec });
+          case "sec_save": if (!isOwner) return res.status(403).json({ error: NOT_ALLOWED }); { const out = await S.saveSecSettings(b0.settings || {}); await S.activity(me, "settings", `Login security: log out after ${out.idle_minutes} min idle; staff must use 2-step: ${out.require_2fa_staff ? "yes" : "no"}`, { ip }); return res.status(200).json({ settings: out }); }
+          case "activity_list": if (!isOwner) return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ rows: await S.activityList(b0), kinds: S.ACTIVITY_KINDS });
+          case "activity_csv": {
+            if (!isOwner) return res.status(403).json({ error: NOT_ALLOWED });
+            const { toCsv } = await import("./_lib/accounts.mjs");
+            const rows = (await S.activityList({ ...b0, limit: 5000 })).map((r) => ({ ...r, at: new Date(r.at).toISOString(), order: r.request_id ? "SGL-" + String(r.request_id).padStart(4, "0") : "" }));
+            return res.status(200).json({ csv: toCsv(rows, [["at", "Time (UTC)"], ["name", "Who"], ["kind", "Kind"], ["what", "What"], ["order", "Order"], ["ip", "IP (masked)"]]), name: "sirraddo-activity.csv" });
+          }
+          default: return res.status(400).json({ error: "Unknown action" });
+        }
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
+    // Activity log: price changes, refunds, deletions, permission and settings changes (after they succeed).
+    const act = activityFor(req.method, b0, query);
+    if (act) {
+      const send0 = res.json.bind(res);
+      res.json = (o) => { if ((res.statusCode || 200) < 400) S.activity(me, act.kind, act.what, { requestId: act.id, ip }).catch(() => {}); return send0(o); };
+    }
+  }
   // A temporary password must be changed before anything else.
   if (me.role === "staff" && (me.mustChange || req.method === "POST")) {
     const body0 = req.method === "POST" ? readBody(req) : {};
@@ -305,7 +413,7 @@ export default async function handler(req, res) {
         } }
       for (const r of requests) if (r.status === "won") r.review_link = await clientReviewUrl(r.id);
       const email_usage = await emailUsage(14).catch(() => null);
-      const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms };
+      const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms, needs2fa: Boolean(me.needs2fa) };
       const QUICK_LIVE = await import("./_lib/catalog.mjs").then(async (C) => { const cat = await C.getCatalog(); return QUICK_SERVICES.map((q0) => ({ ...q0, price: C.priceOf(q0, cat), extras: C.addonsFor(q0.key, cat).map((a) => a.id) })); }).catch(() => QUICK_SERVICES);
       const EXTRAS_LIVE = await import("./_lib/catalog.mjs").then(async (C) => Object.fromEntries((await C.getCatalog()).addons.map((a) => [a.id, { label: a.label, price: a.price, note: a.note }]))).catch(() => EXTRAS);
       if (me.role === "staff") {

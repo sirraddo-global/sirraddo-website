@@ -181,6 +181,15 @@ export async function staffFromCredential(given) {
   return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), row: s, password: pw };
 }
 
+/** A staff member by id (for a server-side session), shaped like staffFromCredential's answer. */
+export async function staffById(id) {
+  await ensureSchema();
+  const [s] = await q(`SELECT * FROM staff WHERE id = $1 AND active`, [Number(id)]);
+  if (!s) return null;
+  await q(`UPDATE staff SET last_seen_at = now() WHERE id = $1 AND (last_seen_at IS NULL OR last_seen_at < now() - interval '5 minutes')`, [s.id]).catch(() => {});
+  return { role: "staff", id: s.id, name: s.name, username: s.username, perms: s.perms || [], mustChange: Boolean(s.must_change), row: s };
+}
+
 // ---------- Activity log ----------
 export async function logStaff(me, what, requestId = null) {
   if (me?.role !== "staff") return;

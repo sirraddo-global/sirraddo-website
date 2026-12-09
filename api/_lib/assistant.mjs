@@ -175,7 +175,9 @@ export async function assistantSystem(id, me = { role: "owner" }) {
       }).join("\n") + "\n(Pick the job in the About box for its full checklist with fixes.)";
   }
   const { playbookText } = await import("./playbook.mjs");
-  return `${SYSTEM}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
+  const G = await import("./guide-income.mjs");
+  const income = `\n\n${G.INCOME_GUIDE}\n\nLIVE STATUS OF THE INCOME FEATURES NOW (what is ON and OFF; use it when he asks what is off or how to switch something on):\n${await G.incomeStatus().catch(() => "(couldn't read it right now)")}`;
+  return `${SYSTEM}${income}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
 }
 
 // The same assistant for a staff member: knows what their account can and can't do, never shows money they can't
@@ -210,6 +212,8 @@ When something needs one of these, say: "This needs Ridwan." and write a short W
 
 ALWAYS HAND OVER TO RIDWAN: refunds, discounts or price changes, a new design / fonts / layout, deleting a customer's or buyer's data, white-label (removing "Website by SIRRADDO"), stopping a client's renewals, company documents for tenders${has("money") ? "" : ", quotes, invoices and payments"}, going live${has("build") ? "" : " or publishing"}, angry or legal complaints, copyright or data-deletion requests, anything involving passwords or keys, businesses we don't build for, and anything they are unsure about.
 Never share a customer's details with another customer. Never ask customers for passwords, card numbers or Paystack keys. Never promise dates or prices that aren't in the policies.
+
+${(await import("./guide-income.mjs")).INCOME_STAFF}
 
 ADMIN NAMES: tabs Dashboard, Requests, Clients, Questions, Chats, Assistant, Marketing, Playbook, My access. In a request/client card: status, follow-up date, notes, WhatsApp message buttons; Clients → After launch → Show change requests (Do it with AI, Open preview, Send preview on WhatsApp, Mark done & tell customer); Manage my website (send their link); Marketing → Today (what to post), Ready ads, AI captions.
 

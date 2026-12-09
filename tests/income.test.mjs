@@ -369,3 +369,12 @@ test("bulk packages: built in admin from services and add-ons, ordered or quoted
   const ad = (await h.action({ action: "bulk_get" })).json.packages[0];
   assert.equal(ad.orders, 1); assert.equal(ad.revenue, 30000);
 });
+
+test("the admin Assistant knows every income feature, the samples, and what is on and off right now", async () => {
+  const A = await import("../api/_lib/assistant.mjs");
+  const s = await A.assistantSystem(null, { role: "owner" });
+  for (const want of ["HOW TO TEACH", "8. PRINTING", "SAMPLE ROWS", "9. BULK PACKAGES", "6. TEMPLATE SHOP", "7. FREE TOOLS", "3. DISCOUNT CODES", "LIVE STATUS OF THE INCOME FEATURES", "Side services OFF", "Printing: "]) assert.ok(s.includes(want), want);
+  assert.match(s, /Social media ad setup/);
+  await h.action({ action: "print_save", print: { on: false } });
+  assert.match(await (await import("../api/_lib/guide-income.mjs")).incomeStatus(), /Printing: OFF/);
+});

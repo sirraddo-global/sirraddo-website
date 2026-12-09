@@ -107,6 +107,17 @@ export async function getPrivateFile(key) {
   return st ? st.get(key) : null;
 }
 
+/** Deletes one of our public stored files by its /files/ address. */
+export async function deleteFileByUrl(url) {
+  const key = ourKey(url); if (!key) return false;
+  if (globalThis.__TEST_BLOB__) { (globalThis.__TEST_BLOB__.deleted ||= []).push(key); return true; }
+  const st = await storage(); if (st) await st.del(key); return true;
+}
+export async function deletePrivateFile(key) {
+  if (!/^private\/[\w./-]+$/.test(String(key || "")) || String(key).includes("..")) return false;
+  if (globalThis.__TEST_BLOB__) return TEST_PRIVATE.delete(key);
+  const st = await storage(); if (st) await st.del(key); return true;
+}
 // Deletes every stored file whose path starts with prefix (e.g. "briefs/12/" when a project is deleted).
 export async function deleteFiles(prefix) {
   if (globalThis.__TEST_BLOB__) return globalThis.__TEST_BLOB__.deleted?.push(prefix) ?? 0;

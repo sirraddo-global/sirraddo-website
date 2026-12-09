@@ -271,6 +271,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   } catch (e) { console.error("paystack sync failed", e); }
 
   // Order desk: gentle payment reminders for unpaid design orders (and, with alerts, deadlines in the next 24 hours).
+  try { const { cleanupExpired } = await import("./videojobs.mjs"); report.videosRemoved = await cleanupExpired(now); } catch (e) { console.error("video cleanup failed", e); }
   try { const { monthlyUptimeReports } = await import("./uptime.mjs"); report.uptimeReports = await monthlyUptimeReports(now); } catch (e) { console.error("uptime reports failed", e); }
   try { const { dailyReminders } = await import("./dataprotect.mjs"); report.dataProtection = await dailyReminders(now); } catch (e) { console.error("data protection daily failed", e); }
   try { const { dailyDesk } = await import("./desk-care.mjs"); report.desk = await dailyDesk(all, now); } catch (e) { console.error("order desk daily failed", e); }

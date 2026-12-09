@@ -2699,8 +2699,19 @@
       styleRow, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
+      o.musicApi ? musicRow() : null,
       el('div', { class: 'admin-actions' }, [anSave, vidBtn]), vidMsg, vidOut,
     ]);
+    function musicRow() {
+      var mf = el('input', { type: 'file', accept: 'audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,.mp3,.m4a,.aac,.wav,.ogg' }), ok = el('input', { type: 'checkbox' }), mm = el('small', { class: 'st-bgmsg', text: o.music ? '🎵 ' + o.music.name + ' (added by ' + o.music.by + ')' : 'No music: the video is silent.' });
+      return el('div', { class: 'st-set an-music' }, [el('b', { text: '🎵 Music or voiceover (optional)' }), el('small', { class: 'admin-hint', text: 'Only music you have the right to use: your own recording, music bought with a licence, or free-to-use music. Songs from the radio or artists aren\u2019t allowed.' }),
+        mf, el('label', { class: 'st-check' }, [ok, ' I have the right to use this music']),
+        el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Add music', onclick: function () {
+          var file = mf.files && mf.files[0]; if (!file) { mm.textContent = 'Choose a music file first.'; return; } if (!ok.checked) { mm.textContent = 'Tick that you have the right to use it.'; return; }
+          if (file.size > 8 * 1048576) { mm.textContent = '8 MB at most.'; return; }
+          mm.textContent = 'Uploading…'; var rd = new FileReader(); rd.onload = function () { o.musicApi({ name: file.name, data: String(rd.result).split(',')[1], rights: true }).then(function (j) { mm.textContent = '🎵 ' + j.music.name + ' added. It plays in the next video you make.'; }).catch(function (e) { mm.textContent = e.message || 'Could not add it.'; }); }; rd.readAsDataURL(file);
+        } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove music', onclick: function () { o.musicApi({ data: null }).then(function () { mm.textContent = 'No music: the video is silent.'; }).catch(function (e) { mm.textContent = e.message; }); } })]), mm]);
+    }
     if (A) { if (o.animLib) buildStyles(o.animLib); else fetch('/api/order?anim=1').then(function (r) { return r.json(); }).then(buildStyles).catch(function () { buildStyles(null); }); }
     dl.parentNode.insertBefore(vidBox, dl.nextSibling); dl.parentNode.insertBefore(setBox, dl.nextSibling);
     // Mockups of the chosen option, and "Add to portfolio" (before = their photo, after = this design).
@@ -2759,7 +2770,7 @@
       var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
       var c = cv.getContext('2d');
-      var rec = new MediaRecorder(cv.captureStream(FPS), { mimeType: mime, videoBitsPerSecond: 6000000 }), chunks = [];
+      var rec = new MediaRecorder(cv.captureStream(FPS), { mimeType: mime, videoBitsPerSecond: o.videoApi ? 3500000 : 6000000 }), chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = function () {
         cv.remove(); vidBtn.disabled = false;

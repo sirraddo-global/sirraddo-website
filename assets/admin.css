@@ -708,3 +708,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .pic-pick { padding: 0; border: 3px solid transparent; border-radius: 12px; background: none; cursor: pointer; }
 .pic-pick.on { border-color: #D9A21B; }
 .pic-choose { background: var(--admin-soft, #F5F7FB); border-radius: 12px; padding: 10px; margin: 6px 0; }
+.an-lib { display: grid; gap: 2px; margin-bottom: 8px; }
+.an-lib-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; }
+.an-styles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.an-style { display: grid; gap: 4px; justify-items: center; padding: 6px; border: 2px solid var(--line, #C8D0DC); border-radius: 12px; background: var(--surface, #fff); cursor: pointer; font: inherit; font-size: .78rem; font-weight: 600; color: inherit; }
+.an-style.on { border-color: #D9A21B; box-shadow: 0 0 0 2px rgba(217, 162, 27, .25); }
+.an-style canvas { width: 100%; height: auto; border-radius: 8px; background: #13254F; display: block; }
+.an-prev { display: flex; justify-content: center; }
+.an-big { width: min(270px, 70vw); height: auto; border-radius: 12px; background: #13254F; }
+.an-ctrl select, .an-box input[type=number] { min-height: 40px; font-size: 16px; }
+.an-box input[type=number] { width: 80px; }

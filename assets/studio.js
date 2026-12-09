@@ -2646,14 +2646,62 @@
       setOrder().forEach(function (pi, n) { setRow.appendChild(el('div', { class: 'st-thumb' }, [render(state.layout, Math.round(s.w * 0.16), Math.round(s.h * 0.16), pi, setOver(n)), el('span', { text: 'Post ' + (n + 1) })])); });
     }
 
-    // ---------- Animated WhatsApp status (video made right here; no Canva needed) ----------
+    // ---------- 🎬 Animation (any style on any design; previews of this design; video recorded here) ----------
+    var A = window.SirAnim, AN = A ? A.clean(((o.anim || {}).all) || { style: A.suggest([o.business, o.words, (o.info || {}).sell].join(' ')) }) : null, animPer = Object.assign({}, (o.anim || {}).per || {});
     var vidMsg = el('small', { class: 'st-bgmsg' }), vidOut = el('div', { class: 'st-vid' });
-    var vidBtn = el('button', { class: 'admin-btn' + (o.animated ? ' admin-btn--primary' : ''), type: 'button', text: '\uD83C\uDFAC Make animated status video', onclick: makeVideo });
-    var vidBox = el('div', { class: 'st-set' }, [
-      el('b', { text: o.animated ? 'This order includes an animated status video' : 'Animated status video (extra)' }),
-      el('small', { class: 'admin-hint', text: 'Uses the chosen option in WhatsApp status size: parts slide in, slow zoom, shine. 12 seconds. Keep this screen open while it records.' }),
-      vidBtn, vidMsg, vidOut,
+    var vidBtn = el('button', { class: 'admin-btn' + (o.animated ? ' admin-btn--primary' : ''), type: 'button', text: '🎬 Make the video', onclick: makeVideo });
+    var styleRow = el('div', { class: 'an-styles' }), bigPrev = el('canvas', { class: 'an-big' }), prevs = [];
+    var anSpeed = el('select', null, [['0.5', 'Slow'], ['0.75', 'Calm'], ['1', 'Normal'], ['1.5', 'Quick'], ['2', 'Fast']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+    var anFirst = el('select', null, [['picture', 'Picture first'], ['text', 'Words first']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+    var anGap = el('select', null, [['0', 'No delay'], ['0.3', 'Short delay'], ['0.7', 'Medium delay'], ['1.2', 'Long delay']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+    var anFormat = el('select', null, Object.keys(A ? A.FORMATS : {}).map(function (k) { return el('option', { value: k, text: A.FORMATS[k].label }); }));
+    var anLen = el('input', { type: 'number', min: '3', max: '30', step: '1', 'aria-label': 'Length in seconds' }), anLoop = el('input', { type: 'checkbox' });
+    var anFor = el('select');
+    var anSave = el('button', { class: 'admin-btn', type: 'button', text: 'Save animation for this order', onclick: function () {
+      if (!o.animApi) { vidMsg.textContent = 'Works from the admin page.'; return; }
+      o.animApi({ all: animAll, per: animPer }).then(function () { vidMsg.textContent = 'Saved. The customer sees this style on their order page.'; }).catch(function (e) { vidMsg.textContent = (e && e.message) || 'Could not save.'; });
+    } });
+    var animAll = AN;
+    function curAnim() { var k = anFor.value; return k === 'all' ? animAll : (animPer[k] || animAll); }
+    function setAnim(patch) { var k = anFor.value, next = A.clean(Object.assign({}, curAnim(), patch)); if (k === 'all') animAll = next; else animPer[k] = next; syncAnim(); }
+    function syncAnim() {
+      var a = curAnim(); anSpeed.value = String(a.speed); anFirst.value = a.first; anGap.value = String(a.gap); anFormat.value = a.format; anLen.value = String(a.length); anLoop.checked = a.loop;
+      Array.prototype.forEach.call(styleRow.children, function (b) { b.classList.toggle('on', b.dataset.id === a.style); });
+      animPreview();
+    }
+    function animLayers(w) {
+      var s0 = SIZES[state.size === 'a4' ? 'post' : state.size], h = Math.round(w * s0.h / s0.w), postN = anFor.value === 'all' ? null : Number(anFor.value), pi = postN != null && setN ? setOrder()[postN] : null;
+      return A.layersFrom(w, h, function (c) { renderOn(c, state.layout, w, h, pi, postN != null && setN ? setOver(postN) : undefined); }, themeFor(state.layout).bg);
+    }
+    function animPreview() {
+      if (!A || state.mode === 'card') return;
+      prevs.forEach(function (p) { p.stop(); }); prevs = [];
+      var a = curAnim(), F = A.FORMATS[a.format], small = animLayers(240), big = animLayers(540);
+      bigPrev.width = Math.round(F.w / 4); bigPrev.height = Math.round(F.h / 4);
+      prevs.push(A.preview(bigPrev, big, a));
+      Array.prototype.forEach.call(styleRow.children, function (b) { var cv = b.querySelector('canvas'); cv.width = 96; cv.height = Math.round(96 * F.h / F.w); prevs.push(A.preview(cv, small, Object.assign({}, a, { style: b.dataset.id }))); });
+    }
+    function buildStyles(lib) {
+      if (!A) return; if (lib) A.setStyles(lib.custom, lib.off);
+      if (lib && lib.max_len) anLen.max = String(lib.max_len);
+      styleRow.innerHTML = '';
+      A.styles().forEach(function (S) { styleRow.appendChild(el('button', { type: 'button', class: 'an-style', 'data-id': S.id, 'aria-label': S.label, onclick: function () { setAnim({ style: S.id }); } }, [el('canvas'), el('span', { text: S.label })])); });
+      anFor.innerHTML = ''; anFor.appendChild(el('option', { value: 'all', text: 'All designs' }));
+      for (var k = 0; k < setN; k++) anFor.appendChild(el('option', { value: String(k), text: 'Only post ' + (k + 1) + (animPer[k] ? ' (own style)' : '') }));
+      syncAnim();
+    }
+    [anSpeed, anFirst, anGap, anFormat].forEach(function (x, j) { x.addEventListener('change', function () { setAnim(j === 0 ? { speed: +x.value } : j === 1 ? { first: x.value } : j === 2 ? { gap: +x.value } : { format: x.value }); }); });
+    anLen.addEventListener('change', function () { setAnim({ length: +anLen.value }); }); anLoop.addEventListener('change', function () { setAnim({ loop: anLoop.checked }); });
+    anFor.addEventListener('change', syncAnim);
+    var vidBox = el('div', { class: 'st-set an-box' }, [
+      el('b', { text: o.animated ? '🎬 This order includes an animated video' : '🎬 Animation (extra)' }),
+      el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (live previews of this design). Any style works on any design.' }),
+      styleRow, el('div', { class: 'an-prev' }, [bigPrev]),
+      el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
+      el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
+      el('div', { class: 'admin-actions' }, [anSave, vidBtn]), vidMsg, vidOut,
     ]);
+    if (A) { if (o.animLib) buildStyles(o.animLib); else fetch('/api/order?anim=1').then(function (r) { return r.json(); }).then(buildStyles).catch(function () { buildStyles(null); }); }
     dl.parentNode.insertBefore(vidBox, dl.nextSibling); dl.parentNode.insertBefore(setBox, dl.nextSibling);
     // Mockups of the chosen option, and "Add to portfolio" (before = their photo, after = this design).
     function shot(i, maxSide) {
@@ -2704,57 +2752,37 @@
     }
     function makeVideo() {
       if (state.mode === 'card') { vidMsg.textContent = 'Videos are for posts and flyers, not business cards.'; return; }
+      if (!A) { vidMsg.textContent = 'Animation isn\'t loaded yet. Try again in a moment.'; return; }
       var mime = pickMime();
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { vidMsg.textContent = 'This browser can\'t record video. Open admin in Chrome and try again.'; return; }
-      var W = 720, H = 1280, DUR = 12, FPS = 30;
-      var art = render(state.layout, W, H);
+      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = 720 / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = a.length, FPS = 30;
+      var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
-      var c = cv.getContext('2d'), bg = themeFor(state.layout).bg;
+      var c = cv.getContext('2d');
       var rec = new MediaRecorder(cv.captureStream(FPS), { mimeType: mime, videoBitsPerSecond: 6000000 }), chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = function () {
         cv.remove(); vidBtn.disabled = false;
         var mp4 = /mp4/.test(mime), blob = new Blob(chunks, { type: mp4 ? 'video/mp4' : 'video/webm' }), url = URL.createObjectURL(blob);
-        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-status-video.' + (mp4 ? 'mp4' : 'webm');
+        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + '-' + a.format + '.' + (mp4 ? 'mp4' : 'webm');
         vidOut.innerHTML = '';
         vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
         vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
-        vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
+        if (o.videoApi) o.videoApi(blob, { name: name, anim: a, mime: mime }, vidMsg, vidOut);
+        else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
-      var bands = 4, bh = H / bands;
-      function ease(x) { x = Math.max(0, Math.min(1, x)); var c1 = 1.4, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); }
-      function frame(t) {
-        c.globalAlpha = 1; c.fillStyle = bg; c.fillRect(0, 0, W, H);
-        if (t < 2.2) { // parts slide in, one after another, from alternating sides
-          for (var b = 0; b < bands; b++) {
-            var p = ease((t - b * 0.28) / 0.8); if (p <= 0) continue;
-            var dx = (b % 2 ? 1 : -1) * W * (1 - p);
-            c.globalAlpha = Math.min(1, p * 1.3); c.drawImage(art, 0, b * bh, W, bh, dx, b * bh, W, bh);
-          }
-          c.globalAlpha = 1;
-        } else { // slow zoom
-          var z = 1 + 0.045 * Math.min(1, (t - 2.2) / (DUR - 2.2));
-          c.drawImage(art, (W - W * z) / 2, (H - H * z) / 2, W * z, H * z);
-        }
-        [3.2, 7.6].forEach(function (s0) { // shine sweeps across
-          var k = (t - s0) / 1.1; if (k < 0 || k > 1) return;
-          var x = -W * 0.6 + k * W * 2.2, g = c.createLinearGradient(x, 0, x + W * 0.45, H * 0.35);
-          g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,.28)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-          c.fillStyle = g; c.fillRect(0, 0, W, H);
-        });
-        if (t > DUR - 0.6) { c.fillStyle = 'rgba(0,0,0,' + ((t - (DUR - 0.6)) / 0.6 * 0.15) + ')'; c.fillRect(0, 0, W, H); }
-      }
       vidBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
-      frame(0); rec.start(500);
+      A.frame(c, W, H, layers, a, 0); rec.start(500);
       var t0 = performance.now();
       (function tick() {
         var t = (performance.now() - t0) / 1000;
-        if (t >= DUR) { frame(DUR); setTimeout(function () { rec.stop(); }, 120); return; }
-        frame(t); vidMsg.textContent = 'Recording… ' + Math.floor(t) + ' / ' + DUR + ' s';
+        if (t >= DUR) { A.frame(c, W, H, layers, a, DUR); setTimeout(function () { rec.stop(); }, 120); return; }
+        A.frame(c, W, H, layers, a, t); vidMsg.textContent = 'Recording… ' + Math.floor(t) + ' / ' + DUR + ' s (keep this screen open)';
         requestAnimationFrame(tick);
       })();
     }
     function draw() {
+      if (A && state.mode !== 'card' && styleRow && styleRow.children.length) { clearTimeout(state.animT); state.animT = setTimeout(animPreview, 500); }
       if (logos.length) drawLogos();
       var s = curSize(), scale = 540 / s.w;
       var big = render(state.layout, Math.round(s.w * scale * 2), Math.round(s.h * scale * 2));

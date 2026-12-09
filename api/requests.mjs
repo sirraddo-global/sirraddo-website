@@ -386,6 +386,24 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🎬 Animation: an order's settings (build); the style library and export limits (owner).
+    if (req.method === "POST" && /^anim_(get|save|lib|lib_save|limits_save)$/.test(String(b0.action || ""))) {
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      const AN = await import("./_lib/animation.mjs");
+      try {
+        if (b0.action === "anim_lib") return res.status(200).json({ ...(await AN.library()), limits: await AN.limits() });
+        if (b0.action === "anim_lib_save" || b0.action === "anim_limits_save") {
+          if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (b0.action === "anim_lib_save") await AN.saveLibrary(b0.library || {}); else await AN.saveLimits(b0.limits || {});
+          return res.status(200).json({ ...(await AN.library()), limits: await AN.limits() });
+        }
+        if (!(me.role === "owner" || can(me, "build"))) return res.status(403).json({ error: NOT_ALLOWED });
+        if (me.role === "staff" && me.assignedOnly && !(await (await import("./_lib/team.mjs")).allowedOn(me, Number(b0.id)))) return res.status(403).json({ error: "This order isn't assigned to you." });
+        if (b0.action === "anim_save") return res.status(200).json({ anim: await AN.saveOrderAnim(b0.id, b0.anim || {}, me.name || "admin") });
+        const r1 = await getRequest(Number(b0.id)); if (!r1) return res.status(404).json({ error: "Not found" });
+        return res.status(200).json({ anim: r1.desk?.anim || null });
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🖼 Picture matching on design orders: view, choose, re-label, re-run (build); limits (owner).
     if (req.method === "POST" && /^pic_(view|choose|label|rerun|settings|settings_save)$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });

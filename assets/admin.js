@@ -1025,7 +1025,7 @@
       if (!orderField(details, 'Address / area') && B.address) details += '\nAddress / area: ' + B.address;
       if (B.fonts && !/Fonts:/.test(details)) details += '\nFonts: ' + B.fonts;
     }
-    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
+    window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -2314,6 +2314,46 @@
       card.appendChild(el('p', { class: 'admin-meta', text: 'Used today: ' + j.usage.used + ' of ' + j.usage.limit + '. About ₦1–3 a picture on a paid AI key.' }));
       card.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'pic_settings_save', settings: { on: on.checked, daily: daily.value, per_order: per.value } }).then(function () { flash('Saved'); }).catch(fail); } }));
     }).catch(fail);
+    return card;
+  }
+
+  // 🎬 Animation styles: switch built-ins on/off, add your own (no code), and the video export limits.
+  function animLibCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎬 Animation styles' }),
+      el('p', { class: 'admin-hint', text: 'Customers pick one of these for the animated video, with live previews of their own design. Any style works on any design. Add your own below: no code needed.' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      if (window.SirAnim) window.SirAnim.setStyles(j.custom, j.off);
+      var off = Object.assign({}, j.off), custom = j.custom.slice();
+      var list = el('div', { class: 'an-lib' });
+      (window.SirAnim ? window.SirAnim.BUILT_IN : []).concat(custom).forEach(function (S) {
+        var cb = el('input', { type: 'checkbox' }); cb.checked = !off[S.id]; cb.disabled = S.id === 'none';
+        cb.addEventListener('change', function () { if (cb.checked) delete off[S.id]; else off[S.id] = true; });
+        var isMine = S.id.indexOf('c-') === 0;
+        list.appendChild(el('div', { class: 'an-lib-row' }, [el('label', { class: 'admin-check' }, [cb, ' ' + S.label + (isMine ? ' (yours)' : '')]),
+          isMine ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Delete style', onclick: function () { if (!confirm('Delete the style "' + S.label + '"?')) return; custom = custom.filter(function (x) { return x.id !== S.id; }); save(); } }) : null]));
+      });
+      out.appendChild(list);
+      // Add your own style.
+      var nm = el('input', { placeholder: 'e.g. Slide up slowly' }), dir = select([['', 'Stays in place'], ['left', 'Comes from the left'], ['right', 'Comes from the right'], ['top', 'Comes from the top'], ['bottom', 'Comes from the bottom']], 'bottom');
+      var dist = select([['0.3', 'A little way'], ['0.6', 'Half way'], ['1', 'From off the screen']], '1'), size = select([['100', 'Normal size'], ['40', 'Grows from small'], ['70', 'Grows a little'], ['130', 'Shrinks from big']], '100');
+      var ease = select([['out', 'Smooth stop'], ['smooth', 'Gentle'], ['back', 'Overshoots a little'], ['bounce', 'Bounces'], ['linear', 'Steady']], 'out'), wipe = select([['', 'No wipe'], ['left', 'Wipe from left'], ['right', 'Wipe from right'], ['down', 'Wipe downwards']], '');
+      var fade = el('input', { type: 'checkbox' }); fade.checked = true; var secs = el('input', { value: '0.8', inputmode: 'decimal' });
+      out.appendChild(el('details', { class: 'profit-box' }, [el('summary', { text: '＋ Add your own style' }),
+        el('div', { class: 'admin-grid' }, [field('Name', nm), field('Movement', dir), field('How far', dist), field('Size', size), field('Easing', ease), field('Wipe', wipe), field('Seconds', secs)]),
+        el('label', { class: 'admin-check' }, [fade, ' Fades in']),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Add style', onclick: function () { if (!nm.value.trim()) { flash('Give it a name'); return; } custom.push({ label: nm.value, direction: dir.value, distance: dist.value, start_size: size.value, ease: ease.value, wipe: wipe.value, fade: fade.checked, seconds: secs.value }); save(); } })]));
+      out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save styles', onclick: save }));
+      // Export limits.
+      var L = j.limits, ml = el('input', { value: L.max_len, inputmode: 'numeric' }), js = el('input', { value: L.job_seconds, inputmode: 'numeric' }), rt = el('input', { value: L.retries, inputmode: 'numeric' }), qm = el('input', { value: L.queue_max, inputmode: 'numeric' }), gw = el('input', { value: L.gif_width, inputmode: 'numeric' }), gif = el('input', { type: 'checkbox' }); gif.checked = L.gif;
+      out.appendChild(el('h3', { text: 'Video export limits' }));
+      out.appendChild(el('div', { class: 'admin-grid' }, [field('Longest video (seconds, 5–30)', ml), field('Time limit per job (s)', js), field('Retries', rt), field('Most jobs waiting', qm), field('GIF width (px)', gw)]));
+      out.appendChild(el('label', { class: 'admin-check' }, [gif, ' Also make a GIF']));
+      out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Save limits', onclick: function () { api('POST', { action: 'anim_limits_save', limits: { max_len: ml.value, job_seconds: js.value, retries: rt.value, queue_max: qm.value, gif_width: gw.value, gif: gif.checked } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail); } }));
+      function save() { api('POST', { action: 'anim_lib_save', library: { custom: custom, off: off } }).then(function (j2) { flash('Styles saved'); draw(j2); }).catch(fail); }
+    }
+    api('POST', { action: 'anim_lib' }).then(draw).catch(fail);
     return card;
   }
 
@@ -6037,6 +6077,7 @@
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
       if (isOwner()) view.appendChild(picSettingsCard());
+      if (isOwner()) view.appendChild(animLibCard());
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));

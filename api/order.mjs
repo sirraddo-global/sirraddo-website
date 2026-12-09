@@ -104,6 +104,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   }
   if (req.method === "GET" && (req.query || {}).bulk) { res.setHeader("Cache-Control", "public, max-age=60"); const B = await import("./_lib/bulk.mjs"); return res.status(200).json(await B.publicBulk()); }
   if (req.method === "GET" && (req.query || {}).print) { res.setHeader("Cache-Control", "public, max-age=60"); const P = await import("./_lib/printing.mjs"); return res.status(200).json(await P.publicPrint()); }
+  if (req.method === "GET" && (req.query || {}).anim) { res.setHeader("Cache-Control", "public, max-age=60"); const AN = await import("./_lib/animation.mjs"); return res.status(200).json(await AN.publicLibrary()); }
   if (req.method === "GET" && (req.query || {}).tools) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json(await D.toolPrices()); }
   if (req.method === "GET" && (req.query || {}).shop) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json({ templates: await D.shopList().catch(() => []), cats: D.TEMPLATE_CATS }); }
   if (req.method === "GET" && (req.query || {}).again) return res.status(200).json(await againOrder(String(req.query.again)));
@@ -273,6 +274,11 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       const { setDesk } = await import("./_lib/desk.mjs");
       await setDesk(saved.id, { lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });
       row = await getRequest(saved.id);
+      // 🎬 Animated extra: the style the customer picked (or, on a repeat order, the one they picked last time).
+      if ((order.extras || []).includes("animated")) {
+        try { const AN = await import("./_lib/animation.mjs"); const a = body.anim && typeof body.anim === "object" ? body.anim : await AN.prefFor(contact); if (a) await AN.saveOrderAnim(saved.id, a, body.anim ? "customer" : "last order"); }
+        catch (e) { console.error("animation choice not saved", e?.message); }
+      }
       // 🖼 Label the pictures once and match one to each design (in the background; the customer doesn't wait).
       if (order.svc.design && (order.files || []).length) import("./_lib/pictures.mjs").then((P) => P.runMatching(saved.id)).catch((e) => console.error("picture matching failed", e?.message));
     }

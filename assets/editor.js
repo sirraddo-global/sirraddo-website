@@ -283,7 +283,7 @@
         (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); });
         if (pre.category && (j.categories || []).some(function (c) { return c.key === pre.category; })) cat.value = pre.category;
         if (pre.auto) run(null, false);
-      }).catch(function (e) { note.textContent = '⚠ ' + e.message; });
+      }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } });
       var shown = [], attempt = 0, last = null;
       function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value }; }
       function run(opts, append) {
@@ -294,12 +294,12 @@
           note.textContent = 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
           (function next(i) {
-            if (i >= j.candidates.length) return;
+            if (i >= j.candidates.length) { if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } return; }
             var d = j.candidates[i];
             var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
             var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
             out.appendChild(tile);
-            prepareDraft(d.data, j.width, j.height).then(function (ready) {
+            prepareDraft(d.data, j.width, j.height, true).then(function (ready) {
               var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
               // The similarity check: too close to one of your saved references → not shown, and a new one is made.
               api({ action: 'engine_similar', id: od.id, images: [ready.thumb] }).then(function (sj) {
@@ -322,7 +322,7 @@
           if (j.shorter && j.shorter !== words.value.trim()) more.appendChild(el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '✂ Shorter words that fit better (optional lines left out; prices, phone numbers, names and dates unchanged):' }), el('pre', { class: 'ed-short-pre', text: j.shorter }),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words', onclick: function () { words.value = j.shorter; run(null, false); } })]));
           if (j.layoutsLeft > 0) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
-        }).catch(function (e) { note.textContent = '⚠ ' + e.message; }).then(function () { go.disabled = false; });
+        }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } }).then(function () { go.disabled = false; });
       }
       go.onclick = function () { run(null, false); };
     }
@@ -364,7 +364,9 @@
     }
     // Draws a draft off-screen: photos go into their spots (cropped to fill), words that don't fit are made smaller.
     // Returns the finished design (the editor's format) and a small picture of it.
-    function prepareDraft(data, W, H) {
+    // engine: designs from the design engine are already sized and checked on the server (print sizes, overlaps), so
+    // only words that would run off the page are made smaller here.
+    function prepareDraft(data, W, H, engine) {
       var k = Math.min(1, 300 / W), el2 = document.createElement('canvas');
       var sc = new fabric.StaticCanvas(el2, { width: Math.round(W * k), height: Math.round(H * k), renderOnAddRemove: false, enableRetinaScaling: false });
       var d = JSON.parse(JSON.stringify(data));
@@ -372,7 +374,7 @@
       var widths = (d.objects || []).map(function (x) { return x.width; });
       return sc.loadFromJSON(d).then(function () {
         sc.setZoom(k);
-        fitTexts(sc, widths, W, H);
+        fitTexts(sc, widths, W, H, engine);
         return fillSlots(sc);
       }).then(function () {
         sc.renderAll();
@@ -400,15 +402,15 @@
         while (n++ < 20 && cut() && o.scaleX > k0 * 0.5) { o.set({ scaleX: o.scaleX * 0.95, scaleY: o.scaleY * 0.95 }); o.setPositionByOrigin(ctr, 'center', 'center'); o.setCoords(); }
       });
     }
-    function fitTexts(c, widths, W, H) {
-      circlesFit(c, W, H);
+    function fitTexts(c, widths, W, H, engine) {
+      if (!engine) circlesFit(c, W, H);
       c.getObjects().forEach(function (x, i) {
         if (!(x instanceof fabric.Textbox)) return;
         var want = widths[i] || x.width, n = 0;
         while (n++ < 40 && x.fontSize > 8 && (x.dynamicMinWidth > want + 1 || x.top + x.height * (x.scaleY || 1) > H * 0.985)) { x.set({ fontSize: x.fontSize * 0.94, width: want }); x.initDimensions(); }
         x.set('width', want); x.initDimensions(); x.setCoords();
       });
-      unOverlap(c, H);
+      if (!engine) unOverlap(c, H);
     }
     // Words must never sit on top of other words. Measured for real (a long line wraps and grows taller than the AI
     // planned): a text that runs into the one below is made smaller (down to 55%), and if that isn't enough the texts

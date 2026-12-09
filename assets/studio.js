@@ -2246,7 +2246,7 @@
     }
     function makeMono(liked) {
       if (f.business.value.trim().length < 2) { logoMsg.textContent = 'Type the business name first (above).'; f.business.focus(); return; }
-      monoBtn.disabled = true; logoMsg.textContent = 'Making monogram logos…';
+      monoBtn.disabled = true; logoMsg.textContent = 'Making monogram logos…'; if (oldLogos) oldLogos.open = true;
       loadLookFonts().then(function () { return monoLogos(f.business.value, lg.tagline.value, lg.what.value, state.theme.bg, state.theme.accent); }).then(function (list) {
         var picked = logos.filter(function (l) { return l.pick; }).map(function (l) { return l.name; });
         list.forEach(function (l) { if (picked.indexOf(l.name) > -1) l.pick = true; });
@@ -2258,7 +2258,7 @@
     function makeLogos() {
       if (!o.logoApi) { logoMsg.textContent = 'Logo ideas work from the admin page.'; return; }
       if (f.business.value.trim().length < 2) { logoMsg.textContent = 'Type the business name first (above).'; f.business.focus(); return; }
-      logoBtn.disabled = true; logoMsg.textContent = 'Drawing 3 logos… (about 15 seconds)';
+      logoBtn.disabled = true; if (oldLogos) oldLogos.open = true; logoMsg.textContent = 'Drawing 3 logos… (about 15 seconds)';
       o.logoApi({ business: f.business.value.trim(), tagline: lg.tagline.value, what: lg.what.value, style: lg.style.value, primary: state.theme.bg, accent: state.theme.accent })
         .then(function (j) {
           logos = (j.logos || []).map(function (l) { return { name: l.name, svg: l.svg, primary: j.primary, accent: j.accent }; }).concat(logos.filter(function (l) { return l.mono; }));
@@ -2536,29 +2536,37 @@
     var useEngine = !!o.editApi && !!(window.SirEditor && window.SirEditor.open);
     var oldBox = useEngine && !o.logoOnly ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick layouts (animation, mockups, send)' }), preview, thumbs, dl, sendBox]) : null;
     var engBox = useEngine ? engineBlock() : null;
+    // The older instant monograms / AI logos fold away too (they open when you make them from the logo panel).
+    var oldLogos = useEngine ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick logos (instant monograms, AI logos)' }), logoOut]) : null;
     wrap.appendChild(el('div', { class: 'st-box' }, [el('div', { class: 'st-top' }, [el('b', { text: o.title || 'Design studio' }), chatBtn, close]),
-      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, oldBox ? [sampleBox, engBox, oldBox, logoOut] : [sampleBox, engBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
+      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, oldBox ? [sampleBox, engBox, oldBox, oldLogos] : [sampleBox, engBox, preview, thumbs, dl, sendBox, oldLogos || logoOut]), panel])]));
     if (oldBox) oldBox.addEventListener('toggle', function () { if (oldBox.open && state.stale) draw(); });
     function engineBlock() {
-      var isLogo = !!o.openLogos || !!o.logoOnly, isMenu = state.mode === 'menu', isCard = state.mode === 'card', flyer = /flyer|poster|launch/i.test(o.title || '');
+      var isLogo = !!o.openLogos || !!o.logoOnly, kit = !o.logoOnly && /brand kit|launch pack/i.test(o.title || ''), isMenu = state.mode === 'menu' && !kit, isCard = state.mode === 'card' && !kit, flyer = /flyer|poster|launch/i.test(o.title || '');
       var promoSizes = isCard ? [['card', 'Business card', 'card']] : isMenu ? [['a4', 'A4 menu', 'menu'], ['post', 'Post', 'menu'], ['story', 'Status', 'menu']]
         : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
       var sections = [];
       if (isLogo) sections.push({ title: '🔤 New logos', list: [['logo', 'Logo', 'logo']] });
-      if (!o.logoOnly) sections.push({ title: isCard ? '🪪 New business cards' : isMenu ? '📋 New menus' : '🧩 New designs', list: promoSizes });
+      // A brand kit gets every part: logos, business cards, flyers/posts and a letterhead (made one after another).
+      if (kit && !isCard) sections.push({ title: '🪪 New business cards', list: [['card', 'Business card', 'card']] });
+      if (!o.logoOnly) sections.push({ title: isCard ? '🪪 New business cards' : isMenu ? '📋 New menus' : '🧩 New flyers and posts', list: promoSizes });
+      if (kit) sections.push({ title: '📄 New letterheads', list: [['a4', 'A4 letterhead', 'letterhead']] });
       var boxEl = el('div', { class: 'st-eng' }, [el('p', { class: 'admin-hint', text: 'New designs from your style library: a different layout, look and fonts each time, with their words, logo and photos. Tap "Open in editor" to finish, download or add it to the order.' })]);
+      var starts = [];
       sections.forEach(function (sec, n) {
-        var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, sec.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
-        var startBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Make them', onclick: function () { start(); } });
-        function start() {
+        var host = el('div', { class: 'st-enghost' }, [el('p', { class: 'admin-hint', text: n ? '⏳ Waiting: made after the ones above (keeps your phone fast).' : '' })]), pick = el('select', { 'aria-label': 'Size' }, sec.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
+        var startBtn = el('button', { class: 'admin-btn', type: 'button', text: 'Make them now', onclick: function () { start(); } });
+        function start(then) {
           var x = sec.list[Number(pick.value)]; host.textContent = ''; startBtn.hidden = true;
-          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: n === 0 ? 8 : 6, business: f.business.value, words: o.words || '', colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '' },
+          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: n === 0 ? 8 : 6, business: f.business.value, words: o.words || '', colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '', onDone: then || null },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
         }
-        pick.addEventListener('change', start);
+        pick.addEventListener('change', function () { start(); });
+        starts.push(function (then) { if (startBtn.hidden) return then && then(); start(then); });
         boxEl.appendChild(el('div', { class: 'st-engsec' }, [el('div', { class: 'st-enghead' }, [el('b', { text: sec.title }), sec.list.length > 1 ? pick : null, startBtn]), host]));
-        if (n === 0) setTimeout(start, 300);
       });
+      // Each section starts when the one before has finished drawing.
+      (function chain(i) { if (i < starts.length) setTimeout(function () { starts[i](function () { chain(i + 1); }); }, i ? 200 : 300); })(0);
       return boxEl;
     }
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
@@ -2566,9 +2574,9 @@
     if (o.logoOnly) {
       [preview, thumbs, dl].forEach(function (x) { if (x) x.hidden = true; });
       [].forEach.call(panel.children, function (ch) { if (!(ch.tagName === 'H2' || ch === logoBox || ch === status || ch.contains(f.business) || ch.contains(themeRow))) ch.hidden = true; });
-      var left = logoOut.parentNode;
+      var left = useEngine ? engBox.parentNode : logoOut.parentNode;
       left.insertBefore(el('p', { class: 'admin-hint st-logohint', text: useEngine ? '🔤 Older quick monograms: tap "🔤 18 instant logos" in the logo panel to make them (✨ AI makes 3 more with an icon).' : '🔤 Logo order: 18 instant logos from their name, initials and what they do are below (tick ✨ Gold foil for a metallic finish) (✨ AI further down makes 3 more with an icon; the colours are there too). Pick the best, download PNG/SVG, or send them straight to the customer.' }), left.firstChild);
-      left.insertBefore(logoMsg, left.children[1]); left.insertBefore(logoOut, left.children[2]);
+      if (!useEngine) { left.insertBefore(logoMsg, left.children[1]); left.insertBefore(logoOut, left.children[2]); }
       logoBox.open = true;
       if (useEngine) left.insertBefore(engBox, left.firstChild);
       if (!likedMono && !useEngine) setTimeout(function () { makeMono(); }, 400);

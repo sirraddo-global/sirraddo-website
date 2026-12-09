@@ -1,6 +1,7 @@
 // Builds a customer's website from their project form (brief), uploaded photos and the AI text (draft_md).
 // Used for the preview link (/preview?t=...) and for "Download site" in admin (a .zip ready to upload to any host).
 // No AI here: it only lays out what is already written, so the result is predictable.
+import { menuItems, orderLine } from "./sitemenu.mjs";
 import { contactBlock, phonesOf, parseSocials, CONTACT_CSS, isContactHeading, contactSectionBody } from "./sitecontact.mjs";
 import { kindFor } from "./brief-schema.mjs";
 import { toHtml as policyHtml } from "./policies.mjs";
@@ -249,11 +250,14 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-09";
+export const SITE_LOOK = "2026-12-09b";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
-  "2026-12-09": [
+  "2026-12-09b": [
+    "Menus: each item can show a price (like ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000), a short description, “Ask for price” or a Sold out tag. You can hide all prices with one switch in Manage my website.",
+    "Food menus: customers tap “+ Add to WhatsApp order” on several items and send one message with the quantities and the total.",
+    "In Manage my website you can now change up to 3 phone numbers, your email, address and social media usernames yourself, with a preview before saving.",
     "A tidier “Get in touch” section and footer: each phone number, your email, address and opening hours on its own line with a small icon. Tap to call, email or get directions.",
     "Your social media shows as each platform's logo with your username (for example your Instagram and TikTok), each linking straight to your profile.",
   ],
@@ -379,17 +383,18 @@ export function buildSiteModel(row) {
     phones: phonesOf(b, row.contact),
     whatsapp: waNumber(phonesOf({ phone: b.whatsapp })[0] || phonesOf(b, row.contact)[0] || row.contact), // one number (two numbers typed in one field used to be joined)
     // Once email forwarding works, the site shows their business address (info@theirdomain) instead of their Gmail.
-    email: bizEmail(row) || b.email || "",
+    email: (b.email_manual && b.email) || bizEmail(row) || b.email || "", // the owner's own choice in Manage wins
     address: b.address || "",
     cac: String(b.cac || "").replace(/[^A-Za-z0-9 ]/g, "").trim().slice(0, 20),
     hours: b.hours || "",
     socials,
-    socialLinks: parseSocials(Array.isArray(b.social_list) && b.social_list.length ? b.social_list : socials),
+    socialLinks: parseSocials(Array.isArray(b.social_list) && (b.social_list.length || b.social_set) ? b.social_list : socials), // the Manage link's list wins once saved (even empty)
     logo: (files.logo || []).find(isImage) || null,
     photos: (files.photos || []).filter(isImage),
     // Photos on a product card that has no name yet wait for that product (never shown on another one).
     productPhotos: (files.product_photos || []).filter(isImage).filter((f) => !(b.products || []).some((p) => !String(p?.name || "").trim() && (p?.photo === f.url || (Array.isArray(p?.photos) && p.photos.includes(f.url))))),
-    services: (b.services || []).filter((s) => s.name),
+    services: menuItems(b.services, b.show_prices !== false), // Phase 13: price text, sold out, "Ask for price"
+    showPrices: b.show_prices !== false,
     // i = position in the form (the cart and checkout use it); amount = price as a number, if it is one.
     products: (b.products || []).map((p, i) => ({ ...p, i })).filter((p) => p.name).map((p, pos) => ({
       ...p, pos, ...saleOf(p), options: parseOptions(p.options), text: noPrice((productText[p.name.toLowerCase()] || []).join(" ")),
@@ -540,16 +545,30 @@ const cut = (t, n) => { t = String(t || "").replace(/\s+/g, " ").trim(); return 
 // Food: a menu with prices and an Order button per dish. Fashion/beauty: an editorial lookbook grid.
 // Property: listing cards with a search and filters. Clinics/schools: services + a booking form that opens WhatsApp.
 function menuQuick(site) {
-  const rows = site.services.map((s) => {
-    const msg = `Hello ${site.name}, I'd like to order: ${s.name}${s.price ? ` (${naira(s.price)})` : ""}`;
-    return `<li class="mq-row"><div class="mq-name"><b>${esc(s.name)}</b>${s.details ? `<span>${esc(s.details)}</span>` : ""}</div><i aria-hidden="true"></i>${s.price ? `<span class="mq-price">${esc(naira(s.price))}</span>` : ""}${site.whatsapp ? `<a class="mq-order" href="${waLink(site, msg)}">Order</a>` : ""}</li>`;
+  const rows = site.services.map((s, i) => {
+    const price = s.priceText ? `<span class="mq-price">${esc(s.priceText)}</span>` : s.askPrice ? `<span class="mq-price mq-ask">Ask for price</span>` : "";
+    const tag = s.soldOut ? `<span class="mq-sold">Sold out</span>` : "";
+    const btn = !site.whatsapp ? ""
+      : s.soldOut ? `<a class="mq-order mq-askwa" href="${waLink(site, `Hello ${site.name}, is ${s.name} available again?`)}">Ask on WhatsApp</a>`
+      : `<a class="mq-order mq-add" href="${waLink(site, `Hello ${site.name}, I'd like to order: ${orderLine(s)}`)}" data-i="${i}" data-n="${esc(s.name)}" data-l="${esc(orderLine(s))}" data-a="${s.amount || ""}">+ Add to WhatsApp order</a>`;
+    return `<li class="mq-row${s.soldOut ? " is-sold" : ""}"><div class="mq-name"><b>${esc(s.name)}</b>${tag}${s.details ? `<span>${esc(s.details)}</span>` : ""}</div><i aria-hidden="true"></i>${price}${btn}</li>`;
   }).join("");
-  return `<ul class="mq">${rows}</ul>${site.whatsapp ? `<p class="mq-note">Tap <b>Order</b> and your message is ready on WhatsApp. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}`;
+  // The WhatsApp order basket: several items, − / + for each, the total of priced items (no total is guessed).
+  const bar = site.whatsapp ? `<div class="mq-bag" hidden role="region" aria-label="Your order"><ul class="mq-bl"></ul><div class="mq-bt"><span class="mq-sum" aria-live="polite"></span><a class="mq-send" href="#" target="_blank" rel="noopener">Send order on WhatsApp</a></div></div>
+<script>(function(){var W=${JSON.stringify(site.whatsapp)},N=${JSON.stringify(site.name).replace(/</g, "\\u003c")},B={},bag=document.querySelector('.mq-bag'),list=bag.querySelector('.mq-bl'),sum=bag.querySelector('.mq-sum'),send=bag.querySelector('.mq-send');
+function f(n){return '\\u20a6'+Number(n).toLocaleString('en-NG')}function x(t){return String(t).replace(/[<>&"]/g,'')}
+function draw(){var k=Object.keys(B).filter(function(i){return B[i].q>0}),c=0,t=0,p=0,h='';k.forEach(function(i){var l=B[i];c+=l.q;if(l.a){t+=l.a*l.q;p++}h+='<li><span>'+x(l.n)+'</span><button type="button" data-m="'+i+'" aria-label="One less '+x(l.n)+'">\\u2212</button><b>'+l.q+'</b><button type="button" data-p="'+i+'" aria-label="One more '+x(l.n)+'">+</button></li>'});
+list.innerHTML=h;bag.hidden=!c;document.body.classList.toggle('has-bag',c>0);sum.textContent=c+(c==1?' item':' items')+(t?' \\u00b7 '+f(t)+(p<k.length?' + prices to confirm':''):'');
+var m='Hello '+N+", I'd like to order:\\n"+k.map(function(i){return '- '+B[i].q+' \\u00d7 '+B[i].l}).join('\\n')+(t?'\\nTotal: '+f(t)+(p<k.length?' (plus items whose price you will confirm)':''):'');send.href='https://wa.me/'+W+'?text='+encodeURIComponent(m)}
+function lab(i){var a=document.querySelector('.mq-add[data-i="'+i+'"]');if(a)a.textContent=B[i].q?'\\u2713 Added ('+B[i].q+')':'+ Add to WhatsApp order'}
+document.querySelectorAll('.mq-add').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();var i=a.getAttribute('data-i');B[i]=B[i]||{n:a.getAttribute('data-n'),l:a.getAttribute('data-l'),a:Number(a.getAttribute('data-a'))||0,q:0};B[i].q++;lab(i);draw()})});
+list.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;var i=b.getAttribute('data-p')||b.getAttribute('data-m');B[i].q=Math.max(0,B[i].q+(b.hasAttribute('data-p')?1:-1));lab(i);draw()})})();</script>` : "";
+  return `<ul class="mq">${rows}</ul>${site.whatsapp ? `<p class="mq-note">Tap <b>+ Add to WhatsApp order</b> for each item, then <b>Send order on WhatsApp</b>: your message is ready. ${site.delivery ? esc(cut(site.delivery, 90)) : ""}</p>` : ""}${bar}`;
 }
 function lookbook(site, img) {
   const pics = site.photos.slice(1, 9);
   const grid = pics.length ? `<div class="lb">${pics.map((p, i) => `<figure class="lb-i${i % 3 === 0 ? " lb-tall" : ""}"><img src="${img(p.url)}" alt="" loading="lazy" decoding="async">${site.services[i] ? `<figcaption>${esc(site.services[i].name)}</figcaption>` : ""}</figure>`).join("")}</div>` : "";
-  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s) => `<li><span>${esc(s.name)}</span>${s.price ? `<b>${esc(naira(s.price))}</b>` : ""}</li>`).join("")}</ul>` : "";
+  const list = site.services.length ? `<ul class="lb-list">${site.services.map((s) => `<li><span>${esc(s.name)}</span>${s.priceText ? `<b>${esc(s.priceText)}</b>` : s.soldOut ? `<b>Sold out</b>` : ""}</li>`).join("")}</ul>` : "";
   return grid + list;
 }
 function listings(site, img) {
@@ -557,23 +576,23 @@ function listings(site, img) {
   const cards = site.services.map((s, i) => {
     const text = `${s.name} ${s.details || ""}`, place = (String(s.name).match(/\b(?:in|at)\s+([A-Z][\w'-]+(?:\s(?!For\b|With\b)[A-Z][\w'-]+)?)\s*$/) || [])[1] || "";
     const p = site.photos[i + 1] || site.photos[0];
-    return `<article class="ls" data-t="${esc(text.toLowerCase())}" data-p="${priceAmount(s.price) || 0}">${p ? `<img src="${img(p.url)}" alt="" loading="lazy" decoding="async">` : `<div class="ls-ph"></div>`}<div class="ls-b">${s.price ? `<span class="ls-price">${esc(naira(s.price))}</span>` : ""}<h3>${esc(s.name)}</h3>${place ? `<p class="ls-loc">\ud83d\udccd ${esc(place)}</p>` : ""}${s.details ? `<p>${esc(cut(s.details, 120))}</p>` : ""}${site.whatsapp ? `<a class="btn" href="${waLink(site, `Hello ${site.name}, I'm interested in: ${s.name}`)}">Ask about it</a>` : ""}</div></article>`;
+    return `<article class="ls" data-t="${esc(text.toLowerCase())}" data-p="${(s.priceText && priceAmount(s.price)) || 0}">${p ? `<img src="${img(p.url)}" alt="" loading="lazy" decoding="async">` : `<div class="ls-ph"></div>`}<div class="ls-b">${s.priceText ? `<span class="ls-price">${esc(s.priceText)}</span>` : ""}${s.soldOut ? `<span class="ls-price">Taken</span>` : ""}<h3>${esc(s.name)}</h3>${place ? `<p class="ls-loc">\ud83d\udccd ${esc(place)}</p>` : ""}${s.details ? `<p>${esc(cut(s.details, 120))}</p>` : ""}${site.whatsapp ? `<a class="btn" href="${waLink(site, `Hello ${site.name}, I'm interested in: ${s.name}`)}">Ask about it</a>` : ""}</div></article>`;
   }).join("");
   const chips = types.length ? `<div class="lf-chips" role="group" aria-label="Type"><button type="button" class="on" data-k="">All</button>${types.map((w) => `<button type="button" data-k="${w.toLowerCase()}">${w}</button>`).join("")}</div>` : "";
   return `<div class="lf"><input type="search" placeholder="Search by area or type" aria-label="Search listings"><select aria-label="Most you want to pay"><option value="0">Any price</option><option value="1000000">Up to ₦1m</option><option value="5000000">Up to ₦5m</option><option value="20000000">Up to ₦20m</option><option value="50000000">Up to ₦50m</option><option value="100000000">Up to ₦100m</option></select></div>${chips}<div class="lsg">${cards}</div><p class="lf-none" hidden data-m="No listing matches. Try another search, or ask us on WhatsApp."></p>
 <script>(function(){var b=document.currentScript.parentNode,q=b.querySelector('.lf input'),m=b.querySelector('.lf select'),k='';function go(){var t=q.value.toLowerCase().trim(),max=+m.value,n=0;b.querySelectorAll('.ls').forEach(function(c){var ok=(!t||c.dataset.t.indexOf(t)>-1)&&(!k||c.dataset.t.indexOf(k)>-1)&&(!max||!+c.dataset.p||+c.dataset.p<=max);c.hidden=!ok;if(ok)n++});var z=b.querySelector('.lf-none');z.hidden=n>0;if(!n)z.textContent=z.dataset.m}q.addEventListener('input',go);m.addEventListener('change',go);b.querySelectorAll('.lf-chips button').forEach(function(x){x.addEventListener('click',function(){k=x.dataset.k;b.querySelectorAll('.lf-chips button').forEach(function(y){y.classList.toggle('on',y===x)});go()})})})();</script>`;
 }
 function booking(site) {
-  const cards = `<div class="cards care">${site.services.map((s) => `<div class="card"><h3>\u2714\ufe0e ${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.price ? `<p class="price">${esc(naira(s.price))}</p>` : ""}</div>`).join("")}</div>`;
+  const cards = `<div class="cards care">${site.services.map((s) => `<div class="card"><h3>\u2714\ufe0e ${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : ""}${s.soldOut ? `<p class="sold">Not available right now</p>` : ""}</div>`).join("")}</div>`;
   if (!site.whatsapp) return cards;
   return `${cards}<form class="bk" data-wa="${esc(site.whatsapp)}" data-n="${esc(site.name)}" data-v="${site.school ? "a school visit" : "an appointment"}"><h3>${site.school ? "Book a school visit" : "Book an appointment"}</h3><label>Your name<input name="n" required autocomplete="name"></label><label>Phone number<input name="p" type="tel" required autocomplete="tel"></label><label>What for?<select name="s">${site.services.map((s) => `<option>${esc(s.name)}</option>`).join("")}<option>Something else</option></select></label><label>Preferred day<input name="d" type="date"></label><button class="btn" type="submit">Send on WhatsApp</button><p class="bk-note">We reply to confirm the time. Nothing is booked until we confirm.</p></form>
 <script>(function(){var f=document.currentScript.previousElementSibling;f.addEventListener('submit',function(e){e.preventDefault();var g=function(n){return f.elements[n].value.trim()};var t='Hello '+f.dataset.n+', I would like to book '+f.dataset.v+'.\\nName: '+g('n')+'\\nPhone: '+g('p')+'\\nFor: '+g('s')+(g('d')?'\\nPreferred day: '+g('d'):'');location.href='https://wa.me/'+f.dataset.wa+'?text='+encodeURIComponent(t)})})();</script>`;
 }
 // Hotels & short-lets: rooms with nightly rates, and a booking request (dates, room, guests) on WhatsApp with the nights worked out.
 function rooms(site) {
-  const cards = `<div class="rm">${site.services.map((s) => `<div class="rm-c"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.price ? `<p class="rm-p">${esc(naira(s.price))} <small>/ night</small></p>` : ""}</div>`).join("")}</div>`;
+  const cards = `<div class="rm">${site.services.map((s) => `<div class="rm-c"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${s.priceText ? `<p class="rm-p">${esc(s.priceText)} <small>/ night</small></p>` : ""}${s.soldOut ? `<p class="sold">Fully booked</p>` : ""}</div>`).join("")}</div>`;
   if (!site.whatsapp) return cards;
-  const opts = site.services.map((s) => `<option value="${esc(s.name)}" data-p="${priceAmount(s.price) || ""}">${esc(s.name)}${s.price ? ` · ${esc(naira(s.price))}/night` : ""}</option>`).join("");
+  const opts = site.services.map((s) => `<option value="${esc(s.name)}" data-p="${(s.priceText && priceAmount(s.price)) || ""}">${esc(s.name)}${s.priceText ? ` · ${esc(s.priceText)}/night` : ""}</option>`).join("");
   return `<form class="rb" data-wa="${esc(site.whatsapp)}" data-n="${esc(site.name)}"><h3>Check availability</h3><div class="rb-g"><label>Check-in<input name="i" type="date" required></label><label>Check-out<input name="o" type="date" required></label><label>Room<select name="r">${opts}</select></label><label>Guests<input name="g" type="number" min="1" max="20" value="2"></label></div><p class="rb-est" aria-live="polite"></p><button class="btn" type="submit">Check availability on WhatsApp</button><p class="bk-note">We reply to confirm. Nothing is booked until we confirm.</p></form>
 ${cards}<script>(function(){var f=document.currentScript.parentNode.querySelector('.rb');if(!f)return;var d=new Date(),iso=function(x){return x.toISOString().slice(0,10)};f.elements.i.value=iso(d);d.setDate(d.getDate()+1);f.elements.o.value=iso(d);f.elements.i.min=iso(new Date());
 function n(){return Math.max(1,Math.round((new Date(f.elements.o.value)-new Date(f.elements.i.value))/864e5)||1)}function p(){var o=f.elements.r.options[f.elements.r.selectedIndex];return Number(o&&o.dataset.p)||0}
@@ -605,7 +624,15 @@ export const INDUSTRY_CSS = {
 .ind-food main{background:#FBF5EC}.mq{list-style:none;margin:0;padding:0;display:grid;gap:4px;max-width:820px}.mq-row{display:grid;grid-template-columns:auto 1fr auto auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px dashed #D9C6AE}
 .mq-name b{display:block;font-size:1.05rem}.mq-name span{font-size:.9rem;opacity:.75}.mq-row i{border-bottom:2px dotted #C9B39E;height:0;align-self:center}.mq-price{font-weight:800;color:${t.primary};white-space:nowrap}
 .mq-order{background:${t.accent};color:${t.accentText};text-decoration:none;font-weight:700;border-radius:999px;padding:8px 14px;min-height:40px;display:inline-flex;align-items:center}.mq-note{opacity:.8;font-size:.95rem}
-@media(max-width:560px){.mq-row{grid-template-columns:1fr auto;}.mq-row i{display:none}.mq-order{grid-column:1/-1;justify-content:center}}`,
+.mq-ask{font-weight:600;opacity:.8}.mq-sold{display:table;margin:3px 0;background:#6B7280;color:#fff;font-size:.72rem;font-weight:800;border-radius:999px;padding:2px 9px;text-transform:uppercase;letter-spacing:.04em}.mq-row.is-sold .mq-name b,.mq-row.is-sold .mq-price{opacity:.55}.mq-row.is-sold .mq-name b{text-decoration:line-through}
+.mq-order.mq-askwa{background:transparent;color:${t.primary};border:1.5px solid currentColor}.mq-add{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.mq-bag{position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;color:#1F2937;border-top:1px solid #E5E7EB;box-shadow:0 -8px 24px rgba(0,0,0,.12);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}.mq-bag[hidden]{display:none}.mq-bl{list-style:none;margin:0 auto 8px;padding:0;max-width:820px;max-height:30vh;overflow:auto}
+.mq-bl li{display:grid;grid-template-columns:minmax(0,1fr) 44px 28px 44px;align-items:center;gap:4px;padding:4px 0;border-bottom:1px solid #F1F5F9}.mq-bl li span{overflow-wrap:anywhere}.mq-bl b{text-align:center}.mq-bl button{min-height:44px;font:inherit;font-size:1.2rem;font-weight:800;border:1px solid #D1D5DB;background:#fff;border-radius:10px;cursor:pointer;color:inherit}
+.mq-bt{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;max-width:820px;margin:0 auto}.mq-sum{font-weight:800}.mq-send{background:#1F8A4C;color:#fff;text-decoration:none;font-weight:800;border-radius:999px;padding:12px 18px;min-height:44px;display:inline-flex;align-items:center}
+body.has-bag{padding-bottom:200px}body.has-bag a.wa{display:none}.card .sold{font-weight:800;color:#6B7280;margin:0}
+@media(max-width:760px){body:has(.qbar) .mq-bag{bottom:calc(58px + env(safe-area-inset-bottom))}body.has-bag{padding-bottom:260px}}
+@media(max-width:560px){.mq-row{grid-template-columns:1fr auto;}.mq-row i{display:none}.mq-order{grid-column:1/-1;justify-content:center}.mq-bt{flex-direction:column;align-items:stretch}.mq-sum{text-align:center}.mq-send{justify-content:center}}`,
+
   fashion: (t) => `.ind-fashion .hero{background:radial-gradient(rgba(31,26,28,.07) 1px,transparent 1.6px) 0 0/20px 20px,linear-gradient(135deg,#F6F1EC,#EADFD3);color:#1F1A1C;border-bottom:4px solid ${t.accent}}.ind-fashion .hero h1{color:#1F1A1C;font-size:clamp(2.2rem,5vw,3.4rem)}.ind-fashion .hero p{opacity:.8}.ind-fashion .hero .btn{border-radius:0;background:#1F1A1C;color:#fff}
 @media(min-width:820px){.ind-fashion .hero .wrap{grid-template-columns:.9fr 1.1fr}.ind-fashion .hero .wrap>img{order:-1;aspect-ratio:4/5;max-height:600px;border-radius:0;box-shadow:none}}
 .ind-fashion main h2{text-transform:uppercase;letter-spacing:.14em;font-size:1.05rem}.ind-fashion .card{border-radius:0;border-color:#E8DFD6}
@@ -637,7 +664,7 @@ export function industryBlock(site, img) {
 
 function serviceCards(site, showPrice) {
   if (!site.services.length) return "";
-  return `<div class="cards">${site.services.map((s) => `<div class="card"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.price ? `<p class="price">${esc(naira(s.price))}</p>` : ""}</div>`).join("")}</div>`;
+  return `<div class="cards">${site.services.map((s) => `<div class="card"><h3>${esc(s.name)}</h3>${s.details ? `<p>${esc(s.details)}</p>` : ""}${showPrice && s.priceText ? `<p class="price">${esc(s.priceText)}</p>` : showPrice && s.askPrice ? `<p class="price">Ask for price</p>` : ""}${s.soldOut ? `<p class="sold">Sold out</p>` : ""}</div>`).join("")}</div>`;
 }
 // A product's photo: the one named after it (ofada-rice-5kg.jpg), otherwise the photo in the same position.
 // 1) the photo chosen for it in the form, 2) the photo named after it (ofada-rice-5kg.jpg), 3) the remaining
@@ -1473,4 +1500,12 @@ export function zip(files) {
   end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
   end.writeUInt32LE(cdSize, 12); end.writeUInt32LE(offset, 16);
   return Buffer.concat([...parts, ...central, end]);
+}
+
+// Manage link live preview (Phase 13): the menu and the Get in touch card exactly as the website shows them, from unsaved edits.
+export function manageParts(site, img = (u) => u) {
+  const menu = site.products.length ? "" : industryBlock(site, img) || serviceCards(site, true);
+  return `<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<style>${css(site.theme)}${GUARD_CSS}main section{padding:20px 0}.mq-bag{position:sticky}</style></head><body class="page-home kind-${site.kind}${site.theme?.ind ? " ind-" + site.theme.ind : ""} s-${site.theme?.surface || "tinted"}"><main>
+${menu ? `<section><div class="wrap"><h2>Menu</h2>${menu}</div></section>` : ""}<section><div class="wrap"><h2>Get in touch</h2>${contactCard(site, "preview")}</div></section></main></body></html>`;
 }

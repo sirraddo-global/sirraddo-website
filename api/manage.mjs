@@ -1,7 +1,10 @@
 // /manage?t=TOKEN — "Manage my store" / "Manage my website": the owner changes prices, sold out, slogan, hours, phone/WhatsApp and a short
 // notice themselves. Save updates their live site and emails us what changed. Works on phones; no login.
 import { dbConfigured, esc } from "./_lib/store.mjs";
-import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk } from "./_lib/manage.mjs";
+import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk, applyContact, applyMenu } from "./_lib/manage.mjs";
+import { buildSiteModel, manageParts } from "./_lib/sitegen.mjs";
+import { PLATFORMS, parseSocials, phonesOf, icon } from "./_lib/sitecontact.mjs";
+import { PRICE_NOTES } from "./_lib/sitemenu.mjs";
 import { FUEL, FUEL_STATUS, isFuelBusiness, SURFACES, surfaceOf } from "./_lib/sitegen.mjs";
 import { listReviews, starsText } from "./_lib/reviews.mjs";
 import { COMPANY } from "./_lib/docs.mjs";
@@ -91,11 +94,10 @@ ${items.length ? `<div class="c"><h2>Products (${items.length})</h2><p class="m"
 <div class="c"><h2>Shop details</h2>
 <label for="tagline">Slogan (shows at the bottom of every page)</label><input type="text" id="tagline" name="tagline" maxlength="100" value="${esc(b.tagline || "")}" placeholder="e.g. Fresh bread every morning in Ibadan">
 <label for="hours">Opening hours</label><input type="text" id="hours" name="hours" maxlength="120" value="${esc(b.hours || "")}" placeholder="e.g. Mon–Sat 8am–6pm">
-<label for="phone">Phone number</label><input type="tel" id="phone" name="phone" maxlength="30" value="${esc(b.phone || "")}">
-<label for="whatsapp">WhatsApp number</label><input type="tel" id="whatsapp" name="whatsapp" maxlength="30" value="${esc(b.whatsapp || "")}" placeholder="If different from the phone number">
 <label for="site_notice">Notice at the top of your website (optional)</label><textarea id="site_notice" name="site_notice" rows="2" maxlength="200" placeholder="e.g. Closed for Sallah, back on Monday. Leave empty to remove it.">${esc(b.site_notice || "")}</textarea>
 <label for="surface">Page background</label><select id="surface" name="surface" style="width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit">${Object.entries(SURFACES).map(([k, t]) => `<option value="${k}"${surfaceOf(b.surface) === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
 <p class="m">Brand tinted: a soft tint of your colours. Midnight dark: dark pages with gold or green touches. Warm cream &amp; gold: ivory and champagne gold. Crisp light: white with bold coloured bands.</p></div>
+${menuCard(r)}${contactCard(r)}${previewCard(token)}
 ${reviewsCard(r.reviews)}
 ${lookCard(r)}
 ${gbpAsk(r) ? gbpCard(r) : ""}
@@ -103,6 +105,45 @@ ${gbpAsk(r) ? gbpCard(r) : ""}
 ${inviteCard(r)}`;
 }
 
+
+// Menu (Phase 13): price, price note, short description, sold out and "Ask for price" for each item, and the site-wide price switch.
+function menuCard(r) {
+  const b = r.brief || {};
+  if ((b.products || []).some((p) => p?.name)) return "";
+  const items = (b.services || []).map((s, i) => ({ ...s, i })).filter((s) => String(s.name || "").trim());
+  if (!items.length) return "";
+  const notes = (v) => Object.entries(PRICE_NOTES).map(([k, t]) => `<option value="${k}"${String(v || "") === k ? " selected" : ""}>${k ? esc(t) : "No note"}</option>`).join("");
+  return `<div class="c mn"><h2>My menu (${items.length})</h2><p class="m">Prices are optional. Leave a price empty to show none. Write 5000, “from 5000” or a range like 3000-8000. Your website shows them as ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000.</p>
+<label class="ck"><input type="checkbox" name="show_prices" value="1"${b.show_prices !== false ? " checked" : ""}> Show prices on my menu</label>
+${items.map((s) => `<div class="mi${s.sold_out ? " is-sold" : ""}"><div class="n">${esc(s.name)}</div>
+<div class="mi-g"><input type="text" name="sv_price_${s.i}" value="${esc(s.price || "")}" placeholder="Price (optional)" aria-label="Price of ${esc(s.name)}"><select name="sv_note_${s.i}" aria-label="Price note for ${esc(s.name)}">${notes(s.price_note)}</select></div>
+<input type="text" name="sv_details_${s.i}" maxlength="160" value="${esc(s.details || "")}" placeholder="Short description (optional)" aria-label="Description of ${esc(s.name)}">
+<div class="mi-g"><label class="ck"><input type="checkbox" name="sv_sold_${s.i}" value="1"${s.sold_out ? " checked" : ""} onchange="this.closest('.mi').classList.toggle('is-sold',this.checked)"> Sold out</label><label class="ck"><input type="checkbox" name="sv_ask_${s.i}" value="1"${s.ask_price ? " checked" : ""}> “Ask for price” when empty</label></div></div>`).join("")}
+<input type="hidden" name="sv_on" value="1">
+<style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}@media(max-width:420px){.mi-g{grid-template-columns:1fr}}</style></div>`;
+}
+// Contact details (Phase 13): up to 3 phones, WhatsApp, email, address; socials as platform + username.
+function contactCard(r) {
+  const b = r.brief || {};
+  const ph = phonesOf(b, r.contact);
+  const so = Object.fromEntries(parseSocials(Array.isArray(b.social_list) && (b.social_list.length || b.social_set) ? b.social_list : String(b.socials || "")).map((x) => [x.k, x.handle]));
+  return `<div class="c cd"><h2>Contact details</h2><p class="m">Each one shows on its own line in “Get in touch” and at the bottom of every page. Leave a box empty to hide it.</p>
+${[0, 1, 2].map((i) => `<label for="phone${i}">${i ? `Phone number ${i + 1} (optional)` : "Phone number"}</label><input type="tel" id="phone${i}" name="phone${i}" maxlength="30" value="${esc(ph[i] || "")}"${i ? "" : " required"} placeholder="e.g. 0803 123 4567">`).join("")}
+<label for="whatsapp">WhatsApp number</label><input type="tel" id="whatsapp" name="whatsapp" maxlength="30" value="${esc(b.whatsapp || "")}" placeholder="If different from the first phone number">
+<label for="email">Email</label><input type="text" inputmode="email" autocomplete="email" id="email" name="email" maxlength="120" value="${esc(b.email || "")}" placeholder="e.g. hello@yourbusiness.com">
+<label for="address">Address</label><textarea id="address" name="address" rows="2" maxlength="200" placeholder="e.g. 12 Ring Road, Ibadan">${esc(b.address || "")}</textarea>
+<h2 style="margin-top:16px">Social media</h2><p class="m">Type just your username. We show the logo and @username and link it to your profile.</p>
+${PLATFORMS.map((P) => `<label class="so-l" for="so_${P.k}"><span aria-hidden="true">${icon(P.k)}</span>${esc(P.name)}</label><div class="at"><span>@</span><input type="text" id="so_${P.k}" name="so_${P.k}" maxlength="300" autocapitalize="off" autocomplete="off" spellcheck="false" value="${esc(so[P.k] || "")}" placeholder="username"></div>`).join("")}
+<input type="hidden" name="cd_on" value="1">
+<style>.so-l{display:flex;align-items:center;gap:8px}.so-l svg{width:20px;height:20px;color:#13254F}.at{display:flex;align-items:center;border:1px solid #C9D1DE;border-radius:10px;background:#fff;padding-left:12px}.at span{font-weight:700;opacity:.6}.at input{border:0!important;min-width:0}</style></div>`;
+}
+// Live preview: the menu and Get in touch exactly as the website shows them, before saving.
+function previewCard(token) {
+  return `<div class="c"><h2>Preview</h2><p class="m">How your menu and contact details look on your website. It updates as you type; nothing is saved until you tap <b>Save changes</b>.</p>
+<iframe id="pv" title="Preview of your website" style="width:100%;height:520px;border:1px solid #E1E6EF;border-radius:12px;background:#fff" sandbox="allow-scripts"></iframe>
+<script>(function(){var f=document.querySelector('form'),pv=document.getElementById('pv'),tm;function go(){fetch('/manage?t=${esc(token)}&preview=1',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(new FormData(f)).toString()}).then(function(r){return r.text()}).then(function(h){pv.srcdoc=h}).catch(function(){})}
+f.addEventListener('input',function(){clearTimeout(tm);tm=setTimeout(go,500)});f.addEventListener('change',function(){clearTimeout(tm);tm=setTimeout(go,300)});go()})();</script></div>`;
+}
 
 // Getting on Google Maps: their own details ready to copy, step by step. They own the profile themselves.
 function gbpCard(r) {
@@ -137,6 +178,35 @@ function inviteCard(r) {
 ${r.invite.paid ? `<p class="m">Businesses that paid from your link: <b>${r.invite.paid}</b>${r.invite.left > 0 ? ` · rewards waiting: <b>${r.invite.left}</b>` : ""}</p>` : ""}</div>`;
 }
 
+// The new contact and menu boxes (only when the page sent them, so older forms keep working).
+function formExtras(body, b) {
+  const out = {};
+  if (body.cd_on) {
+    out.phones = [body.phone0, body.phone1, body.phone2].map((v) => String(v || ""));
+    out.email = body.email; out.address = body.address;
+    out.socials = Object.fromEntries(PLATFORMS.map((P) => [P.k, body[`so_${P.k}`] || ""]));
+  }
+  if (body.sv_on) {
+    out.showPrices = body.show_prices === "1";
+    out.services = {};
+    (b.services || []).forEach((s, i) => { if (s?.name) out.services[i] = { price: body[`sv_price_${i}`] ?? "", note: body[`sv_note_${i}`] ?? "", details: body[`sv_details_${i}`] ?? "", sold: body[`sv_sold_${i}`] === "1", ask: body[`sv_ask_${i}`] === "1" }; });
+  }
+  return out;
+}
+const previews = new Map();
+function previewPage(res, r, extra, ip) {
+  const now = Date.now(), list = (previews.get(ip) || []).filter((t) => now - t < 3600e3);
+  list.push(now); previews.set(ip, list); if (previews.size > 5000) previews.clear();
+  res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Cache-Control", "no-store"); res.setHeader("X-Robots-Tag", "noindex");
+  if (list.length > 600) { res.statusCode = 429; return res.end("<p>Too many previews. Please wait a little.</p>"); }
+  const b = r.brief || {}, patch = {};
+  try { applyContact(b, extra, patch, []); applyMenu(b, extra, patch, []); }
+  catch (e) { res.statusCode = 200; return res.end(`<!doctype html><meta name="viewport" content="width=device-width"><p style="font:16px system-ui;color:#B91C1C;padding:12px">${esc(e.message)}</p>`); }
+  const site = buildSiteModel({ ...r, brief: { ...b, ...patch } });
+  res.statusCode = 200;
+  res.end(manageParts(site));
+}
+
 export default async function handler(req, res) {
   if (!dbConfigured()) return shell(res, 503, "Not available", `<div class="c"><h1>Not available right now</h1><p>Please try again later.</p></div>`);
   const token = new URL(req.url, "http://x").searchParams.get("t") || "";
@@ -149,7 +219,6 @@ export default async function handler(req, res) {
   if (!r) return shell(res, 404, "Link not working", `<div class="c"><h1>This link doesn't work</h1><p>It may have been replaced by a newer one. Message us on WhatsApp for your current link.</p></div>`);
   if (req.method === "POST") {
     const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-    if (tooMany(ip)) return shell(res, 429, manageTitle(r), form(r, token, `<p class="err">Too many saves in an hour. Please wait a little.</p>`));
     const body = typeof req.body === "object" && req.body ? req.body : Object.fromEntries(new URLSearchParams(String(req.body || "")));
     const products = {};
     for (const [k, v] of Object.entries(body)) {
@@ -159,10 +228,13 @@ export default async function handler(req, res) {
     }
     for (const p of (r.brief?.products || []).map((p, i) => ({ ...p, i }))) (products[p.i] ||= {}).soldout = body[`sold_${p.i}`] === "on";
     const fuel = isFuelBusiness(r.brief || {}) ? Object.fromEntries(FUEL.map((f) => [f.k, { price: body[`fuel_price_${f.k}`], status: body[`fuel_status_${f.k}`] }])) : null;
+    const extra = formExtras(body, r.brief || {});
+    if (new URL(req.url, "http://x").searchParams.get("preview") === "1") return previewPage(res, r, extra, ip);
+    if (tooMany(ip)) return shell(res, 429, manageTitle(r), form(r, token, `<p class="err">Too many saves in an hour. Please wait a little.</p>`));
     const reviews = {};
     for (const [k, v] of Object.entries(body)) { const m = k.match(/^rv_(\d{1,9})$/); if (m) reviews[m[1]] = String(v); }
     try {
-      const { changes, row } = await applyManage(r, { products, hours: body.hours, phone: body.phone, whatsapp: body.whatsapp, site_notice: body.site_notice, tagline: body.tagline, surface: body.surface, fuel, reviews, lookMode: body.look_mode, updateLook: body.update_look === "1", gbpVerified: body.gbp_verified === "1" });
+      const { changes, row } = await applyManage(r, { ...extra, products, hours: body.hours, phone: body.phone, whatsapp: body.whatsapp, site_notice: body.site_notice, tagline: body.tagline, surface: body.surface, fuel, reviews, lookMode: body.look_mode, updateLook: body.update_look === "1", gbpVerified: body.gbp_verified === "1" });
       row.reviews = await listReviews(row.id).catch(() => []);
       if (!changes.length) return shell(res, 200, manageTitle(row), form(row, token, `<p class="ok">Nothing changed.</p>`));
       const live = await afterManage(row, changes);

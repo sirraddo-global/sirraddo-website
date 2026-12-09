@@ -1,7 +1,8 @@
 // /manage?t=TOKEN — "Manage my store" / "Manage my website": the owner changes prices, sold out, slogan, hours, phone/WhatsApp and a short
 // notice themselves. Save updates their live site and emails us what changed. Works on phones; no login.
 import { dbConfigured, esc } from "./_lib/store.mjs";
-import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk, applyContact, applyMenu } from "./_lib/manage.mjs";
+import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk, applyContact, applyMenu, menuSuggestions, setMenuPhoto } from "./_lib/manage.mjs";
+import { LAYOUTS, layoutOf, MAX_PHOTO_BYTES } from "./_lib/menuphotos.mjs";
 import { buildSiteModel, manageParts } from "./_lib/sitegen.mjs";
 import { PLATFORMS, parseSocials, phonesOf, icon } from "./_lib/sitecontact.mjs";
 import { PRICE_NOTES } from "./_lib/sitemenu.mjs";
@@ -115,12 +116,27 @@ function menuCard(r) {
   const notes = (v) => Object.entries(PRICE_NOTES).map(([k, t]) => `<option value="${k}"${String(v || "") === k ? " selected" : ""}>${k ? esc(t) : "No note"}</option>`).join("");
   return `<div class="c mn"><h2>My menu (${items.length})</h2><p class="m">Prices are optional. Leave a price empty to show none. Write 5000, “from 5000” or a range like 3000-8000. Your website shows them as ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000.</p>
 <label class="ck"><input type="checkbox" name="show_prices" value="1"${b.show_prices !== false ? " checked" : ""}> Show prices on my menu</label>
+<p style="font-weight:700;margin:14px 0 4px">How my menu looks</p><div class="lay" role="radiogroup" aria-label="Menu layout">${Object.entries(LAYOUTS).map(([k, t]) => `<label><input type="radio" name="menu_layout" value="${k}"${layoutOf(b.menu_layout) === k ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
+<p class="m">Photos are optional. Items without a photo show a simple placeholder in your colours (Photo cards show them as a plain list). <b>Only add photos you took or have permission to use, and if people are in a photo, make sure they're happy to be on your website.</b></p>
 ${items.map((s) => `<div class="mi${s.sold_out ? " is-sold" : ""}"><div class="n">${esc(s.name)}</div>
 <div class="mi-g"><input type="text" name="sv_price_${s.i}" value="${esc(s.price || "")}" placeholder="Price (optional)" aria-label="Price of ${esc(s.name)}"><select name="sv_note_${s.i}" aria-label="Price note for ${esc(s.name)}">${notes(s.price_note)}</select></div>
+${photoBox(s, (r.menuSuggest || {})[s.i])}
 <input type="text" name="sv_details_${s.i}" maxlength="160" value="${esc(s.details || "")}" placeholder="Short description (optional)" aria-label="Description of ${esc(s.name)}">
 <div class="mi-g"><label class="ck"><input type="checkbox" name="sv_sold_${s.i}" value="1"${s.sold_out ? " checked" : ""} onchange="this.closest('.mi').classList.toggle('is-sold',this.checked)"> Sold out</label><label class="ck"><input type="checkbox" name="sv_ask_${s.i}" value="1"${s.ask_price ? " checked" : ""}> “Ask for price” when empty</label></div></div>`).join("")}
 <input type="hidden" name="sv_on" value="1">
-<style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}@media(max-width:420px){.mi-g{grid-template-columns:1fr}}</style></div>`;
+<script>document.querySelectorAll('.mp input[type=file]').forEach(function(f){f.addEventListener('change',function(){var x=f.files[0],box=f.closest('.mp'),st=box.querySelector('.mp-st');if(!x)return;
+if(!/^image\\/(jpeg|png|webp)$/.test(x.type)){st.textContent='Please choose a photo (JPG, PNG or WebP).';f.value='';return}if(x.size>${MAX_PHOTO_BYTES}){st.textContent='That photo is too big (max 8 MB).';f.value='';return}
+st.textContent='Uploading\u2026';fetch(location.pathname+location.search+'&photo='+box.getAttribute('data-i'),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:x}).then(function(r){return r.json()}).then(function(j){if(j.error){st.textContent=j.error;return}
+var im=box.querySelector('img');if(!im){im=document.createElement('img');im.alt='';box.insertBefore(im,box.firstChild)}im.src=j.thumb;st.textContent='Photo added \u2713 Tap Save changes to update your website.';var pv=document.querySelector('form');pv&&pv.dispatchEvent(new Event('change'))}).catch(function(){st.textContent='Upload failed. Please try again.'});f.value=''})})</script>
+<style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}.lay{display:grid;gap:6px}.lay label{display:flex;gap:10px;align-items:center;margin:0;border:2px solid #E1E6EF;border-radius:10px;padding:10px 12px;font-weight:600;min-height:44px}.lay label:has(input:checked){border-color:#13254F;background:#EEF2FA}.lay input{width:20px;height:20px}
+.mp{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;align-items:center;margin:6px 0}.mp img{width:64px;height:64px;object-fit:cover;border-radius:10px;grid-row:span 3}.mp .up{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed #94A3B8;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;margin:0;min-height:44px;width:max-content}.mp .up input{position:absolute;width:1px;height:1px;opacity:0}.mp-st{font-size:.85rem;color:#4A5568;margin:0}.mp .ck{margin:0}.mp .sg{grid-column:1/-1;display:flex;gap:10px;align-items:center;background:#FFF8E6;border-radius:10px;padding:8px}.mp .sg img{grid-row:auto;width:48px;height:48px}@media(max-width:420px){.mi-g{grid-template-columns:1fr}}</style></div>`;
+}
+// A menu item's photo: current photo, add/change (checked and resized on the server), remove, and a suggested photo to confirm.
+function photoBox(s, sug) {
+  const ph = s.photo;
+  return `<div class="mp" data-i="${s.i}">${ph?.thumb ? `<img src="${esc(ph.thumb)}" alt="">` : ""}<label class="up">\ud83d\udcf7 ${ph ? "Change photo" : "Add photo (optional)"}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Photo for ${esc(s.name)}"></label>
+${ph ? `<label class="ck"><input type="checkbox" name="sv_rmph_${s.i}" value="1"> Remove photo</label>` : ""}<p class="mp-st" aria-live="polite"></p>
+${!ph && sug ? `<label class="sg"><img src="${esc(sug.url)}" alt=""><span><input type="checkbox" name="sv_use_${s.i}" value="${esc(sug.url)}"> Use this photo from your project form? <span class="m">(${esc(sug.why)})</span></span></label>` : ""}</div>`;
 }
 // Contact details (Phase 13): up to 3 phones, WhatsApp, email, address; socials as platform + username.
 function contactCard(r) {
@@ -189,9 +205,32 @@ function formExtras(body, b) {
   if (body.sv_on) {
     out.showPrices = body.show_prices === "1";
     out.services = {};
+    out.layout = body.menu_layout;
+    out.usePhotos = {}; out.removePhotos = [];
+    (b.services || []).forEach((s, i) => { if (body[`sv_use_${i}`]) out.usePhotos[i] = String(body[`sv_use_${i}`]); if (body[`sv_rmph_${i}`] === "1") out.removePhotos.push(i); });
     (b.services || []).forEach((s, i) => { if (s?.name) out.services[i] = { price: body[`sv_price_${i}`] ?? "", note: body[`sv_note_${i}`] ?? "", details: body[`sv_details_${i}`] ?? "", sold: body[`sv_sold_${i}`] === "1", ask: body[`sv_ask_${i}`] === "1" }; });
   }
   return out;
+}
+// POST /manage?t=…&photo=<item> with the photo itself: checked by its bytes, resized, saved on the item.
+const uploads = new Map();
+async function uploadPhoto(req, res, r, i) {
+  const send = (code, j) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(j)); };
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  const now = Date.now(), list = (uploads.get(ip) || []).filter((t) => now - t < 3600e3);
+  list.push(now); uploads.set(ip, list); if (uploads.size > 5000) uploads.clear();
+  if (list.length > 80) return send(429, { error: "Too many photos in an hour. Please wait a little." });
+  if (!/^\d{1,3}$/.test(String(i))) return send(400, { error: "That menu item wasn't found." });
+  const chunks = []; let size = 0;
+  try { for await (const c of req) { size += c.length; if (size > MAX_PHOTO_BYTES) return send(413, { error: "That photo is too big (max 8 MB)." }); chunks.push(c); } }
+  catch { return send(400, { error: "Upload failed. Please try again." }); }
+  try {
+    const ph = await setMenuPhoto(r, i, Buffer.concat(chunks));
+    return send(200, { thumb: ph.thumb });
+  } catch (e) {
+    if (!e.status) console.error("menu photo failed", r.id, e);
+    return send(e.status || 500, { error: e.status ? e.message : "That photo couldn't be processed. Please try another one." });
+  }
 }
 const previews = new Map();
 function previewPage(res, r, extra, ip) {
@@ -212,11 +251,14 @@ export default async function handler(req, res) {
   const token = new URL(req.url, "http://x").searchParams.get("t") || "";
   const r = await findManageRequest(token).catch(() => null);
   if (r) r.reviews = await listReviews(r.id).catch(() => []);
+  if (r) r.menuSuggest = await menuSuggestions(r).catch(() => ({}));
   if (r && r.status === "won") {
     const info = await import("./_lib/marketing.mjs").then((m) => m.referralInfo(r.id)).catch(() => null);
     if (info) r.invite = { link: info.link, reward: info.reward, paid: info.paid, left: info.paid - info.used };
   }
   if (!r) return shell(res, 404, "Link not working", `<div class="c"><h1>This link doesn't work</h1><p>It may have been replaced by a newer one. Message us on WhatsApp for your current link.</p></div>`);
+  const photoI = new URL(req.url, "http://x").searchParams.get("photo");
+  if (req.method === "POST" && photoI !== null) return uploadPhoto(req, res, r, photoI);
   if (req.method === "POST") {
     const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
     const body = typeof req.body === "object" && req.body ? req.body : Object.fromEntries(new URLSearchParams(String(req.body || "")));
@@ -236,6 +278,7 @@ export default async function handler(req, res) {
     try {
       const { changes, row } = await applyManage(r, { ...extra, products, hours: body.hours, phone: body.phone, whatsapp: body.whatsapp, site_notice: body.site_notice, tagline: body.tagline, surface: body.surface, fuel, reviews, lookMode: body.look_mode, updateLook: body.update_look === "1", gbpVerified: body.gbp_verified === "1" });
       row.reviews = await listReviews(row.id).catch(() => []);
+      row.menuSuggest = await menuSuggestions(row).catch(() => ({}));
       if (!changes.length) return shell(res, 200, manageTitle(row), form(row, token, `<p class="ok">Nothing changed.</p>`));
       const live = await afterManage(row, changes);
       const msg = live === "updated" ? `Saved ✓ Your website is updated (refresh it to see). ${changes.length} change${changes.length === 1 ? "" : "s"}.`

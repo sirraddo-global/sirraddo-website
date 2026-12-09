@@ -52,7 +52,7 @@ export const depositPct = (r) => (Number.isInteger(r?.deposit_pct) && r.deposit_
 export const depositOf = (r) => (r?.quote_amount ? Math.round(r.quote_amount * depositPct(r) / 100) : 0);
 export const balance = (r) => (r.quote_amount == null ? null : Math.max(0, r.quote_amount - projectPaid(r)));
 
-export const DOC_TYPES = ["invoice", "receipt", "renewal", "handover", "service"];
+export const DOC_TYPES = ["invoice", "receipt", "renewal", "handover", "service", "credit"];
 
 export const DEFAULT_HANDOVER_TERMS = "Small fixes to text and photos are free for 30 days after your website goes live. After that, tell us what you'd like changed and we'll quote it before we start. Your yearly renewal keeps your domain, hosting, SSL certificate, business email and backups running. Everyday details (prices, opening hours, numbers, a notice, reviews) you change yourself with your Manage link. From time to time we improve your website at no cost and email you what changed.";
 
@@ -190,11 +190,13 @@ export function buildDoc(r, type, settings = {}) {
   if (type === "invoice") {
     if (r.quote_amount == null) return { error: "Add a quote first" };
     title = "INVOICE";
-    number = `SGL-INV-${year}-${num}`;
+    number = r.desk?.invoice_no || `SGL-INV-${year}-${num}`; // numbered in sequence (accounts.mjs) when first issued
     // Quick orders: the service and each add-on (and any discount) on its own line; websites: the package line.
     const L = Array.isArray(r.desk?.lines) && r.desk.lines.length ? r.desk.lines : null;
     if (L) for (const l of L) rows.push([l.label, l.amount]);
     else rows.push([QUICK_NAMES_SET.has(r.interest) ? r.interest : `${r.interest} — design and setup, first year of domain, hosting, SSL and business email included`, r.quote_amount]);
+    // VAT (only when switched on in Money → Invoices & VAT when this invoice was first issued): shown inside the total.
+    if (r.desk?.vat?.rate) { const v = Math.round(r.quote_amount * r.desk.vat.rate / (100 + r.desk.vat.rate)); totals.push(["Amount before VAT", r.quote_amount - v], [`VAT ${r.desk.vat.rate}% (included)`, v]); }
     totals.push(["Total", r.quote_amount]);
     const pp = projectPaid(r);
     if (!pp) totals.push([`Deposit to start (${depositPct(r)}%)`, depositOf(r)]);
@@ -215,6 +217,15 @@ export function buildDoc(r, type, settings = {}) {
     number = `SGL-SVC-${year}-${num}-${String(s.next_due).replace(/-/g, "")}`;
     rows.push([`${s.name} — ${s.period === "yearly" ? "yearly" : "monthly"} fee (due ${niceDate(s.next_due)})`, s.amount]);
     totals.push(["Amount due", s.amount]);
+  } else if (type === "credit") {
+    // A credit note for a refund (accounts.mjs makes one per refund); settings.cn picks which one.
+    const cn = (Array.isArray(r.desk?.credit_notes) ? r.desk.credit_notes : []).find((x) => x.no === settings.cn) || (r.desk?.credit_notes || [])[0];
+    if (!cn) return { error: "Not found" };
+    title = "CREDIT NOTE";
+    number = cn.no;
+    rows.push([`Refund against invoice ${cn.invoice_no}${cn.reason ? `: ${cn.reason}` : ""} (paid back ${niceDate(cn.date)})`, -cn.amount]);
+    if (r.desk?.vat?.rate) { const v = Math.round(cn.amount * r.desk.vat.rate / (100 + r.desk.vat.rate)); totals.push([`VAT ${r.desk.vat.rate}% included`, -v]); }
+    totals.push(["Total credited", -cn.amount]);
   } else if (type === "receipt") {
     if (!payments(r).length) return { error: "Record a payment first" };
     title = "RECEIPT";
@@ -249,8 +260,8 @@ export function buildDoc(r, type, settings = {}) {
   <h1 style="font-size:28px;color:#13254F;margin:18px 0 10px;letter-spacing:1px;">${title}</h1>
   <table role="presentation" style="width:100%;border-collapse:collapse;margin-bottom:14px;">
     <tr>
-      <td style="vertical-align:top;padding:0;"><b>${type === "receipt" ? "Received from" : "Bill to"}</b><br>${esc(r.name)}${r.business ? `<br>${esc(r.business)}` : ""}<br>${esc(r.contact)}</td>
-      <td style="vertical-align:top;padding:0;text-align:right;"><b>No.</b> ${number}<br><b>Date</b> ${niceDate(new Date().toISOString())}</td>
+      <td style="vertical-align:top;padding:0;"><b>${type === "receipt" ? "Received from" : type === "credit" ? "Credit to" : "Bill to"}</b><br>${esc(r.name)}${r.business ? `<br>${esc(r.business)}` : ""}<br>${esc(r.contact)}</td>
+      <td style="vertical-align:top;padding:0;text-align:right;"><b>No.</b> ${number}<br><b>Date</b> ${niceDate(type === "invoice" && r.desk?.invoice_date ? r.desk.invoice_date : type === "credit" ? ((r.desk?.credit_notes || []).find((x) => x.no === number) || {}).date || new Date().toISOString() : new Date().toISOString())}${type === "invoice" ? `<br><b>Status</b> ${projectPaid(r) >= r.quote_amount ? "Paid in full" : projectPaid(r) > 0 ? `Part paid (${naira(projectPaid(r))})` : "Not paid yet"}` : ""}</td>
     </tr>
   </table>
   <table style="width:100%;border-collapse:collapse;margin:10px 0 16px;">
@@ -261,10 +272,10 @@ export function buildDoc(r, type, settings = {}) {
       return `<tr><th style="${td}text-align:right;${strong}">${esc(l)}</th><td style="${td}${right}${strong}">${naira(a)}</td></tr>`;
     }).join("")}</tfoot>
   </table>
-  ${type === "receipt" ? `<p style="margin:12px 0">Thank you for your payment.</p>` : bank + (settings.invoice_note ? `<p style="margin:12px 0">${esc(settings.invoice_note)}</p>` : "")}
+  ${type === "receipt" ? `<p style="margin:12px 0">Thank you for your payment.</p>` : type === "credit" ? `<p style="margin:12px 0">This credit note cancels the amount above from the invoice shown. The money was paid back to you as stated.</p>` : bank + (settings.invoice_note ? `<p style="margin:12px 0">${esc(settings.invoice_note)}</p>` : "")}
   <p style="margin-top:28px;font-size:12px;color:#4A5568;border-top:1px solid #E1E6EF;padding-top:8px;">${COMPANY.name} is a private company limited by shares, registered with the Corporate Affairs Commission of Nigeria (${COMPANY.rc}). Registered office: ${esc(COMPANY.address)}. Director: ${COMPANY.directors}.</p>
 </div>`;
-  const subject = `${title === "RECEIPT" ? "Receipt" : "Invoice"} ${number} from ${COMPANY.name}`;
+  const subject = `${title === "RECEIPT" ? "Receipt" : title === "CREDIT NOTE" ? "Credit note" : "Invoice"} ${number} from ${COMPANY.name}`;
   return { title, number, subject, html };
 }
 

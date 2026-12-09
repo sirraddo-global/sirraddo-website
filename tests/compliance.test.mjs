@@ -194,3 +194,60 @@ test("store refund page: template filled with the store's details, shown in its 
   await h.action({ action: "store_refund_save", id, on: false });
   assert.ok(!exportFiles(buildSiteModel({ ...(await h.row(id)), brief, draft_md: "# Website text\n## Page: Home\n### Hero\nAda Shoes\nShoes." })).pages.some((x) => x.name === "refund-policy.html"));
 });
+
+test("invoices: unbroken numbers, company details, lines with add-ons and discounts, payment status, VAT off by default; credit notes; transactions; exports", async () => {
+  const A = await import("../api/_lib/accounts.mjs");
+  assert.deepEqual(await A.taxSettings(), { vat_on: false, vat_rate: null, vat_from: null }, "VAT off; status never assumed");
+  await A.numberingFrom(); // numbering starts now; older orders keep their old numbers
+  const mk = async (name, contact) => { const o = await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas sale this weekend", name, contact, extras: ["express"] }, { ...J, "x-forwarded-for": "10.9.0." + contact.slice(-2) }); return Number(o.json.ref.replace(/\D/g, "")); };
+  const [a, b, c] = [await mk("Inv One", "08000001001"), await mk("Inv Two", "08000001002"), await mk("Inv Three", "08000001003")];
+  const nums = [];
+  for (const id of [a, b, c]) {
+    const r = await h.row(id);
+    const page = await h.call("GET", `/doc?t=${r.doc_token}&type=invoice`);
+    assert.equal(page.status, 200);
+    nums.push(page.text.match(/SGL-INV-\d{4}-\d{5}/)[0]);
+    if (id === a) {
+      assert.match(page.text, /RC 9939920/); assert.match(page.text, /TIN 2623092457685/); assert.match(page.text, /Agbaakin Layout/);
+      assert.match(page.text, /Same-day delivery/); assert.match(page.text, /Inv One/); assert.match(page.text, /Not paid yet/);
+      assert.ok(!/VAT/.test(page.text), "no VAT line while VAT is off");
+    }
+  }
+  const seq = nums.map((n) => Number(n.slice(-5)));
+  assert.deepEqual([seq[1] - seq[0], seq[2] - seq[1]], [1, 1], "unbroken sequence");
+  // Opening again keeps the same number.
+  assert.match((await h.call("GET", `/doc?t=${(await h.row(a)).doc_token}&type=invoice`)).text, new RegExp(nums[0]));
+  // Paid: status shows; VAT on (rate required) applies to new invoices only.
+  await h.admin("PATCH", "/api/requests", { id: a, payments: [{ date: "2026-12-09", amount: 7000, kind: "project" }] });
+  assert.match((await h.call("GET", `/doc?t=${(await h.row(a)).doc_token}&type=invoice`)).text, /Paid in full/);
+  assert.match((await h.action({ action: "acc_tax_save", tax: { vat_on: true } })).json.error, /rate/);
+  await h.action({ action: "acc_tax_save", tax: { vat_on: true, vat_rate: 7.5 } });
+  const d = await mk("Inv Four", "08000001004");
+  const vatPage = (await h.call("GET", `/doc?t=${(await h.row(d)).doc_token}&type=invoice`)).text;
+  assert.match(vatPage, /VAT 7.5% \(included\)/); assert.match(vatPage, /₦488/); // 7,000 × 7.5/107.5
+  assert.ok(!/VAT/.test((await h.call("GET", `/doc?t=${(await h.row(a)).doc_token}&type=invoice`)).text), "already-issued invoice unchanged");
+  await h.action({ action: "acc_tax_save", tax: { vat_on: false } });
+  // Refund → credit note in its own sequence.
+  await h.admin("PATCH", "/api/requests", { id: a, payments: [{ date: "2026-12-09", amount: 7000, kind: "project" }, { date: "2026-12-10", amount: -2000, kind: "project", refund: true, note: "Same-day missed" }] });
+  const ra = await h.row(a);
+  assert.equal(ra.desk.credit_notes.length, 1); assert.match(ra.desk.credit_notes[0].no, /^SGL-CN-\d{4}-\d{5}$/);
+  const cn = await h.call("GET", `/doc?t=${ra.doc_token}&type=credit&n=${ra.desk.credit_notes[0].no}`);
+  assert.match(cn.text, /CREDIT NOTE/); assert.match(cn.text, new RegExp(nums[0])); assert.match(cn.text, /Same-day missed/);
+  await h.admin("PATCH", "/api/requests", { id: a, notes: "x" });
+  assert.equal((await h.row(a)).desk.credit_notes.length, 1, "one credit note per refund");
+  // Transactions by customer and date; CSV; summary; PDF.
+  const tx = (await h.action({ action: "acc_tx", who: "inv one" })).json.rows;
+  assert.deepEqual(tx.map((x) => x.type).sort(), ["Credit note", "Invoice", "Payment", "Refund"]);
+  assert.equal((await h.action({ action: "acc_tx", who: "08000001001", from: "2026-12-10", to: "2026-12-10" })).json.rows.map((x) => x.type).sort().join(), "Credit note,Refund");
+  const csv = (await h.action({ action: "acc_csv", year: 2026 })).json.csv;
+  assert.match(csv.split("\n")[0], /^Date,Type,Number,Order,Customer/); assert.match(csv, new RegExp(nums[0]));
+  const sum = (await h.action({ action: "acc_summary", year: 2026 })).json;
+  assert.equal(sum.months[11].received >= 7000, true); assert.equal(sum.months[11].refunds >= 2000, true);
+  const pdf = (await h.action({ action: "acc_pdf", year: 2026 })).json.pdf;
+  assert.match(Buffer.from(pdf, "base64").slice(0, 5).toString(), /%PDF/);
+  // Erasing a customer keeps the invoice and its number.
+  const D = await import("../api/_lib/dataprotect.mjs");
+  await D.eraseRecords([a]);
+  assert.equal((await h.row(a)).desk.invoice_no, nums[0]);
+  assert.equal((await h.sql(`SELECT count(*)::int AS n FROM invoice_records WHERE request_id = $1`, [a]))[0].n, 2);
+});

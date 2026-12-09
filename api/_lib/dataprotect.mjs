@@ -151,7 +151,8 @@ export async function eraseRecords(ids, by = "Owner", reason = "customer request
     // Their store and website data go too (the store's own buyers and orders aren't our tax records).
     for (const t of ["change_requests", "site_stats", "site_visitors", "greeting_sends", "site_reviews", "store_orders", "store_users", "store_buyers", "stock_alerts", "buyer_carts"])
       await q(`DELETE FROM ${t} WHERE request_id = $1`, [id]).catch(() => {});
-    const keep = { lines: r.desk?.lines || null, erased: { at: new Date().toISOString(), by: clip(by, 60), reason: clip(reason, 120) }, invoice_no: r.desk?.invoice_no || null, credit_notes: r.desk?.credit_notes || null };
+    const keep = Object.fromEntries(Object.entries({ lines: r.desk?.lines, invoice_no: r.desk?.invoice_no, invoice_date: r.desk?.invoice_date, vat: r.desk?.vat, credit_notes: r.desk?.credit_notes, scope: r.desk?.scope ? { hash: r.desk.scope.hash, accepted_at: r.desk.scope.accepted_at, total: r.desk.scope.total, payment: r.desk.scope.payment } : undefined }).filter(([, v]) => v != null));
+    keep.erased = { at: new Date().toISOString(), by: clip(by, 60), reason: clip(reason, 120) };
     await q(`UPDATE customer_requests SET contact = 'erased', email = NULL, details = '[Personal details erased: ' || $2 || '. Money records kept as the law requires.]',
       transcript = '[]'::jsonb, notes = '', brief = NULL, brief_files = '{}'::jsonb, design_refs = '[]'::jsonb, draft_md = NULL, came_from = NULL,
       desk = $3::jsonb, greetings_off = true, updated_at = now() WHERE id = $1`, [id, clip(reason, 120), JSON.stringify(keep)]);

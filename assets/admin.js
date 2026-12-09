@@ -186,7 +186,7 @@
   // Staff accounts see only the tabs and parts their permissions allow (the server checks everything too).
   function canDo(perm) { var m = state.me || { role: 'owner' }; return m.role === 'owner' || (perm === 'view') || ((m.perms || []).indexOf(perm) !== -1); }
   function isOwner() { return !state.me || state.me.role === 'owner'; }
-  var TAB_PERM = { board: 'build', settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
+  var TAB_PERM = { money: 'money', board: 'build', settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
   function tabAllowed(t) {
     var need = TAB_PERM[t];
     if (!need) return true;
@@ -220,7 +220,7 @@
     view.textContent = '';
     if (state.me && state.me.must_change) { renderMustChange(view); return; }
     var fn = { dashboard: renderDashboard, board: renderBoard, requests: renderRequests, clients: renderClients,
-      questions: renderQuestions, chats: renderChats, settings: renderSettings, assistant: renderAssistant, designs: renderDesigns, marketing: renderMarketing, packages: renderPackages, playbook: renderPlaybook, access: renderAccess }[state.tab];
+      questions: renderQuestions, chats: renderChats, settings: renderSettings, assistant: renderAssistant, designs: renderDesigns, marketing: renderMarketing, packages: renderPackages, money: renderMoney, playbook: renderPlaybook, access: renderAccess }[state.tab];
     fn(view);
   }
 
@@ -609,6 +609,13 @@
           } }),
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
+      }
+      // 🧾 Invoice number and credit notes (refunds).
+      if (canDo('money') && r.desk && (r.desk.invoice_no || (r.desk.credit_notes || []).length)) {
+        box.appendChild(el('p', { class: 'admin-meta' }, ['🧾 ' + (r.desk.invoice_no ? 'Invoice ' + r.desk.invoice_no + (r.desk.vat ? ' (VAT ' + r.desk.vat.rate + '%)' : '') : '')].concat((r.desk.credit_notes || []).map(function (c) {
+          return el('span', null, [' · Credit note ', el('a', { href: '/doc?t=' + encodeURIComponent(r.doc_token || '') + '&type=credit&n=' + encodeURIComponent(c.no), target: '_blank', rel: 'noopener', text: c.no }), ' (' + naira(c.amount) + ') ',
+            el('a', { href: 'https://wa.me/' + (waNumber(r.contact) || '') + '?text=' + encodeURIComponent('Hello ' + String(r.name).split(' ')[0] + ', here is your credit note ' + c.no + ' for the refund of ' + naira(c.amount) + ':\n' + location.origin + '/doc?t=' + (r.doc_token || '') + '&type=credit&n=' + c.no), target: '_blank', rel: 'noopener', text: 'WhatsApp' })]);
+        }))));
       }
       // 📝 Order agreement (scope): accepted before the first payment (pay page) or by link (bank transfer).
       if (r.quote_amount && ['Design template', 'CV download', 'QR poster download'].indexOf(r.interest) < 0) {
@@ -5258,6 +5265,80 @@
     var t;
     search.addEventListener('input', function () { clearTimeout(t); t = setTimeout(function () { state.chatQuery = search.value; draw(); }, 200); });
     draw();
+  }
+
+  // ---------- 💰 Money (Phase 8): transactions, monthly summary, yearly exports, invoices & VAT ----------
+  function saveText(name, text, type) { var a = el('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/csv' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
+  function renderMoney(view) {
+    var tabs = [['tx', 'Transactions'], ['sum', 'Monthly summary'], ['exp', 'Yearly export']].concat(isOwner() ? [['vat', 'Invoices & VAT']] : []);
+    var pick = state.moneyTab || 'tx';
+    view.appendChild(el('div', { class: 'admin-tabs admin-subtabs' }, tabs.map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === pick), text: t[1], onclick: function () { state.moneyTab = t[0]; render(); } }); })));
+    var card = el('div', { class: 'admin-card admin-settings' }); view.appendChild(card);
+    var thisYear = Number(todayNg().slice(0, 4));
+    var years = []; for (var y = thisYear; y >= 2026; y--) years.push([String(y), String(y)]);
+    if (pick === 'tx') {
+      var who = el('input', { placeholder: 'Name, phone, business or SGL-0012' }), from = el('input', { type: 'date', value: todayNg().slice(0, 8) + '01' }), to = el('input', { type: 'date', value: todayNg() });
+      var out = el('div');
+      card.appendChild(el('h2', { text: '🧾 Transactions' }));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'Every invoice, payment, refund and credit note, by customer and date. Kept for at least 6 years and never deleted (also when a customer\u2019s personal data is erased).' }));
+      card.appendChild(el('div', { class: 'admin-grid' }, [field('Customer', who), field('From', from), field('To', to)]));
+      function find() {
+        api('POST', { action: 'acc_tx', who: who.value, from: from.value, to: to.value }).then(function (j) {
+          out.textContent = '';
+          var inn = 0, outm = 0; j.rows.forEach(function (x) { if (x.type.indexOf('Payment') === 0) inn += x.amount; if (x.type === 'Refund') outm += -x.amount; });
+          out.appendChild(el('p', { class: 'admin-meta', text: j.rows.length + ' records · received ' + naira(inn) + ' · refunded ' + naira(outm) }));
+          j.rows.forEach(function (x) {
+            var docType = x.type === 'Invoice' ? 'invoice' : x.type === 'Credit note' ? 'credit' : x.type === 'Refund' ? '' : 'receipt';
+            out.appendChild(el('div', { class: 'acc-row' }, [el('span', { text: x.date }), el('b', { text: x.type }), el('b', { class: x.amount < 0 ? 'acc-neg' : '', text: naira(x.amount) + (x.vat ? ' (VAT ' + naira(x.vat) + ')' : '') }), el('span', { class: 'acc-desc', text: (x.number || '') + ' · ' + x.ref + ' · ' + x.customer + ' · ' + x.service }),
+              docType && x.token ? el('a', { href: '/doc?t=' + encodeURIComponent(x.token) + '&type=' + docType + (docType === 'credit' ? '&n=' + encodeURIComponent(x.number) : ''), target: '_blank', rel: 'noopener', text: 'Open' }) : el('span')]));
+          });
+        }).catch(fail);
+      }
+      card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Find', onclick: find }),
+        el('button', { class: 'admin-btn', type: 'button', text: '⬇ CSV of these', onclick: function () { api('POST', { action: 'acc_csv', who: who.value, from: from.value, to: to.value }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+      card.appendChild(out); find();
+    }
+    if (pick === 'sum') {
+      var ys = select(years, String(thisYear)), box = el('div');
+      card.appendChild(el('h2', { text: '📈 Monthly sales summary' }));
+      card.appendChild(el('div', { class: 'admin-actions' }, [ys, el('button', { class: 'admin-btn', type: 'button', text: '⬇ CSV', onclick: function () { api('POST', { action: 'acc_csv', kind: 'summary', year: ys.value }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+      card.appendChild(box);
+      function show() {
+        api('POST', { action: 'acc_summary', year: ys.value }).then(function (j) {
+          box.textContent = '';
+          var t = el('table', { class: 'acc-table' }, [el('thead', null, [el('tr', null, ['Month', 'Invoiced', 'Received', 'Refunds', 'Net'].map(function (h) { return el('th', { text: h }); }))]),
+            el('tbody', null, j.months.filter(function (m) { return m.invoiced || m.received || m.refunds; }).map(function (m) { return el('tr', null, [m.month, naira(m.invoiced), naira(m.received), naira(m.refunds), naira(m.net)].map(function (v) { return el('td', { text: v }); })); })),
+            el('tfoot', null, [el('tr', null, ['Total', naira(j.total.invoiced), naira(j.total.received), naira(j.total.refunds), naira(j.total.net)].map(function (v) { return el('th', { text: v }); }))])]);
+          box.appendChild(el('div', { class: 'acc-scroll' }, [t]));
+          if (j.total.vat) box.appendChild(el('p', { class: 'admin-meta', text: 'VAT inside the invoices: ' + naira(j.total.vat) }));
+          if (j.services.length) box.appendChild(el('p', { class: 'admin-meta', text: 'Received by service: ' + j.services.map(function (x) { return x.service + ' ' + naira(x.amount); }).join(' · ') }));
+        }).catch(fail);
+      }
+      ys.onchange = show; show();
+    }
+    if (pick === 'exp') {
+      var ye = select(years, String(thisYear));
+      card.appendChild(el('h2', { text: '📦 Yearly export for your accountant' }));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'All invoices, receipts, refunds and credit notes for the year, plus the monthly summary.' }));
+      card.appendChild(el('div', { class: 'admin-actions' }, [ye,
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '⬇ CSV (all records)', onclick: function () { api('POST', { action: 'acc_csv', year: ye.value }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: '⬇ PDF', onclick: function (e) { var b = e.currentTarget; b.disabled = true; api('POST', { action: 'acc_pdf', year: ye.value }).then(function (j) { var bin = atob(j.pdf), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); saveText(j.name, u, 'application/pdf'); }).catch(fail).then(function () { b.disabled = false; }); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: '⬇ Monthly summary CSV', onclick: function () { api('POST', { action: 'acc_csv', kind: 'summary', year: ye.value }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+    }
+    if (pick === 'vat') {
+      card.appendChild(el('h2', { text: '🧾 Invoices & VAT' }));
+      var info = el('div'); card.appendChild(info);
+      api('POST', { action: 'acc_get' }).then(function (j) {
+        var on = el('input', { type: 'checkbox' }); on.checked = j.tax.vat_on;
+        var rate = el('input', { value: j.tax.vat_rate == null ? '' : j.tax.vat_rate, inputmode: 'decimal', placeholder: 'e.g. 7.5' });
+        info.appendChild(el('p', { class: 'admin-hint', text: 'Invoices show the company name, RC, TIN, address, a number in unbroken order (SGL-INV-' + thisYear + '-00001, 00002…; orders from before ' + j.numbering_from + ' keep the number they were sent with), the date, every line with add-ons and discounts, the customer, and whether it is paid. Refunds get credit notes (SGL-CN-…).' }));
+        info.appendChild(el('p', { class: 'admin-warn', text: '⚖️ VAT is ' + (j.tax.vat_on ? 'ON at ' + j.tax.vat_rate + '%' : 'OFF') + '. Only charge VAT if your accountant confirms you must. ' + j.note }));
+        info.appendChild(el('label', { class: 'admin-check' }, [on, ' Charge VAT (shown inside your prices on new invoices)']));
+        info.appendChild(field('VAT rate (%)', rate));
+        info.appendChild(el('p', { class: 'admin-meta', text: 'Your prices stay the same: the invoice shows "Amount before VAT" and the VAT inside the total. Invoices already issued keep what they showed.' + (j.tax.vat_from ? ' VAT on since ' + j.tax.vat_from + '.' : '') }));
+        info.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'acc_tax_save', tax: { vat_on: on.checked, vat_rate: rate.value } }).then(function () { flash('Saved'); render(); }).catch(fail); } }));
+      }).catch(fail);
+    }
   }
 
   // ---------- 🛡 Data protection (Phase 8): requests, retention, incidents, checklist, AI and processors ----------

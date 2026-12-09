@@ -664,3 +664,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .board-pkg { margin: 4px 0; font-weight: 600; font-size: .92rem; }
 .pol-text { width: 100%; box-sizing: border-box; font: inherit; font-size: .92rem; line-height: 1.45; }
 .admin-warn { background: #FFF7E0; border: 1px solid #F0D48A; color: #5C4300; padding: 10px 12px; border-radius: 10px; font-weight: 600; }
+/* 💰 Money tab */
+.acc-row { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; padding: 10px 0; border-bottom: 1px solid var(--admin-line, #E1E6EF); font-size: .92rem; }
+.acc-row .acc-desc { grid-column: 1 / -1; color: var(--muted, #4A5568); }
+.acc-neg { color: #B42318; }
+.acc-scroll { overflow-x: auto; }
+.acc-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.acc-table th, .acc-table td { padding: 8px 6px; border-bottom: 1px solid var(--admin-line, #E1E6EF); text-align: right; white-space: nowrap; }
+.acc-table th:first-child, .acc-table td:first-child { text-align: left; }

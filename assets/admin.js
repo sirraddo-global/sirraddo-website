@@ -128,6 +128,39 @@
       });
     });
   }
+  // 💬 Every WhatsApp message opened from admin (wa.me links are free) is logged with a category, for the cost
+  // estimate in Settings → WhatsApp costs. A marketing message to someone who said no asks first.
+  function waCategory(text) {
+    if (state.tab === 'marketing' || /\b(offer|discount|% off|greeting|merry|happy (new year|eid|easter|sallah|independence)|promo|referral code|sale)\b/i.test(text)) return 'marketing';
+    if (/remind|pay|invoice|balance|receipt|ready|deliver|track|download|agreement|order|link/i.test(text)) return 'utility';
+    return 'service';
+  }
+  function waDigits(url) { var m = String(url).match(/wa\.me\/(\d{6,15})/); return m ? m[1] : ''; }
+  function waRequest(digits, text) {
+    var ref = String(text).match(/SGL-(\d{4,})/);
+    if (ref) return Number(ref[1]);
+    var d = String(digits).slice(-10), hit = (state.requests || []).filter(function (r) { return String(r.contact || '').replace(/\D/g, '').slice(-10) === d; })[0];
+    return hit ? hit.id : null;
+  }
+  function saidNoToMarketing(digits) {
+    var d = String(digits).slice(-10), rows = (state.requests || []).filter(function (r) { return d.length === 10 && String(r.contact || '').replace(/\D/g, '').slice(-10) === d; });
+    return rows.some(function (r) { return r.desk && r.desk.consent && r.desk.consent.marketing !== true; }) && !rows.some(function (r) { return r.desk && r.desk.consent && r.desk.consent.marketing === true; });
+  }
+  function waCheck(url) {
+    var text = ''; try { text = decodeURIComponent((String(url).split('text=')[1] || '').replace(/\+/g, ' ')); } catch (e) { text = ''; }
+    var to = waDigits(url), cat = waCategory(text);
+    if (cat === 'marketing' && to && saidNoToMarketing(to) && !window.confirm('This customer did not agree to marketing messages. Send anyway? (Only if it is not marketing.)')) return false;
+    if (password) api('POST', { action: 'wa_log', to: to, category: cat, kind: state.tab || '', id: waRequest(to, text) }).catch(function () {});
+    return true;
+  }
+  (function () {
+    var open0 = window.open;
+    window.open = function (url) { if (/^https:\/\/(wa\.me|api\.whatsapp\.com)\//.test(String(url || '')) && !waCheck(url)) return null; return open0.apply(window, arguments); };
+    document.addEventListener('click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href^="https://wa.me/"]') : null;
+      if (a && !waCheck(a.href)) e.preventDefault();
+    }, true);
+  })();
   function fail(err) {
     if (err.status === 401 || err.status === 429) { logout(); $('login-error').textContent = err.message; return; }
     setError(err.message);
@@ -5267,6 +5300,27 @@
     draw();
   }
 
+  // ---------- 💬 WhatsApp costs (Phase 8): free wa.me links now; ready for the paid platform later ----------
+  function waCostCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '💬 WhatsApp costs' }),
+      el('p', { class: 'admin-hint', text: 'Every WhatsApp message here opens as a free wa.me link on your phone; nothing is sent by the paid WhatsApp Business Platform. Each message you open from admin is logged with a category, so if you ever move to the paid platform you can see what it would cost. Put each category\u2019s price per message from the platform\u2019s price list (leave 0 if you don\u2019t know). The monthly limit stops any automatic sending once reached; marketing is only ever sent to people who agreed.' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw(j) {
+      out.textContent = '';
+      var ins = {};
+      Object.keys(j.categories).forEach(function (k) { ins[k] = el('input', { value: j.settings[k] || 0, inputmode: 'decimal' }); out.appendChild(field(j.categories[k] + ': ₦ per message', ins[k])); });
+      ins.monthly_limit = el('input', { value: j.settings.monthly_limit || 0, inputmode: 'numeric' }); out.appendChild(field('Monthly limit for automatic sending (₦, 0 = no automatic sending budget set)', ins.monthly_limit));
+      out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { var v = {}; Object.keys(ins).forEach(function (k) { v[k] = ins[k].value; }); api('POST', { action: 'wa_save', settings: v }).then(function (k) { flash('Saved'); draw(k); }).catch(fail); } }));
+      var u = j.usage;
+      out.appendChild(el('h3', { text: 'This month (' + u.month + ')' }));
+      out.appendChild(el('p', { class: 'admin-meta', text: Object.keys(u.by).map(function (k) { return (j.categories[k] || k).split(' (')[0] + ': ' + u.by[k].messages + ' messages (would be ' + naira(u.by[k].estimate) + ')'; }).join(' · ') }));
+      out.appendChild(el('p', { class: 'admin-meta', text: 'Estimated on the paid platform: ' + naira(u.estimate) + ' · actually paid: ₦0 (all were free links)' + (u.limit ? ' · limit ' + naira(u.limit) : '') }));
+      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: 'Latest messages (' + j.log.length + ')' }), el('div', null, j.log.map(function (x) { return el('p', { class: 'admin-meta', text: when(x.at) + ' · ' + x.category + ' · ' + (x.who || '') + (x.request_id ? ' · SGL-' + String(x.request_id).padStart(4, '0') : '') + ' · ' + (x.sent_by || '') + (x.kind ? ' (' + x.kind + ')' : '') }); }))]));
+    }
+    api('POST', { action: 'wa_get' }).then(draw).catch(fail);
+    return card;
+  }
+
   // ---------- 💰 Money (Phase 8): transactions, monthly summary, yearly exports, invoices & VAT ----------
   function saveText(name, text, type) { var a = el('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/csv' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
   function renderMoney(view) {
@@ -5491,7 +5545,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['dataprot', 'Data protection'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -5522,6 +5576,7 @@
       });
       return form;
     }
+    if (pick === 'wa') view.appendChild(waCostCard());
     if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {

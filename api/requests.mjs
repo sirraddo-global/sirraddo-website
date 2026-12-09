@@ -895,6 +895,20 @@ export default async function handler(req, res) {
         try { return res.status(200).json(await (await import("./_lib/policies.mjs")).saveStoreRefund(body.id, body)); }
         catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // 💬 WhatsApp log (every wa.me message opened in admin) and cost settings (owner).
+      if (/^wa_(log|get|save)$/.test(body.action || "")) {
+        const W = await import("./_lib/walog.mjs");
+        try {
+          if (body.action === "wa_log") {
+            const cat = String(body.category || "service");
+            await W.logWa({ requestId: Number(body.id) || null, to: body.to, category: cat, kind: body.kind, by: me?.name || "Owner" });
+            return res.status(200).json({ ok: true, marketing_ok: cat === "marketing" ? await W.marketingAllowed(body.to) : true });
+          }
+          if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (body.action === "wa_save") await W.saveWaSettings(body.settings || {});
+          return res.status(200).json({ settings: await W.waSettings(), usage: await W.monthUsage(), log: await W.recentLog(100), categories: W.CATEGORIES });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // 🧾 Money: transactions by customer and date, monthly summary, yearly CSV / PDF, VAT setting (owner).
       if (/^acc_/.test(body.action || "")) {
         const A = await import("./_lib/accounts.mjs");

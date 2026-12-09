@@ -26,7 +26,7 @@ const DAILY = () => Number(process.env.EDITOR_AI_DAILY_LIMIT || 60);
 const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
 const HEX = /^#[0-9a-f]{6}$/i;
-const colour = (c, d) => { c = String(c || "").trim(); if (/^#[0-9a-f]{3}$/i.test(c)) c = "#" + c.slice(1).split("").map((x) => x + x).join(""); return HEX.test(c) ? c.toUpperCase() : d; };
+const colour = (c, d) => { c = String(c || "").trim(); if (/^(none|transparent)$/i.test(c)) return "rgba(0,0,0,0)"; if (/^#[0-9a-f]{3}$/i.test(c)) c = "#" + c.slice(1).split("").map((x) => x + x).join(""); return HEX.test(c) ? c.toUpperCase() : d; };
 
 const SYSTEM = (W, H, count) => `You are a senior graphic designer in Nigeria making print and WhatsApp designs for small businesses.
 Plan ${count} clearly different design option(s) as JSON. The page is ${W} x ${H} pixels. ALL positions and sizes are PERCENT: x and w of the page WIDTH, y and h of the page HEIGHT; text "size" is the font size in percent of the page WIDTH (headline 7-14, subheading 4-6, body 2.6-4, small print 2-2.6).
@@ -70,16 +70,16 @@ export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
     background = colour(bg.from);
   } else background = colour(bg, "#FFFFFF");
   let slotN = 0;
-  for (const p of (Array.isArray(d.parts) ? d.parts : []).slice(0, 40)) {
+  for (const p of (Array.isArray(d.parts) ? d.parts : []).slice(0, opts.maxParts || 40)) {
     if (!p || typeof p !== "object") continue;
     const t = String(p.type || "");
     if (t === "rect") {
       const w = pw(p.w), h = ph(p.h), r = Math.min(w, h) / 2 * num(p.radius, 0, 100, 0) / 50;
-      objects.push({ type: "Rect", name: "Box", left: px(p.x), top: py(p.y), width: w, height: h, rx: r, ry: r, fill: colour(p.fill, "#E8B230"),
+      objects.push({ type: "Rect", name: clip(p.name, 30) || "Box", left: px(p.x), top: py(p.y), width: w, height: h, rx: r, ry: r, fill: colour(p.fill, "#E8B230"),
         stroke: colour(p.stroke, null), strokeWidth: colour(p.stroke) ? (num(p.strokeWidth, 0, 5, 0) / 100) * W : 0, ...common(p) });
     } else if (t === "circle") {
       const r = pw(p.r, 0.5);
-      objects.push({ type: "Circle", name: "Circle", left: px(p.x), top: py(p.y), radius: r, fill: colour(p.fill, "#E8B230"), stroke: colour(p.stroke, null), strokeWidth: colour(p.stroke) ? (num(p.strokeWidth, 0, 5, 0) / 100) * W : 0,
+      objects.push({ type: "Circle", name: clip(p.name, 30) || "Circle", left: px(p.x), top: py(p.y), radius: r, fill: colour(p.fill, "#E8B230"), stroke: colour(p.stroke, null), strokeWidth: colour(p.stroke) ? (num(p.strokeWidth, 0, 5, 0) / 100) * W : 0,
         ...common(p), originX: "center", originY: "center" });
     } else if (t === "line") {
       const x1 = px(p.x1), y1 = py(p.y1), x2 = px(p.x2), y2 = py(p.y2), len = Math.hypot(x2 - x1, y2 - y1);
@@ -90,6 +90,13 @@ export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
       const R = pw(p.r, 1), n = Math.round(num(p.points, 6, 24, 12)), pts = [];
       for (let i = 0; i < n * 2; i++) { const a = (Math.PI / n) * i - Math.PI / 2, q = i % 2 ? R * 0.84 : R; pts.push({ x: +(Math.cos(a) * q).toFixed(2), y: +(Math.sin(a) * q).toFixed(2) }); }
       objects.push({ type: "Polygon", name: "Badge", points: pts, left: px(p.x), top: py(p.y), fill: colour(p.fill, "#E8B230"), strokeWidth: 0, ...common(p), originX: "center", originY: "center" });
+    } else if (t === "polygon") {
+      // A simple shape (design engine): points are percent of the WIDTH around the centre x,y (like a badge).
+      const pts = (Array.isArray(p.points) ? p.points : []).slice(0, 40).map((q) => ({ x: +((num(q?.[0], -60, 60, 0) / 100) * W).toFixed(2), y: +((num(q?.[1], -60, 60, 0) / 100) * W).toFixed(2) }));
+      if (pts.length < 3) continue;
+      const sc = colour(p.stroke);
+      objects.push({ type: "Polygon", name: clip(p.name, 30) || "Shape", points: pts, left: px(p.x), top: py(p.y), fill: colour(p.fill, "#E8B230"),
+        stroke: sc || null, strokeWidth: sc ? (num(p.strokeWidth, 0, 5, 0) / 100) * W : 0, ...common(p), originX: "center", originY: "center" });
     } else if (t === "photo" || t === "logo") {
       const isLogo = t === "logo";
       const url = isLogo ? logo : photos.length ? photos[(Math.round(num(p.slot, 1, 20, slotN + 1)) - 1) % photos.length] : null;
@@ -106,7 +113,7 @@ export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
       const weight = weights.reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a), weights[0]);
       const size = (num(p.size, 1.6, 22, 5) / 100) * W;
       const sc = colour(p.stroke);
-      objects.push({ type: "Textbox", name: "Text", text, left: px(p.x), top: py(p.y), width: pw(p.w, 5), fontSize: size, fontFamily: font, fontWeight: String(weight),
+      objects.push({ type: "Textbox", name: clip(p.name, 30) || "Text", text, left: px(p.x), top: py(p.y), width: pw(p.w, 5), fontSize: size, fontFamily: font, fontWeight: String(weight),
         fill: colour(p.color, "#111111"), textAlign: ["left", "center", "right"].includes(p.align) ? p.align : "left", lineHeight: num(p.lineHeight, 0.8, 2, 1.1),
         charSpacing: num(p.spacing, -50, 600, 0), stroke: sc || null, strokeWidth: sc ? Math.max(1, (num(p.strokeWidth, 0, 3, 0.4) / 100) * W) : 0, paintFirst: "stroke",
         shadow: p.shadow ? { color: "rgba(0,0,0,0.35)", blur: size * 0.08, offsetX: 0, offsetY: size * 0.03 } : null, ...common(p) });

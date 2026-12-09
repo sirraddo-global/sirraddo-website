@@ -386,6 +386,18 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🧩 Design engine settings (owner): looks (Draft / Approved / Retired), pool sizes and the variety report.
+    if (req.method === "POST" && /^engine_(looks|look_save|look_status|settings_save|report)$/.test(String(b0.action || ""))) {
+      if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+      const LK = await import("./_lib/engine/looks.mjs"), EN = await import("./_lib/engine/index.mjs"), { LAYOUT_FONTS } = await import("./_lib/layout-ai.mjs");
+      try {
+        if (b0.action === "engine_look_save") await LK.saveLook(b0.look || {});
+        if (b0.action === "engine_look_status") await LK.setLookStatus(String(b0.key || ""), String(b0.status || ""));
+        if (b0.action === "engine_settings_save") await LK.saveEngineSettings(b0.settings || {});
+        if (b0.action !== "engine_looks" && b0.action !== "engine_report") await (await import("./_lib/security.mjs")).activity(me, "settings", "Changed the design engine (" + b0.action.slice(7) + ")", { ip }).catch(() => {});
+        return res.status(200).json({ looks: await LK.getLooks(), settings: await LK.engineSettings(), report: await EN.varietyReport(), fonts: Object.keys(LAYOUT_FONTS), patterns: LK.PATTERNS, shapes: LK.SHAPES, photoStyles: LK.PHOTO_STYLES });
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🎨 Design samples page (owner): pack order, hidden packs/sets, season dates, turnaround, photos per set.
     if (req.method === "POST" && /^samples_(get|save|photo|ai)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
@@ -822,6 +834,28 @@ export default async function handler(req, res) {
             : await ig.editPicture({ id: body.picture_id, change: String(body.change || ""), text: body.text, count: body.count, by }, FUNCTION_BUDGET_MS() - 2000);
           await logStaff(me, body.action === "picture_generate" ? "Made AI pictures" : "Changed an AI picture");
           return res.status(200).json(out);
+        } catch (e) { throw new Bad(e.message); }
+      }
+      // 🧩 Design engine: a pool of new, different, editable designs from the brief (no AI; free and instant).
+      if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
+        const EN = await import("./_lib/engine/index.mjs");
+        if (body.action === "engine_cats") return res.status(200).json({ categories: EN.categoriesFor(String(body.size || "")) });
+        const r = body.id ? await getRequest(Number(body.id)) : null;
+        if (body.id && !r) return res.status(404).json({ error: "Not found" });
+        if (body.action === "engine_pick") {
+          await EN.logPick({ requestId: r ? r.id : null, type: String(body.type || "general"), category: String(body.category || ""), structure: String(body.structure || ""), look: String(body.look || ""), palette: String(body.palette ?? ""), by: me.name || "" });
+          return res.status(200).json({ ok: true });
+        }
+        const files = r ? [...String(r.details || "").matchAll(/^• (.+?): (https?:\/\/\S+)$/gm)].map((m) => ({ name: m[1], url: m[2] })).filter((f) => /\.(jpe?g|png|webp)(\?|$)/i.test(f.name) || /\.(jpe?g|png|webp)(\?|$)/i.test(f.url)) : [];
+        const logo = files.find((f) => /logo/i.test(f.name));
+        const b = body.brief && typeof body.brief === "object" ? body.brief : {};
+        const brief = { words: String(b.words || "").slice(0, 4000), business: String(b.business || r?.business || "").slice(0, 120), tagline: String(b.tagline || "").slice(0, 120), what: String(b.what || r?.interest || "").slice(0, 200),
+          occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200) };
+        try {
+          const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [],
+            brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0,
+            photos: files.filter((f) => f !== logo).map((f) => f.url), logo: logo ? logo.url : null });
+          return res.status(200).json(pool);
         } catch (e) { throw new Bad(e.message); }
       }
       // ✨ AI layout draft for the design editor: editable text, shapes and photo spots (filled with the order's photos).

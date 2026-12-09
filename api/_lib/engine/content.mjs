@@ -1,0 +1,67 @@
+// What goes on the design, read from the customer's words. Nothing is reworded: every line is placed exactly as they
+// typed it. We only sort lines into roles (headline, offer, price list, date/venue, contact) so layouts can give each
+// role its place in the hierarchy: headline → offer/price → details → contact.
+
+export const PHONE_RE = /(?:\+?234[\s-]?|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/g;
+const PRICE_RE = /(₦|\bN(?=\s?\d)|\bNGN\b)\s?\d[\d,]*(?:\.\d+)?k?|\b\d{1,3}(?:,\d{3})+\b|\b\d+k\b/i;
+const DATE_RE = /\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s*\d|\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[:.]\d{2}\s*(am|pm)?\b|\b\d{1,2}\s*(am|pm)\b|\b(today|tomorrow|tonight)\b/i;
+const VENUE_RE = /^(venue|address|location|at|place|where)\b\s*[:\-]?/i;
+const OFFER_RE = /\b\d{1,2}\s?%|\bbuy\s?\d+\s?get\s?\d+|\bfree\s+(delivery|gift|drink|item)/i;
+const PRICE_ONLY = /^(from\s+|only\s+|now\s+)?((₦|N(?=\s?\d)|NGN)\s?\d[\d,]*(\.\d+)?k?|\d{1,3}(,\d{3})+)(\s*(each|only|per\s+\w+))?$/i;
+const LABEL_RE = /^(headline|title|heading|offer|price|prices|contact|call|phone|whatsapp|tel|details|date|time|venue|address|business|name)\s*[:\-]\s*/i;
+
+const clean = (s) => String(s ?? "").replace(/\r/g, "").replace(/[ \t]+/g, " ").trim();
+
+/** Splits "Meatpie - ₦1,500" / "Meatpie ₦1,500" / "Meatpie: 1500" into { name, price }; null if no price. */
+export function priceLine(line) {
+  const m = String(line).match(/^(.*?)[\s:–—-]*((?:₦|N(?=\s?\d)|NGN)\s?\d[\d,]*(?:\.\d+)?k?|\d{1,3}(?:,\d{3})+|\d+k)\s*(each|per\s+\w+|\/\w+)?\s*$/i);
+  if (!m || !m[1].trim()) return null;
+  return { name: m[1].replace(/[\s:–—.-]+$/, "").trim(), price: (m[2] + (m[3] ? " " + m[3] : "")).trim() };
+}
+
+/**
+ * brief: { words, business, tagline, what, occasion, contact, handles }
+ * → { business, tagline, headline, sub, offer, items[], details[], date, venue, phones[], contact, handles[] }
+ */
+export function readContent(brief = {}) {
+  const lines = String(brief.words || "").split(/\n+/).map(clean).filter(Boolean);
+  const out = { business: clean(brief.business), tagline: clean(brief.tagline), headline: "", sub: "", offer: "", items: [], details: [], date: "", venue: "", phones: [], handles: [], contact: "" };
+  const plain = [];
+  for (let raw of lines) {
+    let line = raw, label = "";
+    const lm = line.match(LABEL_RE);
+    if (lm) { label = lm[1].toLowerCase(); line = line.slice(lm[0].length).trim(); if (!line) continue; }
+    const phones = line.match(PHONE_RE) || [];
+    const handle = line.match(/@[A-Za-z0-9._]{2,}/g) || [];
+    if (phones.length || ["contact", "call", "phone", "whatsapp", "tel"].includes(label)) {
+      out.phones.push(...phones.map((p) => p.trim()));
+      if (!out.contact) out.contact = line; else out.contact += "  ·  " + line;
+      continue;
+    }
+    if (handle.length && line.replace(/@[A-Za-z0-9._]{2,}/g, "").replace(/\b(ig|instagram|tiktok|facebook|fb|x|twitter|follow( us)?( on)?)\b[:\s]*/gi, "").trim().length < 3) { out.handles.push(...handle); continue; }
+    if (label === "headline" || label === "title" || label === "heading") { out.headline = line; continue; }
+    if (label === "business" || label === "name") { if (!out.business) out.business = line; continue; }
+    if (label === "venue" || label === "address" || VENUE_RE.test(line)) { out.venue = out.venue ? out.venue + "\n" + line : line; continue; }
+    if (label === "date" || label === "time" || (DATE_RE.test(line) && line.length < 60 && !priceLine(line))) { out.date = out.date ? out.date + "\n" + line : line; continue; }
+    if (PRICE_ONLY.test(line) && !out.offer) { out.offer = line; continue; } // "₦15,000" on its own line is the price
+    const pl = priceLine(line);
+    if (pl && pl.name.length <= 50) { out.items.push(pl); continue; }
+    // An offer: "20% OFF all cakes", "Buy 2 get 1" (only after the headline, so the first line stays the headline).
+    if (label === "offer" || label === "price" || (OFFER_RE.test(line) && line.length <= 40 && !out.offer && (out.headline || plain.length))) { out.offer = line; continue; }
+    if (label === "details") { out.details.push(line); continue; }
+    plain.push(line);
+  }
+  if (!out.headline) out.headline = plain.shift() || clean(brief.occasion) || out.business || "";
+  if (plain.length && plain[0].length <= 90) out.sub = plain.shift();
+  out.details.push(...plain);
+  // A single "Price" line (₦5,000 with no item name) is the offer.
+  if (!out.offer && out.items.length === 1 && /^(price|only|now)$/i.test(out.items[0].name)) out.offer = out.items.shift().price;
+  if (!out.contact && clean(brief.contact)) { out.contact = clean(brief.contact); out.phones.push(...(out.contact.match(PHONE_RE) || [])); }
+  out.handles = [...new Set([...out.handles, ...String(brief.handles || "").match(/@[A-Za-z0-9._]{2,}/g) || []])];
+  return out;
+}
+
+/** Every protected fact on the design (prices, phone numbers, dates, names): used by the checks to make sure none is lost or changed. */
+export function protectedFacts(c) {
+  return [...c.phones, ...c.items.map((i) => i.price), c.offer && PRICE_RE.test(c.offer) ? c.offer : "", c.business, c.date].filter(Boolean);
+}

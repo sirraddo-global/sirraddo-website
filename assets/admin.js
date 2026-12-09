@@ -205,10 +205,57 @@
       state.emailUsage = j.email_usage || null;
       showApp(true);
       render();
+      checkShares();
     }).catch(function (err) {
       if (err.status === 401 || err.status === 429) { logout(); $('login-error').textContent = err.message; }
       else { showApp(true); setError(err.message); }
     });
+  }
+  // ---------- 📤 Share to library: pictures shared to the installed Admin app (phone gallery, WhatsApp, browser) ----------
+  // The app's helper (admin-sw.js) keeps them on this phone until you're logged in as the owner, then they're added to
+  // the Inspiration Inbox (Designs tab) and removed from the phone's cache.
+  var SHARE_ID = (location.search.match(/[?&]share=([\w-]+)/) || [])[1] || '', shareBusy = false;
+  function shareNote(msg, ok) {
+    var n = document.getElementById('share-note');
+    if (!n) { n = el('div', { id: 'share-note', class: 'admin-share-note', role: 'status' }); $('app').insertBefore(n, $('app').firstChild); }
+    n.textContent = ''; n.className = 'admin-share-note' + (ok ? ' is-ok' : '');
+    n.appendChild(el('span', { text: msg })); n.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'OK', onclick: function () { n.remove(); } }));
+  }
+  function linkIn(t) { var m = String(t || '').match(/https?:\/\/[^\s<>"]+/); return m ? m[0] : ''; }
+  function checkShares() {
+    if (SHARE_ID) { try { history.replaceState(null, '', location.pathname); } catch (e) {} }
+    var asked = SHARE_ID; SHARE_ID = '';
+    if (asked === 'nosw' || asked === 'failed') { shareNote(asked === 'nosw' ? '📤 Sharing works from the installed Admin app. Open Admin from your home screen once, then share the picture again. (Or save it and use "Add from photos" in Designs → Inspiration library.)' : '📤 That share couldn’t be read. Save the picture and use "Add from photos" instead.'); return; }
+    if (!window.caches || shareBusy) return;
+    caches.open('sirraddo-share').then(function (cache) { return cache.keys().then(function (keys) {
+      var ids = []; keys.forEach(function (k) { var m = new URL(k.url).pathname.match(/^\/share-inbox\/([\w-]+)\//); if (m && ids.indexOf(m[1]) < 0) ids.push(m[1]); });
+      if (!ids.length) { if (asked) shareNote('📤 Nothing waiting to add (it may already be in the Inbox).'); return; }
+      if (!isOwner()) { shareNote('📤 ' + ids.length + ' shared item(s) are waiting on this phone. Only the owner can add to the Inspiration library: log in as the owner to add them.'); return; }
+      shareBusy = true; var added = 0, errs = [];
+      shareNote('📤 Adding what you shared to the Inspiration Inbox…');
+      function one(id) {
+        var gone = function () { return Promise.all(keys.filter(function (k) { return new URL(k.url).pathname.indexOf('/share-inbox/' + id + '/') === 0; }).map(function (k) { return cache.delete(k); })); };
+        return cache.match('/share-inbox/' + id + '/meta').then(function (r) { return r ? r.json() : { files: 0 }; }).then(function (meta) {
+          var link = linkIn(meta.url) || linkIn(meta.text), note = String(meta.text || '').replace(link, '').trim();
+          var base = { action: 'insp_add', title: meta.title || '', link: link, my_notes: note, source: 'share' };
+          var jobs = [];
+          for (var i = 0; i < (meta.files || 0); i++) jobs.push(i);
+          if (!jobs.length) return link ? api('POST', base).then(function () { added++; }) : Promise.resolve(errs.push('Shared text without a picture or link was skipped.'));
+          return jobs.reduce(function (p, i) { return p.then(function () {
+            return cache.match('/share-inbox/' + id + '/' + i).then(function (r) { return r ? r.blob() : null; }).then(function (b) {
+              if (!b) return;
+              var f = new File([b], 'shared-' + (i + 1) + '.' + ((b.type.split('/')[1]) || 'jpg'), { type: b.type });
+              return shrinkForUpload(f, 2000).then(function (data) { return api('POST', Object.assign({}, base, { image: data })); }).then(function () { added++; }).catch(function (e) { errs.push(e.message); });
+            });
+          }); }, Promise.resolve());
+        }).then(gone, function (e) { errs.push(e.message); return gone(); });
+      }
+      return ids.reduce(function (p, id) { return p.then(function () { return one(id); }); }, Promise.resolve()).then(function () {
+        shareBusy = false;
+        shareNote('📤 ' + added + ' added to the Inspiration Inbox (Designs tab): add a title and category there.' + (errs.length ? ' ⚠ ' + errs.slice(0, 2).join(' ') : ''), added > 0);
+        if (added) { state.inspTab = 'inbox'; setTab('designs'); }
+      });
+    }); }).catch(function () { shareBusy = false; });
   }
   function showApp(on) {
     $('login').hidden = on; $('app').hidden = !on; $('logout').hidden = !on;
@@ -1105,6 +1152,7 @@
         var blobs = []; return Promise.all(items.map(function (it) { var t = it.types.filter(function (x) { return /^image\//.test(x); })[0]; return t ? it.getType(t).then(function (b) { blobs.push(new File([b], 'pasted.' + t.split('/')[1], { type: t })); }) : null; })).then(function () { if (blobs.length) fromFiles(blobs); else status.textContent = 'No picture on the clipboard.'; });
       }).catch(function () { status.textContent = 'Paste was blocked: allow clipboard access, or use "Add from photos".'; });
     };
+    card.appendChild(el('p', { class: 'admin-hint insp-share', text: '📤 From your phone: install Admin (browser menu → Add to Home screen / Install app), then in your gallery, WhatsApp or browser tap Share → SIRRADDO. It lands in the Inbox (log in first if asked). iPhone: save the picture, then use "Add from photos" or "Paste image".' }));
     card.appendChild(el('details', { class: 'insp-add' }, [el('summary', { text: '＋ Add a reference' }),
       el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📷 Add from photos', onclick: function () { files.click(); } }), el('button', { class: 'admin-btn', type: 'button', text: '📋 Paste image', onclick: paste }), files]),
       drop, field('Title', title), field('Category', cat), field('Tags', tags), field('Your notes', notes), field('Link (optional)', link), field('Licence', lic, 'Default: style reference only. Purchased or downloaded templates are never imported or shared: only style notes.'), field('Licence terms', terms),
@@ -1118,6 +1166,13 @@
       var j = st.data; out.textContent = '';
       if (!cat.options.length) { cat.appendChild(el('option', { value: '', text: 'Category…' })); j.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); }); Object.keys(j.licences).forEach(function (k) { lic.appendChild(el('option', { value: k, text: j.licences[k] })); }); }
       out.appendChild(el('p', { class: 'admin-meta', text: 'Style analysis today: ' + j.usage.used + ' of ' + j.usage.limit + ' · similarity threshold ' + Math.round(j.settings.threshold * 100) + '%' }));
+      // Inbox clean-up: items waiting longer than the setting are listed here; you approve the delete.
+      var oldOnes = st.tab === 'inbox' ? j.items.filter(function (x) { return x.created_at && (Date.now() - new Date(x.created_at).getTime()) > (j.settings.inboxDays || 30) * 86400000; }) : [];
+      if (oldOnes.length) out.appendChild(el('div', { class: 'insp-stale' }, [el('span', { text: '🧹 ' + oldOnes.length + ' item(s) have waited in the Inbox over ' + (j.settings.inboxDays || 30) + ' days: ' + oldOnes.map(function (x) { return x.title || ('#' + x.id); }).slice(0, 5).join(', ') + (oldOnes.length > 5 ? '…' : '') + '. Add details to keep them, or delete them.' }),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete these ' + oldOnes.length, onclick: function () {
+          if (!confirm('Delete ' + oldOnes.length + ' old Inbox item(s) and their pictures? This can’t be undone.')) return;
+          oldOnes.reduce(function (p, x) { return p.then(function () { return api('POST', { action: 'insp_delete', id: x.id }); }); }, Promise.resolve()).then(function () { status.textContent = 'Deleted.'; return call({ action: 'insp_list' }); }).catch(fail);
+        } })]));
       if (!j.items.length) { out.appendChild(el('p', { class: 'admin-empty', text: st.tab === 'inbox' ? 'Nothing waiting. Items added without a title and category land here.' : 'No references yet. Add a screenshot of a design you like.' })); return; }
       var grid = el('div', { class: 'insp-grid' }); out.appendChild(grid);
       j.items.forEach(function (x) {

@@ -215,3 +215,54 @@ test("paid downloads: an unpaid order never gets the clean file", async () => {
   await h.admin("PATCH", "/api/requests", { id, status: "lost" });
   assert.equal((await h.call("GET", `/dl?t=${r.desk.download.token}&f=file`)).status, 402);
 });
+
+test("free tools: CV and QR poster previews are free; the clean files are made or released on the server only after payment, at the admin price", async () => {
+  assert.deepEqual((await h.call("GET", "/api/order?tools=1")).json, { cv: 1500, qr: 1000, on: true });
+  const set = await h.action({ action: "dl_settings_save", settings: { cv_price: "2,000", qr_price: 800 } });
+  assert.equal(set.status, 200, set.text);
+  assert.equal((await h.call("GET", "/api/order?tools=1")).json.cv, 2000);
+  // CV: nothing is made before payment; the browser's price is ignored.
+  const cv = { name: "Ada Obi", headline: "Accountant", contact: { phone: "08000000000", email: "ada@example.com" }, summary: "Careful accountant with 5 years in retail.",
+    experience: [{ role: "Accountant", company: "Shoprite", dates: "2020 - now", bullets: ["Closed the books every month"] }], education: [{ qualification: "BSc Accounting", school: "UI", dates: "2019" }], skills: ["Excel"] };
+  assert.match((await h.call("POST", "/api/order", { action: "tool_buy", tool: "cv", cv: { name: "A" }, name: "Ada", email: "ada@example.com" }, J)).json.error, /full name/);
+  const b = await h.call("POST", "/api/order", { action: "tool_buy", tool: "cv", cv, layout: "modern", name: "Ada Obi", contact: "08000000000", email: "ada@example.com", price: 1 }, J);
+  assert.equal(b.status, 200, b.text);
+  const id = Number(b.json.ref.replace(/\D/g, ""));
+  let r = await h.row(id);
+  assert.equal(r.quote_amount, 2000); assert.equal(r.interest, "CV download");
+  assert.equal(r.desk.download.file_key, undefined, "no clean file before payment");
+  const start = await h.call("POST", "/api/pay", { t: r.doc_token, for: "deposit", email: "ada@example.com" });
+  const back = await h.call("GET", `/pay?t=${r.doc_token}&reference=${start.json.url.split("ref=")[1]}`);
+  assert.match(back.text, /Download now/);
+  r = await h.row(id);
+  const tok = r.desk.download.token;
+  const page = await h.call("GET", `/dl?t=${tok}`);
+  assert.match(page.text, /Download my CV \(PDF\)/); assert.match(page.text, /Word file/);
+  const pdf = await h.call("GET", `/dl?t=${tok}&f=file`);
+  assert.match(pdf.text, /^%PDF-/); assert.ok(!pdf.text.includes("PREVIEW"), "the paid PDF has no PREVIEW mark");
+  const docx = await h.call("GET", `/dl?t=${tok}&f=edit`);
+  assert.match(docx.text, /^PK/);
+  // QR poster: the picture must be the real size; kept private and released (with a print PDF) only after payment.
+  const { deflateSync } = await import("node:zlib");
+  const png = (w, hgt) => { // a real, tiny-content PNG of the given size (one grey row repeated)
+    const crc = (buf) => { let c, t = []; for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } let x = 0xffffffff; for (const v of buf) x = t[(x ^ v) & 255] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0; };
+    const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+    const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(hgt, 4); ihdr[8] = 8; ihdr[9] = 0;
+    const raw = Buffer.alloc((w + 1) * hgt, 200); for (let y = 0; y < hgt; y++) raw[y * (w + 1)] = 0;
+    return "data:image/png;base64," + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]).toString("base64");
+  };
+  assert.match((await h.call("POST", "/api/order", { action: "tool_buy", tool: "qr", poster: { size: "a5", png: png(100, 100) }, name: "Bisi", email: "bisi@example.com" }, J)).json.error, /make the poster again/, "wrong size refused");
+  const q = await h.call("POST", "/api/order", { action: "tool_buy", tool: "qr", poster: { size: "a5", design: "Bold", png: png(1748, 2480), business: "Bisi Foods" }, name: "Bisi", email: "bisi@example.com" }, J);
+  assert.equal(q.status, 200, q.text);
+  const qid = Number(q.json.ref.replace(/\D/g, ""));
+  r = await h.row(qid);
+  assert.equal(r.quote_amount, 800); assert.ok(r.desk.download.pending_key.startsWith("private/"));
+  assert.equal((await h.action({ action: "dl_resend", id: qid })).status, 409, "locked until paid");
+  await h.admin("PATCH", "/api/requests", { id: qid, payments: [{ date: "2026-12-08", amount: 800, kind: "project" }] });
+  r = await h.row(qid);
+  const qt = r.desk.download.token;
+  assert.match((await h.call("GET", `/dl?t=${qt}`)).text, /PDF \(to print\)/);
+  const pngOut = await h.call("GET", `/dl?t=${qt}&f=file`);
+  assert.equal(pngOut.status, 200);
+  assert.match((await h.call("GET", `/dl?t=${qt}&f=edit`)).text, /^%PDF-/);
+});

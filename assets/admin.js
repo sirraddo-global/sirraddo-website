@@ -2523,8 +2523,11 @@
     function draw(d) {
       out.textContent = '';
       var days = el('input', { value: d.settings.days, inputmode: 'numeric' }), maxD = el('input', { value: d.settings.max_downloads, inputmode: 'numeric' });
-      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: '⚙️ Download links' }), el('div', { class: 'admin-grid' }, [field('Link lasts (days)', days), field('Downloads per link', maxD)]),
-        el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'dl_settings_save', settings: { days: days.value, max_downloads: maxD.value } }).then(function (j) { flash('Saved'); draw(j); }).catch(fail); } })]));
+      var cvP = el('input', { value: d.settings.cv_price, inputmode: 'numeric' }), qrP = el('input', { value: d.settings.qr_price, inputmode: 'numeric' }), toolsOn = el('input', { type: 'checkbox' }); toolsOn.checked = d.settings.tools_on;
+      out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: '⚙️ Download links and free tools' }),
+        el('div', { class: 'admin-grid' }, [field('Link lasts (days)', days), field('Downloads per link', maxD), field('Free CV maker: clean PDF + Word (₦)', cvP), field('Free QR poster maker: clean picture + PDF (₦)', qrP)]),
+        el('label', { class: 'admin-check' }, [toolsOn, ' Sell clean downloads on sirraddo.com.ng/tools (the free previews stay on either way)']),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'dl_settings_save', settings: { days: days.value, max_downloads: maxD.value, cv_price: cvP.value, qr_price: qrP.value, tools_on: toolsOn.checked } }).then(function (j) { flash('Saved'); draw(j); }).catch(fail); } })]));
       // New template
       var draft = state.tplDraft; state.tplDraft = null;
       var title = el('input', { maxlength: '80', placeholder: 'e.g. Birthday flyer, gold', value: draft ? draft.title || '' : '' }), price = el('input', { inputmode: 'numeric', placeholder: 'e.g. 2500' });

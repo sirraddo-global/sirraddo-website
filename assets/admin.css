@@ -737,3 +737,12 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .eng-sw { display: inline-flex; gap: 6px; } .eng-pal { display: inline-flex; border-radius: 6px; overflow: hidden; border: 1px solid #E1E6EF; } .eng-pal i { width: 14px; height: 18px; display: block; }
 .eng-palrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; } .eng-palrow input[type=color] { width: 48px; height: 44px; padding: 2px; border-radius: 8px; }
 .eng-chk { display: flex; flex-wrap: wrap; gap: 4px 14px; } .eng-edit { display: grid; gap: 8px; padding: 8px 0; min-width: 0; }
+/* ✅ Design checklist (editor) */
+.ed-check { display: grid; gap: 6px; }
+.ed-check-sum { font-weight: 800; padding: 10px 12px; border-radius: 10px; margin: 0; }
+.ed-check-sum.is-ok { background: #E8F6EE; color: #067647; } .ed-check-sum.is-warn { background: #FFF6E5; color: #B54708; } .ed-check-sum.is-bad { background: #FDECEC; color: #B42318; }
+.ed-check-item > summary { cursor: pointer; min-height: 40px; display: flex; gap: 6px; align-items: center; }
+.ed-check-item.is-fail.sev-must > summary { color: #B42318; font-weight: 700; }
+.ed-check-prob { border-left: 3px solid #E1E6EF; padding: 4px 0 6px 10px; margin: 4px 0 8px; }
+.ed-check-prob p { margin: 0 0 4px; overflow-wrap: anywhere; } .ed-check-fix { background: #F5F7FB; border-radius: 8px; padding: 8px; font-size: .92rem; }
+.ed-short-pre { white-space: pre-wrap; background: #F5F7FB; padding: 8px; border-radius: 8px; font: inherit; font-size: .9rem; }

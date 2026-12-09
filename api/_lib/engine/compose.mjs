@@ -2,7 +2,7 @@
 // contact sit, which accents) + one LOOK (fonts, palette, margins, scale, pattern) + the customer's content →
 // a list of simple parts (the same format as the AI drafts), then the editor's format. Text is measured and wrapped
 // before it is placed, so nothing overflows or overlaps; facts (prices, phones, dates, names) are never shortened.
-import { fit, linesHeight, textWidth } from "./text.mjs";
+import { fit, linesHeight, textWidth, floors } from "./text.mjs";
 
 // ---------- colours ----------
 const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -200,6 +200,9 @@ export function compose(ctx) {
   if (ori === "landscape" && (photo === "top" || photo === "bottom" || photo === "band" || photo === "inset" || photo === "circle")) {
     const left = photo === "bottom"; photoBox = left ? [0, 0, W * 0.42, H] : [W * 0.58, 0, W, H]; area = left ? [W * 0.42 + m, m, W - m, H - m] : [m, m, W * 0.58 - m, H - m];
   }
+  // WhatsApp / Instagram status: their buttons cover the top and bottom 10%, so the words stay in the middle.
+  let cStyleOverride = null;
+  if (ctx.kind === "status") { area[1] = Math.max(area[1], H * 0.1); area[3] = Math.min(area[3], H * 0.9); if (st.contact === "bar") cStyleOverride = "pill"; }
   // 2) Background, accents and the photo itself.
   parts.push(R({ name: "Background", x: 0, y: 0, w: W, h: H, fill: ro.page }));
   const accentShape = st.accent || "";
@@ -222,7 +225,7 @@ export function compose(ctx) {
   // 3) The words. Contact first (it sits at the bottom), then the stack from the top.
   const contactText = [c.contact, c.handles.join("  ")].filter(Boolean).join("\n");
   let contactTop = area[3];
-  const cStyle = st.contact;
+  const cStyle = cStyleOverride || st.contact;
   // Panels behind words that sit on a photo (never small text straight on a busy image).
   let panel = null;
   if (onPhoto) {
@@ -232,6 +235,7 @@ export function compose(ctx) {
     if (ori === "landscape") panel = st.align === "right" ? [W * 0.45, 0, W, H] : [0, 0, W * 0.55, H];
     parts.push(R({ name: "Text panel", x: panel[0], y: panel[1], w: panel[2] - panel[0], h: panel[3] - panel[1], fill: ro.dark, opacity: 0.86, radius: st.panel === "card" ? 4 : 0 }));
     area = [panel[0] + m, panel[1] + m, panel[2] - m, panel[3] - m];
+    if (ctx.kind === "status") { area[1] = Math.max(area[1], H * 0.1); area[3] = Math.min(area[3], H * 0.9); }
   } else if (st.panel === "card") {
     // A card around the words' own area (never over the photo).
     const pad = m * 0.7; panel = [Math.max(m * 0.4, area[0] - pad * 0.3), Math.max(m * 0.4, area[1] - pad * 0.3), Math.min(W - m * 0.4, area[2] + pad * 0.3), Math.min(H - m * 0.4, area[3] + pad * 0.3)];
@@ -245,14 +249,14 @@ export function compose(ctx) {
 
   if (contactText) {
     const cs = Math.max(26 * U, Math.min(40 * u, 44 * U)) * (ctx.kind === "status" ? 1.15 : 1);
-    let f = fit(contactText, (cStyle === "bar" && !panel ? W - 2 * m - 40 * u : cStyle === "line" ? width : (width - 90 * u) / 1.12), cs, Math.max(22 * U, 18), contactText.split("\n").length, bold.font, bold.weight);
-    if (!f.ok) f = fit(contactText, (cStyle === "bar" && !panel ? W - 2 * m - 40 * u : cStyle === "line" ? width : (width - 90 * u) / 1.12), cs, Math.max(20 * U, 16), 3, bold.font, bold.weight);
+    let f = fit(contactText, (cStyle === "bar" && !panel ? W - 2 * m - 40 * u : cStyle === "line" ? width : (width - 90 * u) / 1.12), cs, Math.max(22 * U, 18), contactText.split("\n").length, bold.font, bold.weight, false, true);
+    if (!f.ok) f = fit(contactText, (cStyle === "bar" && !panel ? W - 2 * m - 40 * u : cStyle === "line" ? width : (width - 90 * u) / 1.12), cs, Math.max(20 * U, 16), 3, bold.font, bold.weight, false, true);
     const h = linesHeight(f.lines.length, f.size, 1.15);
     if (!f.ok) warnings.push("contact-long", "crowded");
     if (cStyle === "bar" && !panel) {
-      const bh = h + 44 * u, by = H - bh;
+      const pad = Math.max(22 * u, (ctx.safe || 0) + 6 * u), bh = h + pad * 2, by = H - bh;
       parts.push(R({ name: "Contact bar", x: 0, y: by, w: W, h: bh, fill: ro.accent }));
-      parts.push(T({ name: "Phone", text: f.lines.join("\n"), x: m, y: by + 22 * u, w: W - 2 * m, size: f.size, font: bold.font, weight: bold.weight, color: ro.accentInk, align: "center", lineHeight: 1.15 }));
+      parts.push(T({ name: "Phone", text: f.lines.join("\n"), x: m, y: by + pad, w: W - 2 * m, size: f.size, font: bold.font, weight: bold.weight, color: ro.accentInk, align: "center", lineHeight: 1.15 }));
       contactTop = Math.min(area[3], by - m * 0.6);
       if (photoBox && photo !== "full" && photoBox[3] > by) warnings.push("contact-over-photo");
     } else if (cStyle === "pill" || (cStyle === "bar" && panel)) {
@@ -290,7 +294,7 @@ export function compose(ctx) {
     if (b.kind === "rule") return { ...b, hh: Math.max(4, 6 * u) };
     if (b.kind === "offer") {
       const size = Math.max(30 * u, 74 * u * look.price * k);
-      const f = fit(b.text, st.price === "badge" || st.price === "circle" ? Math.min(width, 300 * u) : st.price === "big" ? width : (width - 90 * u) / 1.1, size, 26 * u, 2, head.font, 900, head.upper);
+      const f = fit(b.text, st.price === "badge" || st.price === "circle" ? Math.min(width, 300 * u) : st.price === "big" ? width : (width - 90 * u) / 1.1, size, 26 * u, 2, head.font, 900, head.upper, true);
       // A badge/circle is exactly as tall as its diameter, so it never covers the next line.
       const tw = Math.max(...f.lines.map((l) => textWidth(l, f.size, head.font, 900, head.upper))) * 1.1, th = linesHeight(f.lines.length, f.size, 1.05);
       const r = Math.max(tw / 2 + 40 * u, th / 2 + 50 * u, f.size * 1.4);
@@ -300,11 +304,12 @@ export function compose(ctx) {
     if (b.kind === "items") {
       const n = b.items.length, cols = n > 7 && width > 700 * u ? 2 : 1, rows = Math.ceil(n / cols), cw = (width - (cols - 1) * 40 * u) / cols;
       let size = Math.min(54 * u, Math.max(22 * u, ((avail() * 0.6) / rows) / 1.6)) * k;
-      size = Math.max(18 * u, size);
+      size = Math.max(18 * u, size, floors.key);
       // Smaller until every name fits beside its price (names wrap, but a word is never cut).
       const fits = (sz) => b.items.every((it) => fit(it.name, Math.max(80 * u, cw - textWidth(it.price, sz, bold.font, bold.weight) - 24 * u), sz, sz, 3, body.font, Math.max(500, body.weight)).ok);
-      while (size > 18 * u && !fits(size)) size *= 0.93;
-      const rowH = (it) => { const pw = textWidth(it.price, size, bold.font, bold.weight) + 24 * u; const ln = fit(it.name, Math.max(80 * u, cw - pw), size, size, 3, body.font, Math.max(500, body.weight)).lines.length; return linesHeight(ln, size, 1.15) + size * 0.55; };
+      while (size > Math.max(18 * u, floors.key) && !fits(size)) size *= 0.93;
+      size = Math.max(size, floors.key);
+      const rowH = (it) => { const pw = textWidth(it.price, size, bold.font, bold.weight) + 24 * u; const ln = fit(it.name, Math.max(80 * u, cw - pw), size, size, 3, body.font, Math.max(500, body.weight), false, true).lines.length; return linesHeight(ln, size, 1.15) + size * 0.55; };
       const hh = Math.max(...Array.from({ length: cols }, (_, ci) => b.items.filter((_, i) => i % cols === ci).reduce((t, it) => t + rowH(it), 0)));
       return { ...b, size, cols, cw, rowH, hh };
     }
@@ -398,10 +403,10 @@ function businessCard(ctx, ro, m, head, body, bold, warnings) {
     { name: "Business name", text: c.business || c.headline, max: 62 * U, min: 28 * U, lines: 2, ...head, color: dark ? (contrastOf(ro.accent, bg) >= 3 ? ro.accent : ink) : ro.pageHead, lh: 1.05 },
     c.tagline || c.sub ? { name: "Tagline", text: c.tagline || c.sub, max: 28 * U, min: 18 * U, lines: 2, ...body, color: ink, lh: 1.2 } : null,
     who.length ? { name: "Name and role", text: who.join("\n"), max: 30 * U, min: 18 * U, lines: 3, ...bold, color: ink, lh: 1.2 } : null,
-    lines.length ? { name: "Phone", text: lines.join("\n"), max: 26 * U, min: 18 * U, lines: 5, ...body, color: ink, lh: 1.3 } : null,
+    lines.length ? { name: "Phone", text: lines.join("\n"), max: 30 * U, min: 18 * U, lines: 5, ...body, color: ink, lh: 1.3, key: true } : null,
   ].filter(Boolean);
   let k = 1, M;
-  const measure = () => blocks.map((b) => { const f = fit(b.text, width, Math.max(b.min, b.max * k), b.min, b.lines, b.font, b.weight, b.upper); return { ...b, f, hh: linesHeight(f.lines.length, f.size, b.lh) }; });
+  const measure = () => blocks.map((b) => { const f = fit(b.text, width, Math.max(b.min, b.max * k), b.min, b.lines, b.font, b.weight, b.upper, b.key); return { ...b, f, hh: linesHeight(f.lines.length, f.size, b.lh) }; });
   const gap = 18 * U; M = measure();
   const tot = () => M.reduce((t, b) => t + b.hh, 0) + gap * (M.length - 1);
   while (tot() > area[3] - area[1] && k > 0.5) { k -= 0.06; M = measure(); }

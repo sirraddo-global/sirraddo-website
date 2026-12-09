@@ -3100,7 +3100,8 @@
     if (!asst.msgs.length) {
       var starters = job
         ? (canDo('money') ? ['Suggest a price for this job (my saved prices first)'] : []).concat(['What should I do next for this job?', 'Is anything wrong with this job?', 'Their domain is stuck on waiting for nameservers. What should I check?', 'Write a WhatsApp message asking them for the missing details.'])
-        : ['Walk me through a job from lead to handover', 'How do I change nameservers at Whogohost?', 'A customer bought their domain on GoDaddy. What do they need to do?', 'Which jobs need my attention today?'];
+        : (isOwner() ? ['🎓 What is switched off, and what can each one earn me?', '🎓 Teach me how to switch on Printing, box by box, with a sample', '🎓 Show me a sample bulk package I can copy', '🎓 Which add-ons should I switch on, and what do I put in each box?'] : ['🎓 How do print orders and package jobs move on the board?'])
+          .concat(['Walk me through a job from lead to handover', 'How do I change nameservers at Whogohost?', 'A customer bought their domain on GoDaddy. What do they need to do?', 'Which jobs need my attention today?']);
       log.appendChild(el('div', { class: 'asst-starters' }, starters.map(function (q) {
         return el('button', { class: 'admin-btn', type: 'button', text: q, onclick: function () { sendAssistant(q); } });
       })));

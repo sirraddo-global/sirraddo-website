@@ -386,6 +386,17 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🟢 Uptime: every live website checked every 5 minutes (view: build permission; pause / check now: owner).
+    if (req.method === "POST" && /^uptime_(list|pause|now)$/.test(String(b0.action || ""))) {
+      if (!(me.role === "owner" || (can(me, "build") && !me.assignedOnly))) return res.status(403).json({ error: NOT_ALLOWED });
+      const U = await import("./_lib/uptime.mjs");
+      try {
+        if (b0.action !== "uptime_list" && me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        if (b0.action === "uptime_pause") await U.setPaused(b0.site, b0.paused);
+        if (b0.action === "uptime_now") await U.runUptime();
+        return res.status(200).json({ sites: await U.overview() });
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // Activity log: price changes, refunds, deletions, permission and settings changes (after they succeed).
     const act = activityFor(req.method, b0, query);
     if (act) {

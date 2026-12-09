@@ -144,6 +144,7 @@ function handoverDoc(r, settings) {
     row("Your sitemap", link(r.website_url.replace(/\/$/, "") + "/sitemap.xml")),
     row("Next step", h.gbp_done ? "" : "Add your business to Google Business Profile (free) with your website link, so you show up on Google Maps. Ask us if you'd like help."),
   ]) : ""}
+  ${(r.checklist || []).length ? section("Handover checklist", r.checklist.map((i) => row(i.done ? "✓ Done" : "⏳ In progress", esc(i.label)))) : ""}
   ${section("What belongs to you", [
     row("Yours to keep", "Your domain name, logo, photos and website text belong to you. If you ever move to another provider, we give you the domain transfer code and a copy of your website files."),
     row("Your logo and photos", (r.files || []).map((f) => `<a href="${esc(f.url)}" style="color:#13254F">${esc(f.name)}</a>`).join("<br>")),
@@ -299,6 +300,8 @@ export function docPage(doc, r, opts = {}) {
 <body><div class="wrap">
   <div class="bar">${opts.payUrl ? `<a class="pay" href="${opts.payUrl}">Pay ${opts.payAmount} online</a>` : ""}<button type="button" onclick="window.print()">Print / Save as PDF</button><a href="https://wa.me/2348167550937">WhatsApp us</a></div>
   <div class="sheet">${doc.html}</div>
+  ${opts.confirm ? (opts.confirm.at ? `<p class="note">✓ You confirmed you received your handover on ${esc(String(opts.confirm.at).slice(0, 10))}. Thank you!</p>` : `<div class="bar" id="hc" style="margin-top:12px"><button type="button" id="hcb">✓ I've received my handover</button></div>
+  <script>document.getElementById('hcb').onclick=function(){var b=this;b.disabled=true;fetch('/doc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'handover_received',t:${JSON.stringify(String(opts.confirm.t))}})}).then(function(r){return r.json();}).then(function(j){document.getElementById('hc').innerHTML='<p class="note">'+(j.ok?'✓ Thank you! We have noted that you received everything.':'Something went wrong. Please tell us on WhatsApp.')+'</p>';}).catch(function(){b.disabled=false;});};</script>`) : ""}
   <p class="note">To save a copy, tap "Print / Save as PDF" and choose "Save as PDF".</p>
 </div></body></html>`;
 }

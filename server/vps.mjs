@@ -140,6 +140,18 @@ server.listen(PORT, "127.0.0.1", () => console.log(`website on http://127.0.0.1:
 // ---------- schedules ("M H * * *" in UTC, which is all Netlify needed) ----------
 for (const s of schedules) {
   // "M H * * *" daily, or "M * * * *" every hour.
+  const every = s.cron.match(/^\*\/(\d+)\s+\*\s+\*\s+\*\s+\*$/);
+  if (every) {
+    // "*/N * * * *": every N minutes, on the minute marks (e.g. :00, :05, :10).
+    const n = Math.max(1, Number(every[1])), wait = () => { const ms = n * 60000; return ms - (Date.now() % ms) + 2000; };
+    const tick = async () => {
+      try { await s.fn(new Request(`${CANONICAL}/.schedule`), { waitUntil: (p) => Promise.resolve(p).catch(() => {}) }); }
+      catch (e) { console.error("scheduled run failed:", s.name, e); }
+      setTimeout(tick, wait());
+    };
+    setTimeout(tick, wait());
+    continue;
+  }
   const m = s.cron.match(/^(\d+)\s+(\d+|\*)\s+\*\s+\*\s+\*$/);
   if (!m) { console.error("schedule not understood, skipped:", s.name, s.cron); continue; }
   const min = Number(m[1]), hourly = m[2] === "*", hour = hourly ? 0 : Number(m[2]);

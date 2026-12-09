@@ -2139,6 +2139,31 @@
     return wrap;
   }
 
+  // 🟢 Uptime: every live website (and ours) checked every 5 minutes; email alert when down and when back.
+  function uptimeCard() {
+    var card = el('details', { class: 'admin-card uptime-card' }, [el('summary', null, [el('b', { text: '🟢 Uptime' }), el('span', { class: 'admin-meta', text: ' checking…' })])]);
+    var body = el('div'); card.appendChild(body);
+    var pct = function (v) { return v == null ? '—' : (v >= 99.99 ? '100' : v.toFixed(v >= 99 ? 2 : 1)) + '%'; };
+    function draw(sites) {
+      body.textContent = '';
+      var down = sites.filter(function (s) { return !s.up && !s.paused; });
+      card.querySelector('summary .admin-meta').textContent = !sites.length ? ' starts within 5 minutes' : down.length ? ' ' + down.length + ' down now' : ' all ' + sites.length + ' up';
+      if (down.length) card.open = true;
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Each live website is opened every 5 minutes. After 2 failed checks in a row you get an email, and another when it is back. Care-plan customers get their monthly uptime by email on the 1st.' }));
+      sites.forEach(function (s) {
+        var row = el('div', { class: 'uptime-row' + (s.paused ? ' is-paused' : !s.up ? ' is-down' : '') }, [
+          el('span', { class: 'uptime-dot', text: s.paused ? '⏸' : s.up ? '🟢' : '🔴' }),
+          el('div', null, [el('b', { text: s.name + (s.ref ? ' · ' + s.ref : '') }), el('div', { class: 'admin-meta', text: (s.up ? 'Up' : 'Down: ' + (s.last_status || '')) + ' · 24 h ' + pct(s.day) + ' · 30 days ' + pct(s.month) }),
+            s.incidents.length ? el('div', { class: 'admin-meta', text: 'Recent: ' + s.incidents.map(function (x) { return niceDay(String(x.from).slice(0, 10)) + ' ' + (x.ongoing ? '(now)' : x.minutes + ' min'); }).join(' · ') }) : null]),
+          isOwner() ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: s.paused ? 'Resume' : 'Pause', onclick: function () { api('POST', { action: 'uptime_pause', site: s.site, paused: !s.paused }).then(function (j) { draw(j.sites); }).catch(fail); } }) : null]);
+        body.appendChild(row);
+      });
+      if (isOwner()) body.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Check all now', onclick: function (e) { var b = e.currentTarget; b.disabled = true; api('POST', { action: 'uptime_now' }).then(function (j) { draw(j.sites); flash('Checked'); }).catch(fail).then(function () { b.disabled = false; }); } }));
+    }
+    api('POST', { action: 'uptime_list' }).then(function (j) { draw(j.sites); }).catch(function () { card.querySelector('summary .admin-meta').textContent = ''; });
+    return card;
+  }
+
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).
   function passwordForm(forced, done) {
     var cur = el('input', { type: 'password', autocomplete: 'current-password' });
@@ -3389,6 +3414,7 @@
         : el('button', { class: 'admin-btn', type: 'button', text: 'What to do', onclick: function () { setTab('access'); } })])]));
     view.appendChild(failuresCard());
     view.appendChild(todayCard(rs));
+    if (isOwner() || canDo('build')) view.appendChild(uptimeCard());
     var sc = setupCard();
     if (sc) view.appendChild(sc);
     var vn = paidHomeNudge(rs);

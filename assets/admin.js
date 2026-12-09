@@ -580,7 +580,7 @@
       // Stage buttons
       var row = el('div', { class: 'admin-actions qs-stages' });
       state.jobStages.forEach(function (st) {
-        if (st[0] === 'received' || st[0] === 'paid') return;
+        if (st[0] === 'received' || st[0] === 'paid' || st[0] === 'printing' || st[0] === 'ready') return;
         row.appendChild(el('button', { class: 'admin-btn' + (stage === st[0] ? ' admin-btn--primary' : ''), type: 'button', text: st[1], onclick: function () {
           if (st[0] === 'done' && stage !== 'done') { moveOrder(r, 'delivered', null); return; } // payment check (and override) as on the board
           api('PATCH', { id: r.id, job_stage: st[0] }).then(function (nr) { Object.assign(r, nr); flash('Stage: ' + st[1]); draw(); }).catch(fail);
@@ -610,6 +610,9 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
       }
+      // 🖨 Print order: what to print, delivery, who printed/delivered, and the printer-ready order sheet.
+      var pr = r.desk && r.desk.print;
+      if (pr) box.appendChild(printBox(r));
       // 🛍 Paid download (template shop / free tools): the private link, sent automatically once paid.
       var dl = r.desk && r.desk.download;
       if (dl) {
@@ -1264,8 +1267,71 @@
     }
     return card;
   }
+  // Packages → 🖨 Printing: items, sizes, papers, a price row per size + paper + quantity (your cost and price),
+  // delivery areas (fee and extra days), pickup, the fewest working days you allow, and your printer's contacts.
+  function printCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🖨 Printing' }),
+      el('p', { class: 'admin-hint', text: 'Customers order on sirraddo.com.ng/print and see the price from this list (never your cost). Only rows with a selling price show. Full payment is needed before printing; the promised date is never fewer working days than you allow.' })]);
+    var out = el('div'); card.appendChild(out);
+    function draw(P) {
+      out.textContent = '';
+      var on = el('input', { type: 'checkbox' }); on.checked = P.on;
+      var minD = el('input', { value: P.min_days, inputmode: 'numeric' }), pick = el('input', { type: 'checkbox' }); pick.checked = P.pickup;
+      var pAddr = el('input', { value: P.pickup_address || '' }), pWa = el('input', { value: P.printer_whatsapp || '', inputmode: 'tel' }), pEm = el('input', { value: P.printer_email || '', type: 'email' });
+      out.appendChild(el('label', { class: 'admin-check' }, [on, ' Take print orders on the website']));
+      out.appendChild(el('div', { class: 'admin-grid' }, [field('Fewest working days you allow', minD, 'From full payment to ready. Items and areas can add days.'), field('Pickup address', pAddr), field('Your printer’s WhatsApp', pWa), field('Your printer’s email', pEm)]));
+      out.appendChild(el('label', { class: 'admin-check' }, [pick, ' Customers can pick up (free)']));
+      var items = P.items.map(function (it) { return JSON.parse(JSON.stringify(it)); }), areas = P.areas.map(function (a) { return Object.assign({}, a); });
+      var itemsBox = el('div'); out.appendChild(el('h3', { text: 'What you print' })); out.appendChild(itemsBox);
+      function drawItems() {
+        itemsBox.textContent = '';
+        items.forEach(function (it, ix) {
+          var lab = el('input', { value: it.label }), dd = el('input', { value: it.days, inputmode: 'numeric' }), sz = el('input', { value: it.sizes.join(', ') }), pp = el('input', { value: it.papers.join(', ') }), ion = el('input', { type: 'checkbox' }); ion.checked = it.on;
+          lab.oninput = function () { it.label = lab.value; }; dd.oninput = function () { it.days = dd.value; }; ion.onchange = function () { it.on = ion.checked; };
+          sz.onchange = function () { it.sizes = sz.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean); drawItems(); };
+          pp.onchange = function () { it.papers = pp.value.split(',').map(function (x) { return x.trim(); }).filter(Boolean); drawItems(); };
+          var priced = it.rows.filter(function (r) { return Number(r.price) > 0; }).length;
+          var rowsBox = el('div', { class: 'print-rows' });
+          it.rows.forEach(function (r, ri) {
+            var s1 = select(it.sizes.map(function (x) { return [x, x]; }), r.size), s2 = select(it.papers.map(function (x) { return [x, x]; }), r.paper);
+            var q = el('input', { value: r.qty, inputmode: 'numeric', 'aria-label': 'Quantity' }), c = el('input', { value: r.cost || '', inputmode: 'numeric', placeholder: 'Cost', 'aria-label': 'Your cost' }), p = el('input', { value: r.price || '', inputmode: 'numeric', placeholder: 'Price', 'aria-label': 'Selling price' });
+            s1.onchange = function () { r.size = s1.value; }; s2.onchange = function () { r.paper = s2.value; }; q.oninput = function () { r.qty = q.value; }; c.oninput = function () { r.cost = c.value; }; p.oninput = function () { r.price = p.value; };
+            rowsBox.appendChild(el('div', { class: 'print-row' }, [s1, s2, el('label', null, ['Qty', q]), el('label', null, ['Cost ₦', c]), el('label', null, ['Price ₦', p]),
+              el('button', { class: 'admin-btn', type: 'button', text: '✕', 'aria-label': 'Remove this row', onclick: function () { it.rows.splice(ri, 1); drawItems(); } })]));
+          });
+          itemsBox.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: it.label + ' · ' + priced + ' priced row' + (priced === 1 ? '' : 's') + (it.on ? '' : ' · off') }),
+            el('div', { class: 'admin-grid' }, [field('Name', lab), field('Extra working days', dd), field('Sizes (commas)', sz), field('Papers (commas)', pp)]),
+            el('label', { class: 'admin-check' }, [ion, ' Offer this item']), rowsBox,
+            el('div', { class: 'admin-actions' }, [
+              el('button', { class: 'admin-btn', type: 'button', text: '＋ Price row', onclick: function () { var last = it.rows[it.rows.length - 1]; it.rows.push({ size: last ? last.size : it.sizes[0], paper: last ? last.paper : it.papers[0], qty: last ? last.qty * 2 : 100, cost: '', price: '' }); drawItems(); } }),
+              el('button', { class: 'admin-btn', type: 'button', text: 'Remove item', onclick: function () { if (window.confirm('Remove ' + it.label + '?')) { items.splice(ix, 1); drawItems(); } } })])]));
+        });
+        itemsBox.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ New item', onclick: function () { items.push({ label: 'New item', on: true, days: 0, sizes: ['A5'], papers: ['Standard'], rows: [] }); drawItems(); } }));
+      }
+      drawItems();
+      var areasBox = el('div'); out.appendChild(el('h3', { text: 'Delivery areas' })); out.appendChild(areasBox);
+      function drawAreas() {
+        areasBox.textContent = '';
+        areas.forEach(function (a, ai) {
+          var l = el('input', { value: a.label, 'aria-label': 'Area' }), f = el('input', { value: a.fee, inputmode: 'numeric', 'aria-label': 'Fee' }), d = el('input', { value: a.days, inputmode: 'numeric', 'aria-label': 'Extra days' });
+          l.oninput = function () { a.label = l.value; }; f.oninput = function () { a.fee = f.value; }; d.oninput = function () { a.days = d.value; };
+          areasBox.appendChild(el('div', { class: 'print-row' }, [el('label', null, ['Area', l]), el('label', null, ['Fee ₦', f]), el('label', null, ['+ days', d]), el('button', { class: 'admin-btn', type: 'button', text: '✕', 'aria-label': 'Remove area', onclick: function () { areas.splice(ai, 1); drawAreas(); } })]));
+        });
+        areasBox.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Delivery area', onclick: function () { areas.push({ label: '', fee: '', days: 1 }); drawAreas(); } }));
+      }
+      drawAreas();
+      out.appendChild(el('button', { class: 'btn btn--navy', type: 'button', text: 'Save printing', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true;
+        api('POST', { action: 'print_save', print: { on: on.checked, min_days: minD.value, pickup: pick.checked, pickup_address: pAddr.value, printer_whatsapp: pWa.value, printer_email: pEm.value, items: items, areas: areas } })
+          .then(function (j) { flash('Printing saved'); draw(j.print); }).catch(fail).then(function () { b.disabled = false; });
+      } }));
+    }
+    api('POST', { action: 'print_get' }).then(function (j) { draw(j.print); }).catch(fail);
+    return card;
+  }
   function pkgQuick(view) {
     if (isOwner()) view.appendChild(catalogCard());
+    if (isOwner()) view.appendChild(printCard());
     var list = state.quick || [];
     var vis = quickVisible();
     view.appendChild(el('div', { class: 'admin-card' }, [
@@ -3216,12 +3282,43 @@
     return s;
   }
   // ---------- Orders board (design and other quick orders): New → Waiting for customer → In progress → For approval → Delivered ----------
-  var BOARD = [['new', 'New'], ['waiting', 'Waiting for customer'], ['progress', 'In progress'], ['approval', 'For approval'], ['delivered', 'Delivered']];
+  var BOARD = [['new', 'New'], ['waiting', 'Waiting for customer'], ['progress', 'In progress'], ['approval', 'For approval'], ['printing', 'Printing'], ['ready', 'Ready for delivery or pickup'], ['delivered', 'Delivered']];
+  function isPrintRow(r) { return Boolean(r.desk && r.desk.print); }
+  function flowOf(r) { var f = isPrintRow(r) ? ['new', 'waiting', 'printing', 'ready', 'delivered'] : ['new', 'waiting', 'progress', 'approval', 'delivered']; return BOARD.filter(function (b) { return f.indexOf(b[0]) >= 0; }); }
+  function printBox(r) {
+    var p = r.desk.print;
+    var b = el('div', { class: 'admin-card' }, [el('b', { text: '🖨 ' + p.item_label + ': ' + p.size + ', ' + p.paper + ', ' + Number(p.qty).toLocaleString('en-NG') + ' pcs' }),
+      el('p', { class: 'admin-meta', text: naira(p.price) + (p.method === 'delivery' ? ' + delivery ' + naira(p.fee) + ' (' + p.area_label + ')' : ' · pickup') + ' · your cost ' + naira(p.cost) + ' · profit ' + naira(p.price - p.cost) }),
+      el('p', { class: 'admin-meta', text: (p.method === 'delivery' ? '🚚 ' + p.address : '🏢 Pickup') + ' · 📞 ' + p.phone }),
+      p.design_ref ? el('p', { class: 'admin-meta', text: '🎨 Design: ' + p.design_ref }) : null,
+      (p.files || []).length ? el('p', { class: 'admin-meta' }, ['📎 '].concat(p.files.map(function (f) { return el('a', { href: f.url, target: '_blank', rel: 'noopener', text: f.name + ' ' }); }))) : null,
+      p.note ? el('p', { class: 'admin-meta', text: '📝 ' + p.note }) : null,
+      p.printed_by ? el('p', { class: 'admin-meta', text: '🖨 Printed by ' + p.printed_by + ' · ' + when(p.printing_at) }) : null,
+      p.delivered_by ? el('p', { class: 'admin-meta', text: '✅ ' + (p.method === 'delivery' ? 'Delivered by ' : 'Handed over by ') + p.delivered_by + ' · ' + when(p.delivered_at) }) : null]);
+    b.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '📄 Order sheet for the printer', onclick: function (e) { sheetFor(r, e.currentTarget); } })]));
+    return b;
+  }
+  // The printer-ready order sheet: send it by WhatsApp or email (no print partner is connected).
+  function sheetFor(r, btn) {
+    btn.disabled = true;
+    api('POST', { action: 'print_sheet', id: r.id }).then(function (j) {
+      var ta = el('textarea', { rows: '9', readonly: 'readonly', class: 'admin-sheet' }); ta.value = j.text;
+      var n = j.printer_whatsapp ? waNumber(j.printer_whatsapp) : '';
+      var box = el('div', { class: 'admin-card' }, [el('b', { text: 'Order sheet' }), ta, el('div', { class: 'admin-actions' }, [
+        el('a', { class: 'admin-btn admin-btn--wa', href: (n ? 'https://wa.me/' + n : 'https://wa.me/') + '?text=' + encodeURIComponent(j.text), target: '_blank', rel: 'noopener', text: n ? 'Send to printer (WhatsApp)' : 'Send on WhatsApp' }),
+        el('a', { class: 'admin-btn', href: 'mailto:' + (j.printer_email || '') + '?subject=' + encodeURIComponent('Print job SGL-' + String(r.id).padStart(4, '0')) + '&body=' + encodeURIComponent(j.text), text: 'Email' }),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Copy', onclick: function () { ta.select(); try { navigator.clipboard.writeText(j.text); } catch (er) { document.execCommand('copy'); } flash('Copied'); } })]),
+        j.printer_whatsapp || j.printer_email ? null : el('p', { class: 'admin-hint', text: 'Add your printer’s WhatsApp number and email in Packages → Printing for one-tap sending.' })]);
+      btn.replaceWith(box);
+    }).catch(function (e) { btn.disabled = false; fail(e); });
+  }
   function boardCol(r) {
     var s = r.job_stage || (payments(r).length ? 'paid' : 'received');
     if (s === 'done') return 'delivered';
     if ((r.desk || {}).waiting) return 'waiting';
     if (s === 'options') return 'approval';
+    if (s === 'printing') return 'printing';
+    if (s === 'ready') return 'ready';
     if (s === 'designing' || s === 'changes') return 'progress';
     return 'new';
   }
@@ -3239,12 +3336,17 @@
   function openOrder(r) { state.open[r.id] = true; state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; setTab('requests'); }
   function moveOrder(r, to, btn) {
     var body = { action: 'desk_move', id: r.id, to: to };
+    if (isPrintRow(r) && (to === 'printing' || to === 'delivered')) {
+      var who = window.prompt(to === 'printing' ? 'Who is printing it? (printer or staff name)' : (r.desk.print.method === 'delivery' ? 'Who delivered it?' : 'Who handed it over? (e.g. picked up by the customer, given by Tunde)'), to === 'printing' ? (r.desk.print.printed_by || '') : '');
+      if (!who) return Promise.resolve();
+      body.who = who;
+    }
     var go = function () {
       if (btn) btn.disabled = true;
       return api('POST', body).then(function (j) { replaceRequest(j.row); flash('Moved to ' + BOARD.filter(function (b) { return b[0] === to; })[0][1]); render(); })
         .catch(function (e) {
           if (btn) btn.disabled = false;
-          if (/Not paid yet/.test(e.message) && isOwner() && !body.override_unpaid) {
+          if (/Not paid yet/.test(e.message) && !isPrintRow(r) && isOwner() && !body.override_unpaid) {
             var why = window.prompt(e.message + '\n\nTo deliver anyway, write the reason (it is recorded on the order):');
             if (why && window.confirm('Deliver ' + r.name + '’s order before payment? This is recorded.')) { body.override_unpaid = true; body.override_reason = why; return go(); }
             return;
@@ -3260,7 +3362,9 @@
     var search = el('input', { type: 'search', placeholder: 'Search name or phone', value: q, 'aria-label': 'Search orders' });
     var counts = {}; BOARD.forEach(function (b) { counts[b[0]] = 0; }); var late = 0;
     rows.forEach(function (r) { counts[boardCol(r)]++; var c = countdown(r); if (c && c.late) late++; });
-    var chips = el('div', { class: 'admin-tabs admin-subtabs board-cols' }, BOARD.map(function (b) {
+    var anyPrint = rows.some(isPrintRow), anyOther = rows.some(function (r) { return !isPrintRow(r); });
+    var cols = BOARD.filter(function (b) { return (b[0] !== 'printing' && b[0] !== 'ready') || anyPrint || counts[b[0]]; }).filter(function (b) { return (b[0] !== 'progress' && b[0] !== 'approval') || anyOther || !anyPrint || counts[b[0]]; });
+    var chips = el('div', { class: 'admin-tabs admin-subtabs board-cols' }, cols.map(function (b) {
       return el('button', { type: 'button', 'aria-pressed': String(state.boardCol === b[0]), onclick: function () { state.boardCol = b[0]; render(); } }, [b[1] + ' ', el('b', { text: String(counts[b[0]]) })]);
     }).concat([el('button', { type: 'button', 'aria-pressed': String(state.boardCol === 'followup'), onclick: function () { state.boardCol = 'followup'; render(); } }, ['💸 Unpaid & waiting'])]));
     if (state.boardCol === 'followup') { view.appendChild(chips); view.appendChild(followupView()); return; }
@@ -3337,23 +3441,26 @@
     return card;
   }
   function boardCard(r) {
-    var col = boardCol(r), cd = countdown(r), i = BOARD.map(function (b) { return b[0]; }).indexOf(col), next = BOARD[i + 1];
+    var FL = flowOf(r), col = boardCol(r), cd = countdown(r), i = FL.map(function (b) { return b[0]; }).indexOf(col), next = FL[i + 1];
+    if (isPrintRow(r) && next && next[0] === 'waiting') next = FL[i + 2];
     var unpaid = isUnpaid(r);
     var card = el('div', { class: 'admin-card board-card' + (cd && cd.late ? ' is-late' : '') }, [
       el('div', { class: 'board-top' }, [el('b', { text: r.name }), (r.desk || {}).rush ? badge('⚡ Rush', 'is-due') : null, unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
       el('p', { class: 'admin-meta', text: r.interest + ' · SGL-' + String(r.id).padStart(4, '0') + (r.business ? ' · ' + r.business : '') }),
+      isPrintRow(r) ? el('p', { class: 'admin-meta', text: '🖨 ' + r.desk.print.item_label + ', ' + r.desk.print.size + ', ' + r.desk.print.paper + ' × ' + r.desk.print.qty + ' · ' + (r.desk.print.method === 'delivery' ? '🚚 ' + r.desk.print.area_label : '🏢 Pickup') + (r.desk.print.printed_by ? ' · printed by ' + r.desk.print.printed_by : '') }) : null,
       cd ? el('p', { class: 'board-due' + (cd.late ? ' is-late' : cd.soon ? ' is-soon' : ''), text: (cd.late ? '🔴 ' : cd.soon ? '🟠 ' : '🕒 ') + cd.text }) : null,
       (r.desk || {}).waiting ? el('p', { class: 'admin-meta', text: '⏳ Waiting for the customer since ' + when(r.desk.waiting_since) }) : null,
       (r.desk || {}).reply ? el('p', { class: 'admin-callout', text: '💬 ' + r.desk.reply.text }) : null,
       (r.missing || []).length ? el('p', { class: 'admin-meta board-missing', text: '🧩 Missing: ' + r.missing.map(function (m) { return m.label.replace(/^(Your|The) /, '').toLowerCase(); }).join(', ') }) : null,
       col === 'delivered' && !(r.desk || {}).review_asked ? el('p', { class: 'admin-meta', text: '⭐ Review not asked yet (customers with an email are asked automatically)' }) : null,
     ]);
-    if (col !== 'delivered' || !(r.desk || {}).review_asked) card.appendChild(quickReplyRow(r, col === 'delivered' ? 'review' : isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : col === 'approval' ? 'ready' : 'logo'));
-    var sel = el('select', { 'aria-label': 'Move ' + r.name + ' to' }, BOARD.map(function (b) { var o = el('option', { value: b[0], text: b[1] }); if (b[0] === col) o.selected = true; return o; }));
+    if (col !== 'delivered' || !(r.desk || {}).review_asked) card.appendChild(quickReplyRow(r, col === 'delivered' ? 'review' : isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : col === 'approval' ? 'ready' : isPrintRow(r) ? '' : 'logo'));
+    var sel = el('select', { 'aria-label': 'Move ' + r.name + ' to' }, FL.map(function (b) { var o = el('option', { value: b[0], text: b[1] }); if (b[0] === col) o.selected = true; return o; }));
     sel.addEventListener('change', function () { if (sel.value !== col) moveOrder(r, sel.value, null); });
     var num = waNumber(r.contact);
     card.appendChild(el('div', { class: 'admin-actions' }, [
       next ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '→ ' + next[1], onclick: function (e) { moveOrder(r, next[0], e.currentTarget); } }) : null,
+      isPrintRow(r) ? el('button', { class: 'admin-btn', type: 'button', text: '📄 Order sheet', onclick: function (e) { sheetFor(r, e.currentTarget); } }) : null,
       sel,
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', text: 'WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Open', onclick: function () { openOrder(r); } }),
@@ -3525,7 +3632,7 @@
   function briefUrl(r) { return location.origin + '/brief?t=' + r.brief_token; }
   function previewUrl(r) { return location.origin + '/preview?t=' + r.preview_token; }
   // Quick services (flyers, cards, CVs…) are not websites: no project form, preview or renewal messages.
-  function isQuickRow(r) { return (state.quick || []).some(function (q) { return q.interest === r.interest; }); }
+  function isQuickRow(r) { return (state.quick || []).some(function (q) { return q.interest === r.interest; }) || ['Printing', 'Design template', 'CV download', 'QR poster download'].indexOf(r.interest) >= 0; }
   // Quick services that are one-page websites: they also show under Clients, with preview and Go live.
   function isOnePage(r) { return r.interest === 'Mini website' || r.interest === 'QR menu / price list'; }
   var QUICK_TPLS = ['tpl_payment', 'tpl_invoice', 'tpl_receipt'];

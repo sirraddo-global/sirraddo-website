@@ -1225,3 +1225,15 @@ body { overflow-x: clip; }
 .tool-card canvas { width: 100%; height: auto; display: block; }
 .tool-card figcaption { padding: 8px 10px; font-weight: 600; font-size: .9rem; }
 .tool-up { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--bg-soft, #F5F7FB); }
+
+/* 🖨 Printing (/print) */
+.pr-form { max-width: 640px; }
+.pr-form fieldset { border: 1px solid var(--line, #E1E6EF); border-radius: 14px; padding: 14px 16px 16px; margin: 0 0 16px; background: var(--surface, #fff); min-width: 0; }
+.pr-form legend { font-weight: 800; padding: 0 6px; }
+.pr-form label { display: block; font-weight: 600; margin: 12px 0 6px; }
+.pr-form input, .pr-form select, .pr-form textarea { font: inherit; padding: 12px; border: 1px solid #C8D0DC; border-radius: 10px; width: 100%; box-sizing: border-box; background: var(--surface, #fff); color: inherit; }
+.pr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-sum { border-radius: 14px; background: var(--bg-soft, #F5F7FB); padding: 6px 16px; margin: 6px 0 12px; }
+.pr-sum:empty { display: none; }
+.pr-sum p { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0; }
+.pr-sum .pr-total { font-size: 1.15rem; border-top: 1px solid var(--line, #E1E6EF); padding-top: 10px; }

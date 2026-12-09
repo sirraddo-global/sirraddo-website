@@ -331,6 +331,12 @@ export default async function handler(req, res) {
       }
       await logStaff(me, "Edited " + Object.keys(body).filter((k) => k !== "id").join(", "), id);
       const changed = cleanFields(body);
+      // Print orders: printing, ready and delivered only once fully paid (no override); those stages are for print orders only.
+      if (["printing", "ready", "done"].includes(changed.job_stage)) {
+        const cur = await getRequest(id), desk = await import("./_lib/desk.mjs");
+        if (cur && !desk.isPrint(cur) && changed.job_stage !== "done") return res.status(400).json({ error: "Printing and Ready are for print orders." });
+        if (cur && desk.isPrint(cur) && !desk.paidInFull(cur)) return res.status(409).json({ error: "Not paid in full yet: printing needs full payment first.", unpaid: true });
+      }
       // Quick orders aren't delivered before they are paid, unless you override on purpose (recorded with the reason).
       if (changed.job_stage === "done") {
         const cur = await getRequest(id);
@@ -347,6 +353,7 @@ export default async function handler(req, res) {
       if (!row) return res.status(404).json({ error: "Not found" });
       row = await applyRules(row, changed); // automatic status, follow-up and renewal dates
       // Paid by transfer, recorded here: a paid download gets its private link now.
+      if (changed.payments && row.desk?.print) row = (await (await import("./_lib/printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
       if (changed.payments && row.desk?.download) row = (await (await import("./_lib/downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
       // Quick services (flyers, cards, CVs…) sent their details with the order: no website project form.
       if (!isQuick(row.interest) && !row.brief_token && depositPaid(row)) {
@@ -871,6 +878,21 @@ export default async function handler(req, res) {
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // 🖨 Printing: the price list (owner) and the printer-ready order sheet for one order.
+      if (/^(print_get|print_save|print_sheet)$/.test(body.action || "")) {
+        const P = await import("./_lib/printing.mjs");
+        try {
+          if (body.action === "print_sheet") {
+            const r = await getRequest(Number(body.id));
+            if (!r?.desk?.print) return res.status(404).json({ error: "Not a print order." });
+            const s = await P.getPrint();
+            return res.status(200).json({ text: P.orderSheet(r, s), printer_whatsapp: s.printer_whatsapp, printer_email: s.printer_email });
+          }
+          if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (body.action === "print_save") await P.savePrint(body.print || {});
+          return res.status(200).json({ print: await P.getPrint() });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // 🛍 Template shop: templates (owner adds, changes, removes), link settings, and re-sending a buyer's download link.
       if (/^(tpl_list|tpl_save|tpl_delete|dl_settings_save|dl_resend)$/.test(body.action || "")) {
         const D = await import("./_lib/downloads.mjs");
@@ -912,7 +934,7 @@ export default async function handler(req, res) {
         const desk = await import("./_lib/desk.mjs");
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
-          const row = await desk.moveOrder(Number(body.id), String(body.to || ""), me?.name || "Owner", { override: Boolean(body.override_unpaid), reason: body.override_reason });
+          const row = await desk.moveOrder(Number(body.id), String(body.to || ""), me?.name || "Owner", { override: Boolean(body.override_unpaid), reason: body.override_reason, who: body.who });
           await logStaff(me, "Moved order to " + body.to, Number(body.id));
           return res.status(200).json({ row });
         } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 ? { unpaid: true } : {}) }); }

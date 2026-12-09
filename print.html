@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Printing in Ibadan: Flyers, Business Cards, Banners, Stickers | SIRRADDO</title>
+  <meta name="description" content="Order flyers, business cards, banners and stickers online. Choose size, paper and quantity, see the price straight away, and pick up or get it delivered.">
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SIRRADDO GLOBAL LIMITED">
+  <meta property="og:title" content="Printing in Ibadan: Flyers, Business Cards, Banners, Stickers | SIRRADDO">
+  <meta property="og:description" content="Order flyers, business cards, banners and stickers online. Choose size, paper and quantity, see the price straight away, and pick up or get it delivered.">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:url" content="https://www.sirraddo.com.ng/print">
+  <meta property="og:locale" content="en_NG">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Printing in Ibadan: Flyers, Business Cards, Banners, Stickers | SIRRADDO">
+  <meta name="twitter:description" content="Order flyers, business cards, banners and stickers online. Choose size, paper and quantity, see the price straight away, and pick up or get it delivered.">
+  <link rel="canonical" href="https://www.sirraddo.com.ng/print">
+
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/chat.js" defer></script>
+  <script src="/assets/greeting.js" defer></script>
+  <script src="/assets/print.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#products">Products</a></li>
+          <li><a href="/websites">Websites</a></li>
+          <li><a href="/design" aria-current="page">Designs</a></li>
+          <li data-svc-page="services" hidden><a href="/services">Services</a></li>
+          <li><a href="/#compliance">Compliance</a></li>
+          <li><a class="btn btn--navy" href="/#contact">Contact us</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <p class="eyebrow">Printing</p>
+        <h1>Flyers, cards, banners and stickers, printed</h1>
+        <p class="lead">Choose what you need and see the price straight away. Send your design, or use one we made for you. Pick up, or we deliver. No design yet? <a href="/design">We can design it first</a>.</p>
+      </div>
+    </section>
+    <section class="section"><div class="container">
+      <form class="pr-form" id="pr-form" novalidate>
+        <p class="lead" id="pr-off" hidden>We're not taking print orders online right now. Please <a href="https://wa.me/2348167550937?text=Hi%2C%20I%20want%20to%20print">message us on WhatsApp</a>.</p>
+        <div id="pr-body" hidden>
+          <fieldset><legend>1. What to print</legend><div class="pr-chips" id="pr-items" role="group" aria-label="What to print"></div></fieldset>
+          <fieldset><legend>2. Size, paper and quantity</legend>
+            <label for="pr-size">Size</label><select id="pr-size"></select>
+            <label for="pr-paper">Paper</label><select id="pr-paper"></select>
+            <label for="pr-qty">Quantity</label><select id="pr-qty"></select>
+          </fieldset>
+          <fieldset><legend>3. Your design</legend>
+            <label for="pr-files">Upload your design (PDF, JPG or PNG, up to 4 MB each)</label><input id="pr-files" type="file" accept="application/pdf,image/jpeg,image/png" multiple>
+            <p class="tool-hint" id="pr-files-list"></p>
+            <label for="pr-ref">Or: we made your design? Your order number</label><input id="pr-ref" maxlength="40" placeholder="e.g. SGL-0123">
+            <label for="pr-note">Anything else (optional)</label><textarea id="pr-note" rows="2" maxlength="600" placeholder="e.g. print both sides, round corners"></textarea>
+          </fieldset>
+          <fieldset><legend>4. Pickup or delivery</legend>
+            <div class="pr-chips" id="pr-method" role="radiogroup" aria-label="Pickup or delivery"></div>
+            <p class="tool-hint" id="pr-pickup"></p>
+            <div id="pr-deliv" hidden>
+              <label for="pr-area">Area</label><select id="pr-area"></select>
+              <label for="pr-address">Full delivery address</label><textarea id="pr-address" rows="2" maxlength="300" autocomplete="street-address"></textarea>
+            </div>
+          </fieldset>
+          <fieldset><legend>5. Your details</legend>
+            <label for="pr-name">Name</label><input id="pr-name" autocomplete="name" maxlength="120">
+            <label for="pr-phone">Phone (for delivery and questions)</label><input id="pr-phone" inputmode="tel" autocomplete="tel" maxlength="30">
+            <label for="pr-email">Email (for your receipt, optional)</label><input id="pr-email" type="email" autocomplete="email" maxlength="200">
+          </fieldset>
+          <div class="pr-sum" id="pr-sum" aria-live="polite"></div>
+          <p class="tpl-err" id="pr-err" role="alert"></p>
+          <button class="btn btn--gold btn--block" type="submit" id="pr-go">Continue to payment</button>
+          <p class="tool-hint">Printing starts once it is paid in full. The ready date counts from your payment, in working days (Monday to Friday).</p>
+        </div>
+      </form>
+    </div></section>
+  </main>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo logo--light" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+      <nav aria-label="Footer">
+        <div class="footer-cols">
+          <div><h4>Services</h4><ul class="footer-links">
+            <li><a href="/websites">Websites</a></li>
+            <li><a href="/design">Flyers &amp; graphics</a></li>
+            <li><a href="/design-samples">Design samples</a></li>
+            <li><a href="/templates">Template shop</a></li>
+            <li><a href="/tools">Free CV &amp; QR tools</a></li>
+            <li><a href="/print">Printing</a></li>
+            <li><a href="/services">Quick services</a></li>
+            <li><a href="/agents">Earn as an agent</a></li>
+          </ul></div>
+          <div><h4>Website templates</h4><ul class="footer-links">
+            <li><a href="/school-websites-nigeria">School websites</a></li>
+            <li><a href="/real-estate-websites-nigeria">Real estate websites</a></li>
+            <li><a href="/ecommerce-online-store-nigeria">Online stores</a></li>
+            <li><a href="/clinic-hospital-websites-nigeria">Clinic &amp; pharmacy websites</a></li>
+            <li><a href="/hotel-websites-nigeria">Hotel &amp; short-let websites</a></li>
+            <li><a href="/filling-station-websites-nigeria">Filling station &amp; gas plant websites</a></li>
+            <li><a href="/demo">Live demo websites</a></li>
+          </ul></div>
+          <div><h4>Company &amp; legal</h4><ul class="footer-links">
+            <li><a href="https://zappipay.com.ng" target="_blank" rel="noopener">ZAPPI PAY<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+            <li><a href="/#about">About us</a></li>
+            <li><a href="/#compliance">Compliance</a></li>
+            <li><a href="/#contact">Contact</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms</a></li>
+          </ul></div>
+        </div>
+      </nav>
+      <p class="footer-legal">© 2026 SIRRADDO GLOBAL LIMITED · RC 9939920 · TIN 2623092457685 · SCUML SC 311502618</p>
+    </div>
+  </footer>
+</body>
+</html>

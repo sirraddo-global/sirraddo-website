@@ -102,6 +102,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (limited(ip0, "track", 120)) { res.statusCode = 429; res.setHeader("Content-Type", "text/plain"); return res.end("Too many tries. Please wait a few minutes."); }
     return trackPage(req, res);
   }
+  if (req.method === "GET" && (req.query || {}).print) { res.setHeader("Cache-Control", "public, max-age=60"); const P = await import("./_lib/printing.mjs"); return res.status(200).json(await P.publicPrint()); }
   if (req.method === "GET" && (req.query || {}).tools) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json(await D.toolPrices()); }
   if (req.method === "GET" && (req.query || {}).shop) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json({ templates: await D.shopList().catch(() => []), cats: D.TEMPLATE_CATS }); }
   if (req.method === "GET" && (req.query || {}).again) return res.status(200).json(await againOrder(String(req.query.again)));
@@ -144,6 +145,16 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       const c = await C.checkCode(body.code, { svcKey: o.svc.key, subtotal: o.total, contact: str(body.contact, 120) });
       return res.status(200).json({ code: c.code, label: c.label, subtotal: o.total, discount: c.discount, total: o.total - c.discount });
     } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
+  // 🖨 Printing (/print): price and date worked out here; full payment before printing.
+  if (body.action === "print_quote" || body.action === "print_order") {
+    const P = await import("./_lib/printing.mjs");
+    try {
+      if (body.action === "print_quote") { const qd = await P.printQuote(body); return res.status(200).json({ lines: qd.lines, total: qd.total, days: qd.days }); }
+      if ((await import("./_lib/desk-links.mjs")).limited(ip, "print-order", 10, 3600000)) return res.status(429).json({ error: "Too many orders for now. Please message us on WhatsApp." });
+      const o = await P.printOrder(body);
+      return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay, total: o.total, days: o.days });
+    } catch (e) { if (!e.status) console.error("print order failed", e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   // Free tools (/tools): the clean CV or QR poster, at the price set in admin; released only after payment.
   if (body.action === "tool_buy") {

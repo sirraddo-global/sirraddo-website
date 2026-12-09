@@ -19,6 +19,8 @@ async function load(id) {
 import { cloudflareConfigured } from "./cloudflare.mjs";
 import { setReviewStatuses } from "./reviews.mjs";
 import { SITE_LOOK, SITE_LOOK_NOTES, FUEL, FUEL_STATUS, SURFACES, surfaceOf } from "./sitegen.mjs";
+import { PLATFORMS, parseSocials, phonesOf } from "./sitecontact.mjs";
+import { PRICE_NOTES } from "./sitemenu.mjs";
 
 // Stores call it "Manage my store"; other websites "Manage my website" (hours, numbers, notice, slogan, reviews).
 // For the Manage page: is a newer version of the website waiting, and what's in it.
@@ -120,6 +122,8 @@ export async function applyManage(r, input) {
     if ((key === "phone" || key === "whatsapp") && v && !/^\+?[\d\s()-]{7,20}$/.test(v)) throw new Error(`${label}: please write a phone number, e.g. 0803 123 4567`);
     if (v !== String(b[key] || "")) { changes.push(`${label}: ${v || "(removed)"}`); patch[key] = v; }
   }
+  applyContact(b, input, patch, changes);
+  applyMenu(b, input, patch, changes);
   // Page background (Brand tinted / Midnight dark / Warm cream & gold / Crisp light).
   if (input.surface && SURFACES[input.surface] && input.surface !== surfaceOf(b.surface)) { changes.push(`Page background: ${SURFACES[input.surface]}`); patch.surface = SURFACES[input.surface]; }
   changes.push(...(await setReviewStatuses(r.id, input.reviews))); // after the checks above, so a bad phone number saves nothing
@@ -142,6 +146,66 @@ export async function applyManage(r, input) {
   if (!changes.length) return { changes, row: r };
   await mergeBrief(r.id, patch);
   return { changes, row: await load(r.id) };
+}
+
+const PHONE_RE = /^\+?[\d\s()-]{7,20}$/;
+// Contact details (Phase 13): up to 3 phone numbers, email, address and socials (platform + username; the site builds the link).
+// Checks everything first, so a mistake saves nothing.
+export function applyContact(b, input, patch, changes) {
+  if (Array.isArray(input.phones)) {
+    const list = [...new Set(input.phones.map((v) => clean(v, 30)).filter(Boolean))].slice(0, 3);
+    for (const v of list) if (!PHONE_RE.test(v)) throw new Error(`Phone: "${v}" isn't a phone number. Write it like 0803 123 4567`);
+    const before = phonesOf(b);
+    if (list.length && list.join("|") !== before.join("|")) { changes.push(`Phone numbers: ${list.join(", ")}`); patch.phones = list; patch.phone = list[0]; }
+  }
+  if ("email" in input) {
+    const v = clean(input.email, 120).toLowerCase();
+    if (v && !/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(v)) throw new Error(`Email: "${v}" doesn't look like an email address`);
+    if (v !== String(b.email || "").toLowerCase()) { changes.push(`Email: ${v || "(removed)"}`); patch.email = v; patch.email_manual = true; }
+  }
+  if ("address" in input) {
+    const v = clean(input.address, 200);
+    if (v !== String(b.address || "")) { changes.push(`Address: ${v || "(removed)"}`); patch.address = v; }
+  }
+  if (input.socials && typeof input.socials === "object") {
+    const list = [];
+    for (const P of PLATFORMS) {
+      const raw = clean(input.socials[P.k], 300);
+      if (!raw) continue;
+      if (/^(https?:\/\/|www\.)|\.(com|me|be)\//i.test(raw)) {
+        const hit = parseSocials([raw])[0];
+        if (!hit || hit.k !== P.k) throw new Error(`${P.name}: that link isn't a ${P.name} profile. Type just your username, e.g. @yourname`);
+        list.push({ platform: P.k, handle: hit.handle, url: hit.url });
+      } else {
+        const h = raw.replace(/^@/, "");
+        if (!/^[A-Za-z0-9._-]{1,60}$/.test(h)) throw new Error(`${P.name}: usernames have no spaces, e.g. @yourname`);
+        list.push({ platform: P.k, handle: h });
+      }
+    }
+    const now = parseSocials(Array.isArray(b.social_list) && (b.social_list.length || b.social_set) ? b.social_list : String(b.socials || "")).map((x) => `${x.k}:${x.handle.toLowerCase()}`).join("|");
+    const next = parseSocials(list).map((x) => `${x.k}:${x.handle.toLowerCase()}`).join("|");
+    if (now !== next) { changes.push(`Social media: ${list.length ? list.map((x) => `${PLATFORMS.find((p) => p.k === x.platform).name} @${x.handle}`).join(", ") : "(none)"}`); patch.social_list = list; patch.social_set = true; }
+  }
+}
+// Menu items (b.services): price, price note, short description, sold out, "Ask for price"; and "Show prices on my menu".
+export function applyMenu(b, input, patch, changes) {
+  const services = (b.services || []).map((s) => ({ ...s }));
+  let touched = false;
+  for (const [k, v] of Object.entries(input.services || {})) {
+    const s = services[Number(k)];
+    if (!s || !String(s.name || "").trim() || !v) continue;
+    const set = (key, val, text) => { if (String(val ?? "") !== String(s[key] ?? "")) { changes.push(`${s.name}: ${text}`); if (val === "" || val === false) delete s[key]; else s[key] = val; touched = true; } };
+    if ("price" in v) { const p = cleanPrice(v.price); set("price", p, p ? `price ${p}` : "no price"); }
+    if ("note" in v) { const n = PRICE_NOTES[v.note] !== undefined ? String(v.note) : ""; set("price_note", n, n ? `price note “${PRICE_NOTES[n]}”` : "no price note"); }
+    if ("details" in v) { const d = clean(v.details, 160); set("details", d, d ? "description updated" : "description removed"); }
+    if ("sold" in v) set("sold_out", v.sold ? true : false, v.sold ? "SOLD OUT" : "available again");
+    if ("ask" in v) set("ask_price", v.ask ? true : false, v.ask ? "shows “Ask for price”" : "no “Ask for price”");
+  }
+  if (touched) patch.services = services;
+  if ("showPrices" in input) {
+    const on = Boolean(input.showPrices), was = b.show_prices !== false;
+    if (on !== was) { changes.push(on ? "Prices show on the menu" : "Prices hidden on the menu"); patch.show_prices = on; }
+  }
 }
 
 // After saving: update the live site (if it's published) and tell you what changed.

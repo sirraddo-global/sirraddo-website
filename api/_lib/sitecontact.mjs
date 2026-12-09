@@ -33,7 +33,7 @@ export function parseSocials(input) {
   const items = Array.isArray(input) ? input : String(input || "").split(/\n|,(?![^(]*\))/);
   const out = [];
   for (const raw of items) {
-    if (raw && typeof raw === "object") { const P = PLATFORMS.find((p) => p.k === raw.platform); const h = String(raw.handle || "").replace(/^@/, "").trim(); if (P && HANDLE.test(h)) out.push({ k: P.k, name: P.name, handle: h, url: P.url(h) }); continue; }
+    if (raw && typeof raw === "object") { const P = PLATFORMS.find((p) => p.k === raw.platform); const h = String(raw.handle || "").replace(/^@/, "").trim(); const u = /^https:\/\//.test(String(raw.url || "")) && P?.host.test(raw.url) ? String(raw.url).slice(0, 300) : ""; if (P && HANDLE.test(h)) out.push({ k: P.k, name: P.name, handle: h, url: u || P.url(h) }); continue; }
     const s = String(raw || "").trim(); if (!s) continue;
     const urlM = s.match(/https?:\/\/[^\s]+|(?:www\.)?(?:instagram|tiktok|facebook|fb|x|twitter|youtube|linkedin|snapchat|t)\.(?:com|me|be)\/[^\s]+/i);
     if (urlM) {

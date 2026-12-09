@@ -887,6 +887,21 @@ export default async function handler(req, res) {
           return res.status(200).json(await B.listLocalBackups());
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // A store customer's own "Refunds and returns" page (from the template in Policies & notices).
+      if (body.action === "store_refund_save") {
+        if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        try { return res.status(200).json(await (await import("./_lib/policies.mjs")).saveStoreRefund(body.id, body)); }
+        catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // 📝 Order agreement (scope): status and the private link to accept it (for bank transfers).
+      if (body.action === "scope_status") {
+        const r = await getRequest(Number(body.id));
+        if (!r) return res.status(404).json({ error: "Not found" });
+        const S = await import("./_lib/scope.mjs");
+        const st = await S.scopeStatus(r);
+        const row = st.needed ? await ensureDocToken(r.id) : r;
+        return res.status(200).json({ ...st, link: st.needed ? `${(process.env.SITE_URL || process.env.URL || "https://www.sirraddo.com.ng").replace(/\/$/, "")}/agree?t=${row.doc_token}` : null, text: st.needed ? (await S.buildScope(r)).text : "" });
+      }
       // 🛡 Data protection (owner): requests, retention, breach log, compliance checklist, AI features, store agreements.
       if (/^dp_/.test(body.action || "")) {
         if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });

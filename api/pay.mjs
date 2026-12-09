@@ -7,6 +7,11 @@ import { amountDue, paystackConfigured, startPayment, verifyPayment, recordPayme
 import { naira, COMPANY } from "./_lib/docs.mjs";
 import { DARK_PAGE_CSS } from "./_lib/darkcss.mjs";
 import { isQuick } from "./_lib/graphics.mjs";
+import { scopeStatus, buildScope, acceptScope } from "./_lib/scope.mjs";
+import { toHtml } from "./_lib/policies.mjs";
+
+const ipOf = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
+const firstPayment = (r) => !(r.payments || []).some((p) => Number(p.amount) > 0);
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,6 +46,13 @@ export default async function handler(req, res) {
   res.setHeader("Referrer-Policy", "no-referrer");
   const query = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
 
+  if (req.method === "POST" && String(req.url || "").split("?")[0].replace(/\/$/, "") === "/agree") {
+    const body = readBody(req);
+    const r = await getByDocToken(String(body.t || ""));
+    if (!r) return res.status(404).json({ error: "This link is not valid" });
+    if (body.agree !== true) return res.status(400).json({ error: "Tick the box to accept." });
+    return res.status(200).json(await acceptScope(r.id, { ip: ipOf(req), via: "link" }));
+  }
   if (req.method === "POST") {
     const body = readBody(req);
     try {
@@ -51,6 +63,14 @@ export default async function handler(req, res) {
       if (!due) return res.status(409).json({ error: "There is nothing to pay on this link right now" });
       const email = String(body.email || "").trim().toLowerCase().slice(0, 200);
       if (!EMAIL.test(email)) return res.status(400).json({ error: "Please enter a valid email address for your receipt" });
+      // The order agreement (scope) is accepted before the first payment: a required tick on the page, saved with time and IP.
+      if (firstPayment(r)) {
+        const st = await scopeStatus(r);
+        if (st.needed && !st.accepted) {
+          if (body.agree !== true) return res.status(400).json({ error: "Please read your order agreement and tick the box to accept it.", scope: true });
+          await acceptScope(r.id, { ip: ipOf(req), via: "pay" });
+        }
+      }
       if (!r.email) await updateRequest(r.id, { email }).catch(() => {}); // keep it for receipts
       return res.status(200).json({ url: await startPayment(r, due, email) });
     } catch (err) {
@@ -67,6 +87,17 @@ export default async function handler(req, res) {
     const token = String(query.t || "");
     const r = await getByDocToken(token);
     if (!r) return page(res, 404, "Link not valid", `<h1>This link is not valid</h1><p>Please ask us for a new payment link on WhatsApp.</p>`);
+    // /agree?t=…: read and accept the order agreement (for customers who pay by transfer).
+    if (String(req.url || "").split("?")[0].replace(/\/$/, "") === "/agree") {
+      const st = await scopeStatus(r);
+      if (!st.needed) return page(res, 200, "Nothing to accept", `<h1>Nothing to accept</h1><p>This order doesn't need an agreement.</p>`);
+      const sc = await buildScope(r);
+      if (st.accepted) return page(res, 200, "Agreement accepted", `<p style="background:#E8F6EE;padding:10px 12px;border-radius:10px"><b>✅ Accepted</b> on ${new Date(r.desk.scope.accepted_at).toLocaleString("en-GB", { timeZone: "Africa/Lagos" })}. Keep this page for your records.</p>${toHtml(r.desk.scope.text)}`);
+      return page(res, 200, "Your order agreement", `<style>.sc h2{font-size:1.1rem;margin:16px 0 4px}</style><div class="sc">${toHtml(sc.text)}</div>
+<form id="f"><label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" id="a" style="width:22px;height:22px;flex:none"> I've read this and I agree to it.</label>
+<button type="submit">Accept</button><p class="err" id="m" role="alert"></p></form>
+<script>document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var m=document.getElementById('m');fetch('/agree',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:${JSON.stringify(token)},agree:document.getElementById('a').checked})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Error');location.reload();})}).catch(function(er){m.textContent=er.message;});});</script>`);
+    }
 
     // Back from Paystack
     const ref = String(query.reference || query.trxref || "");
@@ -96,14 +127,18 @@ ${isQuick(r.interest) ? `<a class="btn" href="/track?t=${encodeURIComponent(toke
     const want = ["deposit", "balance", "renewal"].includes(query.for) || /^service-[a-z0-9]{6,16}$/.test(String(query.for || "")) ? query.for : "";
     const due = amountDue(r, want) || (want ? amountDue(r) : null);
     if (!due) return page(res, 200, "Nothing to pay", `<h1>Nothing to pay right now</h1><p>Thank you, ${esc(String(r.name).split(" ")[0])}. There is no payment due on this link.</p><a class="btn" href="/doc?t=${encodeURIComponent(token)}&type=receipt">View my receipts</a>`);
+    const st = firstPayment(r) ? await scopeStatus(r) : { needed: false };
+    const mustAgree = st.needed && !st.accepted;
+    const scopeHtml = mustAgree ? `<details style="margin:14px 0;border:1px solid #E1E6EF;border-radius:12px;padding:10px 14px" open><summary style="font-weight:700;cursor:pointer">Your order agreement</summary><div class="sc">${toHtml((await buildScope(r)).text)}</div></details><style>.sc h2{font-size:1.02rem;margin:14px 0 4px}.sc p,.sc ul{margin:4px 0}</style>
+<label style="display:flex;gap:10px;align-items:flex-start;font-weight:600;margin-top:10px"><input type="checkbox" id="ag" required style="width:22px;height:22px;flex:none;margin-top:2px"> I've read my order agreement and the refunds policy, and I agree.</label>` : "";
     return page(res, 200, "Pay online", `<h1>Pay ${COMPANY.name}</h1>
 <p class="muted">${esc(r.name)}${r.business ? " · " + esc(r.business) : ""}</p>
 <p style="margin:14px 0 0">${esc(due.label)}</p><div class="amt">${naira(due.amount)}</div>
-<form id="f"><label for="e">Email for your receipt</label><input id="e" type="email" required autocomplete="email" value="${esc(r.email || "")}" placeholder="you@example.com">
+<form id="f">${scopeHtml}<label for="e">Email for your receipt</label><input id="e" type="email" required autocomplete="email" value="${esc(r.email || "")}" placeholder="you@example.com">
 <button type="submit">Pay ${naira(due.amount)} with Paystack</button><p class="err" id="m" role="alert"></p></form>
-<p class="muted">Card, bank transfer, USSD or bank app, on Paystack's secure page. See our <a href="/terms#payments-refunds">refund policy</a>.</p>
+<p class="muted">Card, bank transfer, USSD or bank app, on Paystack's secure page. See our <a href="/refunds">refunds and cancellation policy</a>.</p>
 <script>document.getElementById('f').addEventListener('submit',function(e){e.preventDefault();var b=this.querySelector('button'),m=document.getElementById('m');b.disabled=true;b.textContent='Opening Paystack…';m.textContent='';
-fetch('/api/pay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:${JSON.stringify(token)},for:${JSON.stringify(due.for)},email:document.getElementById('e').value})})
+fetch('/api/pay',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:${JSON.stringify(token)},for:${JSON.stringify(due.for)},email:document.getElementById('e').value,agree:${mustAgree ? "document.getElementById('ag').checked" : "true"}})})
 .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Error');return j})}).then(function(j){location.href=j.url})
 .catch(function(err){m.textContent=err.message;b.disabled=false;b.textContent='Pay ${naira(due.amount)} with Paystack'});});</script>`);
   } catch (err) {

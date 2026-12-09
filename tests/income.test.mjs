@@ -168,7 +168,7 @@ test("template shop: preview only in public, clean file locked until paid, priva
   assert.equal(r.desk.download.token, undefined, "no download link before payment");
   // Pay on Paystack (verified on the server), then the link appears and is emailed.
   const mail0 = h.sent.length;
-  const start = await h.call("POST", "/api/pay", { t: r.doc_token, for: "deposit", email: "tolu@example.com" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t: r.doc_token, for: "deposit", email: "tolu@example.com" });
   assert.equal(start.status, 200, start.text);
   const ref = start.json.url.split("ref=")[1];
   const back = await h.call("GET", `/pay?t=${r.doc_token}&reference=${ref}`);
@@ -231,7 +231,7 @@ test("free tools: CV and QR poster previews are free; the clean files are made o
   let r = await h.row(id);
   assert.equal(r.quote_amount, 2000); assert.equal(r.interest, "CV download");
   assert.equal(r.desk.download.file_key, undefined, "no clean file before payment");
-  const start = await h.call("POST", "/api/pay", { t: r.doc_token, for: "deposit", email: "ada@example.com" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t: r.doc_token, for: "deposit", email: "ada@example.com" });
   const back = await h.call("GET", `/pay?t=${r.doc_token}&reference=${start.json.url.split("ref=")[1]}`);
   assert.match(back.text, /Download now/);
   r = await h.row(id);

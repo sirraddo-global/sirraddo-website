@@ -3,4 +3,4 @@ import handler from "../../api/pay.mjs";
 import { adapt } from "../lib/adapter.mjs";
 
 export default adapt(handler);
-export const config = { path: ["/api/pay", "/pay"] };
+export const config = { path: ["/api/pay", "/pay", "/agree"] };

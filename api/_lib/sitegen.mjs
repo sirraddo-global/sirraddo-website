@@ -2,6 +2,7 @@
 // Used for the preview link (/preview?t=...) and for "Download site" in admin (a .zip ready to upload to any host).
 // No AI here: it only lays out what is already written, so the result is predictable.
 import { kindFor } from "./brief-schema.mjs";
+import { toHtml as policyHtml } from "./policies.mjs";
 import { SITE_URL } from "../../site.config.mjs";
 import { ACCOUNT_CSS, ACCOUNT_JS } from "./storejs.mjs";
 import { salePrice, parseOptions } from "./storeplus.mjs";
@@ -356,6 +357,8 @@ export function buildSiteModel(row) {
     creditTag,
     // White label (e.g. sites sold through an agency): no "Website by SIRRADDO" in the footer.
     noCredit: Boolean(row.hosting?.noCredit),
+    // The store's own refund and returns policy page (Admin → client → Online store → Refund policy page).
+    refundText: row.desk?.store_refund?.on && row.desk.store_refund.text ? String(row.desk.store_refund.text) : "",
     hideStock: Boolean(row.shop?.hideStock),
     // Where the site lives (for Google: canonical links, sitemap, share previews). Empty until it has an address.
     baseUrl: domain ? `https://${domain}` : row.hosting?.pagesUrl || (/^https:\/\//.test(row.website_url || "") ? row.website_url.replace(/\/+$/, "") : ""),
@@ -1228,7 +1231,7 @@ function footer(site, link) {
   const socials = site.socials.map((s) => (/^https?:\/\//.test(s) ? `<a href="${esc(s)}" rel="noopener">${esc(s.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, ""))}</a>` : esc(s))).join(" · ");
   return `<footer><div class="wrap"><strong>${esc(site.name)}</strong>${site.tagline ? `<span>${esc(site.tagline)}</span>` : ""}
 <span>${[site.phone && esc(site.phone), site.email && `<a href="mailto:${esc(site.email)}">${esc(site.email)}</a>`, site.address && esc(site.address.split("\n")[0])].filter(Boolean).join(" · ")}</span>
-${socials ? `<span>${socials}</span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
+${socials ? `<span>${socials}</span>` : ""}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
 ${site.noCredit ? "" : `<span class="credit">Website by <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">SIRRADDO</a> · <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">Get a website like this</a></span>`}</div></footer>
 ${site.whatsapp ? `<a class="wa" href="${waLink(site, waHello(site))}" aria-label="Chat on WhatsApp">WhatsApp</a>` : ""}`;
 }
@@ -1287,8 +1290,8 @@ fetch('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},
 }
 
 // mode: "preview" (served at /preview, with the approval panel) or "export" (plain files for hosting).
-export function renderPage(site, slug, { mode = "export", link, img = (u) => u, row, token, choice, switcher = "", notFound = false, top = null, panel = null, orderPage = false } = {}) {
-  const page = orderPage ? ORDER_PAGE : notFound ? NOT_FOUND_PAGE : site.pages.find((p) => p.slug === slug) || site.pages[0];
+export function renderPage(site, slug, { mode = "export", link, img = (u) => u, row, token, choice, switcher = "", notFound = false, top = null, panel = null, orderPage = false, refundPage = false } = {}) {
+  const page = refundPage ? REFUND_PAGE : orderPage ? ORDER_PAGE : notFound ? NOT_FOUND_PAGE : site.pages.find((p) => p.slug === slug) || site.pages[0];
   const title = page.title || (page.kind === "home" ? site.name : `${page.name} | ${site.name}`);
   const desc = page.meta || site.tagline || "";
   const preview = mode === "preview";
@@ -1303,7 +1306,7 @@ ${site.logo ? `<link rel="icon" href="${img(site.logo.url)}">` : ""}${mode === "
 <style id="guard">${GUARD_CSS}${KIT_CSS}${hasCart(site) ? CART_CSS + ACCOUNT_CSS : ""}</style></head>
 <body class="page-${page.kind} kind-${site.kind}${site.theme?.ind ? " ind-" + site.theme.ind : ""} s-${site.theme?.surface || "tinted"}">${preview ? `<div class="pv-top">${top ?? `Preview of your new website. It is not live yet. <a href="#review">Approve or ask for changes</a>${switcher}`}</div>` : ""}
 ${site.notice ? `<div class="site-notice" role="status">${esc(site.notice)}</div>` : ""}${header(site, page, link, img)}
-<main>${orderPage ? orderBody() : notFound ? notFoundBody(site, link) : pageBody(site, page, mode, link, img)}</main>
+<main>${refundPage ? `<section class="sec"><div class="wrap" style="max-width:760px">${policyHtml(site.refundText)}</div></section>` : orderPage ? orderBody() : notFound ? notFoundBody(site, link) : pageBody(site, page, mode, link, img)}</main>
 ${preview ? panel ?? previewPanel(row, token, choice) : ""}
 ${footer(site, link)}
 ${site.products && site.products.length ? PRODUCT_POP : ""}${hasCart(site) ? cartScript(site, mode) + `<script>${ACCOUNT_JS}</script>` : actionBar(site, link, waLink(site))}${kitScript(site, { exportMode: mode === "export" && !notFound })}${mode === "export" && !notFound ? statsScript(site) : ""}
@@ -1313,6 +1316,7 @@ ${site.products && site.products.length ? PRODUCT_POP : ""}${hasCart(site) ? car
 // ---------- Google and share previews ----------
 const NOT_FOUND_PAGE = { slug: "404", kind: "notfound", name: "Page not found", title: "", meta: "", sections: [] };
 const ORDER_PAGE = { slug: "order", kind: "order", name: "Your order", title: "", meta: "", sections: [] };
+const REFUND_PAGE = { slug: "refund-policy", kind: "policy", name: "Refunds and returns", title: "", meta: "How refunds and returns work at this store.", sections: [] };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 const pagePath = (slug) => (slug === "index" ? "/" : `/${slug}`);
 
@@ -1404,6 +1408,7 @@ export function exportFiles(site) {
   const rootLink = (slug) => (slug === "index" ? "/" : `/${slug}`);
   pages.push({ name: "404.html", html: renderPage(site, "index", { mode: "export", link: rootLink, img: (u) => "/" + img(u), notFound: true }) });
   if (hasCart(site)) pages.push({ name: "order.html", html: renderPage(site, "index", { mode: "export", link: rootLink, img: (u) => "/" + img(u), orderPage: true }) });
+  if (site.refundText) pages.push({ name: "refund-policy.html", html: renderPage(site, "index", { mode: "export", link, img, refundPage: true }) });
   const base = site.baseUrl;
   const today = new Date().toISOString().slice(0, 10);
   // Install as an app: the app's details, its icon and the small helper that keeps pages for a bad network.

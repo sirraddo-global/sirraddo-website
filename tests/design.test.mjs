@@ -49,7 +49,7 @@ test("design order: validated, files listed, full price set, pay link; after pay
   const page = await h.call("GET", res.json.pay);
   assert.match(page.text, /₦5,000/, "full price due"); assert.match(page.text, /Payment for your Flyer design/);
   const t = new URL("http://x" + res.json.pay).searchParams.get("t");
-  const start = await h.call("POST", "/api/pay", { t, email: "kemi@example.com", for: "deposit" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "kemi@example.com", for: "deposit" });
   assert.equal(start.status, 200, start.text);
   const [body, headers] = signed({ event: "charge.success", data: { reference: new URL(start.json.url).searchParams.get("ref") } });
   assert.equal((await h.call("POST", "/api/paystack-webhook", body, headers)).status, 200);

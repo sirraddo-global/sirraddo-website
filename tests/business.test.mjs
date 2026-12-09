@@ -60,7 +60,7 @@ test("Paystack: deposit, webhook (signed, once only), balance, renewal", async (
   const page = await h.call("GET", `/pay?t=${t}`);
   assert.match(page.text, /₦35,000/, "70% deposit due first");
   assert.equal((await h.call("POST", "/api/pay", { t, email: "bad" })).status, 400);
-  const start = await h.call("POST", "/api/pay", { t, email: "tola@example.com", for: "deposit" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "tola@example.com", for: "deposit" });
   const ref = refFrom(start.json.url);
   // Unsigned or forged: only a payment Paystack itself confirms is recorded.
   await h.call("POST", "/api/paystack-webhook", JSON.stringify({ event: "charge.success", data: { reference: `SGL${id}-DEP-forged` } }), { "content-type": "application/json", "x-paystack-signature": "nope" });
@@ -74,14 +74,14 @@ test("Paystack: deposit, webhook (signed, once only), balance, renewal", async (
   assert.equal(r.status, "won");
   assert.ok(r.brief_token, "project form link created after the deposit");
 
-  const bal = await h.call("POST", "/api/pay", { t, email: "tola@example.com" });
+  const bal = await h.call("POST", "/api/pay", { agree: true, t, email: "tola@example.com" });
   const [b2, h2] = signed({ event: "charge.success", data: { reference: refFrom(bal.json.url) } });
   await h.call("POST", "/api/paystack-webhook", b2, h2);
   assert.match((await h.call("GET", `/pay?t=${t}`)).text, /Nothing to pay/);
 
   await h.admin("PATCH", "/api/requests", { id, project_stage: "live", renewal_due: new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10) });
   r = await h.row(id);
-  const ren = await h.call("POST", "/api/pay", { t, email: "tola@example.com", for: "renewal" });
+  const ren = await h.call("POST", "/api/pay", { agree: true, t, email: "tola@example.com", for: "renewal" });
   assert.equal(ren.status, 200, ren.text);
   assert.match((await h.call("GET", `/pay?t=${t}&reference=${refFrom(ren.json.url)}`)).text, /Payment received/);
   const after1 = await h.row(id);
@@ -394,7 +394,7 @@ test("monthly/yearly services: invoice, pay online, next due moves on, reminders
   // Pay online: the project deposit is due too, so ask for the service explicitly
   const pg = await h.call("GET", `/pay?t=${t}&for=service-${sid}`);
   assert.match(pg.text, /₦30,000/);
-  const start = await h.call("POST", "/api/pay", { t, email: "musa@gmail.com", for: "service-" + sid });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "musa@gmail.com", for: "service-" + sid });
   const ref = refFrom(start.json.url);
   const [body, headers] = signed({ event: "charge.success", data: { reference: ref } });
   await h.call("POST", "/api/paystack-webhook", body, headers);
@@ -1394,7 +1394,7 @@ test("Paystack: a payment the webhook missed is found and recorded once (admin c
   const id = (await h.action({ action: "create", name: "Kemi Ade", contact: "08035552222", interest: "Starter website" })).json.id;
   await h.admin("PATCH", "/api/requests", { id, quote_amount: 50000 });
   const t = (await h.action({ action: "doc_link", id })).json.doc_token;
-  const start = await h.call("POST", "/api/pay", { t, email: "kemi@example.com", for: "deposit" });
+  const start = await h.call("POST", "/api/pay", { agree: true, t, email: "kemi@example.com", for: "deposit" });
   const ref = refFrom(start.json.url);
   assert.equal((await h.row(id)).payments.length, 0, "customer closed the page: nothing recorded yet");
   const one = await h.action({ action: "paystack_sync", ref });

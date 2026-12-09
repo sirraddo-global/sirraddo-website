@@ -2177,6 +2177,61 @@
     return card;
   }
 
+  // 🆕 New product requests: clients send them from their Manage link / My Store. Nothing goes live by itself:
+  // set the fee (₦0 = free) → they get a payment link → Add to website (you can correct the words first).
+  function productRequestsCard() {
+    var card = el('details', { class: 'admin-card admin-settings preq-card' }, [el('summary', null, [el('b', { text: '🆕 New product requests' }), el('span', { class: 'admin-meta', text: ' loading…' })])]);
+    var st = state.preqStatus || 'open';
+    var out = el('div');
+    card.appendChild(el('div', { class: 'admin-tabs admin-subtabs' }, [['open', 'Open'], ['done', 'Done'], ['all', 'All']].map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === st), text: t[1], onclick: function () { state.preqStatus = t[0]; st = t[0]; load(); } }); })));
+    card.appendChild(out);
+    var naira = function (n) { return '₦' + Number(n || 0).toLocaleString('en-NG'); };
+    function draw(j) {
+      out.textContent = '';
+      var c = j.counts || {}, waiting = (c['new'] || 0) + (c.paid || 0);
+      card.querySelector('summary .admin-meta').textContent = waiting ? ' ' + (c['new'] || 0) + ' new · ' + (c.paid || 0) + ' paid, ready to add · ' + (c.quoted || 0) + ' waiting for payment' : (c.quoted ? ' ' + c.quoted + ' waiting for payment' : ' none waiting');
+      if (waiting) card.open = true;
+      if (!j.requests.length) { out.appendChild(el('p', { class: 'admin-empty', text: 'Nothing here. Clients send new products from their Manage link or My Store; you set the fee and add them.' })); return; }
+      j.requests.forEach(function (x) {
+        var box = el('div', { class: 'preq is-' + x.status });
+        box.appendChild(el('div', { class: 'admin-meta', text: x.client + ' · ' + x.ref + ' · ' + new Date(x.created_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + (x.by_name ? ' · from ' + x.by_name : '') }));
+        box.appendChild(el('b', { text: x.statusText + (x.fee != null && x.status !== 'new' ? ' · ' + (x.fee ? naira(x.fee) : 'free') : '') }));
+        if (x.photos.length) box.appendChild(el('div', { class: 'preq-ph' }, x.photos.map(function (p) { return el('a', { href: p.large, target: '_blank', rel: 'noopener' }, [el('img', { src: p.thumb, alt: x.name, loading: 'lazy' })]); })));
+        var nm = el('input', { value: x.name, 'aria-label': 'Name' }), pr = el('input', { value: x.price, 'aria-label': 'Price', placeholder: 'Price (optional)' }), de = el('textarea', { rows: 2, 'aria-label': 'Description', placeholder: 'Description' }), ca = el('input', { value: x.category, 'aria-label': 'Category', placeholder: 'Category (stores)' });
+        de.value = x.details || '';
+        var editable = x.status !== 'added' && x.status !== 'declined';
+        [nm, pr, de, ca].forEach(function (f) { f.disabled = !editable; });
+        box.appendChild(field('Name', nm)); box.appendChild(field('Price' + (x.price_note ? ' (' + x.price_note + ')' : ''), pr)); box.appendChild(field('Description', de)); box.appendChild(field('Category', ca));
+        if (x.note) box.appendChild(el('p', { class: 'admin-meta', text: 'Note: ' + x.note }));
+        if (editable) {
+          var fee = el('input', { type: 'number', min: '0', step: '100', inputmode: 'numeric', value: x.fee != null ? String(x.fee) : '', placeholder: 'e.g. 1000 (0 = free)', 'aria-label': 'Fee in naira' });
+          var note = el('input', { placeholder: 'Note for the client (optional)', 'aria-label': 'Note' });
+          var acts = el('div', { class: 'admin-actions' });
+          if (x.status === 'new' || x.status === 'quoted') {
+            box.appendChild(field('Your fee (₦)', fee)); box.appendChild(field('Note', note));
+            acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: x.status === 'quoted' ? 'Update fee & resend link' : 'Send fee & payment link', onclick: function () {
+              if (fee.value === '') { flash('Type the fee first (0 = free)'); return; }
+              api('POST', { action: 'preq_quote', id: x.id, fee: Number(fee.value), note: note.value, status: st }).then(function (j2) { flash(Number(fee.value) ? (j2.emailed ? 'Payment link emailed' : 'Fee set. No email on file: send the link on WhatsApp') : 'Marked free: ready to add'); if (j2.link && !j2.emailed) { try { navigator.clipboard.writeText(j2.link); flash('Payment link copied: paste it on WhatsApp'); } catch (e) {} } draw(j2); }).catch(fail);
+            } }));
+          }
+          acts.appendChild(el('button', { class: 'admin-btn' + (x.status === 'paid' ? ' admin-btn--primary' : ''), type: 'button', text: '＋ Add to website' + (x.status === 'paid' ? '' : ' (not paid yet)'), onclick: function () {
+            if (x.status !== 'paid' && !confirm('This one is not paid yet. Add it to their website anyway?')) return;
+            api('POST', { action: 'preq_add', id: x.id, edits: { name: nm.value, price: pr.value, details: de.value, category: ca.value }, status: st }).then(function (j2) { flash('Added · website ' + j2.live + (j2.emailed ? ' · client emailed' : '')); draw(j2); }).catch(fail);
+          } }));
+          acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Decline', onclick: function () {
+            var why = prompt('Why? (sent to the client; leave empty for no reason)', ''); if (why === null) return;
+            api('POST', { action: 'preq_decline', id: x.id, note: why, status: st }).then(function (j2) { flash('Declined' + (j2.emailed ? ' · client emailed' : '')); draw(j2); }).catch(fail);
+          } }));
+          box.appendChild(acts);
+        }
+        out.appendChild(box);
+      });
+    }
+    function load() { api('POST', { action: 'preq_list', status: st }).then(draw).catch(fail); }
+    load();
+    return card;
+  }
+
   // 🎫 Support tickets from customers' order pages: reply (they get an email), mark solved, reopen.
   function ticketsCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎫 Support tickets' })]);
@@ -3697,6 +3752,7 @@
         : el('button', { class: 'admin-btn', type: 'button', text: 'What to do', onclick: function () { setTab('access'); } })])]));
     view.appendChild(failuresCard());
     view.appendChild(todayCard(rs));
+    if (isOwner() || canDo('customers')) view.appendChild(productRequestsCard());
     if (isOwner() || canDo('build')) view.appendChild(uptimeCard());
     var sc = setupCard();
     if (sc) view.appendChild(sc);

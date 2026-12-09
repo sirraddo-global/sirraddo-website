@@ -3,6 +3,7 @@
 import { dbConfigured, esc } from "./_lib/store.mjs";
 import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk, applyContact, applyMenu, menuSuggestions, setMenuPhoto } from "./_lib/manage.mjs";
 import { LAYOUTS, layoutOf, MAX_PHOTO_BYTES } from "./_lib/menuphotos.mjs";
+import { createProductRequest, addRequestPhoto, ownerRequests, MAX_REQUEST_PHOTOS } from "./_lib/productreq.mjs";
 import { buildSiteModel, manageParts } from "./_lib/sitegen.mjs";
 import { PLATFORMS, parseSocials, phonesOf, icon } from "./_lib/sitecontact.mjs";
 import { PRICE_NOTES } from "./_lib/sitemenu.mjs";
@@ -98,7 +99,7 @@ ${items.length ? `<div class="c"><h2>Products (${items.length})</h2><p class="m"
 <label for="site_notice">Notice at the top of your website (optional)</label><textarea id="site_notice" name="site_notice" rows="2" maxlength="200" placeholder="e.g. Closed for Sallah, back on Monday. Leave empty to remove it.">${esc(b.site_notice || "")}</textarea>
 <label for="surface">Page background</label><select id="surface" name="surface" style="width:100%;font:inherit;font-size:16px;padding:12px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit">${Object.entries(SURFACES).map(([k, t]) => `<option value="${k}"${surfaceOf(b.surface) === k ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>
 <p class="m">Brand tinted: a soft tint of your colours. Midnight dark: dark pages with gold or green touches. Warm cream &amp; gold: ivory and champagne gold. Crisp light: white with bold coloured bands.</p></div>
-${menuCard(r)}${contactCard(r)}${previewCard(token)}
+${menuCard(r)}${newProductCard(r)}${contactCard(r)}${previewCard(token)}
 ${reviewsCard(r.reviews)}
 ${lookCard(r)}
 ${gbpAsk(r) ? gbpCard(r) : ""}
@@ -130,6 +131,33 @@ st.textContent='Uploading\u2026';fetch(location.pathname+location.search+'&photo
 var im=box.querySelector('img');if(!im){im=document.createElement('img');im.alt='';box.insertBefore(im,box.firstChild)}im.src=j.thumb;st.textContent='Photo added \u2713 Tap Save changes to update your website.';var pv=document.querySelector('form');pv&&pv.dispatchEvent(new Event('change'))}).catch(function(){st.textContent='Upload failed. Please try again.'});f.value=''})})</script>
 <style>.mi{padding:12px 0;border-bottom:1px solid #EEF1F5}.mi:last-of-type{border:0}.mi .n{font-weight:700;overflow-wrap:anywhere}.mi.is-sold .n{text-decoration:line-through;opacity:.6}.mi-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin:6px 0}.mi select{width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff;color:inherit;min-width:0}.mi .ck{margin:4px 0;font-size:.92rem}.lay{display:grid;gap:6px}.lay label{display:flex;gap:10px;align-items:center;margin:0;border:2px solid #E1E6EF;border-radius:10px;padding:10px 12px;font-weight:600;min-height:44px}.lay label:has(input:checked){border-color:#13254F;background:#EEF2FA}.lay input{width:20px;height:20px}
 .mp{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 10px;align-items:center;margin:6px 0}.mp img{width:64px;height:64px;object-fit:cover;border-radius:10px;grid-row:span 3}.mp .up{display:inline-flex;align-items:center;gap:6px;border:1.5px dashed #94A3B8;border-radius:10px;padding:9px 12px;font-weight:700;cursor:pointer;margin:0;min-height:44px;width:max-content}.mp .up input{position:absolute;width:1px;height:1px;opacity:0}.mp-st{font-size:.85rem;color:#4A5568;margin:0}.mp .ck{margin:0}.mp .sg{grid-column:1/-1;display:flex;gap:10px;align-items:center;background:#FFF8E6;border-radius:10px;padding:8px}.mp .sg img{grid-row:auto;width:48px;height:48px}@media(max-width:420px){.mi-g{grid-template-columns:1fr}}</style></div>`;
+}
+// ＋ Add a new product: sent to SIRRADDO (not live by itself). We confirm the cost, they pay, we add it.
+function newProductCard(r) {
+  const store = (r.brief?.products || []).some((p) => p?.name);
+  const list = r.productReqs || [];
+  const notes = Object.entries(PRICE_NOTES).map(([k, t]) => `<option value="${k}">${k ? esc(t) : "No note"}</option>`).join("");
+  return `<div class="c np" id="new-product"><h2>＋ Add a new ${store ? "product" : "item"}</h2>
+<p class="m">Send us the new ${store ? "product" : "menu item"} with its photos. <b>It goes on your website after we confirm the cost with you</b> (you'll get a payment link), usually within 1 working day.</p>
+<label for="np_name">Name</label><input type="text" id="np_name" maxlength="80" placeholder="e.g. Chocolate cake (8 inch)">
+<label for="np_price">Price (optional)</label><input type="text" id="np_price" maxlength="40" placeholder="e.g. 15000">
+${store ? `<label for="np_cat">Category (optional)</label><input type="text" id="np_cat" maxlength="40" placeholder="e.g. Cakes">` : `<label for="np_note">Price note</label><select id="np_note" style="width:100%;font:inherit;font-size:16px;padding:11px;border:1px solid #C9D1DE;border-radius:10px;background:#fff">${notes}</select>`}
+<label for="np_details">Short description (optional)</label><textarea id="np_details" rows="2" maxlength="300" placeholder="What's in it, sizes, how long it takes"></textarea>
+<label for="np_photos">Photos (up to ${MAX_REQUEST_PHOTOS})</label><input type="file" id="np_photos" accept="image/jpeg,image/png,image/webp" multiple>
+<p class="m" style="font-size:.85rem">Only send photos you took or have permission to use. If people are in a photo, make sure they're happy to be on your website.</p>
+<button type="button" id="np_send" style="margin-top:12px;width:100%;background:#13254F;color:#fff;border:0;border-radius:12px;padding:15px;font:inherit;font-weight:800;font-size:16px;min-height:48px">Send to SIRRADDO</button><p id="np_st" class="m" aria-live="polite"></p>
+${list.length ? `<h3 style="margin:16px 0 6px;font-size:1rem">My requests</h3><ul class="npl">${list.map((x) => `<li>${x.photos[0] ? `<img src="${esc(x.photos[0].thumb)}" alt="">` : `<span class="npi" aria-hidden="true">${esc(x.name.charAt(0).toUpperCase())}</span>`}<span><b>${esc(x.name)}</b><br><small>${esc(x.statusText)}${x.status === "quoted" && x.fee ? ` · ₦${Number(x.fee).toLocaleString("en-NG")}` : ""}${x.note && x.status === "declined" ? ` · ${esc(x.note)}` : ""}</small>${x.payUrl ? `<br><a class="npp" href="${esc(x.payUrl)}">Pay ₦${Number(x.fee).toLocaleString("en-NG")}</a>` : ""}</span></li>`).join("")}</ul>` : ""}
+<style>.npl{list-style:none;margin:0;padding:0}.npl li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #EEF1F5}.npl img,.npi{width:48px;height:48px;border-radius:10px;object-fit:cover}.npi{display:flex;align-items:center;justify-content:center;background:#EEF2FA;font-weight:800}.npl b{overflow-wrap:anywhere}.npp{display:inline-block;margin-top:6px;padding:10px 16px;font-size:.95rem;text-decoration:none;background:#D9A21B;color:#13254F;font-weight:800;border-radius:10px;min-height:44px;box-sizing:border-box}</style>
+<script>(function(){var b=document.getElementById('np_send'),st=document.getElementById('np_st'),fi=document.getElementById('np_photos');
+function v(id){var e=document.getElementById(id);return e?e.value:''}
+b.addEventListener('click',function(){var files=[].slice.call(fi.files||[]);if(v('np_name').trim().length<2){st.textContent='Please type the name.';return}
+if(files.length>${MAX_REQUEST_PHOTOS}){st.textContent='Up to ${MAX_REQUEST_PHOTOS} photos, please.';return}
+for(var i=0;i<files.length;i++){if(!/^image\\/(jpeg|png|webp)$/.test(files[i].type)){st.textContent='Photos must be JPG, PNG or WebP.';return}if(files[i].size>${MAX_PHOTO_BYTES}){st.textContent='One photo is too big (max 8 MB).';return}}
+b.disabled=true;st.textContent='Sending\\u2026';var base=location.pathname+location.search;
+fetch(base+'&newproduct=1',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({name:v('np_name'),price:v('np_price'),price_note:v('np_note'),category:v('np_cat'),details:v('np_details')}).toString()}).then(function(r){return r.json()}).then(function(j){if(j.error)throw new Error(j.error);
+var n=0;function next(){if(n>=files.length){st.textContent='Sent \\u2713 We\\u2019ll confirm the cost with you soon.';setTimeout(function(){location.hash='new-product';location.reload()},1500);return}st.textContent='Uploading photo '+(n+1)+' of '+files.length+'\\u2026';
+fetch(base+'&preq='+j.id,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:files[n]}).then(function(r){return r.json()}).then(function(k){if(k.error)st.textContent=k.error+' (the product was sent; you can send the photo again on WhatsApp)';n++;next()}).catch(function(){n++;next()})}next()})
+.catch(function(e){st.textContent=e.message||'Sending failed. Please try again.';b.disabled=false})})})();</script></div>`;
 }
 // A menu item's photo: current photo, add/change (checked and resized on the server), remove, and a suggested photo to confirm.
 function photoBox(s, sug) {
@@ -232,6 +260,22 @@ async function uploadPhoto(req, res, r, i) {
     return send(e.status || 500, { error: e.status ? e.message : "That photo couldn't be processed. Please try another one." });
   }
 }
+async function readRaw(req) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > MAX_PHOTO_BYTES) throw Object.assign(new Error("That photo is too big (max 8 MB)."), { status: 413 }); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+const sendJson = (res, code, j) => { res.statusCode = code; res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "no-store"); res.end(JSON.stringify(j)); };
+async function newProduct(req, res, r) {
+  const body = typeof req.body === "object" && req.body ? req.body : Object.fromEntries(new URLSearchParams(String(req.body || "")));
+  try { const pr = await createProductRequest(r, body, "Manage link"); return sendJson(res, 200, { id: pr.id }); }
+  catch (e) { return sendJson(res, e.status || 500, { error: e.status ? e.message : "Sending failed. Please try again." }); }
+}
+async function requestPhoto(req, res, r, id) {
+  if (!/^\d{1,9}$/.test(String(id))) return sendJson(res, 400, { error: "That request wasn't found." });
+  try { await addRequestPhoto(r, id, await readRaw(req)); return sendJson(res, 200, { ok: true }); }
+  catch (e) { if (!e.status) console.error("request photo failed", r.id, e); return sendJson(res, e.status || 500, { error: e.status ? e.message : "That photo couldn't be processed." }); }
+}
 const previews = new Map();
 function previewPage(res, r, extra, ip) {
   const now = Date.now(), list = (previews.get(ip) || []).filter((t) => now - t < 3600e3);
@@ -252,12 +296,16 @@ export default async function handler(req, res) {
   const r = await findManageRequest(token).catch(() => null);
   if (r) r.reviews = await listReviews(r.id).catch(() => []);
   if (r) r.menuSuggest = await menuSuggestions(r).catch(() => ({}));
+  if (r) r.productReqs = await ownerRequests(r).catch(() => []);
   if (r && r.status === "won") {
     const info = await import("./_lib/marketing.mjs").then((m) => m.referralInfo(r.id)).catch(() => null);
     if (info) r.invite = { link: info.link, reward: info.reward, paid: info.paid, left: info.paid - info.used };
   }
   if (!r) return shell(res, 404, "Link not working", `<div class="c"><h1>This link doesn't work</h1><p>It may have been replaced by a newer one. Message us on WhatsApp for your current link.</p></div>`);
-  const photoI = new URL(req.url, "http://x").searchParams.get("photo");
+  const sp = new URL(req.url, "http://x").searchParams;
+  if (req.method === "POST" && sp.get("newproduct") === "1") return newProduct(req, res, r);
+  if (req.method === "POST" && sp.get("preq")) return requestPhoto(req, res, r, sp.get("preq"));
+  const photoI = sp.get("photo");
   if (req.method === "POST" && photoI !== null) return uploadPhoto(req, res, r, photoI);
   if (req.method === "POST") {
     const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
@@ -279,6 +327,7 @@ export default async function handler(req, res) {
       const { changes, row } = await applyManage(r, { ...extra, products, hours: body.hours, phone: body.phone, whatsapp: body.whatsapp, site_notice: body.site_notice, tagline: body.tagline, surface: body.surface, fuel, reviews, lookMode: body.look_mode, updateLook: body.update_look === "1", gbpVerified: body.gbp_verified === "1" });
       row.reviews = await listReviews(row.id).catch(() => []);
       row.menuSuggest = await menuSuggestions(row).catch(() => ({}));
+      row.productReqs = await ownerRequests(row).catch(() => []);
       if (!changes.length) return shell(res, 200, manageTitle(row), form(row, token, `<p class="ok">Nothing changed.</p>`));
       const live = await afterManage(row, changes);
       const msg = live === "updated" ? `Saved ✓ Your website is updated (refresh it to see). ${changes.length} change${changes.length === 1 ? "" : "s"}.`

@@ -238,6 +238,7 @@
   // ---------- Products ----------
   function renderProducts(v) {
     v.appendChild(el('p', { class: 'admin-hint', text: 'Change prices and stock, or mark items sold out. Tick “Show at the top” for the products to slide across the top of your home page (if none are ticked, your newest products show there). Online, transfer and pay-on-delivery orders take the stock down by themselves; WhatsApp and shop sales don’t, so adjust the number here. New products or photos: ask SIRRADDO (Request a change).' }));
+    if (isOwner() || can('prices')) v.appendChild(newProductCard());
     var box = el('div'); v.appendChild(box);
     api('products').then(function (j) {
       var rows = {};
@@ -288,6 +289,56 @@
         saveShop({ products: products }, e.currentTarget);
       }, 'admin-btn--primary')]));
     }).catch(fail);
+  }
+  // ＋ Add a new product: sent to SIRRADDO. They confirm the cost (payment link), then add it to the website.
+  // Photos are made smaller on the phone first (quicker on mobile data); the server checks and cleans them again.
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return no(new Error('Photos must be JPG, PNG or WebP.'));
+      if (file.size > 8 * 1024 * 1024) return no(new Error('One photo is too big (max 8 MB).'));
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { var k = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.86)); };
+      im.onerror = function () { URL.revokeObjectURL(url); no(new Error('That photo couldn’t be read.')); };
+      im.src = url;
+    });
+  }
+  function newProductCard() {
+    var name = el('input', { maxlength: '80', placeholder: 'e.g. Ankara gown (red)' }), price = el('input', { maxlength: '40', inputmode: 'decimal', placeholder: 'e.g. 15000' }), cat = el('input', { maxlength: '40', placeholder: 'e.g. Gowns' });
+    var det = el('textarea', { rows: '2', maxlength: '300', placeholder: 'Sizes, colours, what it’s made of' }), ph = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true });
+    var st = el('p', { class: 'admin-meta', 'aria-live': 'polite' }), list = el('div');
+    var card = el('details', { class: 'admin-card admin-settings' }, [el('summary', { class: 'np-sum' }, [el('b', { text: '＋ Add a new product' })]),
+      el('p', { class: 'admin-hint', text: 'Send us the new product with its photos. It goes on your website after we confirm the cost with you (you’ll get a payment link), usually within 1 working day.' }),
+      field('Name', name), el('div', { class: 'admin-grid' }, [field('Price (optional)', price), field('Category (optional)', cat)]), field('Short description (optional)', det),
+      field('Photos (up to 4)', ph, 'Only send photos you took or have permission to use. If people are in a photo, make sure they’re happy to be on your website.'),
+      el('div', { class: 'admin-actions' }, [btn('Send to SIRRADDO', function (e) {
+        var b = e.currentTarget, files = [].slice.call(ph.files || []);
+        if (name.value.trim().length < 2) { st.textContent = 'Please type the name.'; return; }
+        if (files.length > 4) { st.textContent = 'Up to 4 photos, please.'; return; }
+        b.disabled = true; st.textContent = 'Sending…';
+        api('preq_new', { name: name.value, price: price.value, category: cat.value, details: det.value }).then(function (j) {
+          var n = 0;
+          function next() {
+            if (n >= files.length) { st.textContent = 'Sent ✓ We’ll confirm the cost with you soon.'; b.disabled = false; name.value = price.value = cat.value = det.value = ''; ph.value = ''; mine(); return; }
+            st.textContent = 'Uploading photo ' + (n + 1) + ' of ' + files.length + '…';
+            shrink(files[n]).then(function (data) { return api('preq_photo', { id: j.id, data: data }); }).catch(function (err) { st.textContent = (err.message || 'A photo failed') + ' (the product was sent).'; }).then(function () { n++; next(); });
+          }
+          next();
+        }).catch(function (err) { b.disabled = false; st.textContent = ''; fail(err); });
+      }, 'admin-btn--primary')]), st, list]);
+    function mine() {
+      api('preq_mine').then(function (j) {
+        list.textContent = '';
+        if (!j.requests.length) return;
+        list.appendChild(el('h3', { text: 'My requests' }));
+        j.requests.forEach(function (x) {
+          list.appendChild(el('div', { class: 'admin-meta np-row' }, [x.photos[0] ? el('img', { src: x.photos[0].thumb, alt: '', width: '48', height: '48' }) : null, el('span', null, [el('b', { text: x.name }), ' · ' + x.statusText + (x.status === 'quoted' && x.fee ? ' · ₦' + Number(x.fee).toLocaleString('en-NG') : '') + (x.status === 'declined' && x.note ? ' · ' + x.note : ''),
+            x.payUrl ? el('a', { class: 'admin-btn admin-btn--primary', href: x.payUrl, text: 'Pay ₦' + Number(x.fee).toLocaleString('en-NG') }) : null])]));
+        });
+        if (j.requests.some(function (x) { return x.status !== 'added' && x.status !== 'declined'; })) card.open = true;
+      }).catch(function () {});
+    }
+    mine();
+    return card;
   }
   function saveShop(body, b) {
     b.disabled = true;

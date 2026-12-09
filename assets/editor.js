@@ -250,6 +250,26 @@
       body.appendChild(el('label', { class: 'st-field' }, ['Words on the design', words]));
       body.appendChild(el('label', { class: 'st-field' }, ['Colours', colours]));
       body.appendChild(el('label', { class: 'st-field' }, ['Style', style]));
+      // Their reference design (optional): studied for its style only; stored with this order and deleted later.
+      var refId = null, refBox = el('div', { class: 'asst-files' });
+      var refPick = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true, onchange: function () {
+        var f = refPick.files[0]; refPick.value = ''; if (!f) return;
+        if (!od.id) { refBox.textContent = 'Open the editor from an order to use the customer\'s reference.'; return; }
+        refBox.textContent = '✨ Studying their reference (style only)…';
+        prepImage(f, 1600).then(function (pi) { return api({ action: 'engine_ref_add', id: od.id, image: 'data:' + pi.type + ';base64,' + pi.data }); }).then(function (j) {
+          refBox.textContent = '';
+          if (j.error || !j.ref.notes) { refBox.appendChild(el('p', { class: 'admin-error', text: j.error || 'The style could not be read. Try again.' })); return; }
+          refId = j.ref.id;
+          var n = j.ref.notes;
+          refBox.appendChild(el('p', { class: 'admin-hint', text: '🖼 Their reference: ' + (n.mood || []).join(', ') + ' · ' + n.fonts.headline + ' + ' + n.fonts.body + ' · ' + (n.palette || []).map(function (p) { return p.hex; }).join(' ') + '. New designs use this style (our own layouts; their words, logo and photos). Nothing is copied.' }));
+          refBox.appendChild(el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Don\'t use it', onclick: function () { refId = null; refBox.textContent = ''; } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Save these style notes to my library (not the picture)', onclick: function (e) { var b = e.currentTarget; api({ action: 'engine_ref_save_notes', id: od.id, ref_id: refId }).then(function () { b.textContent = 'Saved ✓'; b.disabled = true; }).catch(function (er) { b.textContent = er.message; }); } })
+          ]));
+        }).catch(function (e) { refBox.textContent = '⚠ ' + e.message; });
+      } });
+      body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🖼 Their reference design (optional)', onclick: function () { refPick.click(); } }), refPick]));
+      body.appendChild(refBox);
       body.appendChild(el('div', { class: 'admin-actions' }, [count, go]));
       body.appendChild(note); body.appendChild(out); body.appendChild(more);
       api({ action: 'engine_cats', size: sizeKey }).then(function (j) { (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); }); }).catch(function () {});
@@ -258,7 +278,7 @@
       function run(opts, append) {
         go.disabled = true; note.textContent = '🧩 Making the designs…';
         if (!append) { out.textContent = ''; shown = []; }
-        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++ }, opts || {})).then(function (j) {
+        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId }, opts || {})).then(function (j) {
           last = j;
           note.textContent = 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
@@ -270,6 +290,12 @@
             out.appendChild(tile);
             prepareDraft(d.data, j.width, j.height).then(function (ready) {
               var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
+              // The similarity check: too close to one of your saved references → not shown, and a new one is made.
+              api({ action: 'engine_similar', id: od.id, images: [ready.thumb] }).then(function (sj) {
+                var r = (sj.results || [])[0] || {};
+                if (r.tooClose) { tile.classList.add('is-rejected'); tile.textContent = ''; tile.appendChild(el('small', { text: '❌ Too close to ' + r.title + ' (' + Math.round(r.score * 100) + '%): not shown. Making another…' })); shown.push(d.structure); run({ count: 1 }, true); }
+              }).catch(function () {});
+              if (d.reference) tile.querySelector('small').textContent += ' · style of their reference';
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                   api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
@@ -1025,7 +1051,8 @@
     }
     function runCheck() {
       var od = o.order || {};
-      return api({ action: 'editor_check', parts: checkParts(), background: typeof canvas.backgroundColor === 'string' ? canvas.backgroundColor : '#FFFFFF', width: S.W, height: S.H, size: S.size, brief: od.words || od.colours ? { words: od.words || '', colours: od.colours || '' } : null });
+      var thumb = null; try { thumb = render(Math.min(1, 320 / S.W) * S.W / canvas.width, 'jpeg', 0.8); } catch (e) {}
+      return api({ action: 'editor_check', thumb: thumb, request_id: S.requestId, parts: checkParts(), background: typeof canvas.backgroundColor === 'string' ? canvas.backgroundColor : '#FFFFFF', width: S.W, height: S.H, size: S.size, brief: od.words || od.colours ? { words: od.words || '', colours: od.colours || '' } : null });
     }
     function pickObj(i) { var x = canvas.getObjects()[i]; if (!x) return; canvas.setActiveObject(x); canvas.requestRenderAll(); props(); }
     function toChat(text) { S.chatPrefill = text; closeSheet(); chatPanel(); S.chatPrefill = ''; }

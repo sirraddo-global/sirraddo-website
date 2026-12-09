@@ -386,6 +386,27 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // 🖼 Inspiration library (owner only): private references, style notes, looks made from notes, the rights record.
+    if (req.method === "POST" && /^insp_(list|add|update|delete|analyse|make_look|image|settings_save|stale|rights)$/.test(String(b0.action || ""))) {
+      if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      const I = await import("./_lib/engine/inspiration.mjs");
+      try {
+        const a = b0.action;
+        if (a === "insp_image") return res.status(200).json({ image: await I.inspirationImage(b0.id, Boolean(b0.large)) });
+        if (a === "insp_rights") return res.status(200).json({ rights: (await import("./_lib/engine/rights.mjs")).rightsRecord() });
+        if (a === "insp_stale") return res.status(200).json({ items: await I.staleInbox() });
+        let extra = {};
+        if (a === "insp_add") extra.item = await I.addInspiration({ ...b0, image: b0.image || null, source: String(b0.source || "upload"), by: me.name || "Owner" });
+        if (a === "insp_update") extra.item = await I.updateInspiration(b0.id, b0);
+        if (a === "insp_delete") await I.deleteInspiration(b0.id);
+        if (a === "insp_analyse") extra = await I.analyseInspiration(b0.id, FUNCTION_BUDGET_MS() - 3000);
+        if (a === "insp_make_look") extra = await I.makeLook(b0.id, { confirmLicence: Boolean(b0.confirm) });
+        if (a === "insp_settings_save") await I.saveInspSettings(b0.settings || {});
+        if (a !== "insp_list") await (await import("./_lib/security.mjs")).activity(me, "settings", "Inspiration library: " + a.slice(5).replace("_", " "), { ip }).catch(() => {});
+        return res.status(200).json({ ...extra, items: await I.listInspirations({ status: String(b0.status || "") }), settings: await I.inspSettings(), usage: await I.aiUsage(), categories: I.CATEGORIES, licences: I.LICENCES });
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // 🧩 Design engine settings (owner): looks (Draft / Approved / Retired), pool sizes and the variety report.
     if (req.method === "POST" && /^engine_(looks|look_save|look_status|settings_save|report)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
@@ -847,7 +868,39 @@ export default async function handler(req, res) {
         const brand = b ? EN.brandPalette(b.colours) : null;
         const out = CK.checkDesign({ parts: CK.cleanParts(body.parts), background: String(body.background || "#FFFFFF").slice(0, 40), W, H, mm: z.w === W && z.h === H ? z.mm : null, size: String(body.size || ""),
           brief: b && b.words ? b : null, category: String(body.category || ""), brandColours: brand ? [brand.dark, brand.accent] : null, maxColours: (await LK.engineSettings()).maxColours });
+        // Originality: the design compared with every saved reference (a safety net, not legal protection).
+        if (body.thumb) {
+          const I = await import("./_lib/engine/inspiration.mjs");
+          const sim = (await I.checkSimilar([String(body.thumb)], { requestId: Number(body.request_id) || null })).results[0] || {};
+          const item = { key: "original", label: "Original (not too close to a saved reference)", severity: "must", status: sim.tooClose ? "fail" : "pass",
+            problems: sim.tooClose ? [{ i: null, name: "", detail: `It looks ${Math.round(sim.score * 100)}% like ${sim.title}.`, fix: "Change the layout so it no longer looks like the reference: move the photo to the other side, change the background colour and use a different headline style. Don't change the words." }] : [] };
+          out.items.push(item); if (sim.tooClose) { out.mustFails++; out.passed = false; out.fixAll = [out.fixAll, item.problems[0].fix].filter(Boolean).join(" Then: "); }
+        }
         return res.status(200).json(out);
+      }
+      // Similarity check (new designs against the saved references) and the customer's own reference design.
+      if (body.action === "engine_similar") {
+        const I = await import("./_lib/engine/inspiration.mjs");
+        return res.status(200).json(await I.checkSimilar(Array.isArray(body.images) ? body.images : [], { requestId: Number(body.id) || null }));
+      }
+      if (body.action === "engine_ref_add" || body.action === "engine_ref_save_notes") {
+        const I = await import("./_lib/engine/inspiration.mjs");
+        const rid = Number(body.id) || null;
+        try {
+          if (body.action === "engine_ref_save_notes") {
+            // Only the style notes go to your library (never the customer's picture).
+            const src = (await I.listInspirations({ requestId: rid })).find((x) => x.id === Number(body.ref_id));
+            if (!src || !src.notes) throw new Bad("Those notes weren't found.");
+            if (me.role !== "owner") throw new Bad("Only the owner adds to the library.");
+            const item = await I.addInspiration({ link: "https://www.sirraddo.com.ng/", title: String(body.title || "Notes from a customer's reference").slice(0, 120), category: String(body.category || "Other"), my_notes: "Style notes only (the customer's picture was not saved).", source: "customer-notes", by: me.name || "" });
+            await I.updateInspiration(item.id, { notes: src.notes });
+            return res.status(200).json({ ok: true });
+          }
+          if (!rid) throw new Bad("Open this from an order to add the customer's reference.");
+          const item = await I.addInspiration({ image: String(body.image || ""), title: "Customer reference", category: "Other", source: "customer", requestId: rid, by: me.name || "" });
+          const out = await I.analyseInspiration(item.id, FUNCTION_BUDGET_MS() - 5000).catch((e) => ({ error: e.message }));
+          return res.status(200).json({ ref: out.item || item, error: out.error || null, usage: await I.aiUsage() });
+        } catch (e) { throw new Bad(e.message); }
       }
       if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
         const EN = await import("./_lib/engine/index.mjs");
@@ -864,7 +917,10 @@ export default async function handler(req, res) {
         const brief = { words: String(b.words || "").slice(0, 4000), business: String(b.business || r?.business || "").slice(0, 120), tagline: String(b.tagline || "").slice(0, 120), what: String(b.what || r?.interest || "").slice(0, 200),
           occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200) };
         try {
-          const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [],
+          let styleNotes = null;
+          if (body.ref_id && r) { const I = await import("./_lib/engine/inspiration.mjs"); styleNotes = (await I.listInspirations({ requestId: r.id })).find((x) => x.id === Number(body.ref_id))?.notes || null; }
+          if (body.look_test) { const LK = await import("./_lib/engine/looks.mjs"); if (me.role !== "owner") throw new Bad("Only the owner tests looks."); if (!(await LK.getLooks()).some((L) => L.key === body.look_test)) throw new Bad("Unknown look"); }
+          const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [], styleNotes, testLook: body.look_test ? String(body.look_test) : null,
             brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0,
             photos: files.filter((f) => f !== logo).map((f) => f.url), logo: logo ? logo.url : null });
           return res.status(200).json(pool);

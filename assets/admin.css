@@ -746,3 +746,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-check-prob { border-left: 3px solid #E1E6EF; padding: 4px 0 6px 10px; margin: 4px 0 8px; }
 .ed-check-prob p { margin: 0 0 4px; overflow-wrap: anywhere; } .ed-check-fix { background: #F5F7FB; border-radius: 8px; padding: 8px; font-size: .92rem; }
 .ed-short-pre { white-space: pre-wrap; background: #F5F7FB; padding: 8px; border-radius: 8px; font: inherit; font-size: .9rem; }
+/* 🖼 Inspiration library */
+.insp-add > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 700; }
+.insp-drop { border: 2px dashed #C9D1DE; border-radius: 12px; padding: 14px; text-align: center; color: #4A5568; margin: 8px 0; }
+.insp-drop.is-over { border-color: #13254F; background: #EEF2FA; }
+.insp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.insp-tile { display: grid; gap: 4px; text-align: left; border: 1px solid #E1E6EF; border-radius: 12px; padding: 6px; background: #fff; cursor: pointer; font: inherit; min-width: 0; }
+.insp-tile img, .insp-noimg { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 8px; background: #F1F4F9; display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+.insp-tile b { overflow-wrap: anywhere; font-size: .9rem; } .insp-tile.is-open { border-color: #13254F; box-shadow: 0 0 0 2px #13254F33; }
+.insp-detail { grid-column: 1 / -1; border: 1px solid #E1E6EF; border-radius: 12px; padding: 12px; display: grid; gap: 8px; min-width: 0; background: #FBFCFE; }
+.insp-notes { display: grid; gap: 6px; } .insp-test { border-top: 1px solid #E1E6EF; padding-top: 8px; }

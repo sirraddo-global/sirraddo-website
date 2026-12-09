@@ -1059,7 +1059,144 @@
     window.SirEditor.open(Object.assign({ api: function (body) { return api('POST', body); }, order: order, orders: editorOrders(),
       onClose: function () { if (state.tab === 'designs') render(); } }, extra || {}));
   }
+  // ---------- 🖼 Inspiration library (owner only, private) ----------
+  // Designs you admire, kept privately as references. The AI writes style notes (never a copy); a Look is made from the
+  // notes, tested on a sample brief and approved by you. Pictures never reach customers, designs or exports.
+  function shrinkForUpload(file, max) {
+    return new Promise(function (ok, no) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return no(new Error(file.name + ': only JPG, PNG or WebP pictures'));
+      if (file.size > 20 * 1024 * 1024) return no(new Error(file.name + ' is too big'));
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () { var k = Math.min(1, (max || 2000) / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.9)); };
+      im.onerror = function () { URL.revokeObjectURL(url); no(new Error(file.name + ' couldn’t be read')); };
+      im.src = url;
+    });
+  }
+  function inspirationCard() {
+    var card = el('div', { class: 'admin-card admin-settings insp' }, [el('h2', { text: '🖼 Inspiration library (private)' }),
+      el('p', { class: 'admin-hint', text: 'Designs you admire, for your own reference only. Pictures are stored privately: never shown to customers, never used inside a design or an export. Nothing is fetched from the internet: a link is kept only as your note. The AI writes style notes (layout, colours, fonts, mood); a new look is made from those notes, never from the picture.' })]);
+    var st = { tab: state.inspTab || 'library', data: null, open: null };
+    var status = el('p', { class: 'admin-meta', role: 'status', 'aria-live': 'polite' });
+    var out = el('div');
+    function call(body) { return api('POST', Object.assign({ status: st.tab }, body)).then(function (j) { st.data = j; draw(); return j; }); }
+    // Add
+    var files = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', multiple: true, hidden: true });
+    var link = el('input', { type: 'url', placeholder: 'https://… (kept only as your note; never opened by us)', 'aria-label': 'Link' });
+    var title = el('input', { maxlength: '120', placeholder: 'Title, e.g. Gold Christmas cake promo' }), cat = el('select', { 'aria-label': 'Category' }), tags = el('input', { maxlength: '200', placeholder: 'Tags, e.g. luxury, bakery, gold' });
+    var notes = el('textarea', { rows: 2, maxlength: '2000', placeholder: 'Your notes: what you like about it' });
+    var lic = el('select', { 'aria-label': 'Licence' }), terms = el('textarea', { rows: 2, maxlength: '1000', placeholder: 'Licence terms (for purchased or free templates)' });
+    function addMany(dataUrls) {
+      var n = 0; status.textContent = 'Saving…';
+      (function next(i) {
+        if (i >= dataUrls.length) { status.textContent = n + ' added' + (title.value && cat.value ? '' : ' to the Inbox (add details there)') + '.'; title.value = ''; tags.value = ''; notes.value = ''; link.value = ''; return call({ action: 'insp_list' }); }
+        api('POST', { action: 'insp_add', image: dataUrls[i], link: link.value, title: title.value, category: cat.value, tags: tags.value, my_notes: notes.value, licence: lic.value, licence_terms: terms.value, source: 'upload' })
+          .then(function () { n++; }).catch(function (e) { status.textContent = e.message; }).then(function () { next(i + 1); });
+      })(0);
+    }
+    function fromFiles(list) { Promise.all([].slice.call(list).slice(0, 20).map(function (f) { return shrinkForUpload(f, 2000).catch(function (e) { status.textContent = e.message; return null; }); })).then(function (urls) { urls = urls.filter(Boolean); if (urls.length) addMany(urls); }); }
+    files.onchange = function () { fromFiles(files.files); files.value = ''; };
+    var drop = el('div', { class: 'insp-drop', text: 'Drop pictures here (computer)' });
+    drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('is-over'); });
+    drop.addEventListener('dragleave', function () { drop.classList.remove('is-over'); });
+    drop.addEventListener('drop', function (e) { e.preventDefault(); drop.classList.remove('is-over'); fromFiles(e.dataTransfer.files); });
+    var paste = function () {
+      if (!navigator.clipboard || !navigator.clipboard.read) { status.textContent = 'Your browser can’t paste pictures here: use "Add from photos".'; return; }
+      navigator.clipboard.read().then(function (items) {
+        var blobs = []; return Promise.all(items.map(function (it) { var t = it.types.filter(function (x) { return /^image\//.test(x); })[0]; return t ? it.getType(t).then(function (b) { blobs.push(new File([b], 'pasted.' + t.split('/')[1], { type: t })); }) : null; })).then(function () { if (blobs.length) fromFiles(blobs); else status.textContent = 'No picture on the clipboard.'; });
+      }).catch(function () { status.textContent = 'Paste was blocked: allow clipboard access, or use "Add from photos".'; });
+    };
+    card.appendChild(el('details', { class: 'insp-add' }, [el('summary', { text: '＋ Add a reference' }),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📷 Add from photos', onclick: function () { files.click(); } }), el('button', { class: 'admin-btn', type: 'button', text: '📋 Paste image', onclick: paste }), files]),
+      drop, field('Title', title), field('Category', cat), field('Tags', tags), field('Your notes', notes), field('Link (optional)', link), field('Licence', lic, 'Default: style reference only. Purchased or downloaded templates are never imported or shared: only style notes.'), field('Licence terms', terms),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save the link only', onclick: function () { if (!link.value) { status.textContent = 'Type a link first.'; return; } api('POST', { action: 'insp_add', link: link.value, title: title.value, category: cat.value, tags: tags.value, my_notes: notes.value, licence: lic.value, licence_terms: terms.value }).then(function () { status.textContent = 'Saved as a note. Upload a screenshot so the AI can study it.'; link.value = ''; call({ action: 'insp_list' }); }).catch(fail); } })])]));
+    card.appendChild(status);
+    card.appendChild(el('div', { class: 'admin-tabs admin-subtabs' }, [['library', 'Library'], ['inbox', 'Inbox']].map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(st.tab === t[0]), text: t[1], onclick: function () { state.inspTab = t[0]; st.tab = t[0]; render(); } }); })));
+    card.appendChild(out);
+    var thumbs = {};
+    function thumb(id, img) { if (thumbs[id]) { img.src = thumbs[id]; return; } api('POST', { action: 'insp_image', id: id }).then(function (j) { if (j.image) { thumbs[id] = j.image; img.src = j.image; } }).catch(function () {}); }
+    function draw() {
+      var j = st.data; out.textContent = '';
+      if (!cat.options.length) { cat.appendChild(el('option', { value: '', text: 'Category…' })); j.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); }); Object.keys(j.licences).forEach(function (k) { lic.appendChild(el('option', { value: k, text: j.licences[k] })); }); }
+      out.appendChild(el('p', { class: 'admin-meta', text: 'Style analysis today: ' + j.usage.used + ' of ' + j.usage.limit + ' · similarity threshold ' + Math.round(j.settings.threshold * 100) + '%' }));
+      if (!j.items.length) { out.appendChild(el('p', { class: 'admin-empty', text: st.tab === 'inbox' ? 'Nothing waiting. Items added without a title and category land here.' : 'No references yet. Add a screenshot of a design you like.' })); return; }
+      var grid = el('div', { class: 'insp-grid' }); out.appendChild(grid);
+      j.items.forEach(function (x) {
+        var img = el('img', { alt: '', loading: 'lazy' });
+        if (x.has_image) thumb(x.id, img);
+        var chip = x.status === 'inbox' ? 'Needs details' : x.look_key ? 'Look made' : x.notes ? 'Notes ready' : x.has_image ? 'Not analysed' : 'Link only';
+        grid.appendChild(el('button', { class: 'insp-tile' + (st.open === x.id ? ' is-open' : ''), type: 'button', onclick: function () { st.open = st.open === x.id ? null : x.id; draw(); } }, [x.has_image ? img : el('span', { class: 'insp-noimg', text: '🔗' }), el('b', { text: x.title || 'Untitled' }), el('small', { text: chip })]));
+        if (st.open === x.id) grid.appendChild(detail(x, j));
+      });
+    }
+    function detail(x, j) {
+      var box = el('div', { class: 'insp-detail' });
+      var t = el('input', { value: x.title, maxlength: '120' }), c = el('select', null, [el('option', { value: '', text: 'Category…' })].concat(j.categories.map(function (k) { return el('option', { value: k, text: k, selected: x.category === k }); })));
+      var tg = el('input', { value: x.tags, maxlength: '200' }), mn = el('textarea', { rows: 2 }); mn.value = x.my_notes || '';
+      var li = el('select', null, Object.keys(j.licences).map(function (k) { return el('option', { value: k, text: j.licences[k], selected: x.licence === k }); })), lt = el('textarea', { rows: 2 }); lt.value = x.licence_terms || '';
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Title', t), field('Category', c)])); box.appendChild(field('Tags', tg)); box.appendChild(field('Your notes', mn));
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Licence', li), field('Licence terms', lt)]));
+      if (x.link) box.appendChild(el('p', { class: 'admin-meta', text: 'Link (your note, never opened by us): ' + x.link }));
+      if (!x.has_image) box.appendChild(el('p', { class: 'admin-hint', text: '📷 Upload a screenshot so the AI can study it (links are never fetched).' }));
+      var nb = notesEditor(x.notes || null, j);
+      var acts = el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { call({ action: 'insp_update', id: x.id, title: t.value, category: c.value, tags: tg.value, my_notes: mn.value, licence: li.value, licence_terms: lt.value, notes: nb.get() }).then(function () { flash('Saved'); }).catch(fail); } }),
+        x.has_image ? el('button', { class: 'admin-btn', type: 'button', text: x.notes ? '✨ Analyse again' : '✨ Analyse', onclick: function (e) { var b = e.currentTarget; b.disabled = true; status.textContent = '✨ Studying the style…'; call({ action: 'insp_analyse', id: x.id }).then(function (r) { status.textContent = r.cached ? 'Notes copied from the same picture (no AI used).' : 'Style notes written. Check and edit them.'; }).catch(function (er) { status.textContent = er.message; b.disabled = false; }); } }) : null,
+        x.notes ? el('button', { class: 'admin-btn', type: 'button', text: x.look_key ? '🎨 Update the look' : '🎨 Make a look (Draft)', onclick: function () {
+          var go = function (confirm) { return call({ action: 'insp_make_look', id: x.id, confirm: confirm }).then(function () { flash('Look saved as Draft: test it below, then approve it in Settings → Design engine'); }); };
+          go(false).catch(function (er) { if (/purchased template/i.test(er.message) && window.confirm(er.message)) go(true).catch(fail); else fail(er); });
+        } }) : null,
+        el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: 'Delete', onclick: function () { if (window.confirm('Delete this reference and its picture?')) call({ action: 'insp_delete', id: x.id }).then(function () { st.open = null; flash('Deleted'); }).catch(fail); } })
+      ]);
+      box.appendChild(el('h4', { text: 'Style notes (words and numbers, never a copy)' })); box.appendChild(nb.el); box.appendChild(acts);
+      if (x.look_key) box.appendChild(lookTester(x.look_key));
+      return box;
+    }
+    function notesEditor(n, j) {
+      n = n || { layout: '', hierarchy: '', palette: [], mood: [], fonts: { headline: 'Montserrat', body: 'Inter', style: '', upper: false }, spacing: 'balanced', margin: 7, headline: 1, price: 1, dark: 0.5, shapes: [], pattern: 'none', photo: [], text_amount: 'medium', works: '' };
+      var w = el('div', { class: 'insp-notes' });
+      var f = {}, T = function (k, label, rows) { f[k] = el(rows ? 'textarea' : 'input', { rows: rows || null }); f[k].value = n[k] || ''; w.appendChild(field(label, f[k])); };
+      T('layout', 'Layout', 2); T('hierarchy', 'Hierarchy'); T('works', 'What makes it work', 2);
+      var pal = (n.palette || []).slice(); while (pal.length < 4) pal.push({ hex: '', role: '' });
+      var pals = pal.map(function (p) { return el('input', { type: 'color', value: /^#[0-9A-F]{6}$/i.test(p.hex) ? p.hex : '#FFFFFF', 'data-set': p.hex ? '1' : '' }); });
+      pals.forEach(function (x) { x.oninput = function () { x.setAttribute('data-set', '1'); }; });
+      w.appendChild(field('Palette (approximate colours)', el('div', { class: 'eng-palrow' }, pals)));
+      var mood = el('input', { value: (n.mood || []).join(', ') }); w.appendChild(field('Mood words', mood));
+      var FONTS = (window.SirStudio && window.SirStudio.FONTS) || ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'DM Serif Display', 'Bebas Neue', 'Oswald', 'Lora', 'Great Vibes', 'Fredoka', 'Cinzel', 'Cormorant Garamond'];
+      var fs = function (v) { return el('select', null, FONTS.map(function (x) { return el('option', { value: x, text: x, selected: x === v }); })); };
+      var fh = fs(n.fonts && n.fonts.headline), fb = fs(n.fonts && n.fonts.body), up = el('input', { type: 'checkbox', checked: !!(n.fonts && n.fonts.upper) });
+      w.appendChild(el('div', { class: 'admin-grid' }, [field('Headline font (ours)', fh), field('Text font (ours)', fb)])); w.appendChild(el('label', { class: 'admin-check' }, [up, ' Headline in capitals']));
+      var sp = el('select', null, ['generous', 'balanced', 'tight'].map(function (x) { return el('option', { value: x, text: x, selected: n.spacing === x }); }));
+      var mg = el('input', { type: 'number', step: '0.5', value: String(n.margin) }), hs = el('input', { type: 'number', step: '0.05', value: String(n.headline) }), ps = el('input', { type: 'number', step: '0.05', value: String(n.price) }), dk = el('input', { type: 'number', step: '0.05', value: String(n.dark) });
+      var pt = el('select', null, ['none', 'dots', 'stripes', 'confetti', 'sparkle', 'ankara', 'leaves', 'rays'].map(function (x) { return el('option', { value: x, text: x, selected: n.pattern === x }); }));
+      w.appendChild(el('div', { class: 'admin-grid' }, [field('Spacing', sp), field('Margin %', mg), field('Headline ×', hs), field('Price ×', ps), field('Dark (0–1)', dk), field('Pattern', pt)]));
+      return { el: w, get: function () {
+        return { layout: f.layout.value, hierarchy: f.hierarchy.value, works: f.works.value, palette: pals.filter(function (x) { return x.getAttribute('data-set'); }).map(function (x) { return { hex: x.value, role: '' }; }), mood: mood.value.split(','),
+          fonts: { headline: fh.value, body: fb.value, upper: up.checked, style: (n.fonts && n.fonts.style) || '' }, spacing: sp.value, margin: Number(mg.value), headline: Number(hs.value), price: Number(ps.value), dark: Number(dk.value),
+          shapes: n.shapes || [], pattern: pt.value, photo: n.photo || [], text_amount: n.text_amount || 'medium' };
+      } };
+    }
+    // Test a look on a sample brief: designs made with only this look, checked for similarity with your references.
+    function lookTester(key) {
+      var box = el('div', { class: 'insp-test' }, [el('h4', { text: '🧪 Test the look on a sample brief' })]);
+      var words = el('textarea', { rows: 4 }); words.value = 'Christmas Cake Promo\nFresh cakes and small chops\n20% OFF all cakes\nCall 0800 000 0000';
+      var biz = el('input', { value: 'Sample Bakery' }), size = el('select', null, [['post', 'Social post'], ['story', 'WhatsApp status'], ['a4', 'A4 flyer'], ['square', 'Square post']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
+      var res = el('div', { class: 'ed-tpls' }), note = el('p', { class: 'admin-meta' });
+      box.appendChild(field('Business', biz)); box.appendChild(field('Words', words)); box.appendChild(field('Size', size));
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Make 4 test designs', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true; res.textContent = ''; note.textContent = 'Making…';
+        api('POST', { action: 'engine_pool', category: size.value === 'story' ? 'status' : size.value === 'a4' ? 'flyer' : 'post', size: size.value, count: 4, look_test: key, brief: { business: biz.value, words: words.value } }).then(function (j) {
+          note.textContent = 'Built ' + j.built + ', passed ' + j.passedCount + '. Open the editor to see them full size. Approve the look in Settings → Design engine when you\'re happy.';
+          j.candidates.forEach(function (d) { res.appendChild(el('div', { class: 'ed-tpl' }, [el('b', { text: d.structureName }), el('small', { text: (d.checks.passed ? '✅ checks passed' : '❌') })])); });
+        }).catch(function (er) { note.textContent = er.message; }).then(function () { b.disabled = false; });
+      } })]));
+      box.appendChild(note); box.appendChild(res);
+      return box;
+    }
+    call({ action: 'insp_list' }).catch(function (e) { out.textContent = e.message; });
+    return card;
+  }
   function renderDesigns(view) {
+    if (isOwner()) view.appendChild(inspirationCard());
     view.appendChild(el('div', { class: 'admin-card' }, [
       el('h2', { text: '🖌️ Design editor' }),
       el('p', { class: 'admin-hint', text: 'Build any design by hand: flyers (A4, A5), social posts, stories and WhatsApp status, business cards and logos. Start blank or from one of our ready-made designs, add the customer\'s photos and logo, change every word, colour and font, then download a print-quality PNG or PDF. To use an order\'s photos and words, open the editor from the order (🖌️ Design editor on its card).' }),
@@ -2483,6 +2620,22 @@
         d.addEventListener('toggle', function () { if (d.open && !d.querySelector('.eng-edit')) d.appendChild(lookEditor(L, j)); });
         out.appendChild(d);
       });
+      // Inspiration library settings and the rights record.
+      var ins = el('div'); out.appendChild(ins);
+      api('POST', { action: 'insp_list' }).then(function (k) {
+        var si = {}, g2 = el('div', { class: 'admin-grid' });
+        [['threshold', 'Similarity: too close at (0.6–0.99)'], ['aiDaily', 'Style analyses per day'], ['customerRefDays', 'Delete customers\' references after (days)'], ['inboxDays', 'List inbox items for deleting after (days)']].forEach(function (f) { si[f[0]] = el('input', { type: 'number', step: f[0] === 'threshold' ? '0.01' : '1', value: String(k.settings[f[0]]) }); g2.appendChild(field(f[1], si[f[0]])); });
+        ins.appendChild(el('h3', { text: 'Inspiration library and similarity check' }));
+        ins.appendChild(el('p', { class: 'admin-hint', text: 'The similarity check compares each new design with your saved references and rejects near-copies. It is a safety net, not legal protection: it can\'t judge ideas, wording, or a design that copies only part of another.' }));
+        ins.appendChild(g2);
+        ins.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { var v = {}; Object.keys(si).forEach(function (x) { v[x] = Number(si[x].value); }); api('POST', { action: 'insp_settings_save', settings: v }).then(function () { flash('Saved'); }).catch(fail); } })]));
+        return api('POST', { action: 'insp_rights' });
+      }).then(function (r) {
+        if (!r) return;
+        var t = el('table', { class: 'eng-rep' }, [el('tr', null, ['What', 'Name', 'Source', 'Licence', ''].map(function (h) { return el('th', { text: h }); }))]);
+        r.rights.forEach(function (x) { t.appendChild(el('tr', { class: x.ok ? '' : 'is-warn' }, [el('td', { text: x.kind }), el('td', { text: x.name }), el('td', { text: x.source }), el('td', { text: x.licence }), el('td', { text: x.ok ? '✓' : '⚠ blocked (no licence on record)' })])); });
+        ins.appendChild(el('h3', { text: 'Rights record' })); ins.appendChild(el('div', { class: 'acc-scroll' }, [t]));
+      }).catch(function () {});
       out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '＋ New look (copy of the first)', onclick: function () {
         var base = JSON.parse(JSON.stringify(j.looks[0])); base.key = 'my-look-' + Date.now().toString(36); base.name = 'My new look'; base.status = 'draft'; delete base.builtin;
         call({ action: 'engine_look_save', look: base }).then(function () { flash('Added: open "My new look" to edit it'); });

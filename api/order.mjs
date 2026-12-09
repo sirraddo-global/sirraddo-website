@@ -86,6 +86,9 @@ export default async function handler(req, res) {
 ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.editLabel, true) : ""}${i.editLink ? btn(i.editLink.replace(/"/g, "%22"), "Open the editable copy", true) : ""}
 <p style="color:#4A5568;font-size:.9rem">This link is private to you. It works until ${new Date(i.expires).toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" })} (${i.left} downloads left).</p>`);
   }
+  // 📤 Share to library without the Admin app's helper running yet (first share, or it was cleared): nothing is kept
+  // here (no login on a share); the app explains how to share again.
+  if (path === "/admin-share") { res.setHeader("Cache-Control", "no-store"); return res.redirect(303, "/admin?share=nosw"); }
   // Private links: long random tokens, rate-limited, only that one order.
   if (path === "/approve" || path === "/get") {
     const L = await import("./_lib/desk-links.mjs");

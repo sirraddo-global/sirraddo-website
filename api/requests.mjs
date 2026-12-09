@@ -126,6 +126,16 @@ const NOT_ALLOWED = "Your account can't do this. Ask the owner (Ridwan) to do it
 
 class Bad extends Error {}
 
+// The invite email for a new team member: a private link to choose their own password (3 days, works once).
+async function sendInvite(staff, token) {
+  const link = `${(process.env.SITE_URL || process.env.URL || "https://www.sirraddo.com.ng").replace(/\/$/, "")}/staff?invite=${token}`;
+  let emailed = false;
+  if (staff.email && customerEmailConfigured()) {
+    await sendCustomerEmail(staff.email, "Your SIRRADDO team login", `<p>Hello ${String(staff.name).split(" ")[0].replace(/</g, "&lt;")},</p><p>You've been added to the SIRRADDO GLOBAL LIMITED admin as <b>${String(staff.role || "team member").replace(/</g, "&lt;")}</b>. Your username is <b>${staff.username}</b>.</p><p><a href="${link}" style="display:inline-block;background:#D9A21B;color:#13254F;padding:12px 18px;border-radius:10px;font-weight:800;text-decoration:none">Choose your password</a></p><p>The link works once, for 3 days. If you didn't expect this, ignore it.</p>`, undefined, undefined, { keep: false }).then(() => { emailed = true; }).catch((e) => console.error("invite email failed", e));
+  }
+  return { link, emailed };
+}
+
 // What goes in the activity log for an admin change (nothing personal: no phone numbers, emails or passwords).
 function activityFor(method, b, query) {
   const id = Number(b.id ?? query.id) || null;
@@ -262,6 +272,19 @@ export default async function handler(req, res) {
   const recent = (failed.get(ip) || []).filter((t) => now - t < 15 * 60 * 1000);
   if (recent.length >= 10) return res.status(429).json({ error: "Too many attempts. Try again in 15 minutes." });
 
+  // An invited team member chooses their password from the email link (no login yet).
+  if (req.method === "POST" && readBody(req).action === "staff_invite_accept") {
+    if (!dbConfigured()) return res.status(503).json({ error: "DATABASE_URL is not set" });
+    const b = readBody(req);
+    try {
+      const st = await import("./_lib/staff.mjs"), S = await import("./_lib/security.mjs");
+      const row = await st.acceptInvite(b.invite, b.password);
+      const me1 = await st.staffById(row.id);
+      const out = await S.startLogin(me1, { remember: b.remember === true, ip, agent: req.headers["user-agent"] });
+      await S.activity(me1, "login", "Accepted the invite and chose a password", { ip });
+      return res.status(200).json(out);
+    } catch (e) { recent.push(now); failed.set(ip, recent); return res.status(400).json({ error: e.message }); }
+  }
   // Second step of a two-step login: the ticket from the first step and a code (no password).
   if (req.method === "POST" && readBody(req).action === "login_2fa") {
     if (!dbConfigured()) return res.status(503).json({ error: "DATABASE_URL is not set" });
@@ -336,6 +359,33 @@ export default async function handler(req, res) {
         }
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
+    // Staff limited to their own orders: every request that names an order must be one assigned to them.
+    if (me.role === "staff" && me.assignedOnly) {
+      const ID_ACTIONS = /^(desk_move|design|cv_get|cv_save|cv_draft|onepage_brief|review_work|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
+      if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
+    }
+    if (req.method === "POST" && /^(assign|team_report|my_team_report|staff_invite)$/.test(String(b0.action || ""))) {
+      if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
+      const T = await import("./_lib/team.mjs");
+      try {
+        if (b0.action === "assign") {
+          if (!(me.role === "owner" || can(me, "money"))) return res.status(403).json({ error: NOT_ALLOWED });
+          const row = await T.assign(b0.id, b0.staff_id || null, b0.commission, me.name || "Owner");
+          await S.activity(me, "order", `Assigned SGL-${String(row.id).padStart(4, "0")} to ${b0.staff_id ? "staff #" + Number(b0.staff_id) : "nobody"}`, { requestId: row.id, ip });
+          return res.status(200).json({ row });
+        }
+        if (b0.action === "my_team_report") return res.status(200).json(await T.teamReport(b0.month, me.role === "staff" ? me.id : null));
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        if (b0.action === "team_report") return res.status(200).json(await T.teamReport(b0.month));
+        if (b0.action === "staff_invite") {
+          const st = await import("./_lib/staff.mjs");
+          const out = await st.newInvite(b0.staff_id);
+          const sent = await sendInvite(out.staff, out.invite_token);
+          return res.status(200).json({ ...out, invite_token: undefined, link: sent.link, emailed: sent.emailed });
+        }
+      } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+    }
     // Activity log: price changes, refunds, deletions, permission and settings changes (after they succeed).
     const act = activityFor(req.method, b0, query);
     if (act) {
@@ -371,7 +421,7 @@ export default async function handler(req, res) {
   };
   try {
     if (req.method === "GET") {
-      if (query.view === "chats") return res.status(200).json({ chats: await listChats() });
+      if (query.view === "chats") return res.status(200).json({ chats: me.role === "staff" && me.assignedOnly ? [] : await listChats() }); // own-orders-only staff don't see website chats
       if ((query.view === "backup" && !can(me, "owner")) || ((query.view === "export" || query.view === "draft") && !can(me, "build"))) return res.status(403).json({ error: NOT_ALLOWED });
       if (query.view === "backup") {
         const b = await buildBackup();
@@ -404,7 +454,10 @@ export default async function handler(req, res) {
         if (!row) return res.status(404).json({ error: "Not found" });
         return res.status(200).json({ draft_md: row.draft_md, draft_at: row.draft_at, draft_error: row.draft_error });
       }
-      const [requests, unanswered, settings, setup, totals] = await Promise.all([listRequests(), listUnanswered(), getSettings(), setupStatus(), dashboardTotals().catch(() => null)]);
+      const [allRequests, unanswered, settings, setup, totals] = await Promise.all([listRequests(), listUnanswered(), getSettings(), setupStatus(), dashboardTotals().catch(() => null)]);
+      // Designers and assistants set to "only their own orders" see only the orders assigned to them.
+      const requests = me.role === "staff" && me.assignedOnly ? allRequests.filter((r) => r.assigned_to === me.id) : allRequests;
+      if (me.role === "staff" && me.assignedOnly) unanswered.length = 0; // nor website questions
       for (const r of requests) r.handover_check = handoverChecklist(r, settings);
       { const C = await import("./_lib/desk-care.mjs");
         for (const r of requests) if (isQuick(r.interest)) {
@@ -413,16 +466,18 @@ export default async function handler(req, res) {
         } }
       for (const r of requests) if (r.status === "won") r.review_link = await clientReviewUrl(r.id);
       const email_usage = await emailUsage(14).catch(() => null);
-      const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms, needs2fa: Boolean(me.needs2fa) };
+      const meOut = { role: me.role, name: me.name, username: me.username, perms: me.perms, needs2fa: Boolean(me.needs2fa), assigned_only: Boolean(me.assignedOnly), id: me.role === "staff" ? me.id : null };
+      // Who orders can be assigned to (owner and Money staff).
+      const team = me.role === "owner" || can(me, "money") ? await q(`SELECT id, name, role, commission_default FROM staff WHERE active ORDER BY name`).catch(() => []) : [];
       const QUICK_LIVE = await import("./_lib/catalog.mjs").then(async (C) => { const cat = await C.getCatalog(); return QUICK_SERVICES.map((q0) => ({ ...q0, price: C.priceOf(q0, cat), extras: C.addonsFor(q0.key, cat).map((a) => a.id) })); }).catch(() => QUICK_SERVICES);
       const EXTRAS_LIVE = await import("./_lib/catalog.mjs").then(async (C) => Object.fromEntries((await C.getCatalog()).addons.map((a) => [a.id, { label: a.label, price: a.price, note: a.note }]))).catch(() => EXTRAS);
       if (me.role === "staff") {
         // Staff see customers and jobs, not the money totals, setup details or email usage unless they have Money.
-        return res.status(200).json({ me: meOut, requests: can(me, "money") ? requests : requests.map((r) => ({ ...r, payments: [], quote_amount: null, renewal_amount: null, services: [] })),
+        return res.status(200).json({ me: meOut, team, requests: can(me, "money") ? requests : requests.map((r) => ({ ...r, payments: [], quote_amount: null, renewal_amount: null, services: [] })),
           quick: QUICK_LIVE, quick_extras: EXTRAS_LIVE, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings: Object.fromEntries(Object.entries(settings).filter(([k]) => !/^(pkg_|custom_|neon_plan|vercel_pro_at)/.test(k) && (can(me, "money") || !/^(bank_name|account_name|account_number)$/.test(k)))), setup: [], totals: can(me, "money") ? totals : null, email_usage: null, statuses: STATUSES, stages: STAGES,
           can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
       }
-      return res.status(200).json({ me: meOut, requests, quick: QUICK_LIVE, quick_extras: EXTRAS_LIVE, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings, setup, totals, email_usage, statuses: STATUSES, stages: STAGES, can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
+      return res.status(200).json({ me: meOut, team, requests, quick: QUICK_LIVE, quick_extras: EXTRAS_LIVE, extra_guides: EXTRA_GUIDES, quality_checks: QUALITY_CHECKS, job_stages: JOB_STAGES, unanswered, settings, setup, totals, email_usage, statuses: STATUSES, stages: STAGES, can_email_customers: customerEmailConfigured(), can_pay_online: paystackConfigured(), can_host: cloudflareConfigured() });
     }
 
     if (req.method === "PATCH") {
@@ -782,7 +837,12 @@ export default async function handler(req, res) {
         const st = await import("./_lib/staff.mjs");
         try {
           if (body.action === "staff_list") return res.status(200).json({ staff: await st.listStaff(), log: await st.staffLog(100), perms: st.PERMS, presets: st.PRESETS });
-          if (body.action === "staff_add") { const out = await st.addStaff(body.staff || {}); return res.status(200).json({ ...out, staff_list: await st.listStaff() }); }
+          if (body.action === "staff_add") {
+            const out = await st.addStaff(body.staff || {});
+            let inv = null;
+            if (out.invite_token) inv = await sendInvite(out.staff, out.invite_token);
+            return res.status(200).json({ ...out, invite_token: undefined, invite_link: inv?.link || null, emailed: inv?.emailed || false, staff_list: await st.listStaff() });
+          }
           if (body.action === "staff_update") return res.status(200).json({ staff: await st.updateStaff(body.staff_id, body.staff || {}) });
           if (body.action === "staff_reset") { const out = await st.resetStaffPassword(body.staff_id); return res.status(200).json({ ...out, staff_list: await st.listStaff() }); }
           if (body.action === "staff_delete") return res.status(200).json({ staff: await st.deleteStaff(body.staff_id) });

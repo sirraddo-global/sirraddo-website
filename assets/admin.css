@@ -675,3 +675,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-qr svg { width: 200px; height: 200px; background: #fff; padding: 6px; border-radius: 10px; }
 .admin-2fa { max-width: 420px; margin: 24px auto; display: flex; flex-direction: column; gap: 12px; }
 .admin-2fa input { font: inherit; font-size: 1.4rem; letter-spacing: 4px; text-align: center; padding: 12px; border-radius: 10px; border: 1px solid #C8D0DC; }
+.assign-row { align-items: center; }
+.assign-row select, .assign-row input { max-width: 46%; }

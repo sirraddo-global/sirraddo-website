@@ -185,6 +185,7 @@
       state.quick = j.quick || [];
       state.quickExtras = j.quick_extras || {}; state.extraGuides = j.extra_guides || {}; state.qc = j.quality_checks || []; state.jobStages = j.job_stages || [];
       state.me = j.me || { role: 'owner', perms: [] };
+      state.team = j.team || [];
       if (state.me.needs2fa) state.tab = 'access';
       if (STAFF_PAGE !== (state.me.role === 'staff')) {
         logout();
@@ -222,6 +223,7 @@
   function isOwner() { return !state.me || state.me.role === 'owner'; }
   var TAB_PERM = { money: 'money', board: 'build', settings: 'owner', packages: 'owner', marketing: 'marketing', access: 'staff', designs: 'build' };
   function tabAllowed(t) {
+    if (state.me && state.me.assigned_only && (t === 'chats' || t === 'questions')) return false; // own-orders-only staff
     var need = TAB_PERM[t];
     if (!need) return true;
     if (need === 'staff') return !isOwner();
@@ -644,6 +646,7 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send update on WhatsApp' }) : null
         ]));
       }
+      var ab = assignBox(r); if (ab) box.appendChild(ab);
       // 🧾 Invoice number and credit notes (refunds).
       if (canDo('money') && r.desk && (r.desk.invoice_no || (r.desk.credit_notes || []).length)) {
         box.appendChild(el('p', { class: 'admin-meta' }, ['🧾 ' + (r.desk.invoice_no ? 'Invoice ' + r.desk.invoice_no + (r.desk.vat ? ' (VAT ' + r.desk.vat.rate + '%)' : '') : '')].concat((r.desk.credit_notes || []).map(function (c) {
@@ -1946,7 +1949,7 @@
     money: ['Money', 'Quotes, invoices, receipts, payments, Won status, renewals, monthly/yearly services, ad spend'],
     build: ['Build and publish', 'Website text, AI design, previews, project stage, go live, publish, pause, restore']
   };
-  var PERM_PRESETS = [['support', 'Customer support', ['customers', 'changes', 'marketing']], ['manager', 'Manager (everything except settings)', ['customers', 'changes', 'marketing', 'money', 'build']], ['marketing', 'Marketing only', ['marketing']]];
+  var PERM_PRESETS = [['designer', 'Designer (only their own orders)', ['build'], true], ['support', 'Customer support', ['customers', 'changes', 'marketing'], true], ['manager', 'Manager (everything except settings)', ['customers', 'changes', 'marketing', 'money', 'build']], ['marketing', 'Marketing only', ['marketing']]];
   function ownerWa() { return String((state.settings && state.settings.owner_whatsapp) || '2348112999073').replace(/\D/g, ''); }
   function staffSettings(view) {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: 'Staff accounts' }),
@@ -1963,7 +1966,8 @@
       boxes[k] = el('input', { type: 'checkbox' });
       return el('label', null, [boxes[k], el('span', null, [el('b', { text: PERM_INFO[k][0] }), ' · ' + PERM_INFO[k][1]])]);
     }));
-    function setPreset() { var p = PERM_PRESETS.filter(function (x) { return x[0] === preset.value; })[0]; Object.keys(boxes).forEach(function (k) { boxes[k].checked = p[2].indexOf(k) !== -1; }); }
+    var email = el('input', { type: 'email', placeholder: 'For the invite (optional)' }), own = el('input', { type: 'checkbox' }), comm = el('input', { inputmode: 'numeric', placeholder: 'e.g. 1500' });
+    function setPreset() { var p = PERM_PRESETS.filter(function (x) { return x[0] === preset.value; })[0]; Object.keys(boxes).forEach(function (k) { boxes[k].checked = p[2].indexOf(k) !== -1; }); own.checked = Boolean(p[3]); }
     preset.addEventListener('change', setPreset); setPreset();
     var shown = el('div');
     var owa = el('input', { value: (state.settings && state.settings.owner_whatsapp) || '2348112999073', inputmode: 'tel' });
@@ -1981,10 +1985,24 @@
           num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send login on WhatsApp' }) : null])]));
       shown.scrollIntoView({ behavior: 'smooth' });
     }
-    card.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Add staff', onclick: function () {
-      api('POST', { action: 'staff_add', staff: { name: name.value, username: uname.value, phone: phone.value, perms: Object.keys(boxes).filter(function (k) { return boxes[k].checked; }) } })
-        .then(function (j) { name.value = phone.value = uname.value = ''; unameTouched = false; flash('Staff added'); showPassword(j.staff, j.password, j.temp_days); drawList(j.staff_list); }).catch(fail);
-    } }));
+    card.appendChild(field('Email', email, 'For "Invite by email": they get a private link to choose their own password.'));
+    card.appendChild(el('label', { class: 'admin-check' }, [own, ' Only sees orders assigned to them (and never payments, other staff or settings unless ticked above)']));
+    card.appendChild(field('Commission per job (₦, optional)', comm, 'Filled in when you assign them an order; you can change it per order. Shown in the team report.'));
+    function staffBody(invite) { return { name: name.value, username: uname.value, phone: phone.value, email: email.value, role: (PERM_PRESETS.filter(function (x) { return x[0] === preset.value; })[0] || [])[1] || '', assigned_only: own.checked, commission_default: comm.value, invite: invite, perms: Object.keys(boxes).filter(function (k) { return boxes[k].checked; }) }; }
+    card.appendChild(el('div', { class: 'admin-actions' }, [
+      el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✉️ Invite by email', onclick: function () {
+        api('POST', { action: 'staff_add', staff: staffBody(true) }).then(function (j) {
+          name.value = phone.value = uname.value = email.value = comm.value = ''; unameTouched = false;
+          flash(j.emailed ? 'Invite emailed' : 'Added: copy the invite link');
+          shown.innerHTML = ''; shown.appendChild(el('div', { class: 'admin-card' }, [el('h3', { text: 'Invite for ' + j.staff.name }), el('p', { class: 'admin-meta', text: (j.emailed ? 'Emailed to ' + j.staff.email + '. ' : '') + 'Private link (works once, 3 days):' }), el('p', { class: 'staff-pass', text: j.invite_link }),
+            el('button', { class: 'admin-btn', type: 'button', text: 'Copy link', onclick: function (e) { copyText(j.invite_link, 'Invite link', e.currentTarget); } })]));
+          drawList(j.staff_list);
+        }).catch(fail);
+      } }),
+      el('button', { class: 'admin-btn', type: 'button', text: 'Add with a temporary password (WhatsApp)', onclick: function () {
+        api('POST', { action: 'staff_add', staff: staffBody(false) })
+          .then(function (j) { name.value = phone.value = uname.value = email.value = comm.value = ''; unameTouched = false; flash('Staff added'); showPassword(j.staff, j.password, j.temp_days); drawList(j.staff_list); }).catch(fail);
+      } })]));
     card.appendChild(shown);
     card.appendChild(field('Your WhatsApp (staff tap "Message the owner")', owa));
     card.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Save number', onclick: function () {
@@ -1994,6 +2012,7 @@
     view.appendChild(awayCard());
     var listBox = el('div'), logBox = el('div');
     view.appendChild(el('h2', { class: 'admin-h2', text: 'Staff' })); view.appendChild(listBox);
+    view.appendChild(teamReportCard(false));
     view.appendChild(el('h2', { class: 'admin-h2', text: 'What staff did (latest first)' })); view.appendChild(logBox);
     function drawList(list) {
       listBox.innerHTML = '';
@@ -2001,7 +2020,7 @@
       list.forEach(function (st) {
         var cb = {};
         var c = el('div', { class: 'admin-card' }, [el('h3', { text: st.name + (st.active ? '' : ' (switched off)') }),
-          el('p', { class: 'admin-meta', text: 'Username: ' + st.username + ' · ' + (st.phone || 'no number') + ' · last seen ' + (st.last_seen_at ? when(st.last_seen_at) : 'never') }),
+          el('p', { class: 'admin-meta', text: (st.role ? st.role + ' · ' : '') + 'Username: ' + st.username + ' · #' + st.id + ' · ' + (st.phone || 'no number') + (st.email ? ' · ' + st.email : '') + ' · last seen ' + (st.last_seen_at ? when(st.last_seen_at) : 'never') + (st.invited ? ' · invite not used yet' : '') }),
           st.must_change ? el('p', { class: 'admin-meta' }, [badge(st.temp_expires && Date.parse(st.temp_expires) < Date.now() ? 'Temporary password expired' : 'Waiting to choose their password', st.temp_expires && Date.parse(st.temp_expires) < Date.now() ? 'is-due' : 'is-new'),
             st.temp_expires && Date.parse(st.temp_expires) >= Date.now() ? ' Temporary password works until ' + when(st.temp_expires) : ' Tap "Reset password" to send a new one.']) : null]);
         c.appendChild(el('div', { class: 'perm-list' }, Object.keys(PERM_INFO).map(function (k) {
@@ -2011,6 +2030,12 @@
           });
           return el('label', null, [cb[k], el('span', { text: PERM_INFO[k][0] })]);
         })));
+        var ownBox = el('input', { type: 'checkbox' }); ownBox.checked = st.assigned_only;
+        ownBox.addEventListener('change', function () { api('POST', { action: 'staff_update', staff_id: st.id, staff: { assigned_only: ownBox.checked } }).then(function (j) { flash(ownBox.checked ? 'Now sees only their own orders' : 'Now sees all orders their access allows'); drawList(j.staff); }).catch(fail); });
+        var cIn = el('input', { value: st.commission_default || '', inputmode: 'numeric', placeholder: '₦ per job', 'aria-label': 'Commission per job' });
+        c.appendChild(el('label', { class: 'admin-check' }, [ownBox, ' Only sees orders assigned to them']));
+        c.appendChild(el('div', { class: 'admin-actions' }, [cIn, el('button', { class: 'admin-btn', type: 'button', text: 'Save commission', onclick: function () { api('POST', { action: 'staff_update', staff_id: st.id, staff: { commission_default: cIn.value } }).then(function (j) { flash('Saved'); drawList(j.staff); }).catch(fail); } }),
+          st.email ? el('button', { class: 'admin-btn', type: 'button', text: 'Send invite again', onclick: function () { api('POST', { action: 'staff_invite', staff_id: st.id }).then(function (j) { flash(j.emailed ? 'Invite emailed' : 'Invite link copied'); copyText(j.link, 'Invite link'); }).catch(fail); } }) : null]));
         c.appendChild(el('div', { class: 'admin-actions' }, [
           el('button', { class: 'admin-btn', type: 'button', text: st.active ? 'Switch off' : 'Switch on', onclick: function () {
             api('POST', { action: 'staff_update', staff_id: st.id, staff: { active: !st.active } }).then(function (j) { flash(st.active ? 'Switched off: they are logged out' : 'Switched on'); drawList(j.staff); }).catch(fail);
@@ -2038,6 +2063,43 @@
         return el('li', null, [el('b', { text: l.staff_name }), ' · ' + l.what + (l.customer ? ' · ' + l.customer : '') + ' · ' + when(l.at)]);
       })) : el('p', { class: 'admin-empty', text: 'Nothing yet.' }));
     }).catch(fail);
+  }
+
+  // 👥 Team report: per person, jobs completed in the month and commission (staff see their own).
+  function teamReportCard(mine) {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: mine ? '🧾 My jobs' : '👥 Team report' })]);
+    var month = el('input', { type: 'month', value: todayNg().slice(0, 7) }), out = el('div');
+    card.appendChild(field('Month', month)); card.appendChild(out);
+    function draw() {
+      api('POST', { action: mine ? 'my_team_report' : 'team_report', month: month.value }).then(function (j) {
+        out.textContent = '';
+        if (!j.staff.length) { out.appendChild(el('p', { class: 'admin-empty', text: 'No team yet.' })); return; }
+        j.staff.forEach(function (st) {
+          out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: st.name + ' · ' + st.completed + ' done · ' + st.open + ' open · commission ' + naira(st.commission) }),
+            el('div', null, st.jobs.map(function (x) { return el('p', { class: 'admin-meta', text: x.done + ' · ' + x.ref + ' · ' + x.service + ' · ' + x.customer + ' · ' + naira(x.commission) }); }))]));
+        });
+        if (!mine) {
+          out.appendChild(el('p', { class: 'admin-meta', text: 'Total commission for ' + j.month + ': ' + naira(j.total_commission) }));
+          out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '⬇ CSV', onclick: function () {
+            var rows = [['Person', 'Order', 'Service', 'Customer', 'Done', 'Commission']];
+            j.staff.forEach(function (st) { st.jobs.forEach(function (x) { rows.push([st.name, x.ref, x.service, x.customer, x.done, x.commission]); }); });
+            saveText('sirraddo-team-' + j.month + '.csv', rows.map(function (r) { return r.map(function (v) { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n') + '\n');
+          } }));
+        }
+      }).catch(fail);
+    }
+    month.addEventListener('change', draw); draw();
+    return card;
+  }
+  // 👤 Assign an order to a team member, with the commission for this job.
+  function assignBox(r) {
+    if (!(isOwner() || canDo('money')) || !(state.team || []).length) return null;
+    var sel = select([['', '— nobody —']].concat(state.team.map(function (t) { return [String(t.id), t.name + (t.role ? ' (' + t.role.split(' (')[0] + ')' : '')]; })), r.assigned_to ? String(r.assigned_to) : '');
+    var com = el('input', { value: r.desk && r.desk.commission ? r.desk.commission : '', inputmode: 'numeric', placeholder: 'Commission ₦', 'aria-label': 'Commission for this job' });
+    sel.addEventListener('change', function () { var t = state.team.filter(function (x) { return String(x.id) === sel.value; })[0]; if (t && !com.value) com.value = t.commission_default || ''; });
+    return el('div', { class: 'admin-actions assign-row' }, [el('span', { text: '👤' }), sel, com, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Assign', onclick: function () {
+      api('POST', { action: 'assign', id: r.id, staff_id: sel.value ? Number(sel.value) : null, commission: com.value }).then(function (j) { replaceRequest(j.row); flash(sel.value ? 'Assigned' : 'Unassigned'); render(); }).catch(fail);
+    } })]);
   }
 
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).
@@ -2186,6 +2248,7 @@
     view.appendChild(el('h2', { class: 'admin-h2', text: 'Your login' }));
     view.appendChild(el('p', { class: 'admin-hint', text: 'Username: ' + (me.username || '') + '. Forgot your password? Ask the owner to reset it: you get a temporary one and choose a new one when you log in.' }));
     view.appendChild(el('details', { class: 'admin-card pb-item' }, [el('summary', { text: 'Change my password' }), passwordForm(false, function () { render(); })]));
+    view.appendChild(teamReportCard(true));
     view.appendChild(twofaCard());
     view.appendChild(sessionsCard(false));
     view.appendChild(el('h2', { class: 'admin-h2', text: 'Golden rules' }));
@@ -3578,6 +3641,7 @@
     var card = el('div', { class: 'admin-card board-card' + (cd && cd.late ? ' is-late' : '') }, [
       el('div', { class: 'board-top' }, [el('b', { text: r.name }), (r.desk || {}).rush ? badge('⚡ Rush', 'is-due') : null, unpaid ? badge('Unpaid · ' + naira(balance(r)), 'is-due') : r.quote_amount ? badge('Paid', 'is-won') : null]),
       el('p', { class: 'admin-meta', text: r.interest + ' · SGL-' + String(r.id).padStart(4, '0') + (r.business ? ' · ' + r.business : '') }),
+      r.assigned_to ? el('p', { class: 'admin-meta', text: '👤 ' + (((state.team || []).filter(function (t) { return t.id === r.assigned_to; })[0] || {}).name || (state.me && state.me.id === r.assigned_to ? 'You' : 'Staff #' + r.assigned_to)) + (r.desk && r.desk.commission && (isOwner() || canDo('money') || (state.me && state.me.id === r.assigned_to)) ? ' · commission ' + naira(r.desk.commission) : '') }) : null,
       (r.desk || {}).pkg_line ? el('p', { class: 'board-pkg', text: '📦 ' + r.desk.pkg_line.label + ': ' + (r.desk.pkg_line.done || 0) + ' of ' + r.desk.pkg_line.qty + ' done · ' + (r.desk.pkg_line.qty - (r.desk.pkg_line.done || 0)) + ' left · ' + r.desk.pkg_line.name + ' (SGL-' + String(r.desk.pkg_line.parent).padStart(4, '0') + ')' + (r.desk.pkg_line.until ? (r.desk.pkg_line.until < todayNg() ? ' · ⚠️ expired ' : ' · valid until ') + niceDay(r.desk.pkg_line.until) : '') }) : null,
       (r.desk || {}).package ? el('p', { class: 'board-pkg', text: '📦 ' + r.desk.package.name + ': ' + r.desk.package.lines.map(function (l) { return l.qty + ' × ' + l.label; }).join(', ') + ((r.desk.package.jobs || []).length ? ' · linked jobs made' : ' · jobs start when the deposit is paid') }) : null,
       isPrintRow(r) ? el('p', { class: 'admin-meta', text: '🖨 ' + r.desk.print.item_label + ', ' + r.desk.print.size + ', ' + r.desk.print.paper + ' × ' + r.desk.print.qty + ' · ' + (r.desk.print.method === 'delivery' ? '🚚 ' + r.desk.print.area_label : '🏢 Pickup') + (r.desk.print.printed_by ? ' · printed by ' + r.desk.print.printed_by : '') }) : null,
@@ -6067,5 +6131,23 @@
   Array.prototype.forEach.call(document.querySelectorAll('.admin-tabs button'), function (b) {
     b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
   });
-  if (password) load();
+  // An invite link (/staff?invite=…): choose your own password, then you're logged in.
+  var inviteTok = STAFF_PAGE ? new URLSearchParams(location.search).get('invite') : null;
+  if (inviteTok) {
+    var lf = $('login');
+    var pw1 = el('input', { type: 'password', autocomplete: 'new-password', placeholder: '8+ characters with a number' }), pw2 = el('input', { type: 'password', autocomplete: 'new-password' });
+    var msg = el('p', { class: 'admin-error', role: 'alert' });
+    var box = el('div', { class: 'admin-2fa' }, [el('h2', { text: 'Welcome to the SIRRADDO team' }), el('p', { class: 'admin-hint', text: 'Choose your password. Your username is in the email. Next time you log in at sirraddo.com.ng/staff.' }),
+      field('New password', pw1), field('Type it again', pw2), msg,
+      el('button', { class: 'btn btn--navy', type: 'button', text: 'Save and log in', onclick: function (e) {
+        msg.textContent = '';
+        if (pw1.value !== pw2.value) { msg.textContent = 'The two passwords are different.'; return; }
+        var b = e.currentTarget; b.disabled = true;
+        fetch('/api/requests', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'staff_invite_accept', invite: inviteTok, password: pw1.value }) })
+          .then(function (r) { return r.json().then(function (x) { if (!r.ok) throw new Error(x.error || 'Failed'); return x; }); })
+          .then(function (x) { history.replaceState(null, '', location.pathname); box.remove(); lf.style.display = ''; keepToken(x.token, false); })
+          .catch(function (er) { b.disabled = false; msg.textContent = er.message; });
+      } })]);
+    lf.style.display = 'none'; lf.parentNode.insertBefore(box, lf);
+  } else if (password) load();
 })();

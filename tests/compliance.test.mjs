@@ -433,3 +433,74 @@ test("money view: profit per order with typed and worked-out costs, expenses and
   const del = await h.action({ action: "acc_exp_delete", expense_id: e.id, from: `${year}-01-01`, to: `${year}-12-31` });
   assert.ok(!del.json.rows.some((x) => x.id === e.id));
 });
+
+test("uptime: two failed checks → one alert, back-up alert, history and %, pause; monthly email for care plans", async () => {
+  const U = await import("../api/_lib/uptime.mjs");
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Opening sale this weekend", name: "Uptime Shop", contact: "08000007771", email: "uptime@example.com" }, { ...J, "x-forwarded-for": "10.9.0.71" })).json.ref.replace(/\D/g, ""));
+  await h.sql(`UPDATE customer_requests SET status = 'won', business = 'Uptime Shop', website_url = 'https://uptimeshop.com.ng', email = 'uptime@example.com',
+    services = $2::jsonb WHERE id = $1`, [id, JSON.stringify([{ id: "care01", name: "Website care plan", amount: 20000, period: "monthly", next_due: "2027-01-01", active: true, started: "2026-11-01" }])]);
+  let downNow = false;
+  const check = async (url) => (url.includes("uptimeshop") && downNow ? { up: false, status: "can't connect", ms: 10 } : { up: true, status: "up", ms: 50 });
+  const t0 = Date.UTC(2026, 10, 10, 10, 0); // 10 Nov 2026
+  const at = (m) => new Date(t0 + m * 60000);
+  const alerts = () => h.sent.filter((m) => /Uptime Shop is (down|back up)/.test(m.subject || ""));
+  const n0 = alerts().length;
+  await U.runUptime({ now: at(0), check, ownUrl: "https://own.example" });
+  downNow = true;
+  await U.runUptime({ now: at(5), check, ownUrl: "https://own.example" });
+  assert.equal(alerts().length, n0, "one failed check is not an alert");
+  await U.runUptime({ now: at(10), check, ownUrl: "https://own.example" });
+  await U.runUptime({ now: at(15), check, ownUrl: "https://own.example" });
+  assert.equal(alerts().length, n0 + 1, "one down alert after 2 fails, not repeated");
+  assert.match(alerts().at(-1).subject, /is down/);
+  downNow = false;
+  await U.runUptime({ now: at(20), check, ownUrl: "https://own.example" });
+  assert.equal(alerts().length, n0 + 2);
+  assert.match(alerts().at(-1).html, /back up after about 15 minutes/);
+  for (let m = 25; m < 200; m += 5) await U.runUptime({ now: at(m), check, ownUrl: "https://own.example" });
+  const pct = await U.uptimePct(`r${id}`, at(0), at(200));
+  assert.ok(pct > 90 && pct < 100, String(pct));
+  const inc = await U.incidents(`r${id}`, at(0));
+  assert.equal(inc.length, 1); assert.equal(inc[0].checks, 3); assert.equal(inc[0].minutes, 15);
+  // Admin view (owner) and pause.
+  const list = await h.action({ action: "uptime_list" });
+  assert.equal(list.status, 200, list.text);
+  const site = list.json.sites.find((s) => s.site === `r${id}`);
+  assert.equal(site.name, "Uptime Shop"); assert.equal(site.up, true);
+  const paused = await h.action({ action: "uptime_pause", site: `r${id}`, paused: true });
+  assert.equal(paused.json.sites.find((s) => s.site === `r${id}`).paused, true);
+  downNow = true;
+  const n1 = alerts().length;
+  for (let m = 200; m < 215; m += 5) await U.runUptime({ now: at(m), check, ownUrl: "https://own.example" });
+  assert.equal(alerts().length, n1, "paused sites aren't checked");
+  await h.action({ action: "uptime_pause", site: `r${id}`, paused: false });
+  // Monthly email on 1 Dec for November (care plan) — once.
+  const mails = () => h.sent.filter((m) => m.to?.includes?.("uptime@example.com") && /was up/.test(m.subject || ""));
+  const r1 = await U.monthlyUptimeReports(new Date(Date.UTC(2026, 11, 1, 6, 0)));
+  assert.equal(r1.month, "2026-11");
+  assert.equal(mails().length, 1, JSON.stringify(r1));
+  assert.match(mails()[0].subject, /Your website was up 9\d\.\d+% in November 2026/);
+  assert.match(mails()[0].html, /briefly unreachable once/);
+  await U.monthlyUptimeReports(new Date(Date.UTC(2026, 11, 1, 9, 0)));
+  assert.equal(mails().length, 1, "only once a month");
+  assert.equal((await U.monthlyUptimeReports(new Date(Date.UTC(2026, 11, 2, 6, 0)))).skipped, "not the 1st");
+});
+
+test("handover pack: customer checklist and 'I've received my handover' on the private link", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Opening sale this weekend", name: "Handover Customer", contact: "08000007781" }, { ...J, "x-forwarded-for": "10.9.0.81" })).json.ref.replace(/\D/g, ""));
+  await h.sql(`UPDATE customer_requests SET status = 'won', interest = 'Business website', quote_amount = 100000, website_url = 'https://handover.com.ng', live_on = '2026-12-01',
+    payments = '[{"date":"2026-11-20","amount":100000,"kind":"project"}]'::jsonb WHERE id = $1`, [id]);
+  const t = (await h.action({ action: "doc_link", id })).json.doc_token;
+  let page = (await h.call("GET", `/doc?t=${t}&type=handover`)).text;
+  assert.match(page, /Handover checklist/);
+  assert.match(page, /✓ Done[\s\S]*Balance paid in full/);
+  assert.match(page, /In progress/);
+  assert.doesNotMatch(page, /\btheir own\b/);
+  assert.match(page, /I've received my handover/);
+  assert.equal((await h.call("POST", "/doc", { action: "handover_received", t: t.slice(0, -2) + "zz" }, J)).status, 404);
+  const ok = await h.call("POST", "/doc", { action: "handover_received", t }, J);
+  assert.equal(ok.status, 200, ok.text);
+  assert.ok((await h.row(id)).desk.handover_received_at);
+  page = (await h.call("GET", `/doc?t=${t}&type=handover`)).text;
+  assert.match(page, /You confirmed you received your handover/);
+});

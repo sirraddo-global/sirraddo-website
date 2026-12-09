@@ -18,6 +18,24 @@ export default async function handler(req, res) {
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
   res.setHeader("Referrer-Policy", "no-referrer");
   const query = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
+  // ✓ "I've received my handover" from the customer's private handover link (rate-limited; once).
+  if (req.method === "POST") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    const ip = String(req.headers?.["x-forwarded-for"] || req.socket?.remoteAddress || "").split(",")[0].trim();
+    res.setHeader("Content-Type", "application/json");
+    if (limited(ip, "handover_ok", 10)) { res.statusCode = 429; return res.end(JSON.stringify({ error: "Too many tries. Please wait a few minutes." })); }
+    let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }
+    const r = b?.action === "handover_received" ? await getByDocToken(String(b.t || "").slice(0, 100)).catch(() => null) : null;
+    if (!r || r.quote_amount == null) { res.statusCode = 404; return res.end(JSON.stringify({ error: "This link is not valid" })); }
+    if (!r.desk?.handover_received_at) {
+      const { q } = await import("./_lib/store.mjs");
+      await q(`UPDATE customer_requests SET desk = jsonb_set(desk, '{handover_received_at}', to_jsonb($2::text)) WHERE id = $1`, [r.id, new Date().toISOString()]);
+      const { addHistory } = await import("./_lib/desk.mjs");
+      await addHistory(r.id, { what: "note", by: "Customer", text: "Confirmed they received the handover pack." }).catch(() => {});
+    }
+    res.statusCode = 200; return res.end(JSON.stringify({ ok: true }));
+  }
+
   const type = DOC_TYPES.includes(query.type) ? query.type : "receipt";
   try {
     const r = await getByDocToken(String(query.t || ""));
@@ -36,6 +54,7 @@ export default async function handler(req, res) {
       const due = amountDue(r, type === "renewal" ? "renewal" : type === "service" ? "service-" + sid : "");
       if (due && (type !== "invoice" || due.for === "deposit" || due.for === "balance")) opts = { payUrl: `/pay?t=${encodeURIComponent(String(query.t))}&for=${due.for}`, payAmount: naira(due.amount) };
     }
+    if (type === "handover") opts.confirm = { t: String(query.t), at: r.desk?.handover_received_at || null };
     res.end(docPage(doc, r, opts));
   } catch (err) {
     console.error("doc failed", err);

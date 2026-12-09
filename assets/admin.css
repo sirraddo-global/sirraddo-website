@@ -684,3 +684,7 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .cost-row { display: grid; grid-template-columns: 1fr 96px; gap: 6px; margin-bottom: 8px; }
 .cost-row input, .cost-row select { min-height: 40px; font-size: 16px; width: 100%; box-sizing: border-box; }
 .cost-row input:nth-child(3) { grid-column: 1; }
+.uptime-card > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: 6px; }
+.uptime-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; padding: 10px 0; border-bottom: 1px solid var(--admin-line, #E1E6EF); }
+.uptime-row.is-down b { color: #B42318; }
+.uptime-row.is-paused { opacity: .6; }

@@ -16,5 +16,12 @@ export async function addHandoverExtras(r) {
     const p = await getPreviewById(r.id);
     if (p?.draft_md) r.page_names = buildSiteModel(p).pages.map((x) => x.name);
   } catch (e) { console.error("handover pages failed", e); }
+  // 📋 The customer's own checklist: what's done and what's still in progress (no admin steps or notes).
+  try {
+    const { handoverChecklist } = await import("./handover-check.mjs");
+    const { getSettings } = await import("./store.mjs");
+    r.checklist = handoverChecklist(r, await getSettings()).filter((i) => i.key !== "pack")
+      .map((i) => ({ label: String(i.label).replace(/;.*$/, "").replace(/\btheir\b/g, "your").replace(/\bthey\b/g, "you"), done: i.done }));
+  } catch (e) { console.error("handover checklist failed", e); }
   return r;
 }

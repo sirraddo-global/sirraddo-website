@@ -2876,20 +2876,24 @@
     }
     // 🔊 Sound effects (our own, no music): placed on the animation's timing when the server makes the MP4.
     var snSel = el('select', { 'aria-label': 'Sound effects' }, [el('option', { value: '', text: 'No sound effects' })]), snMsg = el('small', { class: 'st-bgmsg' }), snAudio = null;
+    var btSel = el('select', { 'aria-label': 'Background beat' }, [el('option', { value: '', text: 'No beat' })]);
     var snPlay = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '▶ Listen', onclick: function () {
-      if (!snSel.value) { snMsg.textContent = 'Pick a sound first.'; return; }
+      if (!snSel.value && !btSel.value) { snMsg.textContent = 'Pick a beat or a sound first.'; return; }
       var a = curAnim(); if (snAudio) snAudio.pause();
-      snAudio = new Audio('/api/order?sound=' + encodeURIComponent(snSel.value) + '&style=' + encodeURIComponent(a.style) + '&speed=' + a.speed + '&first=' + a.first + '&gap=' + a.gap + '&length=' + Math.min(12, a.length));
+      snAudio = new Audio('/api/order?sound=' + encodeURIComponent(snSel.value) + '&beat=' + encodeURIComponent(btSel.value) + '&style=' + encodeURIComponent(a.style) + '&speed=' + a.speed + '&first=' + a.first + '&gap=' + a.gap + '&length=' + Math.min(12, a.length));
       snAudio.play().then(function () { snMsg.textContent = '🔊 Playing (timed to this animation).'; }).catch(function () { snMsg.textContent = 'Turn your phone\u2019s sound up and tap again.'; });
     } });
-    snSel.addEventListener('change', function () {
+    function saveSound() {
       if (!o.soundApi) { snMsg.textContent = 'Works from the admin page.'; return; }
-      o.soundApi(snSel.value).then(function () { snMsg.textContent = snSel.value ? '✓ Saved. It goes into the next video you make.' : 'No sound effects.'; }).catch(function (e) { snMsg.textContent = (e && e.message) || 'Could not save.'; });
-    });
-    var soundRow = el('div', { class: 'st-set an-sound' }, [el('b', { text: '🔊 Sound effects (optional)' }), el('small', { class: 'admin-hint', text: 'Whooshes, pops, chimes and clicks made by us (no music, free to use), timed to the animation. Added when the server makes the MP4; with music, they play on top.' }), el('div', { class: 'st-bgrow' }, [snSel, snPlay]), snMsg]);
+      o.soundApi(snSel.value, btSel.value).then(function () { snMsg.textContent = snSel.value || btSel.value ? '✓ Saved. It goes into the next video you make.' : 'No beat or sound effects.'; }).catch(function (e) { snMsg.textContent = (e && e.message) || 'Could not save.'; });
+    }
+    snSel.addEventListener('change', saveSound); btSel.addEventListener('change', saveSound);
+    var soundRow = el('div', { class: 'st-set an-sound' }, [el('b', { text: '🥁 Beat and 🔊 sound effects (optional)' }), el('small', { class: 'admin-hint', text: 'Drums and beats (African drums, Afrobeats, Amapiano, highlife, celebration…) and whooshes, pops and chimes, all made by us: free to use in adverts on Instagram, TikTok, Facebook and WhatsApp. The beat plays under the animation; the effects land as the picture and words arrive. Added when the server makes the MP4. Their own music, if added, replaces the beat.' }),
+      el('div', { class: 'st-bgrow' }, [btSel, snSel, snPlay]), snMsg]);
     function buildStyles(lib) {
       if (!A) return; if (lib) A.setStyles(lib.custom, lib.off);
-      if (lib && lib.sounds && snSel.options.length === 1) { lib.sounds.forEach(function (x) { snSel.appendChild(el('option', { value: x.id, text: x.label })); }); snSel.value = o.sound || ''; }
+      if (lib && lib.sounds && snSel.options.length === 1) { lib.sounds.forEach(function (x) { snSel.appendChild(el('option', { value: x.id, text: '🔊 ' + x.label })); }); snSel.value = o.sound || ''; }
+      if (lib && lib.beats && btSel.options.length === 1) { lib.beats.forEach(function (x) { btSel.appendChild(el('option', { value: x.id, text: '🥁 ' + x.label })); }); btSel.value = o.beat || ''; }
       if (lib && lib.max_len) anLen.max = String(lib.max_len);
       styleRow.innerHTML = '';
       A.styles().forEach(function (S) { styleRow.appendChild(el('button', { type: 'button', class: 'an-style', 'data-id': S.id, 'aria-label': S.label, onclick: function () { setAnim({ style: S.id }); } }, [el('canvas'), el('span', { text: S.label })])); });

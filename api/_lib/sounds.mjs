@@ -1,4 +1,4 @@
-// 🔊 Built-in sound effects for animated designs (no music). Every sound is made here from plain maths (sine waves,
+// 🔊 Built-in sound effects and 🥁 background beats for animated designs (no songs). Every sound is made here from plain maths (sine waves,
 // noise and envelopes), so they are our own and free to use anywhere: no licence, no outside files, nothing to download.
 // A "sound set" places the effects on the animation's own timing: the picture and words arriving, then a finish.
 // WAV (16-bit mono, 44.1 kHz) is made on demand for the ▶ Listen previews and for the video export.
@@ -122,6 +122,82 @@ export function soundtrack(setId, anim = {}) {
   return out;
 }
 
+// ---------- 🥁 background beats (our own: every drum and chord is made here; loops, no melody from anyone) ----------
+const HIT = {
+  kick(v = 1) { const out = buf(0.4); let ph = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, f = 45 + 80 * Math.exp(-t * 28); ph += TAU * f / RATE; out[i] = Math.tanh(Math.sin(ph) * 1.6) * Math.exp(-t * 9) * v; } return out; },
+  clap(v = 1) { const out = buf(0.25), r = rng(17); let hp = 0, prev = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, n = r() * 2 - 1; hp = 0.85 * (hp + n - prev); prev = n; const burst = t < 0.03 ? (Math.floor(t / 0.01) % 2 ? 0.5 : 1) : 1; out[i] = hp * Math.exp(-Math.max(0, t - 0.02) * 22) * burst * 0.55 * v; } return out; },
+  snare(v = 1) { const out = buf(0.22), r = rng(23); for (let i = 0; i < out.length; i++) { const t = i / RATE; out[i] = ((r() * 2 - 1) * 0.6 * Math.exp(-t * 20) + Math.sin(TAU * 185 * t) * 0.5 * Math.exp(-t * 30)) * v; } return out; },
+  hat(v = 1) { const out = buf(0.05), r = rng(29); let prev = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, n = r() * 2 - 1; out[i] = (n - prev) * 0.35 * Math.exp(-t * 90) * v; prev = n; } return out; },
+  shaker(v = 1) { const out = buf(0.09), r = rng(31); let prev = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, n = r() * 2 - 1; out[i] = (n - prev) * 0.22 * Math.sin(Math.PI * Math.min(1, t / 0.09)) * v; prev = n; } return out; },
+  conga(v = 1, f = 300) { const out = buf(0.3); for (let i = 0; i < out.length; i++) { const t = i / RATE; out[i] = Math.sin(TAU * f * t * (1 + 0.15 * Math.exp(-t * 40))) * Math.exp(-t * 14) * 0.7 * v; } return out; },
+  // Djembe: a deep bass, a round tone, or a sharp slap.
+  djembe(v = 1, kind = "tone") { const out = buf(0.35), r = rng(37), f = kind === "bass" ? 75 : kind === "slap" ? 360 : 210; for (let i = 0; i < out.length; i++) { const t = i / RATE; out[i] = (Math.sin(TAU * f * t) * Math.exp(-t * (kind === "bass" ? 8 : 16)) + (kind === "slap" ? (r() * 2 - 1) * 0.5 * Math.exp(-t * 45) : 0)) * 0.8 * v; } return out; },
+  // Talking drum: the pitch bends like speech.
+  talking(v = 1, up = true) { const out = buf(0.35); let ph = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, f = up ? 140 + 110 * Math.min(1, t / 0.12) : 250 - 110 * Math.min(1, t / 0.12); ph += TAU * f / RATE; out[i] = Math.sin(ph) * Math.exp(-t * 7) * (1 - Math.exp(-t * 300)) * 0.75 * v; } return out; },
+  // Amapiano log drum: a deep, round, gliding bass hit.
+  log(v = 1, f = 55) { const out = buf(0.6); let ph = 0; for (let i = 0; i < out.length; i++) { const t = i / RATE, fr = f * (1 + 0.25 * Math.exp(-t * 18)); ph += TAU * fr / RATE; out[i] = Math.tanh(Math.sin(ph) * 2.2) * Math.exp(-t * 4.5) * 0.7 * v; } return out; },
+  // Agogo bell (highlife).
+  bell(v = 1, high = true) { const out = buf(0.3), f = high ? 880 : 660; for (let i = 0; i < out.length; i++) { const t = i / RATE; out[i] = (Math.sin(TAU * f * t) + 0.5 * Math.sin(TAU * f * 2.4 * t)) * Math.exp(-t * 16) * 0.35 * v; } return out; },
+};
+// A soft chord (for the calm and corporate beats): notes in Hz, held for `d` seconds.
+function pad(notes, d, v = 1) {
+  const out = buf(d);
+  for (let i = 0; i < out.length; i++) { const t = i / RATE, env = Math.min(1, t / 0.25) * Math.min(1, (d - t) / 0.3); let x = 0; for (const f of notes) x += Math.sin(TAU * f * t) + 0.3 * Math.sin(TAU * f * 2 * t) + 0.12 * Math.sin(TAU * f * 3 * t); out[i] = x / notes.length * 0.28 * env * v; }
+  return out;
+}
+const CH = { C: [261.6, 329.6, 392], Am: [220, 261.6, 329.6], F: [174.6, 220, 261.6], G: [196, 246.9, 293.7], Dm: [146.8, 174.6, 220], Em: [164.8, 196, 246.9] };
+// Patterns: 16 steps a bar. "x" = hit, "." = rest; per beat a list of [instrument, pattern, options].
+export const BEATS = [
+  { id: "afro-drums", label: "African drums (djembe + talking drum)", bpm: 100, bars: 2, parts: [
+    ["djembe", "x.....x...x.....x.....x...x.....", { kind: "bass" }], ["djembe", "..x.x...x.x..x....x.x...x.x..x..", { kind: "tone", v: 0.7 }], ["djembe", "......x.......x.......x.......xx", { kind: "slap", v: 0.6 }],
+    ["talking", "x...........x.x.......x.........", { up: true, v: 0.7 }], ["talking", "........x...............x...x...", { up: false, v: 0.6 }], ["shaker", "x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.", { v: 0.6 }]] },
+  { id: "afrobeats", label: "Afrobeats groove", bpm: 104, bars: 1, parts: [
+    ["kick", "x.....x...x.....", {}], ["clap", "....x.......x...", { v: 0.8 }], ["shaker", "xxxxxxxxxxxxxxxx", { v: 0.5 }], ["conga", "..x..x.....x.x..", { f: 320, v: 0.6 }], ["conga", "...........x....", { f: 240, v: 0.5 }], ["hat", "..x...x...x...x.", { v: 0.6 }]] },
+  { id: "amapiano", label: "Amapiano (log drum)", bpm: 112, bars: 2, parts: [
+    ["kick", "x...x...x...x...x...x...x...x...", { v: 0.8 }], ["log", "x.....x...x.x.....x.....x..x..x.", { f: 55, v: 0.9 }], ["clap", "....x.......x.......x.......x...", { v: 0.5 }], ["shaker", "x.xxx.xxx.xxx.xxx.xxx.xxx.xxx.xx", { v: 0.45 }], ["hat", "..x...x...x...x...x...x...x...x.", { v: 0.5 }]] },
+  { id: "highlife", label: "Highlife percussion (bell + congas)", bpm: 120, bars: 1, parts: [
+    ["bell", "x.x.xx.x.x.x.xx.", { high: true, v: 0.8 }], ["bell", "....x.......x...", { high: false, v: 0.6 }], ["conga", "x..x..x.x..x..x.", { f: 300, v: 0.6 }], ["conga", "..x.....x.x.....", { f: 220, v: 0.6 }], ["kick", "x.......x.......", { v: 0.7 }], ["shaker", "x.x.x.x.x.x.x.x.", { v: 0.5 }]] },
+  { id: "celebration", label: "Celebration (drums + claps)", bpm: 124, bars: 2, parts: [
+    ["kick", "x...x...x...x...x...x...x...x...", {}], ["clap", "x...x...x...x...x...x...x...x...", { v: 0.7 }], ["snare", "............................xxxx", { v: 0.6 }], ["djembe", "..x...x...x...x...x...x...x.....", { kind: "tone", v: 0.6 }], ["shaker", "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", { v: 0.45 }]] },
+  { id: "corporate", label: "Clean corporate pulse", bpm: 100, bars: 4, chords: ["C", "Am", "F", "G"], parts: [
+    ["kick", "x.......x.......x.......x.......x.......x.......x.......x.......", { v: 0.7 }], ["clap", "....x.......x.......x.......x.......x.......x.......x.......x...", { v: 0.4 }], ["hat", "..x...x...x...x...x...x...x...x...x...x...x...x...x...x...x...x.", { v: 0.5 }]] },
+  { id: "calm", label: "Calm pulse (clinics, churches)", bpm: 80, bars: 4, chords: ["F", "C", "Dm", "C"], parts: [
+    ["kick", "x...............x...............x...............x...............", { v: 0.5 }], ["shaker", "....x.......x.......x.......x.......x.......x.......x.......x...", { v: 0.35 }]] },
+];
+export const BEAT_IDS = BEATS.map((b) => b.id);
+export const cleanBeat = (id) => (BEAT_IDS.includes(String(id)) ? String(id) : "");
+
+/** A beat looped for `len` seconds, faded in and out at the ends. */
+export function beatTrack(id, len = 10) {
+  const b = BEATS.find((x) => x.id === id), out = buf(Math.max(1, len));
+  if (!b) return out;
+  const step = 60 / b.bpm / 4, steps = b.bars * 16, cache = new Map();
+  const hit = (name, o) => { const k = name + JSON.stringify(o); if (!cache.has(k)) cache.set(k, name === "djembe" ? HIT.djembe(o.v ?? 1, o.kind) : name === "talking" ? HIT.talking(o.v ?? 1, o.up !== false) : name === "conga" ? HIT.conga(o.v ?? 1, o.f) : name === "log" ? HIT.log(o.v ?? 1, o.f) : name === "bell" ? HIT.bell(o.v ?? 1, o.high !== false) : HIT[name](o.v ?? 1)); return cache.get(k); };
+  const total = Math.floor(len / step);
+  for (let n = 0; n < total; n++) {
+    const s = n % steps, at = n * step;
+    // A little swing on the off-beats, as players do.
+    const swing = s % 2 ? step * 0.08 : 0;
+    for (const [name, pat, o] of b.parts) if (pat[s % pat.length] === "x") mixIn(out, hit(name, o), at + swing, 1);
+    if (b.chords && s % 16 === 0) mixIn(out, pad(CH[b.chords[(Math.floor(s / 16)) % b.chords.length]], step * 16 + 0.2, 1), at, 1);
+  }
+  const fadeIn = 0.25 * RATE, fadeOut = 1.2 * RATE;
+  for (let i = 0; i < out.length; i++) { if (i < fadeIn) out[i] *= i / fadeIn; const left = out.length - i; if (left < fadeOut) out[i] *= left / fadeOut; }
+  let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  if (peak > 0) { const g = 0.8 / peak; for (let i = 0; i < out.length; i++) out[i] *= g; }
+  return out;
+}
+
+/** The video's whole track: the beat underneath (softer) and the sound effects on top. */
+export function fullTrack({ pack = "", beat = "" } = {}, anim = {}) {
+  const len = timing(anim).length, out = buf(len);
+  if (cleanBeat(beat)) { const b = beatTrack(beat, len); for (let i = 0; i < out.length; i++) out[i] += b[i] * 0.6; }
+  if (cleanSound(pack)) { const f = soundtrack(pack, anim); for (let i = 0; i < out.length; i++) out[i] += f[i] * 0.9; }
+  let peak = 0; for (let i = 0; i < out.length; i++) peak = Math.max(peak, Math.abs(out[i]));
+  if (peak > 0.9) { const g = 0.9 / peak; for (let i = 0; i < out.length; i++) out[i] *= g; }
+  return out;
+}
+
 /** 16-bit mono WAV. */
 export function wav(samples) {
   const b = Buffer.alloc(44 + samples.length * 2);
@@ -131,4 +207,4 @@ export function wav(samples) {
   for (let i = 0; i < samples.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2);
   return b;
 }
-export const soundWav = (setId, anim) => wav(soundtrack(setId, anim));
+export const soundWav = (setId, anim, beat = "") => wav(beat ? fullTrack({ pack: setId, beat }, anim) : soundtrack(setId, anim));

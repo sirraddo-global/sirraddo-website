@@ -501,7 +501,7 @@ export default async function handler(req, res) {
         if (me.role === "staff" && me.assignedOnly && !(await (await import("./_lib/team.mjs")).allowedOn(me, Number(b0.id)))) return res.status(403).json({ error: "This order isn't assigned to you." });
         if (b0.action === "video_job") return res.status(200).json({ job: await V.enqueue(b0.id, { data: b0.data, name: b0.name, anim: b0.anim || {}, gif: b0.gif }, me.name || "admin") });
         if (b0.action === "video_retry") return res.status(200).json({ job: await V.retry(b0.job) });
-        if (b0.action === "video_sound") return res.status(200).json({ sound: await V.setSound(b0.id, b0.pack, me.name || "admin") });
+        if (b0.action === "video_sound") return res.status(200).json({ sound: await V.setSound(b0.id, b0.pack, me.name || "admin", b0.beat) });
         if (b0.action === "video_music") return res.status(200).json({ music: await V.setMusic(b0.id, { name: b0.name, data: b0.data, rights: b0.rights === true }, me.name || "admin") });
         return res.status(200).json({ jobs: await V.jobsFor(b0.id), queue: await V.queueInfo() });
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }

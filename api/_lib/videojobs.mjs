@@ -46,13 +46,14 @@ function audioKind(name, buf) {
 }
 
 // ---------- 🔊 built-in sound effects (no music; our own, made in api/_lib/sounds.mjs) ----------
-export async function setSound(id, pack, by = "admin") {
-  const { cleanSound } = await import("./sounds.mjs");
+export async function setSound(id, pack, by = "admin", beat) {
+  const { cleanSound, cleanBeat } = await import("./sounds.mjs");
   const r = await getRequest(Number(id));
   if (!r) throw bad("Not found", 404);
-  const set = cleanSound(pack);
-  if (!set) { await q(`UPDATE customer_requests SET desk = desk - 'sound' WHERE id = $1`, [r.id]); return null; }
-  const sound = { pack: set, by: String(by).slice(0, 60), at: new Date().toISOString() };
+  // Sound effects and the 🥁 background beat are chosen separately (beat left out = keep the one chosen before).
+  const set = cleanSound(pack), bt = beat === undefined ? cleanBeat(r.desk?.sound?.beat) : cleanBeat(beat);
+  if (!set && !bt) { await q(`UPDATE customer_requests SET desk = desk - 'sound' WHERE id = $1`, [r.id]); return null; }
+  const sound = { pack: set, beat: bt, by: String(by).slice(0, 60), at: new Date().toISOString() };
   await q(`UPDATE customer_requests SET desk = jsonb_set(COALESCE(desk, '{}'::jsonb), '{sound}', $2::jsonb) WHERE id = $1`, [r.id, JSON.stringify(sound)]);
   return sound;
 }
@@ -92,7 +93,7 @@ export async function enqueue(id, { data, name, anim = {}, gif } = {}, by = "adm
   const key = await putPrivateFile(`video-in/${r.id}/recording.${kind}`, buf, kind === "webm" ? "video/webm" : "video/mp4");
   const settings = { length: Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
     style: String(anim.style || "").slice(0, 40), format: String(anim.format || "story").slice(0, 10),
-    speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "" };
+    speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "", beat: r.desk?.sound?.beat || "" };
   const base = String(name || `${r.business || r.name || "design"}-${settings.style || "video"}`).replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 60) || "video";
   const [job] = await q(`INSERT INTO video_jobs (request_id, input_key, music_key, settings, name, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
     [r.id, key, r.desk?.music?.key || null, JSON.stringify(settings), base, String(by).slice(0, 60)]);
@@ -163,7 +164,9 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     const len = Number(st.length) || 10, mp4 = join(dir, "out.mp4");
     // 🔊 Sound effects timed to the animation (with music, they're mixed on top).
     let fxPath = null;
-    if (st.sound) { const { soundWav } = await import("./sounds.mjs"); fxPath = join(dir, "fx.wav"); await writeFile(fxPath, soundWav(st.sound, st)); }
+    // 🥁 The beat plays under the effects; their own music (if added) replaces the beat.
+    const beat = musicPath ? "" : st.beat || "";
+    if (st.sound || beat) { const { wav, fullTrack } = await import("./sounds.mjs"); fxPath = join(dir, "fx.wav"); await writeFile(fxPath, wav(fullTrack({ pack: st.sound, beat }, st))); }
     const gifShare = st.gif ? 0.35 : 0;
     const fade = `afade=t=out:st=${Math.max(0, len - 1.5)}:d=1.5`;
     const audio = musicPath && fxPath ? ["-filter_complex", `[1:a]volume=0.7,${fade}[m];[2:a]volume=1[f];[m][f]amix=inputs=2:duration=longest:normalize=0[a]`, "-map", "[a]"]

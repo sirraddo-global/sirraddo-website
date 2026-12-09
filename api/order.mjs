@@ -105,7 +105,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       if (b?.action === "sound") {
         const r0 = await L.byToken("approve_token", b.t).catch(() => null);
         if (!r0 || !(r0.desk?.addons || []).includes("animated")) return res.status(404).json({ error: "Link not found" });
-        try { const V = await import("./_lib/videojobs.mjs"); return res.status(200).json({ sound: await V.setSound(r0.id, b.pack, "customer") }); }
+        try { const V = await import("./_lib/videojobs.mjs"); return res.status(200).json({ sound: await V.setSound(r0.id, b.pack, "customer", b.beat) }); }
         catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
       }
       if (b?.action === "anim") {
@@ -126,11 +126,12 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   }
   if (req.method === "GET" && (req.query || {}).bulk) { res.setHeader("Cache-Control", "public, max-age=60"); const B = await import("./_lib/bulk.mjs"); return res.status(200).json(await B.publicBulk()); }
   if (req.method === "GET" && (req.query || {}).print) { res.setHeader("Cache-Control", "public, max-age=60"); const P = await import("./_lib/printing.mjs"); return res.status(200).json(await P.publicPrint()); }
-  // 🔊 ▶ Listen: a built-in sound set on an animation's timing (our own sounds, made on the fly; WAV).
-  if (req.method === "GET" && (req.query || {}).sound) {
-    const S = await import("./_lib/sounds.mjs"), qy = req.query, id = S.cleanSound(qy.sound);
-    if (!id) return res.status(404).json({ error: "Not found" });
-    const w = S.soundWav(id, { style: String(qy.style || "fade").slice(0, 40), speed: qy.speed, first: qy.first, gap: qy.gap, length: Math.min(12, Number(qy.length) || 8) });
+  // 🔊 ▶ Listen: built-in sound effects and/or a 🥁 beat on an animation's timing (our own sounds, made on the fly; WAV).
+  if (req.method === "GET" && ((req.query || {}).sound || (req.query || {}).beat)) {
+    const S = await import("./_lib/sounds.mjs"), qy = req.query, id = S.cleanSound(qy.sound), beat = S.cleanBeat(qy.beat);
+    if (!id && !beat) return res.status(404).json({ error: "Not found" });
+    const anim = { style: String(qy.style || "fade").slice(0, 40), speed: qy.speed, first: qy.first, gap: qy.gap, length: Math.min(12, Number(qy.length) || 8) };
+    const w = S.wav(S.fullTrack({ pack: id, beat }, anim));
     res.setHeader("Content-Type", "audio/wav"); res.setHeader("Cache-Control", "public, max-age=86400");
     return res.status(200).send(w);
   }

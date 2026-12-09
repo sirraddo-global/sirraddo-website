@@ -408,7 +408,7 @@ export default async function handler(req, res) {
           } else {
             const IG = await import("./_lib/imagegen.mjs");
             const prompt = String(b0.prompt || set.prompts?.[0] || "").slice(0, 600);
-            const out = await IG.generatePictures({ description: prompt + ". Photo for a sample flyer; no text, no logos, no brand names.", count: 1, aspect: "4:5", by: me.name || "Owner" });
+            const out = await IG.generatePictures({ description: prompt + ". A natural photo on its own (it goes behind the words of a design later). Hands free: the person holds nothing unless described above. No text, no logos, no brand names.", count: 1, aspect: "4:5", by: me.name || "Owner" });
             urls = out.pictures.map((x) => x.url);
           }
           await SM.saveSamplesSettings({ photos: { ...cur.photos, [set.id]: [...list, ...urls] } });

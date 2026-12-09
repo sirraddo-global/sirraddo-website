@@ -27,7 +27,7 @@ export const PICKS = {
 const RULES = `Make ONE photorealistic, professional, well-lit picture for a business flyer.
 Absolute rules:
 - NO text of any kind in the picture: no words, letters, numbers, logos, signs with writing, watermarks or captions.
-- If anyone holds a flyer, board, poster, card, paper or screen, it must be completely BLANK (plain white or plain colour), facing the camera, so a real design can be placed on it later.
+- Nobody holds a flyer, board, card, paper or screen unless THE PICTURE below asks for it. If it does, it must be completely BLANK (plain white or plain colour), facing the camera, so a real design can be placed on it later.
 - Do not depict any real, famous or identifiable person; everyone shown is a fictional person.
 - Natural, respectful, dignified depiction of Nigerian people, accurate skin tones and correct hands and faces.`;
 

@@ -70,6 +70,7 @@
   function hint(f) { return f.hint ? el('p', { class: 'brief-hint', id: fieldId(f) + '-hint', text: f.hint }) : null; }
 
   function renderField(f) {
+    if (f.hidden) return el('div', { hidden: true });
     var v = answers[f.key];
     var describedBy = f.hint ? fieldId(f) + '-hint' : null;
     if (f.type === 'text' || f.type === 'email' || f.type === 'tel') {
@@ -184,6 +185,7 @@
           inp.addEventListener('input', function () { row[c.key] = inp.value; changed(); });
           box.appendChild(inp);
         });
+        if (f.rowPhoto) box.appendChild(rowPhoto(f, row, draw));
         // Stock, old price and sizes/colours from the spreadsheet (no boxes for them): shown so nothing is hidden.
         var ex = (f.extra || []).filter(function (c) { return String(row[c.key] || '').trim(); }).map(function (c) { return c.label + ': ' + row[c.key]; });
         if (ex.length) box.appendChild(el('p', { class: 'brief-hint', text: ex.join(' · ') }));
@@ -203,6 +205,36 @@
     wrap.appendChild(list);
     wrap.appendChild(add);
     if (f.paste) wrap.appendChild(pasteBox(f, rows, draw));
+    return wrap;
+  }
+
+  // An optional photo on a service / menu row (uploaded to its own photo list; shown on the website menu).
+  function rowPhoto(f, row, redraw) {
+    var pf = { key: f.rowPhoto }, wrap = el('div', { class: 'brief-rowph' }), st = el('small', { class: 'brief-hint', 'aria-live': 'polite' });
+    var inp = el('input', { type: 'file', accept: 'image/jpeg,image/png,image/webp', class: 'brief-hidden-input' });
+    inp.addEventListener('change', function () {
+      var file = inp.files && inp.files[0]; inp.value = ''; if (!file) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { st.textContent = 'Please choose a JPG, PNG or WebP photo.'; return; }
+      st.textContent = 'Uploading…';
+      var old = row.photo, before = (files[pf.key] || []).map(function (x) { return x.url; });
+      upload(pf, file).then(function (j) {
+        files = j.files || files;
+        var nu = (files[pf.key] || []).filter(function (x) { return before.indexOf(x.url) < 0; })[0];
+        if (!nu) throw new Error('upload failed');
+        row.photo = nu.url; changed();
+        if (old) api('POST', { t: token, remove_file: { field: pf.key, url: old } }).then(function (k) { files = k.files || files; }).catch(function () {});
+        redraw();
+      }).catch(function (e) { st.textContent = e.message || 'Upload failed'; });
+    });
+    if (row.photo) {
+      wrap.appendChild(el('img', { src: row.photo, alt: row.name || 'Photo', loading: 'lazy' }));
+      wrap.appendChild(el('label', { class: 'brief-rowph-btn' }, ['Change photo', inp]));
+      wrap.appendChild(el('button', { type: 'button', class: 'brief-rowph-btn', text: 'Remove photo', onclick: function () {
+        var u = row.photo; delete row.photo; changed(); redraw();
+        api('POST', { t: token, remove_file: { field: pf.key, url: u } }).then(function (k) { files = k.files || files; }).catch(function () {});
+      } }));
+    } else wrap.appendChild(el('label', { class: 'brief-rowph-btn' }, ['📷 Add a photo (optional)', inp]));
+    wrap.appendChild(st);
     return wrap;
   }
 

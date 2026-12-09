@@ -86,9 +86,11 @@ export const SECTIONS = [
     fields: [
       { key: "pages", label: "Choose your pages (up to 5)", type: "multi", options: PAGES_STARTER, max: 5, only: ["starter"] },
       { key: "pages_10", label: "Choose your pages (up to 10)", type: "multi", options: PAGES_BUSINESS, max: 10, only: ["business", "store"] },
-      { key: "services", label: "Your services or main products", type: "rows", max: 20,
+      { key: "services", label: "Your services or main products", type: "rows", max: 20, rowPhoto: "service_photos",
         columns: [{ key: "name", label: "Name" }, { key: "details", label: "Short description" }, { key: "price", label: "Price (optional)" }],
-        hint: "Add one row per service. Leave the price empty if you don't want prices shown." },
+        hint: "Add one row per service. Leave the price empty if you don't want prices shown. A photo for each one is optional (only photos you took or may use)." },
+      // The photo picked on each service row above (no box of its own on the form).
+      { key: "service_photos", label: "Service photos", type: "files", max: 20, accept: "image/*", hidden: true },
       { key: "photos", label: "Photos for the website", type: "files", max: 12, accept: "image/*",
         hint: "Your shop, products, team or work. Up to 12. Clear, bright photos work best." },
       { key: "testimonials", label: "Customer reviews you'd like to show (optional)", type: "textarea", hint: "Name and what they said. After launch, visitors can also leave star reviews on your website (you approve them)." },

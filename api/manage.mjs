@@ -2,7 +2,7 @@
 // notice themselves. Save updates their live site and emails us what changed. Works on phones; no login.
 import { dbConfigured, esc } from "./_lib/store.mjs";
 import { findManageRequest, applyManage, afterManage, manageTitle, lookStatus, gbpAsk, applyContact, applyMenu, menuSuggestions, setMenuPhoto } from "./_lib/manage.mjs";
-import { LAYOUTS, layoutOf, MAX_PHOTO_BYTES } from "./_lib/menuphotos.mjs";
+import { LAYOUTS, menuLayoutOf, MAX_PHOTO_BYTES } from "./_lib/menuphotos.mjs";
 import { createProductRequest, addRequestPhoto, ownerRequests, MAX_REQUEST_PHOTOS } from "./_lib/productreq.mjs";
 import { buildSiteModel, manageParts } from "./_lib/sitegen.mjs";
 import { PLATFORMS, parseSocials, phonesOf, icon } from "./_lib/sitecontact.mjs";
@@ -118,7 +118,7 @@ function menuCard(r) {
   const notes = (v) => Object.entries(PRICE_NOTES).map(([k, t]) => `<option value="${k}"${String(v || "") === k ? " selected" : ""}>${k ? esc(t) : "No note"}</option>`).join("");
   return `<div class="c mn"><h2>My menu (${items.length})</h2><p class="m">Prices are optional. Leave a price empty to show none. Write 5000, “from 5000” or a range like 3000-8000. Your website shows them as ₦5,000, from ₦5,000 or ₦3,000 – ₦8,000.</p>
 <label class="ck"><input type="checkbox" name="show_prices" value="1"${b.show_prices !== false ? " checked" : ""}> Show prices on my menu</label>
-<p style="font-weight:700;margin:14px 0 4px">How my menu looks</p><div class="lay" role="radiogroup" aria-label="Menu layout">${Object.entries(LAYOUTS).map(([k, t]) => `<label><input type="radio" name="menu_layout" value="${k}"${layoutOf(b.menu_layout) === k ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
+<p style="font-weight:700;margin:14px 0 4px">How my menu looks</p><div class="lay" role="radiogroup" aria-label="Menu layout">${Object.entries(LAYOUTS).map(([k, t]) => `<label><input type="radio" name="menu_layout" value="${k}"${menuLayoutOf(b) === k ? " checked" : ""}> ${esc(t)}</label>`).join("")}</div>
 <p class="m">Photos are optional. Items without a photo show a simple placeholder in your colours (Photo cards show them as a plain list). <b>Only add photos you took or have permission to use, and if people are in a photo, make sure they're happy to be on your website.</b></p>
 ${items.map((s) => `<div class="mi${s.sold_out ? " is-sold" : ""}${s.hidden ? " is-hidden" : ""}"><div class="n">${esc(s.name)}</div>
 <div class="mi-g"><input type="text" name="sv_price_${s.i}" value="${esc(s.price || "")}" placeholder="Price (optional)" aria-label="Price of ${esc(s.name)}"><select name="sv_note_${s.i}" aria-label="Price note for ${esc(s.name)}">${notes(s.price_note)}</select></div>
@@ -163,7 +163,7 @@ fetch(base+'&preq='+j.id,{method:'POST',headers:{'Content-Type':'application/oct
 }
 // A menu item's photo: current photo, add/change (checked and resized on the server), remove, and a suggested photo to confirm.
 function photoBox(s, sug) {
-  const ph = s.photo;
+  const ph = typeof s.photo === "string" ? { thumb: s.photo } : s.photo; // a photo from the project form is a plain link
   return `<div class="mp" data-i="${s.i}">${ph?.thumb ? `<img src="${esc(ph.thumb)}" alt="">` : ""}<label class="up">\ud83d\udcf7 ${ph ? "Change photo" : "Add photo (optional)"}<input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Photo for ${esc(s.name)}"></label>
 ${ph ? `<label class="ck"><input type="checkbox" name="sv_rmph_${s.i}" value="1"> Remove photo</label>` : ""}<p class="mp-st" aria-live="polite"></p>
 ${!ph && sug ? `<label class="sg"><img src="${esc(sug.url)}" alt=""><span><input type="checkbox" name="sv_use_${s.i}" value="${esc(sug.url)}"> Use this photo from your project form? <span class="m">(${esc(sug.why)})</span></span></label>` : ""}</div>`;

@@ -12,6 +12,8 @@ import { imageSize } from "./pictures.mjs";
 export const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 export const LAYOUTS = { names: "Names only", list: "List with small photos", cards: "Photo cards" };
 export const layoutOf = (v) => (LAYOUTS[v] ? v : "names");
+// The layout in use: the owner's choice, else a small-photo list when photos came with the project form, else names only.
+export const menuLayoutOf = (b = {}) => layoutOf(b.menu_layout || ((b.services || []).some((s) => typeof s?.photo === "string") ? "list" : ""));
 
 const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
 /** "jpeg" | "png" | "webp" from the file's first bytes, or null (SVG, GIF, HTML, PDF, anything else: refused). */

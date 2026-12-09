@@ -310,8 +310,9 @@
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
           j.candidates.sort(function (a, b) { return (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0); }); // ⭐ recommended first
+          var drawn = [];
           (function next(i) {
-            if (i >= j.candidates.length) { if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } return; }
+            if (i >= j.candidates.length) { aiCompare(j, drawn, brief()); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } return; }
             var d = j.candidates[i];
             var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
             var tile = el('div', { class: 'ed-tpl' + (d.recommended ? ' is-rec' : '') }, [d.recommended ? el('span', { class: 'ed-rec', text: '⭐ Recommended' }) : null, el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
@@ -329,6 +330,7 @@
               }).catch(function () {});
               if (d.reference) tile.querySelector('small').textContent += ' · style of their reference';
               tile.appendChild(rateRow(d, j));
+              drawn.push({ d: d, tile: tile, thumb: ready.thumb });
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                   api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
@@ -353,6 +355,26 @@
         }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } }).then(function () { go.disabled = false; });
       }
       go.onclick = function () { run(null, false); };
+    }
+    // 🤖 AI comparison: the set's best-scoring designs (up to 10) go to the AI once; its 3 picks become ⭐ Recommended
+    // (first, with a reason). Off in Settings → Design engine, no AI or the daily limit used → the score's picks stay.
+    function aiCompare(j, drawn, bf) {
+      if (!(j.settings && j.settings.aiCompare) || drawn.length < 4) return;
+      var top = drawn.slice().sort(function (a, b) { return (b.d.score || 0) - (a.d.score || 0); }).slice(0, 10);
+      var grid = top[0].tile.parentNode, note = el('p', { class: 'admin-meta ed-aicmp', text: '🤖 Comparing the top ' + top.length + ' with AI…' });
+      if (grid && grid.parentNode) grid.parentNode.insertBefore(note, grid);
+      api({ action: 'engine_ai_compare', images: top.map(function (x) { return x.thumb; }), brief: { business: (bf || {}).business || '', what: (bf || {}).what || '', words: (bf || {}).words || '' } }).then(function (r) {
+        if (!r.ok) { note.textContent = r.reason === 'limit' ? '⭐ Recommended by score (today\'s AI comparison limit is used).' : r.reason === 'off' ? '' : '⭐ Recommended by score.'; if (!note.textContent) note.remove(); return; }
+        drawn.forEach(function (x) { var b = x.tile.querySelector('.ed-rec'); if (b) b.remove(); x.tile.classList.remove('is-rec'); });
+        r.best.slice().reverse().forEach(function (b, k) {
+          var x = top[b.n - 1]; if (!x) return;
+          var rank = r.best.length - k;
+          x.tile.classList.add('is-rec');
+          x.tile.insertBefore(el('span', { class: 'ed-rec', text: '🤖 AI pick ' + rank + (b.why ? ' · ' + b.why : '') }), x.tile.firstChild);
+          if (x.tile.parentNode) x.tile.parentNode.insertBefore(x.tile, x.tile.parentNode.firstChild);
+        });
+        note.textContent = '🤖 The AI compared the top ' + top.length + ' and picked ' + r.best.length + ' (shown first)' + (r.usage ? ' · AI comparisons today: ' + r.usage.used + ' of ' + r.usage.limit : '') + '.';
+      }).catch(function () { note.remove(); });
     }
     // 👍 Good / 👎 Poor (with a reason): teaches the engine which looks work (ranking, ⭐ Recommended, monthly report).
     var REASONS = [['crowded', 'Too crowded'], ['colours', 'Colours don\'t work'], ['fonts', 'Fonts don\'t work'], ['layout', 'Layout doesn\'t work'], ['style', 'Not their style'], ['words', 'Words wrong or cut off'], ['other', 'Other']];

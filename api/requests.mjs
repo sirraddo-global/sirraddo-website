@@ -933,6 +933,12 @@ export default async function handler(req, res) {
           return res.status(200).json({ ref: out.item || item, error: out.error || null, usage: await I.aiUsage() });
         } catch (e) { throw new Bad(e.message); }
       }
+      // 🤖 AI comparison: the AI picks the best 3 of a set's top designs (pictures from the editor).
+      if (body.action === "engine_ai_compare") {
+        const AC = await import("./_lib/engine/aicheck.mjs");
+        const b = body.brief && typeof body.brief === "object" ? body.brief : {};
+        return res.status(200).json(await AC.aiCompare({ images: body.images, brief: { business: String(b.business || ""), what: String(b.what || ""), words: String(b.words || "") } }, Math.min(40000, FUNCTION_BUDGET_MS() - 3000)));
+      }
       // 👍 Good / 👎 Poor on a new design (with a reason).
       if (body.action === "engine_rate") {
         const FB = await import("./_lib/engine/feedback.mjs");

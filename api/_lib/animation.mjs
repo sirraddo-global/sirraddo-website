@@ -76,4 +76,4 @@ export async function saveOrderAnim(id, a, by = "admin") {
   return anim;
 }
 /** What the browser needs to draw: the styles that are on, your own styles, limits. */
-export async function publicLibrary() { const lib = await library(), lim = await limits(); return { custom: lib.custom, off: lib.off, max_len: lim.max_len }; }
+export async function publicLibrary() { const lib = await library(), lim = await limits(), { SOUND_SETS } = await import("./sounds.mjs"); return { custom: lib.custom, off: lib.off, max_len: lim.max_len, sounds: SOUND_SETS.map((x) => ({ id: x.id, label: x.label })) }; }

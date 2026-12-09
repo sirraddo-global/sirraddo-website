@@ -2754,8 +2754,22 @@
       Array.prototype.forEach.call(styleRow.children, function (b) { var cv = b.querySelector('canvas'); cv.width = 96; cv.height = Math.round(96 * F.h / F.w); A.frame(cv.getContext('2d'), cv.width, cv.height, small, Object.assign({}, a, { style: b.dataset.id, loop: false }), 0.45); });
       if (window.IntersectionObserver && !bigPrev.__io) { bigPrev.__io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (!e.isIntersecting) { prevs.forEach(function (p) { p.stop(); }); prevs = []; bigPrev.__off = true; } else if (bigPrev.__off) { bigPrev.__off = false; animPreview(); } }); }); bigPrev.__io.observe(bigPrev); }
     }
+    // 🔊 Sound effects (our own, no music): placed on the animation's timing when the server makes the MP4.
+    var snSel = el('select', { 'aria-label': 'Sound effects' }, [el('option', { value: '', text: 'No sound effects' })]), snMsg = el('small', { class: 'st-bgmsg' }), snAudio = null;
+    var snPlay = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '▶ Listen', onclick: function () {
+      if (!snSel.value) { snMsg.textContent = 'Pick a sound first.'; return; }
+      var a = curAnim(); if (snAudio) snAudio.pause();
+      snAudio = new Audio('/api/order?sound=' + encodeURIComponent(snSel.value) + '&style=' + encodeURIComponent(a.style) + '&speed=' + a.speed + '&first=' + a.first + '&gap=' + a.gap + '&length=' + Math.min(12, a.length));
+      snAudio.play().then(function () { snMsg.textContent = '🔊 Playing (timed to this animation).'; }).catch(function () { snMsg.textContent = 'Turn your phone\u2019s sound up and tap again.'; });
+    } });
+    snSel.addEventListener('change', function () {
+      if (!o.soundApi) { snMsg.textContent = 'Works from the admin page.'; return; }
+      o.soundApi(snSel.value).then(function () { snMsg.textContent = snSel.value ? '✓ Saved. It goes into the next video you make.' : 'No sound effects.'; }).catch(function (e) { snMsg.textContent = (e && e.message) || 'Could not save.'; });
+    });
+    var soundRow = el('div', { class: 'st-set an-sound' }, [el('b', { text: '🔊 Sound effects (optional)' }), el('small', { class: 'admin-hint', text: 'Whooshes, pops, chimes and clicks made by us (no music, free to use), timed to the animation. Added when the server makes the MP4; with music, they play on top.' }), el('div', { class: 'st-bgrow' }, [snSel, snPlay]), snMsg]);
     function buildStyles(lib) {
       if (!A) return; if (lib) A.setStyles(lib.custom, lib.off);
+      if (lib && lib.sounds && snSel.options.length === 1) { lib.sounds.forEach(function (x) { snSel.appendChild(el('option', { value: x.id, text: x.label })); }); snSel.value = o.sound || ''; }
       if (lib && lib.max_len) anLen.max = String(lib.max_len);
       styleRow.innerHTML = '';
       A.styles().forEach(function (S) { styleRow.appendChild(el('button', { type: 'button', class: 'an-style', 'data-id': S.id, 'aria-label': S.label, onclick: function () { setAnim({ style: S.id }); } }, [el('canvas'), el('span', { text: S.label })])); });
@@ -2772,7 +2786,7 @@
       styleRow, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
-      o.musicApi ? musicRow() : null,
+      soundRow, o.musicApi ? musicRow() : null,
       el('div', { class: 'admin-actions' }, [anSave, vidBtn]), vidMsg, vidOut,
     ]);
     function musicRow() {

@@ -162,13 +162,14 @@ export async function buildPool(brief = {}, opts = {}) {
     for (const shrink of [0.8, 0.65]) { if (cat.kind === "logo" || !res.warnings.includes("crowded") || !ctx.hasPhotos) break; res = compose({ ...ctx, shrink }); }
     floors.min = 0; floors.key = 0;
     const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160 });
+    const back = res.back ? layoutToEditor({ background: res.back.background, parts: toPercent(res.back.parts, z.w, z.h) }, z.w, z.h, [], logo, { maxParts: 40 }) : null;
     // The checklist runs before anything is shown: a design failing a Must fix check is dropped and replaced.
     const pf = partsFromEditor(data, z.w, z.h);
     const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours });
     tried++;
     (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
       id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
-      lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data,
+      lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data, ...(back ? { back } : {}),
       reference: Boolean(refLook && opts.styleNotes),
       checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },
     });

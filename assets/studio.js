@@ -2534,40 +2534,68 @@
     // 🧩 New designs from the design engine come first (new layouts, looks and logos each time). The older quick layouts,
     // with their animation, mockups and send box, are folded away and only drawn when opened (keeps phones fast).
     var useEngine = !!o.editApi && !!(window.SirEditor && window.SirEditor.open);
-    var oldBox = useEngine && !o.logoOnly ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick layouts (animation, mockups, send)' }), preview, thumbs, dl, sendBox]) : null;
-    var engBox = useEngine ? engineBlock() : null;
+    var oldBox = useEngine && !o.logoOnly ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick layouts (mockups, send)' }), preview, thumbs, dl, sendBox]) : null;
     // The older instant monograms / AI logos fold away too (they open when you make them from the logo panel).
     var oldLogos = useEngine ? el('details', { class: 'st-old' }, [el('summary', { text: '🗂 Older quick logos (instant monograms, AI logos)' }), logoOut]) : null;
+    var animSlot = useEngine && !o.logoOnly && state.mode !== 'card' ? el('div', { class: 'st-animslot' }) : null, animWhat = el('p', { class: 'st-animwhat' });
+    var engBox = useEngine ? engineBlock() : null;
     wrap.appendChild(el('div', { class: 'st-box' }, [el('div', { class: 'st-top' }, [el('b', { text: o.title || 'Design studio' }), chatBtn, close]),
-      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, oldBox ? [sampleBox, engBox, oldBox, oldLogos] : [sampleBox, engBox, preview, thumbs, dl, sendBox, oldLogos || logoOut]), panel])]));
-    if (oldBox) oldBox.addEventListener('toggle', function () { if (oldBox.open && state.stale) draw(); });
+      el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, useEngine ? [sampleBox, engBox] : [sampleBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
+    if (oldBox) oldBox.addEventListener('toggle', function () { if (oldBox.open && state.stale) draw(); if (oldBox.open && !state.animEng) animPreview(); });
+    // The words each part needs: a card and a letterhead get the person, phone, email, website and address.
+    function cardWords() { var d = parseCard(o); return [f.business.value, d.tagline, d.name, d.title, d.phones.join(' · '), d.email, d.web, d.address].concat(d.socials || []).filter(Boolean).join('\n'); }
+    function logoWords() { return [f.business.value, lg && lg.tagline ? lg.tagline.value : ''].filter(Boolean).join('\n'); }
+    // 🧩 One tab per part of the order (a brand kit: logo, business card, flyers + animation, letterhead). Each tab makes
+    // its new designs the first time it's opened (one at a time keeps phones fast); its older designs are folded inside.
     function engineBlock() {
       var isLogo = !!o.openLogos || !!o.logoOnly, kit = !o.logoOnly && /brand kit|launch pack/i.test(o.title || ''), isMenu = state.mode === 'menu' && !kit, isCard = state.mode === 'card' && !kit, flyer = /flyer|poster|launch/i.test(o.title || '');
       var promoSizes = isCard ? [['card', 'Business card', 'card']] : isMenu ? [['a4', 'A4 menu', 'menu'], ['post', 'Post', 'menu'], ['story', 'Status', 'menu']]
         : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
-      var sections = [];
-      if (isLogo) sections.push({ title: '🔤 New logos', list: [['logo', 'Logo', 'logo']] });
-      // A brand kit gets every part: logos, business cards, flyers/posts and a letterhead (made one after another).
-      if (kit && !isCard) sections.push({ title: '🪪 New business cards', list: [['card', 'Business card', 'card']] });
-      if (!o.logoOnly) sections.push({ title: isCard ? '🪪 New business cards' : isMenu ? '📋 New menus' : '🧩 New flyers and posts', list: promoSizes });
-      if (kit) sections.push({ title: '📄 New letterheads', list: [['a4', 'A4 letterhead', 'letterhead']] });
-      var boxEl = el('div', { class: 'st-eng' }, [el('p', { class: 'admin-hint', text: 'New designs from your style library: a different layout, look and fonts each time, with their words, logo and photos. Tap "Open in editor" to finish, download or add it to the order.' })]);
-      var starts = [];
-      sections.forEach(function (sec, n) {
-        var host = el('div', { class: 'st-enghost' }, [el('p', { class: 'admin-hint', text: n ? '⏳ Waiting: made after the ones above (keeps your phone fast).' : '' })]), pick = el('select', { 'aria-label': 'Size' }, sec.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
-        var startBtn = el('button', { class: 'admin-btn', type: 'button', text: 'Make them now', onclick: function () { start(); } });
-        function start(then) {
-          var x = sec.list[Number(pick.value)]; host.textContent = ''; startBtn.hidden = true;
-          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: n === 0 ? 8 : 6, business: f.business.value, words: o.words || '', colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '', onDone: then || null },
+      var tabs = [];
+      if (isLogo) tabs.push({ label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 8 });
+      if (kit && !isCard) tabs.push({ label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
+      if (!o.logoOnly) tabs.push({ label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : function () { return o.words || ''; }, fold: oldBox, anim: !isCard, count: 6 });
+      if (kit) tabs.push({ label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
+      if (isLogo && !kit && !o.logoOnly && oldLogos) tabs[0].fold = oldLogos;
+      if (!tabs.some(function (t) { return t.fold === oldLogos; }) && oldLogos) tabs[tabs.length - 1].extraFold = oldLogos;
+      var brief = el('details', { class: 'st-brief' }, [el('summary', { text: '📌 The brief: ' + (f.business.value || 'their business') }),
+        el('pre', { class: 'st-briefwords', text: String(o.words || '').trim() || '(no words yet)' }),
+        el('small', { class: 'admin-hint', text: [o.colours ? 'Colours: ' + o.colours : '', o.style ? 'Style: ' + o.style : '', o.prefer ? '⭐ They liked: ' + o.prefer : ''].filter(Boolean).join(' · ') })]);
+      var chips = el('div', { class: 'st-tabs', role: 'tablist' }), panels = el('div');
+      var boxEl = el('div', { class: 'st-eng' }, [brief, chips, panels]);
+      tabs.forEach(function (tb, n) {
+        var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, tb.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
+        var again = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ New set', onclick: function () { start(); } });
+        var panel = el('div', { class: 'st-engsec', role: 'tabpanel', hidden: n ? '' : null }, [el('div', { class: 'st-enghead' }, [tb.list.length > 1 ? pick : el('b', { text: tb.list[0][1] }), again]), host,
+          tb.anim && animSlot ? animSlot : null, tb.fold || null, tb.extraFold || null]);
+        var chip = el('button', { class: 'st-tab' + (n ? '' : ' is-on'), type: 'button', role: 'tab', text: tb.label, onclick: function () { show(); } });
+        tb.started = false;
+        function start() {
+          var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
+          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
+            onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: tb.anim ? animButton : null },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
         }
-        pick.addEventListener('change', function () { start(); });
-        starts.push(function (then) { if (startBtn.hidden) return then && then(); start(then); });
-        boxEl.appendChild(el('div', { class: 'st-engsec' }, [el('div', { class: 'st-enghead' }, [el('b', { text: sec.title }), sec.list.length > 1 ? pick : null, startBtn]), host]));
+        function show() {
+          [].forEach.call(chips.children, function (c) { c.classList.toggle('is-on', c === chip); });
+          [].forEach.call(panels.children, function (p) { p.hidden = p !== panel; });
+          if (!tb.started) start();
+        }
+        pick.addEventListener('change', start);
+        chips.appendChild(chip); panels.appendChild(panel);
+        if (!n) setTimeout(start, 300);
       });
-      // Each section starts when the one before has finished drawing.
-      (function chain(i) { if (i < starts.length) setTimeout(function () { starts[i](function () { chain(i + 1); }); }, i ? 200 : 300); })(0);
       return boxEl;
+    }
+    // 🎬 Animate a new design: its words and pictures become animation layers; the animation box below plays it.
+    function animButton(info) {
+      return [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🎬 Animate this', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing…';
+        window.SirEditor.animLayers(info.data, info.width, info.height, 720).then(function (L) {
+          state.animEng = { name: info.name, layers: L }; animWhat.textContent = '🎬 Animating: ' + info.name + ' (' + info.look + ')';
+          animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }).catch(function (er) { animWhat.textContent = '⚠ ' + er.message; }).then(function () { b.disabled = false; b.textContent = '🎬 Animate this'; });
+      } })];
     }
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
     // Logo orders: the flyer drafts aren't needed. Show the logo tools first and make the monograms straight away.
@@ -2750,11 +2778,14 @@
       animPreview();
     }
     function animLayers(w) {
+      if (state.animEng) return state.animEng.layers;
       var s0 = SIZES[state.size === 'a4' ? 'post' : state.size], h = Math.round(w * s0.h / s0.w), postN = anFor.value === 'all' ? null : Number(anFor.value), pi = postN != null && setN ? setOrder()[postN] : null;
       return A.layersFrom(w, h, function (c) { renderOn(c, state.layout, w, h, pi, postN != null && setN ? setOver(postN) : undefined); }, themeFor(state.layout).bg);
     }
     function animPreview() {
       if (!A || state.mode === 'card') return;
+      // New-designs mode: nothing to play until a design is picked (the older layouts only when their fold is open).
+      if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { prevs.forEach(function (p) { p.stop(); }); prevs = []; return; }
       prevs.forEach(function (p) { p.stop(); }); prevs = [];
       var a = curAnim(), F = A.FORMATS[a.format], small = animLayers(240), big = animLayers(540);
       bigPrev.width = Math.round(F.w / 4); bigPrev.height = Math.round(F.h / 4);
@@ -2851,6 +2882,7 @@
       } }), pfMsg]),
     ]);
     vidBox.parentNode.insertBefore(extraBox, vidBox.nextSibling);
+    if (animSlot) { animWhat.textContent = 'Tap 🎬 Animate this on a design above to animate it.'; vidBox.insertBefore(animWhat, vidBox.children[1]); animSlot.appendChild(vidBox); }
     function pickMime() {
       var list = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
       for (var i = 0; i < list.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported(list[i])) return list[i];
@@ -2859,6 +2891,7 @@
     function makeVideo() {
       if (state.mode === 'card') { vidMsg.textContent = 'Videos are for posts and flyers, not business cards.'; return; }
       if (!A) { vidMsg.textContent = 'Animation isn\'t loaded yet. Try again in a moment.'; return; }
+      if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { vidMsg.textContent = 'Tap 🎬 Animate this on a design first.'; return; }
       var mime = pickMime();
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { vidMsg.textContent = 'This browser can\'t record video. Open admin in Chrome and try again.'; return; }
       var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = 720 / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = a.length, FPS = 30;

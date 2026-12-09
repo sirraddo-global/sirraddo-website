@@ -181,7 +181,7 @@ export function compose(ctx) {
 
   if (ctx.kind === "letterhead") return letterhead(ctx, ro, m, head, body, bold, warnings);
   if (ctx.kind === "certificate") return certificate(ctx, ro, m, head, body, bold, warnings);
-  if (ctx.kind === "card") return businessCard(ctx, ro, m, head, body, bold, warnings);
+  if (ctx.kind === "card") { const front = businessCard(ctx, ro, m, head, body, bold, warnings); front.back = cardBack(ctx, ro, m, head, body); return front; }
 
   // 1) Photo and text areas.
   let area = [m, m, W - m, H - m]; // x0, y0, x1, y1 for the words
@@ -397,7 +397,7 @@ function businessCard(ctx, ro, m, head, body, bold, warnings) {
     parts.push({ type: "logo", name: "Logo", x, y: area[1], w: lw, h: ls * 0.7 }); area[1] += ls * 0.7 + m * 0.4;
   }
   const width = area[2] - area[0];
-  const lines = [c.phones.join(" · ") || c.contact, ...(c.handles || []), ...c.details.filter((d) => /@|\.com|\.ng|street|road|close|avenue|\d/.test(d))].filter(Boolean).slice(0, 4);
+  const lines = [c.phones.join(" · ") || c.contact, ...c.details.filter((d) => /@|\.com|\.ng|street|road|close|avenue|\d/.test(d)), ...(c.handles || [])].filter(Boolean).slice(0, 5);
   const who = c.details.filter((d) => !lines.includes(d)).slice(0, 2);
   const blocks = [
     { name: "Business name", text: c.business || c.headline, max: 62 * U, min: 28 * U, lines: 2, ...head, color: dark ? (contrastOf(ro.accent, bg) >= 3 ? ro.accent : ink) : ro.pageHead, lh: 1.05 },
@@ -414,6 +414,29 @@ function businessCard(ctx, ro, m, head, body, bold, warnings) {
   let y = area[1] + Math.max(0, (area[3] - area[1] - tot()) / 2);
   for (const b of M) { parts.push(T({ name: b.name, text: b.f.lines.join("\n"), x: area[0], y, w: width, size: b.f.size, font: b.font, weight: b.weight, upper: b.upper, color: b.color, align: al, lineHeight: b.lh })); y += b.hh + gap; }
   return { parts, background: bg, warnings };
+}
+// The back of the card: the logo (or a big monogram) with the business name and line, on the opposite colour to the
+// front, with the same accent touch. Simple and calm, so the front does the talking.
+function cardBack(ctx, ro, m, head, body) {
+  const { W, H, st, content: c } = ctx;
+  const U = H / 600, frontDark = st.mode === "dark", frontBg = frontDark ? ro.dark : ro.page;
+  let bg = frontDark ? ro.page : ro.dark;
+  if (String(bg).toLowerCase() === String(frontBg).toLowerCase()) bg = frontDark ? "#FFFFFF" : String(ro.accent).toLowerCase() !== String(frontBg).toLowerCase() ? ro.accent : "#1F2937";
+  const ink = inkOn(bg, frontDark ? [ro.pageInk, ro.dark] : [ro.light, "#FFFFFF"]), acc = contrastOf(ro.accent, bg) >= 2.2 ? ro.accent : ink;
+  const parts = [R({ name: "Background", x: 0, y: 0, w: W, h: H, fill: bg })];
+  if (st.accent === "frame") parts.push(R({ name: "Frame", x: m * 0.4, y: m * 0.4, w: W - m * 0.8, h: H - m * 0.8, fill: "none", stroke: acc, strokeWidth: 3 * U }));
+  else if (st.accent === "band-top" || st.accent === "band-bottom") parts.push(R({ name: "Accent", x: 0, y: st.accent === "band-top" ? H * 0.94 : 0, w: W, h: H * 0.06, fill: acc }));
+  const ls = 190 * U, top = H * 0.16;
+  if (ctx.logo) parts.push({ type: "logo", name: "Logo", x: (W - ls * 1.4) / 2, y: top, w: ls * 1.4, h: ls });
+  else parts.push(T({ name: "Initials", text: initials(c.business || c.headline), x: m, y: top, w: W - m * 2, size: ls * 0.82, font: head.font, weight: head.weight, upper: true, color: acc, align: "center", lineHeight: 1 }));
+  let y = top + ls + 26 * U;
+  const nm = fit(c.business || c.headline || "", W - m * 2, 36 * U, 22 * U, 1, head.font, head.weight, head.upper);
+  parts.push(T({ name: "Business name", text: nm.lines.join("\n"), x: m, y, w: W - m * 2, size: nm.size, font: head.font, weight: head.weight, upper: head.upper, color: ink, align: "center", lineHeight: 1.05 }));
+  y += linesHeight(nm.lines.length, nm.size, 1.05) + 14 * U;
+  parts.push(R({ name: "Line", x: W / 2 - 40 * U, y, w: 80 * U, h: 3 * U, fill: acc }));
+  const line = c.tagline || c.sub || (c.items || []).slice(0, 3).map((i) => i.name).join(" · ");
+  if (line) { const tg = fit(line, W - m * 2, 24 * U, 18 * U, 2, body.font, body.weight); parts.push(T({ name: "Tagline", text: tg.lines.join("\n"), x: m, y: y + 22 * U, w: W - m * 2, size: tg.size, font: body.font, weight: body.weight, color: ink, align: "center", lineHeight: 1.2 })); }
+  return { parts, background: bg };
 }
 const initials = (name) => String(name || "").split(/[\s&]+/).filter((w) => /^[A-Za-z]/.test(w) && !/^(and|of|the|ltd|limited|enterprises?|ventures?|global|nig|nigeria)$/i.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || String(name || "?").slice(0, 1).toUpperCase();
 
@@ -444,7 +467,7 @@ function letterhead(ctx, ro, m, head, body, bold, warnings) {
   const below = Math.max(a === "band-top" ? headerH : 0, ty + blockH) + 30 * u;
   if (a === "line" || a === "frame" || a === "sidebar" || a === "corners") parts.push(R({ name: "Line", x: x0, y: below, w: x1 - x0, h: 6 * u, fill: ro.accent }));
   // Footer: contact details.
-  const foot = [c.contact || c.phones.join(" · "), c.venue, ...c.handles, ...c.details.filter((d) => /@|\.com|\.ng|road|street|close|avenue|rc\s?\d/i.test(d))].filter(Boolean).slice(0, 4);
+  const foot = [c.contact || c.phones.join(" · "), c.venue, ...c.details.filter((d) => /@|\.com|\.ng|road|street|close|avenue|rc\s?\d/i.test(d)), ...c.handles].filter(Boolean).slice(0, 4);
   if (foot.length) {
     const fs = 30 * u;
     if (st.contact === "footer-columns" && foot.length > 1) {

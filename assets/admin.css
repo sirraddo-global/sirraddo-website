@@ -773,3 +773,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-share-note.is-ok { background: #E8F7EE; border-color: #2E9E5B; }
 .insp-stale { display: grid; gap: 8px; padding: 10px 12px; margin: 0 0 10px; border-radius: 10px; background: #FFF6E0; border: 1px solid #E8B230; }
 .insp-stale .admin-btn { justify-self: start; }
+.ed-tpl-pair { display: grid; gap: 6px; }
+/* 🧩 Studio tabs: one per part of the order */
+.st-tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; scrollbar-width: none; position: sticky; top: 0; z-index: 2; background: var(--surface, #fff); }
+.st-tab { flex: 0 0 auto; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line, #E1E6EF); background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.st-tab.is-on { background: #13254F; color: #fff; border-color: #13254F; }
+.st-brief { border: 1px solid var(--line, #E1E6EF); border-radius: 12px; padding: 8px 12px; }
+.st-brief > summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+.st-briefwords { white-space: pre-wrap; font: inherit; font-size: .9rem; margin: 6px 0; max-height: 180px; overflow: auto; }
+.st-animslot { display: grid; gap: 10px; }
+.st-animwhat { font-weight: 700; margin: 0; }

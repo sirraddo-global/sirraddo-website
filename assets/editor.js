@@ -300,7 +300,11 @@
             var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
             out.appendChild(tile);
             prepareDraft(d.data, j.width, j.height, true).then(function (ready) {
-              var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
+              // Business cards come as a front and a back.
+              return d.back ? prepareDraft(d.back, j.width, j.height, true).then(function (bk) { ready.back = bk; return ready; }) : ready;
+            }).then(function (ready) {
+              var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name + (ready.back ? ' (front)' : '') }));
+              if (ready.back) { pic.classList.add('ed-tpl-pair'); pic.appendChild(el('img', { src: ready.back.thumb, alt: d.name + ' (back)' })); }
               // The similarity check: too close to one of your saved references → not shown, and a new one is made.
               api({ action: 'engine_similar', id: od.id, images: [ready.thumb] }).then(function (sj) {
                 var r = (sj.results || [])[0] || {};
@@ -310,11 +314,15 @@
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                   api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
-                  var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName, data: ready.data, source: 'engine' };
+                  var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName + (ready.back ? ' (front)' : ''), data: ready.data, source: 'engine' };
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }),
+                ready.back ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open the back', onclick: function () {
+                  var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName + ' (back)', data: ready.back.data, source: 'engine' };
+                  if (o.onPick) o.onPick(dr); else startDraft(dr);
+                } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
-              ]));
+              ].concat(pre.extra ? pre.extra({ name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
               setTimeout(function () { next(i + 1); }, 20);
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
           })(0);
@@ -1331,5 +1339,20 @@
       }).catch(function (e) { status('Could not make the PDF: ' + e.message, true); });
     }
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS };
+  // 🎬 A design (editor format) as animation layers for assets/anim.js: the words are recorded as they're drawn, so
+  // every animation style works on new designs too.
+  function animLayers(data, W, H, w) {
+    return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
+      var h = Math.round(w * H / W), cv = document.createElement('canvas');
+      var sc = new fabric.StaticCanvas(cv, { width: w, height: h, renderOnAddRemove: false, enableRetinaScaling: false });
+      return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () {
+        sc.getObjects().forEach(function (x) { x.objectCaching = false; });
+        sc.setZoom(w / W);
+        var bg = typeof sc.backgroundColor === 'string' && sc.backgroundColor ? sc.backgroundColor : '#FFFFFF';
+        var L = window.SirAnim.layersFrom(w, h, function (c) { sc.renderCanvas(c, sc.getObjects()); }, bg);
+        sc.dispose(); return L;
+      });
+    });
+  }
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers };
 })();

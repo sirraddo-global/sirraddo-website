@@ -156,6 +156,7 @@ export async function answerApproval(t, { action, text, picks }) {
     const summary = parts.map((p) => `${p}: ${chosen[p].name}`).join(" · ");
     await setDesk(r.id, { approval: { ...a, answer: "chosen", at: now, picks: chosen, note }, picks: chosen, reply: { kind: "chosen", text: `Chose ${summary}${note ? ` — note: ${note}` : ""}`, at: now } });
     await addHistory(r.id, { what: "chosen", by: "Customer", text: `Chose ${summary}${note ? ` (note: ${note})` : ""}` });
+    await (await import("./engine/feedback.mjs")).recordChoices(r, designs, chosen).catch(() => {}); // 👍 which looks customers pick
     await notifyOwner(r, `⭐ ${r.name} chose their designs`, `<p><b>${esc(r.name)}</b> chose: ${esc(summary)}.</p>${note ? `<blockquote style="border-left:3px solid #D9A21B;margin:0;padding:4px 12px;white-space:pre-wrap">${esc(note)}</blockquote>` : ""}<p>Finish them in Admin → the order → design studio.</p>`, "reply");
     return { message: "Thank you! We have your choices. We'll finish them and send them to you to check on this same link." };
   }

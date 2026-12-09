@@ -810,3 +810,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-compare-row { display: grid; grid-template-columns: repeat(2, minmax(0, 140px)); gap: 8px; }
 .ed-compare-row figure { margin: 0; display: grid; gap: 4px; font-size: .8rem; }
 .ed-compare-row img { width: 100%; border-radius: 6px; border: 1px solid var(--line, #E1E6EF); }
+.ed-rate { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; } .ed-rate select { min-height: 36px; font: inherit; max-width: 100%; }

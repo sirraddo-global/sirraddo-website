@@ -313,6 +313,7 @@
                 if (r.tooClose) { tile.classList.add('is-rejected'); tile.textContent = ''; tile.appendChild(el('small', { text: '❌ Too close to ' + r.title + ' (' + Math.round(r.score * 100) + '%): not shown. Making another…' })); shown.push(d.structure); run({ count: 1 }, true); }
               }).catch(function () {});
               if (d.reference) tile.querySelector('small').textContent += ' · style of their reference';
+              tile.appendChild(rateRow(d, j));
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                   api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
@@ -335,6 +336,24 @@
         }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } }).then(function () { go.disabled = false; });
       }
       go.onclick = function () { run(null, false); };
+    }
+    // 👍 Good / 👎 Poor (with a reason): teaches the engine which looks work (ranking, ⭐ Recommended, monthly report).
+    var REASONS = [['crowded', 'Too crowded'], ['colours', 'Colours don\'t work'], ['fonts', 'Fonts don\'t work'], ['layout', 'Layout doesn\'t work'], ['style', 'Not their style'], ['words', 'Words wrong or cut off'], ['other', 'Other']];
+    function rateRow(d, j) {
+      var row = el('div', { class: 'ed-rate' }), od = o.order || {};
+      function send(rating, reason) {
+        return api({ action: 'engine_rate', id: od.id, type: j.businessType, category: j.category, structure: d.structure, look: d.look, rating: rating, reason: reason || '' })
+          .then(function () { row.textContent = ''; row.appendChild(el('small', { class: 'admin-meta', text: rating === 'good' ? '👍 Marked Good. Thanks!' : '👎 Marked Poor. Thanks!' })); })
+          .catch(function (e) { row.appendChild(el('small', { class: 'admin-error', text: e.message })); });
+      }
+      row.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👍 Good', 'aria-label': 'Good design', onclick: function () { send('good'); } }));
+      row.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👎 Poor', 'aria-label': 'Poor design', onclick: function () {
+        row.textContent = '';
+        var sel = el('select', { 'aria-label': 'Why poor' }, [el('option', { value: '', text: 'Why is it poor?' })].concat(REASONS.map(function (r) { return el('option', { value: r[0], text: r[1] }); })));
+        sel.onchange = function () { if (sel.value) send('poor', sel.value); };
+        row.appendChild(sel);
+      } }));
+      return row;
     }
     // ----- ✨ AI draft: what the customer wants (and their sample) → editable layouts -----
     function aiForm(sizeKey) {

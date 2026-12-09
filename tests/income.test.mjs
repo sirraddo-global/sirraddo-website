@@ -266,3 +266,59 @@ test("free tools: CV and QR poster previews are free; the clean files are made o
   assert.equal(pngOut.status, 200);
   assert.match((await h.call("GET", `/dl?t=${qt}&f=edit`)).text, /^%PDF-/);
 });
+
+test("printing: admin price list and delivery areas, server price and date, full payment before printing, Printing → Ready → Delivered with who did it", async () => {
+  // Off with no prices until set.
+  assert.equal((await h.call("GET", "/api/order?print=1")).json.on, false);
+  const cur = (await h.action({ action: "print_get" })).json.print;
+  const flyers = cur.items.find((i) => i.id === "flyers");
+  flyers.rows = [{ size: "A5", paper: "130gsm gloss", qty: 100, cost: 9000, price: 15000 }, { size: "A5", paper: "130gsm gloss", qty: 500, cost: 30000, price: 45000 }];
+  assert.match((await h.action({ action: "print_save", print: { ...cur, items: [{ ...flyers, rows: [{ size: "A5", paper: "130gsm gloss", qty: 100, cost: 9000, price: 5000 }] }] } })).json.error, /below your cost/);
+  const saved = await h.action({ action: "print_save", print: { ...cur, on: true, min_days: 3, printer_whatsapp: "08000000000", items: [flyers, ...cur.items.filter((i) => i.id !== "flyers")],
+    areas: [{ label: "Ibadan (in town)", fee: 1500, days: 1 }, { label: "Lagos", fee: 5000, days: 2 }] } });
+  assert.equal(saved.status, 200, saved.text);
+  const pub = (await h.call("GET", "/api/order?print=1")).json;
+  assert.equal(pub.on, true); assert.equal(pub.items.length, 1, "only items with prices show");
+  assert.ok(!JSON.stringify(pub).includes("9000"), "never shows your cost");
+  // Quote: server price; delivery fee and days by area; never fewer days than allowed.
+  const qd = await h.call("POST", "/api/order", { action: "print_quote", item: "flyers", size: "A5", paper: "130gsm gloss", qty: 100, method: "delivery", area: "lagos", total: 10 }, J);
+  assert.equal(qd.json.total, 20000); assert.equal(qd.json.days, 5);
+  assert.equal((await h.call("POST", "/api/order", { action: "print_quote", item: "flyers", size: "A5", paper: "130gsm gloss", qty: 100, method: "pickup" }, J)).json.days, 3);
+  assert.equal((await h.call("POST", "/api/order", { action: "print_quote", item: "flyers", size: "A4", paper: "130gsm gloss", qty: 100, method: "pickup" }, J)).status, 400);
+  // Order: needs a design and an address for delivery.
+  const base = { action: "print_order", item: "flyers", size: "A5", paper: "130gsm gloss", qty: 500, method: "delivery", area: "ibadan-in-town", name: "Kemi", phone: "08000000000", email: "kemi@example.com" };
+  assert.match((await h.call("POST", "/api/order", { ...base, address: "12 Ring Road, Ibadan" }, J)).json.error, /Upload your design/);
+  assert.match((await h.call("POST", "/api/order", { ...base, files: [{ url: "https://x.test/f.pdf", name: "f.pdf" }] }, J)).json.error, /address/);
+  const o = await h.call("POST", "/api/order", { ...base, address: "12 Ring Road, Ibadan", files: [{ url: "https://x.test/flyer.pdf", name: "flyer.pdf" }] }, J);
+  assert.equal(o.status, 200, o.text);
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  let r = await h.row(id);
+  assert.equal(r.quote_amount, 46500); assert.equal(r.deposit_pct, 100); assert.equal(r.interest, "Printing");
+  assert.equal(r.deliver_by, null, "no date until paid");
+  // Can't start printing before full payment (no override).
+  assert.match((await h.action({ action: "desk_move", id, to: "printing", who: "Ade Prints", override_unpaid: true, override_reason: "trust" })).json.error, /full payment/);
+  assert.match((await h.action({ action: "desk_move", id, to: "progress" })).json.error, /Print orders go/);
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-09", amount: 20000, kind: "project" }] });
+  assert.equal((await h.row(id)).deliver_by, null, "part-paid: still no date");
+  assert.equal((await h.action({ action: "desk_move", id, to: "printing", who: "Ade Prints" })).status, 409);
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-09", amount: 20000, kind: "project" }, { date: "2026-12-09", amount: 26500, kind: "project" }] });
+  r = await h.row(id);
+  const { addWorkdays } = await import("../api/_lib/graphics.mjs");
+  const today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10);
+  assert.equal(r.deliver_by, addWorkdays(today, 4), "3 days allowed + 1 for the area");
+  // Order sheet for the printer.
+  const sheet = await h.action({ action: "print_sheet", id });
+  assert.match(sheet.json.text, /Size: A5/); assert.match(sheet.json.text, /Quantity: 500/); assert.match(sheet.json.text, /flyer\.pdf/); assert.match(sheet.json.text, /12 Ring Road/);
+  assert.equal(sheet.json.printer_whatsapp, "08000000000");
+  // Stages with who did it.
+  assert.match((await h.action({ action: "desk_move", id, to: "printing" })).json.error, /Who is printing/);
+  { const m = await h.action({ action: "desk_move", id, to: "printing", who: "Ade Prints" }); assert.equal(m.status, 200, m.text); }
+  assert.equal((await h.action({ action: "desk_move", id, to: "ready" })).status, 200);
+  assert.equal((await h.action({ action: "desk_move", id, to: "delivered", who: "Musa (rider)" })).status, 200);
+  r = await h.row(id);
+  assert.equal(r.job_stage, "done"); assert.equal(r.desk.print.printed_by, "Ade Prints"); assert.equal(r.desk.print.delivered_by, "Musa (rider)");
+  assert.ok(r.desk.history.some((x) => /printed by Ade Prints/.test(x.text)));
+  // The customer's tracker shows the print steps only.
+  const tr = await h.call("GET", `/track?t=${r.doc_token}`);
+  assert.match(tr.text, /Printing/); assert.ok(!/Options sent/.test(tr.text));
+});

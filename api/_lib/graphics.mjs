@@ -358,7 +358,7 @@ export const quickByInterest = (interest) => QUICK_SERVICES.find((s) => s.intere
 // Paid downloads (template shop, free tools' clean files): small orders too, paid in full, delivered by a private link.
 export const DOWNLOAD_INTERESTS = ["Design template", "CV download", "QR poster download"];
 export const isDownload = (interest) => DOWNLOAD_INTERESTS.includes(interest);
-export const isQuick = (interest) => !!quickByInterest(interest) || isDownload(interest);
+export const isQuick = (interest) => !!quickByInterest(interest) || isDownload(interest) || interest === "Printing";
 export const quickPrice = (interest) => quickByInterest(interest)?.price ?? null;
 
 // Kept for existing imports (the design page).

@@ -140,6 +140,7 @@ export async function recordPayment(tx) {
     row = (await ensureBriefToken(id)) || row;
     await emailBriefLink(row);
   }
+  if (row.desk?.print) row = (await (await import("./printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
   // Template shop / paid downloads: fully paid → the private download link (emailed, and on the thank-you page).
   if (row.desk?.download) row = (await (await import("./downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;
   await notifyPayment(row, amount, kind, svc ? svc.name : meta.for, tx.reference).catch((e) => console.error("payment emails failed", e));
@@ -154,7 +155,7 @@ async function notifyPayment(row, amount, kind, forWhat, ref) {
       `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5"><p><b>${esc(row.name)}</b> paid <b>${naira(amount)}</b> on Paystack for their ${what} (${esc(row.interest)}, ${reference(row.id)}).</p>
       <p>Paystack reference: ${esc(ref)}. It is recorded in admin and their receipt was emailed${customerEmail(row) ? "" : " (no email on file, so send it on WhatsApp)"}.</p>
       ${row.quote_amount != null ? `<p>Project balance now: ${naira(balance(row))}.</p>` : ""}
-      ${row.desk?.download ? "<p><b>Paid download.</b> Their private download link was made and emailed; nothing to do.</p>" : isQuick(row.interest) ? "<p><b>Quick service paid.</b> The order details, their files and the step-by-step guide are on the request in admin. Start it and keep them posted on WhatsApp.</p>" : what === "balance" && balance(row) === 0 ? "<p><b>Fully paid.</b> Put the site live, mark it Live and send the handover pack.</p>" : ""}
+      ${row.desk?.print ? `<p><b>Print order${projectPaid(row) >= Number(row.quote_amount || 0) ? " paid in full" : " part-paid (printing waits for full payment)"}.</b> On the board, move it to Printing when you send it to the printer (tap 📄 Order sheet).</p>` : row.desk?.download ? "<p><b>Paid download.</b> Their private download link was made and emailed; nothing to do.</p>" : isQuick(row.interest) ? "<p><b>Quick service paid.</b> The order details, their files and the step-by-step guide are on the request in admin. Start it and keep them posted on WhatsApp.</p>" : what === "balance" && balance(row) === 0 ? "<p><b>Fully paid.</b> Put the site live, mark it Live and send the handover pack.</p>" : ""}
       <p><a href="${SITE}/admin">Open admin</a></p></div>`);
   }
   const to = customerEmail(row);

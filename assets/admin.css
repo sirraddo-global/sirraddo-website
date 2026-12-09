@@ -653,3 +653,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .tpl-adm-thumb { width: 72px; height: auto; border-radius: 8px; flex: none; }
 .tpl-adm-prev { display: block; max-width: min(100%, 260px); border-radius: 10px; margin: 10px 0; }
 .tpl-adm-prev:not([src]) { display: none; }
+
+/* 🖨 Printing price rows (Packages → Printing) */
+.print-rows { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.print-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: end; padding: 8px; border: 1px solid var(--admin-line, #E1E6EF); border-radius: 10px; }
+.print-row label { display: flex; flex-direction: column; font-size: .8rem; gap: 2px; min-width: 0; }
+.print-row input, .print-row select { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (min-width: 700px) { .print-row { grid-template-columns: 1.4fr 1.4fr .8fr 1fr 1fr auto; } }
+.admin-sheet { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; margin: 8px 0; }

@@ -13,6 +13,8 @@ export const JOB_STAGES = [
   ["designing", "Working on it", "We're making your options now."],
   ["options", "Options sent", "Check WhatsApp and tell us which one you like."],
   ["changes", "Final touches", "We're making the changes you asked for."],
+  ["printing", "Printing", "Your job is being printed."],
+  ["ready", "Ready", "Ready for delivery or pickup. We'll call you."],
   ["done", "Delivered", "Your files have been sent. Enjoy!"],
 ];
 export const STAGE_KEYS = JOB_STAGES.map((s) => s[0]);
@@ -76,10 +78,12 @@ export async function trackPage(req, res) {
   if (!row) return page(res, 404, `<h1>Order not found</h1><p class="muted">Please check the link, or <a href="https://wa.me/2348167550937">message us on WhatsApp</a>.</p>`);
   const google = String((await getSettings().catch(() => ({}))).google_review || "");
   const stage = stageOf(row);
-  const at = STAGE_KEYS.indexOf(stage);
+  const PRINT_KEYS = ["received", "paid", "printing", "ready", "done"];
+  const stages = JOB_STAGES.filter(([k]) => (row.desk?.print ? PRINT_KEYS.includes(k) : !["printing", "ready"].includes(k)));
+  const at = stages.map((x) => x[0]).indexOf(stage);
   const today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10);
   const late = row.deliver_by && stage !== "done" && today > row.deliver_by;
-  const steps = JOB_STAGES.map(([k, title, text], i) =>
+  const steps = stages.map(([k, title, text], i) =>
     `<li class="${i < at || stage === "done" ? "done" : i === at ? "now" : "todo"}"><i></i><strong>${esc(title)}</strong>${i === at ? `<span>${esc(text)}</span>` : ""}</li>`).join("");
   const dueObj = !(row.payments || []).length ? amountDue(row, "deposit") : null;
   const due = dueObj?.amount || 0;

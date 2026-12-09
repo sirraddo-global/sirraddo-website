@@ -661,3 +661,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .print-row input, .print-row select { width: 100%; min-width: 0; box-sizing: border-box; }
 @media (min-width: 700px) { .print-row { grid-template-columns: 1.4fr 1.4fr .8fr 1fr 1fr auto; } }
 .admin-sheet { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85rem; margin: 8px 0; }
+.board-pkg { margin: 4px 0; font-weight: 600; font-size: .92rem; }

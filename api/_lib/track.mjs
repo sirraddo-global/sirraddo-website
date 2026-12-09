@@ -85,6 +85,12 @@ export async function trackPage(req, res) {
   const late = row.deliver_by && stage !== "done" && today > row.deliver_by;
   const steps = stages.map(([k, title, text], i) =>
     `<li class="${i < at || stage === "done" ? "done" : i === at ? "now" : "todo"}"><i></i><strong>${esc(title)}</strong>${i === at ? `<span>${esc(text)}</span>` : ""}</li>`).join("");
+  // 📦 A package: what's used and what's left.
+  let pkgHtml = "";
+  if (row.desk?.package) {
+    const pr = await (await import("./bulk.mjs")).progress(row.id).catch(() => null);
+    if (pr) pkgHtml = `<div class="share"><b>📦 ${esc(pr.name)}</b>${pr.until ? `<p class="muted">Valid until ${esc(nice(pr.until))}</p>` : `<p class="muted">Starts once the deposit is paid.</p>`}<ul>${pr.lines.map((l) => `<li>${esc(l.label)}: <b>${l.done} of ${l.qty} done</b> (${l.left} left)</li>`).join("")}</ul></div>`;
+  }
   const dueObj = !(row.payments || []).length ? amountDue(row, "deposit") : null;
   const due = dueObj?.amount || 0;
   const pay = due > 0 && paystackConfigured() ? payLink(row, "deposit") : "";
@@ -93,6 +99,7 @@ export async function trackPage(req, res) {
   page(res, 200, `<h1>${esc(row.interest)}</h1><p class="muted">Order ${esc(ref)} · ${esc(row.name)}</p>
 ${row.deliver_by ? `<div class="due${late ? " late" : ""}"><div>📅</div><div>${stage === "done" ? "Promised by" : late ? "Running late. Promised by" : "Promised by"} <b>${esc(nice(row.deliver_by))}</b></div></div>` : (row.payments || []).length ? "" : `<div class="due"><div>💳</div><div>We start as soon as it's paid${due > 0 ? `: <b>${esc(naira(due))}</b>` : ""}.</div></div>`}
 <ol>${steps}</ol>
+${pkgHtml}
 ${pay ? `<a class="btn" href="${esc(pay)}">Pay ${esc(naira(due))} now</a>` : ""}
 <a class="btn btn2" href="${esc(wa)}">Message us on WhatsApp</a>
 ${stage === "done" ? reviewBox(t, /^https:\/\//.test(google) ? esc(google) : "") : ""}

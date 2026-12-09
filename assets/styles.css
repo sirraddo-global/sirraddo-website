@@ -1237,3 +1237,10 @@ body { overflow-x: clip; }
 .pr-sum:empty { display: none; }
 .pr-sum p { display: flex; justify-content: space-between; gap: 12px; margin: 10px 0; }
 .pr-sum .pr-total { font-size: 1.15rem; border-top: 1px solid var(--line, #E1E6EF); padding-top: 10px; }
+
+/* 📦 Bulk packages (/bulk) */
+.bulk-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.bulk-body { padding: 16px; display: flex; flex-direction: column; gap: 4px; }
+.bulk-body h3 { margin: 2px 0 4px; }
+.bulk-lines { margin: 6px 0; padding-left: 20px; }
+.bulk-lines li { margin: 4px 0; }

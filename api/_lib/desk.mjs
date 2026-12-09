@@ -64,6 +64,7 @@ export async function moveOrder(id, to, by, opts = {}) {
   // Printing starts only when it is fully paid (no override), and we record who printed and who delivered.
   if (isPrint(r) && (to === "printing" || to === "ready" || to === "delivered") && !paidInFull(r))
     throw bad(`Not paid in full yet: ₦${(balance(r) || 0).toLocaleString("en-NG")} still owed. Printing needs full payment first.`, 409);
+  if (r.desk?.pkg_line && to === "delivered" && (r.desk.pkg_line.done || 0) < r.desk.pkg_line.qty) throw bad(`Part of a package: tap "+1 done" for each one finished (${r.desk.pkg_line.done || 0} of ${r.desk.pkg_line.qty} so far).`);
   const who = clean(opts.who, 80);
   if (isPrint(r) && to === "printing" && who.length < 2) throw bad("Who is printing it? (name of the printer or staff)");
   if (isPrint(r) && to === "delivered" && who.length < 2) throw bad("Who delivered it, or who picked it up?");

@@ -102,6 +102,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (limited(ip0, "track", 120)) { res.statusCode = 429; res.setHeader("Content-Type", "text/plain"); return res.end("Too many tries. Please wait a few minutes."); }
     return trackPage(req, res);
   }
+  if (req.method === "GET" && (req.query || {}).bulk) { res.setHeader("Cache-Control", "public, max-age=60"); const B = await import("./_lib/bulk.mjs"); return res.status(200).json(await B.publicBulk()); }
   if (req.method === "GET" && (req.query || {}).print) { res.setHeader("Cache-Control", "public, max-age=60"); const P = await import("./_lib/printing.mjs"); return res.status(200).json(await P.publicPrint()); }
   if (req.method === "GET" && (req.query || {}).tools) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json(await D.toolPrices()); }
   if (req.method === "GET" && (req.query || {}).shop) { res.setHeader("Cache-Control", "public, max-age=60"); const D = await import("./_lib/downloads.mjs"); return res.status(200).json({ templates: await D.shopList().catch(() => []), cats: D.TEMPLATE_CATS }); }
@@ -145,6 +146,15 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
       const c = await C.checkCode(body.code, { svcKey: o.svc.key, subtotal: o.total, contact: str(body.contact, 120) });
       return res.status(200).json({ code: c.code, label: c.label, subtotal: o.total, discount: c.discount, total: o.total - c.discount });
     } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  }
+  // 📦 Bulk packages (/bulk): order a package (price from admin) or ask for a quote.
+  if (body.action === "bulk_order" || body.action === "bulk_quote") {
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "bulk", 8, 3600000)) return res.status(429).json({ error: "Too many requests for now. Please message us on WhatsApp." });
+    const B = await import("./_lib/bulk.mjs");
+    try {
+      if (body.action === "bulk_quote") { const o = await B.quoteBulk(body); return res.status(200).json({ ok: true, ref: o.ref }); }
+      const o = await B.orderBulk(body); return res.status(200).json({ ok: true, ref: o.ref, pay: o.pay });
+    } catch (e) { if (!e.status) console.error("bulk order failed", e); return res.status(e.status || 500).json({ error: e.status ? e.message : "Couldn't save right now. Please message us on WhatsApp." }); }
   }
   // 🖨 Printing (/print): price and date worked out here; full payment before printing.
   if (body.action === "print_quote" || body.action === "print_order") {

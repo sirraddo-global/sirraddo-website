@@ -140,6 +140,7 @@ export async function recordPayment(tx) {
     row = (await ensureBriefToken(id)) || row;
     await emailBriefLink(row);
   }
+  if (row.desk?.package) row = (await (await import("./bulk.mjs")).afterPaid(id).catch((e) => { console.error("package jobs failed", e); return null; })) || row;
   if (row.desk?.print) row = (await (await import("./printing.mjs")).afterPaid(id).catch((e) => { console.error("print paid failed", e); return null; })) || row;
   // Template shop / paid downloads: fully paid → the private download link (emailed, and on the thank-you page).
   if (row.desk?.download) row = (await (await import("./downloads.mjs")).afterPaid(id).catch((e) => { console.error("download link failed", e); return null; })) || row;

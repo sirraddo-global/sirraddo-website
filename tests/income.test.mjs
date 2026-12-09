@@ -322,3 +322,50 @@ test("printing: admin price list and delivery areas, server price and date, full
   const tr = await h.call("GET", `/track?t=${r.doc_token}`);
   assert.match(tr.text, /Printing/); assert.ok(!/Options sent/.test(tr.text));
 });
+
+test("bulk packages: built in admin from services and add-ons, ordered or quoted, linked jobs with progress, used and left, last piece needs full payment", async () => {
+  assert.match((await h.action({ action: "bulk_save", packages: [{ name: "School term pack", items: [{ key: "nope", qty: 1 }], price: 50000 }] })).json.error, /choose a service/);
+  const s = await h.action({ action: "bulk_save", packages: [{ name: "School term pack", audience: "Schools", price: 30000, deposit_pct: 50, valid_days: 90,
+    show_saving: true, items: [{ key: "flyer", qty: 3, label: "flyers" }, { key: "social", qty: 2, label: "social posts" }] }] });
+  assert.equal(s.status, 200, s.text);
+  const pub = (await h.call("GET", "/api/order?bulk=1")).json.packages[0];
+  assert.equal(pub.price, 30000); assert.equal(pub.lines.length, 2);
+  assert.ok(pub.worth > 0 && pub.saving === Math.max(0, pub.worth - 30000), "saving from live prices");
+  await h.action({ action: "bulk_save", packages: [{ ...(await h.action({ action: "bulk_get" })).json.packages[0], show_saving: false }] });
+  assert.equal((await h.call("GET", "/api/order?bulk=1")).json.packages[0].saving, 0, "saving hidden unless you choose to show it");
+  // Quote request (nothing to pay).
+  const qt = await h.call("POST", "/api/order", { action: "bulk_quote", name: "Mrs Ade", contact: "08000000000", need: "40 flyers and 2 banners for our school's end of year", audience: "Schools" }, J);
+  assert.equal(qt.status, 200, qt.text);
+  assert.equal((await h.row(Number(qt.json.ref.replace(/\D/g, "")))).interest, "Bulk package quote");
+  // Order: server price and deposit; no jobs until the deposit is paid.
+  const o = await h.call("POST", "/api/order", { action: "bulk_order", id: pub.id, name: "Grace College", contact: "08000000000", email: "grace@example.com", price: 1 }, J);
+  assert.equal(o.status, 200, o.text);
+  const id = Number(o.json.ref.replace(/\D/g, ""));
+  let r = await h.row(id);
+  assert.equal(r.quote_amount, 30000); assert.equal(r.deposit_pct, 50); assert.equal(r.desk.package.jobs, undefined);
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-09", amount: 15000, kind: "project" }] });
+  r = await h.row(id);
+  assert.equal(r.desk.package.jobs.length, 2, "one linked job per line");
+  const [fj, sj] = r.desk.package.jobs;
+  assert.equal((await h.row(fj)).desk.pkg_line.qty, 3);
+  // Can't just mark a linked job delivered; +1 done counts up.
+  assert.match((await h.action({ action: "desk_move", id: fj, to: "delivered" })).json.error, /\+1 done/);
+  for (let i = 0; i < 3; i++) assert.equal((await h.action({ action: "bulk_done", id: fj, delta: 1 })).status, 200);
+  assert.equal((await h.action({ action: "bulk_done", id: fj, delta: 1 })).json.child.desk.pkg_line.done, 3, "never more than the quantity");
+  assert.equal((await h.row(fj)).job_stage, "done");
+  await h.action({ action: "bulk_done", id: sj, delta: 1 });
+  let pr = (await h.action({ action: "bulk_progress", id })).json.progress;
+  assert.deepEqual(pr.lines.map((l) => [l.done, l.left]), [[3, 0], [1, 1]]);
+  // The very last piece needs the package paid in full.
+  const last = await h.action({ action: "bulk_done", id: sj, delta: 1 });
+  assert.equal(last.status, 409); assert.match(last.json.error, /Not paid yet/);
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-09", amount: 15000, kind: "project" }, { date: "2026-12-10", amount: 15000, kind: "project" }] });
+  assert.equal((await h.action({ action: "bulk_done", id: sj, delta: 1 })).status, 200);
+  assert.equal((await h.row(id)).job_stage, "done");
+  // The customer's tracker shows used and left.
+  const tr = await h.call("GET", `/track?t=${(await h.row(id)).doc_token}`);
+  assert.match(tr.text, /3 of 3 done/); assert.match(tr.text, /School term pack/);
+  // Admin sees orders and money per package.
+  const ad = (await h.action({ action: "bulk_get" })).json.packages[0];
+  assert.equal(ad.orders, 1); assert.equal(ad.revenue, 30000);
+});

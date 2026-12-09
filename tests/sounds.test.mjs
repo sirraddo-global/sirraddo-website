@@ -7,7 +7,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startHarness } from "./harness.mjs";
-import { SOUND_SETS, soundtrack, timing, soundWav } from "../api/_lib/sounds.mjs";
+import { SOUND_SETS, BEATS, beatTrack, fullTrack, soundtrack, timing, soundWav } from "../api/_lib/sounds.mjs";
 
 let h, V, FF, dir;
 before(async () => { h = await startHarness(); V = await import("../api/_lib/videojobs.mjs"); FF = await V.ffmpegPath(); dir = mkdtempSync(join(tmpdir(), "snd-")); });
@@ -73,9 +73,48 @@ test("chosen in admin or on the approval link; mixed into the MP4 alone and on t
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   await h.action({ action: "desk_file", id, kind: "design", name: "v1.png", data: PNG });
   const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
-  assert.match((await h.call("GET", `/approve?t=${t}`)).text, /Sound effects \(free\)/);
+  assert.match((await h.call("GET", `/approve?t=${t}`)).text, /Beat and 🔊 sound effects \(free\)/);
   const ok = await h.call("POST", "/approve", { t, action: "sound", pack: "type-ding" }, J);
   assert.equal(ok.status, 200, ok.text);
   assert.deepEqual([(await h.row(id)).desk.sound.pack, (await h.row(id)).desk.sound.by], ["type-ding", "customer"]);
   assert.equal((await h.call("POST", "/approve", { t: "bad", action: "sound", pack: "pop-sparkle" }, J)).status, 404);
+});
+
+test("🥁 beats: every beat is a steady groove for the whole video (fades in and out), never too loud; with effects on top", () => {
+  assert.ok(BEATS.length >= 7); assert.ok(BEATS.some((b) => /African drums/.test(b.label)) && BEATS.some((b) => /Amapiano/.test(b.label)) && BEATS.some((b) => /Afrobeats/.test(b.label)));
+  for (const b of BEATS) {
+    const s = beatTrack(b.id, 8);
+    assert.equal(s.length, 8 * 44100);
+    let peak = 0; for (const v of s) peak = Math.max(peak, Math.abs(v));
+    assert.ok(peak > 0.5 && peak <= 0.81, `${b.id} peak ${peak}`);
+    // Sound all through (every second has something), and quiet at the very end (faded out).
+    for (let sec = 0; sec < 7; sec++) assert.ok(rms(s, sec * 44100, (sec + 1) * 44100) > 0.01, `${b.id} silent in second ${sec}`);
+    assert.ok(Math.abs(s[s.length - 1]) < 0.01, `${b.id} fades out`);
+  }
+  const both = fullTrack({ pack: "pop-sparkle", beat: "afrobeats" }, { style: "pop-in", length: 6 });
+  let peak = 0; for (const v of both) peak = Math.max(peak, Math.abs(v)); assert.ok(peak <= 0.91);
+  assert.equal(fullTrack({ beat: "radio-hit" }, { length: 3 }).every((v) => v === 0), true, "unknown beats are silent");
+});
+
+test("🥁 beat: chosen in admin or on the approval link (with or without effects); ▶ Listen; in the MP4; their own music replaces the beat", { timeout: 120000 }, async () => {
+  const r = await fetch(h.base + "/api/order?beat=amapiano&length=6");
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "audio/wav");
+  const lib = await (await fetch(h.base + "/api/order?anim=1")).json();
+  assert.deepEqual(lib.beats.map((x) => x.id), BEATS.map((x) => x.id));
+  const id = await newOrder();
+  assert.equal((await h.action({ action: "video_sound", id, pack: "", beat: "afro-drums" })).status, 200);
+  assert.deepEqual([(await h.row(id)).desk.sound.pack, (await h.row(id)).desk.sound.beat], ["", "afro-drums"]);
+  await h.action({ action: "video_sound", id, pack: "whoosh-chime" }); // beat left out: kept
+  assert.equal((await h.row(id)).desk.sound.beat, "afro-drums");
+  const j = await wait((await h.action({ action: "video_job", id, data: webm(2), anim: { style: "slide-left", length: 2 }, gif: false })).json.job.id);
+  assert.equal(j.status, "done", j.error || "");
+  const [job] = await h.sql(`SELECT settings FROM video_jobs WHERE id = $1`, [j.id]); assert.equal(job.settings.beat, "afro-drums");
+  const mp4 = (await h.row(id)).desk.files.final.filter((f) => f.name.endsWith(".mp4")).pop();
+  const f = join(dir, "beat.mp4"); writeFileSync(f, Buffer.from(await (await fetch(mp4.url)).arrayBuffer()));
+  let txt = ""; try { execFileSync(FF, ["-hide_banner", "-i", f], { stdio: ["ignore", "ignore", "pipe"] }); } catch (e) { txt = String(e.stderr); } assert.match(txt, /Audio: aac/);
+  const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  await h.action({ action: "desk_file", id, kind: "design", name: "v1.png", data: PNG });
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  assert.equal((await h.call("POST", "/approve", { t, action: "sound", pack: "", beat: "highlife" }, J)).status, 200);
+  assert.equal((await h.row(id)).desk.sound.beat, "highlife");
 });

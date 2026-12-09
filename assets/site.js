@@ -121,6 +121,19 @@
   }
   function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('[data-consent]'), mount); }
   window.SirConsent = { mount: mount, value: value, scan: scan };
+  // The websites page FAQ shows your edited FAQ (Admin → Settings → FAQ) once you've saved your own list.
+  (function () {
+    var box = document.querySelector('[data-faq-all]');
+    if (!box || !window.fetch) return;
+    fetch('/api/policy?faq=all').then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.custom || !(j.questions || []).length) return;
+      box.textContent = '';
+      j.questions.forEach(function (x) {
+        var d = document.createElement('details'), s = document.createElement('summary'), p = document.createElement('p');
+        s.textContent = x.q; p.textContent = x.a; d.appendChild(s); d.appendChild(p); box.appendChild(d);
+      });
+    }).catch(function () {});
+  })();
   // ❓ Common questions under the order forms (the ones ticked "Common" in Admin → Settings → FAQ).
   (function () {
     var boxes = document.querySelectorAll('[data-faq-common]');

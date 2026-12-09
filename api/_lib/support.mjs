@@ -118,9 +118,31 @@ export async function saveFaq(list) {
   const clean = list.map((x) => ({ q: clip(x?.q, 200), a: String(x?.a ?? "").replace(/[<>]/g, "").replace(/\r/g, "").trim().slice(0, 2000), on: x?.on !== false, common: Boolean(x?.common) })).filter((x) => x.q || x.a);
   for (const x of clean) if (!x.q || !x.a) throw bad("Each question needs both the question and the answer.");
   await setMeta("faq_list", JSON.stringify(clean));
+  cache = null;
   return getFaq();
 }
-export async function resetFaq() { await q(`DELETE FROM settings WHERE key = '_faq_list'`); return getFaq(); }
+export async function resetFaq() { cache = null; await q(`DELETE FROM settings WHERE key = '_faq_list'`); return getFaq(); }
+/** Add one question (from Admin → Questions, or what customers ask a lot). Starts your own list if needed. */
+export async function addFaq({ q: qq, a, common } = {}) {
+  const cur = await getFaq();
+  return saveFaq([...cur.list, { q: qq, a, on: true, common: Boolean(common) }]);
+}
+/** The FAQ as text for the website chat and the Assistant: your edited list (shown ones) plus the agents' FAQ. */
+let cache = null;
+export async function faqText() {
+  if (cache && Date.now() - cache.at < 60000) return cache.text;
+  const { SITE_FAQ } = await import("./site-faq.generated.mjs");
+  const f = await getFaq().catch(() => null);
+  let text = SITE_FAQ;
+  if (f?.custom) {
+    const agents = SITE_FAQ.split(/\n\n(?=Q: )/).filter((b) => /^Q: Agents:/.test(b));
+    text = [...f.list.filter((x) => x.on).map((x) => `Q: ${x.q}\nA: ${x.a}`), ...agents].join("\n\n");
+  }
+  cache = { at: Date.now(), text };
+  return text;
+}
+export function clearFaqCache() { cache = null; }
+export async function allQuestions() { const f = await getFaq(); return { custom: f.custom, questions: f.list.filter((x) => x.on).map(({ q: qq, a }) => ({ q: qq, a })) }; }
 export async function commonQuestions(n = 5) { return (await getFaq()).list.filter((x) => x.on && x.common).slice(0, n).map(({ q: qq, a }) => ({ q: qq, a })); }
 
 const linkify = (s) => esc(s).replace(/\n/g, "<br>").replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>');

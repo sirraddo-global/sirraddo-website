@@ -119,6 +119,8 @@ button.admin-tile:hover { border-color: var(--ink); }
 .admin-q { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: start; }
 .admin-q small { grid-column: 1; color: var(--muted); }
 .admin-q .admin-x { grid-row: 1; grid-column: 2; }
+.admin-q > .admin-actions { grid-column: 1 / -1; }
+.admin-q > .admin-actions .faq-edit { width: 100%; }
 .admin-q.is-done { opacity: .6; }
 .admin-q.is-done label { text-decoration: line-through; }
 .admin-settings { display: grid; gap: 10px; }

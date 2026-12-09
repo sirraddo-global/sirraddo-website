@@ -3,9 +3,8 @@
 // Returns: { reply, saved }
 import { FUNCTION_BUDGET_MS, readImageForAi } from "./_lib/platform.mjs";
 import { SYSTEM_PROMPT as BASE_PROMPT, SAVE_TOOL, QUESTION_TOOL } from "./_lib/knowledge.mjs";
-import { SITE_FAQ } from "./_lib/site-faq.generated.mjs";
-// The FAQ published on our website, word for word, so the chat always agrees with the page.
-const SYSTEM_PROMPT = `${BASE_PROMPT}\n\nOUR WEBSITE FAQ (published on www.sirraddo.com.ng; answers must agree with it):\n${SITE_FAQ}`;
+// The FAQ published on our website (the one edited in Admin → Settings → FAQ), word for word, so the chat agrees with it.
+const chatPrompt = async () => `${BASE_PROMPT}\n\nOUR WEBSITE FAQ (published on www.sirraddo.com.ng/help; answers must agree with it):\n${await (await import("./_lib/support.mjs")).faqText()}`;
 import { currentNotices } from "./_lib/notices.mjs";
 import { saveRequest, emailRequest, logChat, addUnanswered, reference } from "./_lib/store.mjs";
 import { chatProviders, CHAT_MODELS, ensureAiBackup } from "./_lib/providers.mjs";
@@ -157,6 +156,7 @@ export default async function handler(req, res) {
   const withImages = images.length ? [...messages.slice(0, -1), { ...last, images }] : messages;
   // Service notices showing now (planned upgrade, service problem, holiday): the assistant can mention them.
   const notices = await currentNotices().catch(() => []);
+  const SYSTEM_PROMPT = await chatPrompt();
   let system = notices.length ? `${SYSTEM_PROMPT}\n\nSERVICE NOTICES SHOWING ON THE WEBSITE NOW (mention them when relevant, e.g. if someone asks about delays, payments or availability):\n${notices.map((n) => `- ${n.title}: ${n.message}`).join("\n")}` : SYSTEM_PROMPT;
   // Side services switched on in admin (Packages → Side services): only these may be offered.
   try {

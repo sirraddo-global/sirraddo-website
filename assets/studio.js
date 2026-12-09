@@ -83,27 +83,43 @@
   // Wrap text into at most maxLines, shrinking the font until it fits.
   function fit(c, text, maxW, maxLines, big, small, weight) {
     text = String(text || '').trim();
+    // Details on separate lines (never crammed together with dots) when this layout has room for them; otherwise
+    // they are paired up ("A · B") just enough to fit. Nothing is ever dropped.
+    var paras = text.split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    if (paras.length > 1) {
+      for (var per = Math.max(1, Math.ceil(paras.length / maxLines)); per <= paras.length; per++) {
+        var g = []; for (var gi = 0; gi < paras.length; gi += per) g.push(paras.slice(gi, gi + per).join(' \u00B7 '));
+        var r = fitParas(c, g, maxW, maxLines, big, Math.max(small, big * 0.5), weight);
+        if (r) return r;
+      }
+      text = paras.join(' \u00B7 ');
+    }
+    return fitParas(c, [text], maxW, maxLines, big, small, weight) || (function () { c.font = weight + ' ' + small + 'px ' + fam(weight); return { lines: [text], size: small }; })();
+  }
+  function fitParas(c, paras, maxW, maxLines, big, small, weight) {
     for (var size = big; size >= small; size -= Math.max(1, Math.round(big / 40))) {
       c.font = weight + ' ' + size + 'px ' + fam(weight);
-      var words = text.split(/\s+/), lines = [], cur = '';
-      for (var i = 0; i < words.length; i++) {
-        var t = cur ? cur + ' ' + words[i] : words[i];
-        if (c.measureText(t).width <= maxW) cur = t; else { if (cur) lines.push(cur); cur = words[i]; }
+      var lines = [];
+      for (var pi = 0; pi < paras.length; pi++) {
+        var words = paras[pi].split(/\s+/), cur = '';
+        for (var i = 0; i < words.length; i++) {
+          var t = cur ? cur + ' ' + words[i] : words[i];
+          if (c.measureText(t).width <= maxW) cur = t; else { if (cur) lines.push(cur); cur = words[i]; }
+        }
+        if (cur) lines.push(cur);
       }
-      if (cur) lines.push(cur);
       var widest = Math.max.apply(null, lines.map(function (l) { return c.measureText(l).width; }).concat([0]));
       if (lines.length <= maxLines && widest <= maxW) {
         // No lonely last word ("31." on its own line): pull one word down from the line above.
         var n = lines.length;
-        if (n >= 2 && lines[n - 1].indexOf(' ') === -1) {
+        if (paras.length === 1 && n >= 2 && lines[n - 1].indexOf(' ') === -1) {
           var prev = lines[n - 2].split(' ');
           if (prev.length >= 3) { var moved = prev.pop() + ' ' + lines[n - 1]; if (c.measureText(moved).width <= maxW) { lines[n - 2] = prev.join(' '); lines[n - 1] = moved; } }
         }
         return { lines: lines, size: size };
       }
     }
-    c.font = weight + ' ' + small + 'px ' + fam(weight);
-    return { lines: [text], size: small };
+    return null;
   }
   function drawLines(c, f, x, y, lh, color, weight, align) {
     c.font = weight + ' ' + f.size + 'px ' + fam(weight); c.fillStyle = color; c.textAlign = align || 'left'; c.textBaseline = 'alphabetic';
@@ -163,11 +179,24 @@
     return String(x || '').replace(/\b(including|such as|like|e\.g\.|plus|also)\s*,\s*/gi, '$1 ').replace(/\s+([,.;:!?])/g, '$1').replace(/,\s*,+/g, ',')
       .replace(/\bbetween\s+([^,.;\n]{2,30}?)\s+and\s+(\d{1,2}(?:st|nd|rd|th)?|[A-Z][a-z]+\s+\d{1,2})\b/g, 'from $1 to $2').replace(/(\d{1,2})\s*(?:per\s*cent|percent)\b/gi, '$1%').replace(/(\d)\s+%/g, '$1%').replace(/[ \t]{2,}/g, ' ');
   }
+  // A naira amount: 3500, 3,500, 3.5, 25,000.50: commas only between groups of 3 digits (never a trailing comma).
+  var MONEY_NUM = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?';
+  // Badges, offers and short lines never end with a stray comma, dot, dash or colon ("FROM ₦3,500," → "FROM ₦3,500").
+  function badgeText(x) { return String(x || '').replace(/\s+/g, ' ').replace(/[\s,;:.\-\u2013\u2014\u00B7|]+$/, '').trim(); }
+  var normLine = function (x) { return String(x || '').toLowerCase().replace(/[^a-z0-9\u20A6]+/g, ' ').trim(); };
+  // One line is never printed twice on a design: drop repeats, and lines (or "·" parts) already shown elsewhere.
+  function uniqueLines(list, avoid) {
+    var seen = (avoid || []).map(normLine).filter(Boolean), out = [];
+    (list || []).forEach(function (l) { var n = normLine(l); if (!n || seen.some(function (x) { return x === n || (n.length > 12 && x.indexOf(n) >= 0); })) return; seen.push(n); out.push(l); });
+    return out;
+  }
+  // "A · B · C" or "A | B | C" crammed on one line → separate lines.
+  function splitCrammed(l) { var parts = String(l).split(/\s+[\u00B7|]\s+|\s*\u00B7\s*(?=[A-Z0-9\u20A6])/).map(function (x) { return x.trim(); }).filter(Boolean); return parts.length >= 2 ? parts : [l]; }
   function guess(o) {
     var words = tidy(String(o.words || '').replace(/\r/g, ''));
     var info = o.info || {};
     var phone = (info.phone || '').split(/[,;\/]/)[0].trim() || (words.match(/(\+?234|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/) || [])[0] || o.contact || '';
-    var offer = (words.match(/\d{1,2}\s?%\s?off\b|buy \d+ get \d+( free)?|free delivery|from \u20A6\s?[\d,]+(?:\.\d+)?\s?[mk]?\b|\u20A6\s?[\d,]+(?:\.\d+)?\s?[mk]?\b/i) || [])[0] || '';
+    var offer = (words.match(new RegExp('\\d{1,2}\\s?%\\s?off\\b|buy \\d+ get \\d+( free)?|free delivery|(?:from\\s)?\u20A6\\s?' + MONEY_NUM + '\\s?[mk]?\\b', 'i')) || [])[0] || '';
     var lines = words.split(/\n|(?<!\b(?:Reg|No|Dr|Mr|Mrs|Barr|Pst|Rev|St|Rd|Ave))[.!?]\s+/).map(function (l) { return l.replace(/^[\s•\-*]+/, '').trim(); }).filter(Boolean);
     var biz = o.business || '';
     if (!biz && lines[0] && lines[0].indexOf(':') > 0 && lines[0].indexOf(':') < 40) biz = lines[0].split(':')[0];
@@ -190,8 +219,10 @@
     }
     // A discount mentioned lower down becomes the badge ("15 percent discount" → 15% OFF).
     rest = rest.map(function (l) { return l.replace(/(\d{1,2})\s*(?:%|per\s*cent|percent)\s*(?:off|discount)/i, '$1% off'); });
+    var crammed = rest.some(function (l) { return splitCrammed(l).length > 1; });
+    rest = uniqueLines([].concat.apply([], rest.map(splitCrammed)), [headline]);
     if (!pct && !offer) { var pm = rest.join(' ').match(/(\d{1,2})% off/i); if (pm) offer = pm[1] + '% OFF'; }
-    return { business: biz, headline: headline, details: rest.slice(0, 3).join('\n'), offer: offer.replace(/\s+/g, ' ').toUpperCase(), contact: phone ? (/invit|wedding|birthday party|burial|naming/i.test(String(o.service || o.interest || '')) ? 'RSVP: ' : 'Call / WhatsApp: ') + phone : '' };
+    return { business: biz, headline: headline, details: rest.slice(0, crammed ? 6 : 3).join('\n'), offer: badgeText(offer).toUpperCase(), contact: phone ? (/invit|wedding|birthday party|burial|naming/i.test(String(o.service || o.interest || '')) ? 'RSVP: ' : 'Call / WhatsApp: ') + phone : '' };
   }
   function themeFrom(colours) {
     // Colour codes in the order ("#0B2545, #D4AF37, #F8F5EE") are used exactly: main, accent, light.
@@ -294,7 +325,7 @@
       var top = photoH + 20 * u, room = pillTop - 30 * u - top, hf, df, block, k = 1;
       do { // shrink until the words fit above the contact button
         hf = fit(c, d.headline, textW, tall ? 4 : 3, (tall ? 124 : 104) * u * k, 40 * u * k, 900);
-        df = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 3, (tall ? 42 : 38) * u * k, 22 * u, 500) : null;
+        df = d.details ? fit(c, d.details, W - pad * 2, 3, (tall ? 42 : 38) * u * k, 22 * u, 500) : null;
         block = 36 * u + hf.size * (1 + (hf.lines.length - 1) * 1.04) + (df ? 26 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0);
         k -= 0.06;
       } while (block > room && k > 0.5);
@@ -319,7 +350,7 @@
       var x = pad, tw = tall ? W - pad * 2 : W - pw - pad * 2.2, y = tall ? py + ph + 50 * u : 190 * u;
       var hf = fit(c, d.headline, tw, tall ? 3 : 5, tall ? 110 * u : 96 * u, 44 * u, 900);
       y = drawLines(c, hf, x, y, 1.02, onColour(t.bg), 900);
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' \u00B7 '), tw, tall ? 3 : 5, 36 * u, 24 * u, 500); y = drawLines(c, df, x, y + 30 * u, 1.35, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.82)' : '#374151', 500); }
+      if (d.details) { var df = fit(c, d.details, tw, tall ? 3 : 5, 36 * u, 24 * u, 500); y = drawLines(c, df, x, y + 30 * u, 1.35, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.82)' : '#374151', 500); }
       if (d.offer) {
         c.font = '900 ' + 44 * u + 'px ' + FONT; var ow = Math.min(tw, c.measureText(d.offer).width + 60 * u);
         var of = fit(c, d.offer, ow - 40 * u, 1, 44 * u, 24 * u, 900);
@@ -358,7 +389,7 @@
       var region = top + ph + 30 * u, room = H - bottomBar - 30 * u - region, hf, df, block, k = 1;
       do {
         hf = fit(c, d.headline, W - pad * 2, tallC ? 4 : 3, (tallC ? 112 : 96) * u * k, 36 * u * k, 900);
-        df = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 3, (tallC ? 40 : 36) * u * k, 22 * u, 500) : null;
+        df = d.details ? fit(c, d.details, W - pad * 2, 3, (tallC ? 40 : 36) * u * k, 22 * u, 500) : null;
         block = hf.size * (1 + (hf.lines.length - 1) * 1.04) + 32 * u + (df ? 26 * u + df.size * (1 + (df.lines.length - 1) * 1.35) : 0);
         k -= 0.06;
       } while (block > room && k > 0.5);
@@ -381,7 +412,7 @@
       if (d.offer) sticker(c, t, d.offer, W - 190 * u, H * 0.42, 130 * u);
       // words sit just above the WhatsApp button, however many lines they take
       var hf = fit(c, d.headline, W - pad * 2, 3, (tall ? 120 : 100) * u, 44 * u, 900);
-      var df = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 2, 36 * u, 22 * u, 500) : null;
+      var df = d.details ? fit(c, d.details, W - pad * 2, 2, 36 * u, 22 * u, 500) : null;
       var block = 34 * u + hf.size * (1 + (hf.lines.length - 1) * 1.04) + (df ? 22 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0);
       var y = H - 130 * u - 50 * u - block;
       c.fillStyle = t.accent; c.fillRect(pad, y, 120 * u, 6 * u);
@@ -401,7 +432,7 @@
       if (d.offer) sticker(c, t, d.offer, cx + r * 0.82, cy - r * 0.72, 92 * u);
       var y = cy + r + 70 * u, hf = fit(c, d.headline, W - pad * 2, 2, (tall ? 104 : 86) * u, 40 * u, 900);
       y = drawLines(c, hf, W / 2, y, 1.04, t.bg, 900, 'center');
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' · '), W - pad * 3, 2, 34 * u, 22 * u, 500); drawLines(c, df, W / 2, y + 20 * u, 1.3, '#4B5563', 500, 'center'); }
+      if (d.details) { var df = fit(c, d.details, W - pad * 3, 2, 34 * u, 22 * u, 500); drawLines(c, df, W / 2, y + 20 * u, 1.3, '#4B5563', 500, 'center'); }
       pill(c, t, d.contact, W / 2, H - 120 * u, W - 120 * u, 34 * u);
     } },
     { name: 'Editorial', draw: function (c, W, H, d, t) {
@@ -411,7 +442,7 @@
       c.font = '600 ' + 22 * u + 'px ' + FONT; c.fillStyle = t.bg; c.fillText((d.business || '').toUpperCase().split('').join(String.fromCharCode(8202)), pad, 100 * u, W - pad * 2);
       c.fillRect(pad, 120 * u, W - pad * 2, 1.5 * u); c.save(); c.globalAlpha = 0.22; c.fillStyle = t.accent; c.fillRect(36 * u, 36 * u, W - 72 * u, 100 * u); c.restore();
       var hf = fit(c, d.headline, W - pad * 2, 3, (tall ? 108 : 88) * u, 36 * u, 900), y = drawLines(c, hf, pad, 160 * u, 1.02, t.bg, 900);
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' · '), W - pad * 2, 2, 32 * u, 20 * u, 500); y = drawLines(c, df, pad, y + (HEAD && /Vibes|Script/.test(HEAD) ? 40 : 26) * u, 1.35, '#4B4038', 500); }
+      if (d.details) { var df = fit(c, d.details, W - pad * 2, 2, 32 * u, 20 * u, 500); y = drawLines(c, df, pad, y + (HEAD && /Vibes|Script/.test(HEAD) ? 40 : 26) * u, 1.35, '#4B4038', 500); }
       var py = y + 48 * u, ph = H - py - 200 * u;
       c.save(); rr(c, pad, py, W - pad * 2, ph, 4 * u); c.clip(); if (d.photo && d.photo.__cut) { c.fillStyle = '#EFE7DA'; c.fillRect(pad, py, W - pad * 2, ph); } cover(c, d.photo, pad, py, W - pad * 2, ph, 0.45); c.restore();
       c.strokeStyle = t.bg; c.lineWidth = 2 * u; c.strokeRect(pad, py, W - pad * 2, ph);
@@ -429,7 +460,7 @@
       if (d.offer) { c.save(); c.translate(W - 230 * u, H * 0.5 - 40 * u); c.rotate(-0.12); c.fillStyle = t.accent; rr(c, -150 * u, -46 * u, 300 * u, 92 * u, 14 * u); c.fill(); var of = fit(c, d.offer, 260 * u, 1, 40 * u, 18 * u, 900); drawLines(c, of, 0, -of.size * 0.42, 1, onColour(t.accent), 900, 'center'); c.restore(); }
       var y = H * 0.62 + 70 * u, hf = fit(c, d.headline, W - pad * 2, 3, (tall ? 110 : 92) * u, 40 * u, 900);
       y = drawLines(c, hf, pad, y, 1.02, onColour(t.bg), 900);
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' · '), W - pad * 2, 2, 34 * u, 20 * u, 500); drawLines(c, df, pad, y + 18 * u, 1.3, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.85)' : '#374151', 500); }
+      if (d.details) { var df = fit(c, d.details, W - pad * 2, 2, 34 * u, 20 * u, 500); drawLines(c, df, pad, y + 18 * u, 1.3, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.85)' : '#374151', 500); }
       pill(c, t, d.contact, W / 2, H - 120 * u, W - 120 * u, 32 * u);
     } },
     { name: 'Poster type', draw: function (c, W, H, d, t) {
@@ -440,7 +471,7 @@
       var room = py - 30 * u - 110 * u, k = 1, hf, df, block;
       do { // shrink until the words fit above the photo
         hf = fit(c, String(d.headline).toUpperCase(), W - pad * 2, 3, (tall ? 160 : 130) * u * k, 36 * u * k, 900);
-        df = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 2, 34 * u * k, 18 * u, 600) : null;
+        df = d.details ? fit(c, d.details, W - pad * 2, 2, 34 * u * k, 18 * u, 600) : null;
         block = hf.size * (1 + (hf.lines.length - 1) * 0.95) + (df ? 16 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0); k -= 0.06;
       } while (block > room && k > 0.4);
       var y = drawLines(c, hf, pad, 110 * u, 0.95, t.bg, 900);
@@ -458,7 +489,7 @@
       var g = c.createLinearGradient(0, 0, 0, H * 0.3); g.addColorStop(0, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H * 0.3);
       var mf = fit(c, (d.business || '').toUpperCase(), W - pad * 2, 1, 150 * u, 50 * u, 900); drawLines(c, mf, W / 2, 40 * u, 1, t.accent, 900, 'center');
       var g2 = c.createLinearGradient(0, H * 0.55, 0, H); g2.addColorStop(0, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,.85)'); c.fillStyle = g2; c.fillRect(0, H * 0.55, W, H * 0.45);
-      var hf = fit(c, d.headline, W * 0.62, 3, 76 * u, 30 * u, 900), dfh = d.details ? fit(c, d.details.replace(/\n/g, ' · '), W * 0.62, 3, 30 * u, 18 * u, 500) : null;
+      var hf = fit(c, d.headline, W * 0.62, 3, 76 * u, 30 * u, 900), dfh = d.details ? fit(c, d.details, W * 0.62, 3, 30 * u, 18 * u, 500) : null;
       var block = hf.size * (1 + (hf.lines.length - 1) * 1.05) + (dfh ? 18 * u + dfh.size * (1 + (dfh.lines.length - 1) * 1.3) : 0), y = H - 150 * u - block;
       c.fillStyle = t.accent; c.fillRect(pad, y - 22 * u, 60 * u, 6 * u);
       y = drawLines(c, hf, pad, y, 1.05, '#FFFFFF', 900); if (dfh) drawLines(c, dfh, pad, y + 18 * u, 1.3, 'rgba(255,255,255,.85)', 500);
@@ -471,7 +502,7 @@
       c.fillStyle = t.accent; c.globalAlpha = 0.18; for (var k = 0; k < 9; k++) { c.beginPath(); c.arc((k * 173 % 1000) * u + 40 * u, (k * 311 % 1300) * u * H / 1350 / u * u, (30 + k * 7) * u, 0, Math.PI * 2); c.fill(); } c.globalAlpha = 1;
       var pw = W * 0.62, phh = pw * 1.05, cx = W / 2, cy = (tall ? H * 0.32 : H * 0.36);
       // Room for the words under the photo: a long headline shrinks the photo, so the words never run over its caption.
-      var hf0 = fit(c, d.headline, W - pad * 2, 2, (tall ? 100 : 80) * u, 36 * u, 900), df0 = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 2, 30 * u, 18 * u, 500) : null;
+      var hf0 = fit(c, d.headline, W - pad * 2, 2, (tall ? 100 : 80) * u, 36 * u, 900), df0 = d.details ? fit(c, d.details, W - pad * 2, 2, 30 * u, 18 * u, 500) : null;
       var need = hf0.size * (1 + (hf0.lines.length - 1) * 1.04) + (df0 ? 14 * u + df0.size * (1 + (df0.lines.length - 1) * 1.3) : 0) + 146 * u + 40 * u;
       for (var shrink = 0; shrink < 8 && cy + phh / 2 + 110 * u > H - need; shrink++) { pw *= 0.92; phh = pw * 1.05; cy = Math.max(phh / 2 + 50 * u, cy - 10 * u); }
       c.save(); c.translate(cx, cy); c.rotate(-0.06); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 36 * u; c.shadowOffsetY = 18 * u; c.fillStyle = '#FFFFFF'; c.fillRect(-pw / 2 - 22 * u, -phh / 2 - 22 * u, pw + 44 * u, phh + 120 * u); c.shadowColor = 'transparent';
@@ -479,7 +510,7 @@
       if (d.business) { var bf = fit(c, d.business, pw, 1, 46 * u, 22 * u, 700); c.font = '700 ' + bf.size + 'px ' + SERIF; c.fillStyle = '#333'; c.textAlign = 'center'; c.fillText(d.business, 0, phh / 2 + 70 * u, pw); c.textAlign = 'left'; }
       c.restore();
       if (d.offer) sticker(c, t, d.offer, cx + pw / 2, cy - phh / 2, 100 * u);
-      var hf = fit(c, d.headline, W - pad * 2, 2, (tall ? 100 : 80) * u, 36 * u, 900), df = d.details ? fit(c, d.details.replace(/\n/g, ' \u00B7 '), W - pad * 2, 2, 30 * u, 18 * u, 500) : null;
+      var hf = fit(c, d.headline, W - pad * 2, 2, (tall ? 100 : 80) * u, 36 * u, 900), df = d.details ? fit(c, d.details, W - pad * 2, 2, 30 * u, 18 * u, 500) : null;
       var block = hf.size * (1 + (hf.lines.length - 1) * 1.04) + (df ? 14 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0);
       var y = Math.min(cy + phh / 2 + 160 * u, H - 110 * u - 36 * u - block);
       y = drawLines(c, hf, W / 2, y, 1.04, onColour(t.bg), 900, 'center');
@@ -496,7 +527,7 @@
       if (d.offer) sticker(c, t, d.offer, x + w - 60 * u, pad + ph - 40 * u, 90 * u);
       var y = pad + ph + 60 * u, hf = fit(c, d.headline, w, 3, 86 * u, 34 * u, 900);
       y = drawLines(c, hf, x, y, 1.04, t.bg, 900);
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' · '), w, 3, 30 * u, 20 * u, 500); drawLines(c, df, x, y + 16 * u, 1.35, '#4B5563', 500); }
+      if (d.details) { var df = fit(c, d.details, w, 3, 30 * u, 20 * u, 500); drawLines(c, df, x, y + 16 * u, 1.35, '#4B5563', 500); }
       var cf = fit(c, d.contact, w, 2, 30 * u, 18 * u, 800); c.fillStyle = t.bg; c.fillRect(x, H - 150 * u, w, 2 * u); drawLines(c, cf, x, H - 120 * u, 1.2, t.bg, 800);
     } },
     { name: 'Ticket', draw: function (c, W, H, d, t) {
@@ -510,7 +541,7 @@
       c.save(); rr(c, px, py, pw, ph, 18 * u); c.clip(); c.fillStyle = '#EFE7DA'; c.fillRect(px, py, pw, ph); cover(c, d.photo, px, py, pw, ph, 0.45); c.restore();
       if (d.offer) sticker(c, t, d.offer, px + pw - 50 * u, py + 50 * u, 84 * u);
       var y = py + ph + 50 * u, hf = fit(c, d.headline, tw - pad * 2, 2, 78 * u, 34 * u, 900); y = drawLines(c, hf, W / 2, y, 1.04, t.bg, 900, 'center');
-      if (d.details) { var df = fit(c, d.details.replace(/\n/g, ' · '), tw - pad * 2, 2, 28 * u, 18 * u, 500); drawLines(c, df, W / 2, y + 12 * u, 1.3, '#4B5563', 500, 'center'); }
+      if (d.details) { var df = fit(c, d.details, tw - pad * 2, 2, 28 * u, 18 * u, 500); drawLines(c, df, W / 2, y + 12 * u, 1.3, '#4B5563', 500, 'center'); }
       if (d.business) { var bf = fit(c, (d.business || '').toUpperCase(), tw - pad * 2, 1, 40 * u, 20 * u, 900); drawLines(c, bf, W / 2, ty + cut + 60 * u, 1, darkAccent(t), 900, 'center'); }
       var cf = fit(c, d.contact, tw - pad * 2, 2, 30 * u, 18 * u, 700); drawLines(c, cf, W / 2, ty + th - 150 * u, 1.3, t.bg, 700, 'center');
     } },
@@ -971,7 +1002,7 @@
       } else {
         // no list: the headline and details, centred in the space, with a gold rule between
         var hf = fit(c, d.headline || 'Your offer', leftW, 4, (tall ? 110 : 92) * u, 30 * u, 700);
-        var ddf = d.details ? fit(c, d.details.replace(/\n/g, ' · '), leftW, 5, (tall ? 42 : 36) * u, 18 * u, 500) : null;
+        var ddf = d.details ? fit(c, d.details, leftW, 5, (tall ? 42 : 36) * u, 18 * u, 500) : null;
         var hh = hf.size * (1 + (hf.lines.length - 1) * 1.08), dh = ddf ? 50 * u + ddf.size * (1 + (ddf.lines.length - 1) * 1.35) : 0;
         var y0 = listTop + Math.max(0, (listBottom - listTop - hh - dh) / 2);
         c.font = '700 ' + hf.size + 'px ' + SERIFF; c.fillStyle = deep;
@@ -1595,7 +1626,12 @@
       used.push(k); return LAYOUTS[k];
     });
   }
-  function withPlace(contact, place) { return contact && place ? contact + '  \u00B7  ' + place : contact || place || ''; }
+  // The contact line gets the place, but never a part already printed in the body (no line twice on one design).
+  function withPlace(contact, place, avoid) {
+    var body = normLine(avoid || ''), parts = String(place || '').split(/\s*\u00B7\s*/).filter(function (p) { var n = normLine(p); return n && body.indexOf(n) < 0 && normLine(contact).indexOf(n) < 0; });
+    place = parts.join(' \u00B7 ');
+    return contact && place ? contact + '  \u00B7  ' + place : contact || place || '';
+  }
 
   // Instagram profile preview: the set as it would sit on their profile grid (4:5 tiles, newest first).
   function igGrid(posts, d, t) {
@@ -1639,11 +1675,13 @@
   // Seasonal packs: their own colours on one draft, the season's colours on the others, and a small seasonal mark.
   var SEASONS = {
     xmas: { re: /christmas|xmas|new year/i, themes: [{ name: 'Christmas red', bg: '#8B0000', accent: '#FFD166', light: '#FFF7EB' }, { name: 'Christmas green', bg: '#0F4D2E', accent: '#E9C46A', light: '#F4FAF6' }] },
-    sallah: { re: /ramadan|sallah|eid/i, themes: [{ name: 'Eid green', bg: '#0B5D3B', accent: '#E9C46A', light: '#F3FAF6' }, { name: 'Ramadan night', bg: '#1B2A4A', accent: '#D4AF37', light: '#F7F5EE' }] },
+    // Ramadan and Sallah are separate packs: a Ramadan design never says Eid Mubarak, and the other way round.
+    ramadan: { re: /ramadan|iftar|suhoor/i, themes: [{ name: 'Ramadan night', bg: '#1B2A4A', accent: '#D4AF37', light: '#F7F5EE' }, { name: 'Ramadan lantern', bg: '#3B1F4A', accent: '#E9C46A', light: '#F8F4FA' }] },
+    sallah: { re: /sallah|eid/i, themes: [{ name: 'Eid green', bg: '#0B5D3B', accent: '#E9C46A', light: '#F3FAF6' }, { name: 'Eid gold', bg: '#5C4A12', accent: '#F4D35E', light: '#FBF8EE' }] },
     easter: { re: /easter/i, themes: [{ name: 'Easter purple', bg: '#5B3F8F', accent: '#F7C948', light: '#FBF7FF' }, { name: 'Easter spring', bg: '#2F6B4F', accent: '#F4A7B9', light: '#F6FBF8' }] },
     independence: { re: /independence|october 1|1st october/i, themes: [{ name: 'Naija green', bg: '#008751', accent: '#E9C46A', light: '#F2FAF6' }, { name: 'Green & white', bg: '#0B3D2A', accent: '#7FD1A8', light: '#F2FAF6' }] },
   };
-  function seasonOf(text) { for (var k in SEASONS) if (SEASONS[k].re.test(String(text || ''))) return k; return ''; }
+  function seasonOf(text) { if (/ramadan\s*&\s*sallah/i.test(String(text || ''))) return 'sallah'; for (var k in SEASONS) if (SEASONS[k].re.test(String(text || ''))) return k; return ''; }
   function seasonMark(c, W, H, k, t) {
     if (!k) return; var u = Math.min(W, H) / 1080; c.save();
     if (k === 'xmas') {
@@ -1652,7 +1690,7 @@
       c.globalAlpha = 1; var bx = W - 120 * u, by = 0; c.strokeStyle = t.accent; c.lineWidth = 2 * u; c.beginPath(); c.moveTo(bx, by); c.lineTo(bx, 70 * u); c.stroke();
       c.fillStyle = t.accent; c.beginPath(); c.arc(bx, 96 * u, 26 * u, 0, Math.PI * 2); c.fill(); c.fillRect(bx - 9 * u, 64 * u, 18 * u, 10 * u);
       c.fillStyle = 'rgba(255,255,255,.35)'; c.beginPath(); c.arc(bx - 9 * u, 88 * u, 7 * u, 0, Math.PI * 2); c.fill();
-    } else if (k === 'sallah') {
+    } else if (k === 'sallah' || k === 'ramadan') {
       var mx = W - 120 * u, my = 120 * u, r = 54 * u; c.fillStyle = t.accent;
       c.save(); c.beginPath(); c.arc(mx, my, r, 0, Math.PI * 2); c.clip(); c.beginPath(); c.arc(mx, my, r, 0, Math.PI * 2); c.arc(mx + r * 0.42, my - r * 0.2, r * 0.86, 0, Math.PI * 2, true); c.fill('evenodd'); c.restore();
       [[mx - r * 1.5, my + r * 0.9, 12], [mx + r * 0.6, my + r * 1.4, 9], [mx - r * 2.2, my - r * 0.4, 7]].forEach(function (s) { c.beginPath(); for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, rr = (i % 2 ? 0.42 : 1) * s[2] * u; c.lineTo(s[0] + rr * Math.cos(a), s[1] + rr * Math.sin(a)); } c.closePath(); c.fill(); });
@@ -1707,14 +1745,16 @@
       if (o.layout) { var pool = mode === 'menu' ? MENU_LAYOUTS : mode === 'card' ? CARD_PREVIEW : LAYOUTS, hit = pool.filter(function (L) { return L.name === o.layout; }); if (hit.length) list = hit; }
       list = list || promoList(looks);
       // A price from the list isn't an offer: it would sit on the menu as a lone badge ("₦25,000").
-      if (mode === 'menu' && /^(from\s*)?\u20A6/i.test(d.offer || '')) d.offer = ''; d.contact = withPlace(d.contact, d.place); d.special = inf.sell || ''; d.services = (inf.sell || '').split(/,|\band\b/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4);
+      if (mode === 'menu' && /^(from\s*)?\u20A6/i.test(d.offer || '')) d.offer = ''; d.contact = withPlace(d.contact, d.place, [d.headline, d.details].join('\n')); d.special = inf.sell || ''; d.services = (inf.sell || '').split(/,|\band\b/).map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 4);
       var season = seasonOf(o.service), icon = o.icon || (/invit/i.test(o.service || '') ? 'heart' : iconsFor([o.business, o.words, inf.sell].join(' '))[0]);
       // Social media pack: each draft shows a different post from their list, so they see the set, not one post three times.
       var postUsed = [];
       var posts = /social/i.test(o.service || '') ? String(o.words || '').split(/\s*(?:post\s*\d+\s*[:\-–.]|\n)\s*/i).map(function (x) { return x.replace(/[.\s]+$/, '').trim(); }).filter(function (x) { return x.length > 2; }) : [];
       return list.map(function (L, i) {
         var look = lookByName(looks[i]), t = custom || (i === 0 && pt) || (look.theme ? Object.assign({ name: look.name }, look.theme) : THEMES[0]);
-        if (season && i > 0 && mode !== 'card') t = SEASONS[season].themes[(i - 1) % 2];
+        // Seasonal packs: the first drafts use the season's colours; the last one is "your own colours" (when there are any).
+        var ownT = custom || pt, seasonT = false;
+        if (season && mode !== 'card') { if (i < list.length - 1 || !ownT) { t = SEASONS[season].themes[i % 2]; seasonT = true; } else t = Object.assign({}, ownT, { name: 'Your own colours' }); }
         if (o.theme) t = Object.assign({ name: look.name, light: '#F7F5F0' }, o.theme);
         var dd = d;
         if (posts.length > 1 && mode === 'promo') { var pg = guess({ words: posts[i % posts.length], business: d.business, info: inf }); dd = Object.assign({}, d, { headline: pg.headline, details: pg.details, offer: pg.offer || '', photo: (function () { var k = matchPhoto(photos, pnames, posts[i % posts.length], postUsed); if (k < 0) k = i % Math.max(1, photos.length); postUsed.push(k); return photos[k] || null; })() }); }
@@ -1756,12 +1796,12 @@
         c.font = '900 ' + Math.round(cv.width * 0.12) + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.strokeText('PREVIEW', 0, 0); c.fillText('PREVIEW', 0, 0); c.restore(); }
         // What was drawn, in words (for the sample book and anyone checking a design without seeing it)
         var fam = function (f) { return String(f || '').split(',')[0].replace(/["']/g, '').trim(); };
-        cv.meta = { layout: L.name, look: mode === 'card' ? '' : (season && i > 0 ? t.name : look.name), colours: { main: t.bg, accent: t.accent, light: t.light || '' },
+        cv.meta = { layout: L.name, look: mode === 'card' ? '' : (season ? t.name : look.name), colours: { main: t.bg, accent: t.accent, light: t.light || '' },
           fonts: mode === 'card' ? used.slice(0, 4) : o.fonts ? [o.fonts.head, o.fonts.body] : [fam(look.head || look.serif), fam(look.font)].filter(function (x, k, a) { return x && a.indexOf(x) === k; }),
           text: mode === 'menu' ? [dd.business, dd.listTitle].concat(dd.items.map(function (x, k) { return x + (dd.descs[k] ? ' – ' + dd.descs[k] : ''); }), [dd.note, (dd.phones || []).join(', '), (dd.socials || []).join(', '), dd.place]).filter(Boolean)
             : mode === 'card' ? [dd.name, dd.title, dd.business, (dd.cardPhones || dd.phones || []).join(', '), dd.email, dd.web, (dd.cardSocials || []).join(', '), dd.address, dd.special].filter(Boolean)
             : [dd.business, dd.headline, dd.details, dd.offer, dd.contact].filter(Boolean) };
-        cv.title = (mode === 'card' ? L.name : L.name + ' · ' + (season && i > 0 ? t.name : look.name)) + (posts.length > 1 && mode === 'promo' ? ' (post ' + (i % posts.length + 1) + ')' : '');
+        cv.title = (mode === 'card' ? L.name : L.name + ' · ' + (season ? t.name : look.name)) + (posts.length > 1 && mode === 'promo' ? ' (post ' + (i % posts.length + 1) + ')' : '');
         return cv;
       });
     });
@@ -2011,6 +2051,8 @@
     // Each option = a layout + a look; colours come from the customer, else option 1 from their photos, else the look's own.
     function themeFor(i) {
       if (state.themePicked) return state.theme;
+      var SK = seasonOf(o.interest || o.service);
+      if (SK && state.mode !== 'card') { var nOpt = Math.max(1, (state.looks || []).length), own = themeFrom(o.colours) || state.photoTheme; if (i < nOpt - 1 || !own) return SEASONS[SK].themes[i % 2]; return Object.assign({}, own, { name: 'Your own colours' }); }
       if (state.mode === 'card') i = 0; // one brand colour for all three cards
       if (i === 0 && state.photoTheme && !(state.lookTouched || {})[0]) return state.photoTheme;
       var L = lookByName(state.looks[i]); return L.theme ? Object.assign({ name: L.name }, L.theme) : state.theme;
@@ -2557,7 +2599,7 @@
       var photos = state.photos.filter(function (p, i) { return i !== state.logoIdx && p; });
       var main = state.photos[state.photoIdx] && state.photoIdx !== state.logoIdx ? state.photos[state.photoIdx] : photos[0] || null;
       var rawItems = mf.items.value.split('\n').map(function (x) { x = x.replace(/^[\s•\-*◆♦]+/, '').trim(); return showPrices.checked ? x : x.replace(/\s*[-–—:]\s*(?:from\s+)?\u20A6\s?[\d,]+.*$/i, ''); }).filter(Boolean).filter(notBrand);
-      return { business: f.business.value.trim(), headline: f.headline.value.trim(), details: f.details.value.trim(), offer: f.offer.value.trim().toUpperCase(), contact: withPlace(f.contact.value.trim(), f.place.value.trim()),
+      return { business: f.business.value.trim(), headline: f.headline.value.trim(), details: f.details.value.trim(), offer: badgeText(f.offer.value).toUpperCase(), contact: withPlace(f.contact.value.trim(), f.place.value.trim(), [f.headline.value, f.details.value].join('\n')),
         photo: main, photos: [main].concat(photos.filter(function (p) { return p !== main; })), logo: state.logoIdx >= 0 ? state.raw[state.logoIdx] : null,
         logoWide: state.logoIdx >= 0 && state.raw[state.logoIdx] ? state.raw[state.logoIdx].width / state.raw[state.logoIdx].height > 1.3 : false,
         listTitle: mf.listTitle.value.trim(), items: rawItems.map(function (x) { return splitItem(x).name; }), descs: rawItems.map(function (x) { return splitItem(x).desc; }),
@@ -2894,5 +2936,5 @@
     return { draw: draw, render: render, state: state };
   }
 
-  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu };
+  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu, withPlace: withPlace, seasonOf: seasonOf, badgeText: badgeText };
 })();

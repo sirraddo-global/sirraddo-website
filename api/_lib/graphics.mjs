@@ -126,15 +126,27 @@ export const QUICK_SERVICES = [
     ],
   },
   {
-    key: "sallah", workdays: 3, extras: ["express", "animated"], interest: "Ramadan & Sallah pack", page: "design", design: true, on: false, price: 12000, worth: 15000,
-    season: { from: "2027-02-01", to: "2027-03-22", label: "1 Feb – 22 Mar 2027" }, days: "2–3 working days",
-    what: "3 designs: Ramadan Kareem, a Ramadan offer and Eid Mubarak",
-    ask: ["What should the 3 designs say?", "e.g. Ramadan Kareem from Bola's Kitchen; iftar packs ₦3,500 delivered; Eid Mubarak. Phone/WhatsApp"],
+    key: "ramadan", workdays: 3, extras: ["express", "animated"], interest: "Ramadan pack", page: "design", design: true, on: false, price: 8000, worth: 10000,
+    season: { from: "2027-01-20", to: "2027-03-08", label: "20 Jan – 8 Mar 2027" }, days: "2–3 working days",
+    what: "2 designs: Ramadan Kareem and a Ramadan offer (iftar packs, new opening hours)",
+    ask: ["What should the 2 designs say?", "e.g. Ramadan Kareem from Bola's Kitchen; iftar packs ₦3,500 delivered daily at 6:30pm. Phone/WhatsApp"],
     guide: [
-      "Agree the 3 messages: Ramadan greeting, an offer (iftar packs, opening hours), Eid Mubarak.",
-      "Make 2 looks for the first design; they pick one and the other 2 follow it. Respectful style: crescent, lanterns, geometric patterns, their colours.",
+      "Agree the 2 messages: the Ramadan greeting and the offer (iftar packs, opening hours). No Eid greeting here: that's the Sallah pack.",
+      "Make 2 looks for the first design; they pick one and the other follows it. Respectful style: crescent, lanterns, geometric patterns, night colours or their own.",
       "Up to 2 rounds of changes. Send post and status sizes.",
-      "Next year: update the dates in api/_lib/graphics.mjs (Ramadan moves about 11 days earlier each year). Mark Done.",
+      "Next year: update the dates in Admin → Design samples → Seasons (Ramadan moves about 11 days earlier each year). Mark Done.",
+    ],
+  },
+  {
+    key: "sallah", workdays: 3, extras: ["express", "animated"], interest: "Sallah (Eid) pack", page: "design", design: true, on: false, price: 8000, worth: 10000,
+    season: { from: "2027-02-25", to: "2027-03-20", label: "25 Feb – 20 Mar 2027 (Eid-el-Fitr)", also: [{ from: "2027-04-28", to: "2027-05-22", label: "28 Apr – 22 May 2027 (Eid-el-Kabir)" }] }, days: "2–3 working days",
+    what: "2 designs: Eid Mubarak greetings and a Sallah offer",
+    ask: ["What should the 2 designs say?", "e.g. Eid Mubarak from Bola's Kitchen; Sallah special: party jollof trays ₦25,000. Phone/WhatsApp"],
+    guide: [
+      "Agree the 2 messages: Eid Mubarak (Barka da Sallah) and the Sallah offer. No Ramadan greeting here.",
+      "Make 2 looks for the first design; they pick one and the other follows it. Eid green and gold, or their own colours.",
+      "Up to 2 rounds of changes. Send post and status sizes.",
+      "Next year: update the dates in Admin → Design samples → Seasons (both Eids move about 11 days earlier each year). Mark Done.",
     ],
   },
   {
@@ -332,6 +344,7 @@ export const ON_TIME_PROMISE = "If we deliver after the promised date, you get 2
 /** Is a seasonal pack in its selling window today? (MM-DD windows repeat every year and may cross New Year.) */
 export function inSeason(svc, today = new Date(Date.now() + 3600 * 1000).toISOString().slice(0, 10)) {
   if (!svc.season) return true;
+  if ((svc.season.also || []).some((w) => inSeason({ season: w }, today))) return true;
   const { from, to } = svc.season;
   if (from.length === 10) return today >= from && today <= to;
   const md = today.slice(5);
@@ -354,7 +367,9 @@ export function addWorkdays(date, n) {
 
 export const QUICK_KEYS = QUICK_SERVICES.map((s) => s.key);
 export const QUICK_NAMES = QUICK_SERVICES.map((s) => s.interest);
-export const quickByInterest = (interest) => QUICK_SERVICES.find((s) => s.interest === interest) || null;
+// Old names still work for orders made before a pack was renamed or split.
+const OLD_NAMES = { "Ramadan & Sallah pack": "Sallah (Eid) pack" };
+export const quickByInterest = (interest) => QUICK_SERVICES.find((s) => s.interest === (OLD_NAMES[interest] || interest)) || null;
 // Paid downloads (template shop, free tools' clean files): small orders too, paid in full, delivered by a private link.
 export const DOWNLOAD_INTERESTS = ["Design template", "CV download", "QR poster download"];
 export const isDownload = (interest) => DOWNLOAD_INTERESTS.includes(interest);

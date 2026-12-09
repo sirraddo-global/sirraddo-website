@@ -1222,7 +1222,7 @@
   }
   // Festive reminders: one tap per past customer opens WhatsApp with a ready message (you send it yourself).
   function festiveCard() {
-    var OCC = [['Christmas & New Year', 'Christmas and New Year'], ['Ramadan & Sallah', 'Ramadan and Sallah'], ['Easter', 'Easter'], ['Independence Day', 'Independence Day (1st October)'], ["Valentine's Day", "Valentine's Day"], ['Black Friday', 'Black Friday sales'], ['Back to school', 'back-to-school season']];
+    var OCC = [['Christmas & New Year', 'Christmas and New Year'], ['Ramadan', 'Ramadan (Ramadan Kareem, iftar)'], ['Sallah', 'Sallah (Eid Mubarak)'], ['Easter', 'Easter'], ['Independence Day', 'Independence Day (1st October)'], ["Valentine's Day", "Valentine's Day"], ['Black Friday', 'Black Friday sales'], ['Back to school', 'back-to-school season']];
     var m = new Date().getMonth(), pick = m >= 9 ? 0 : m <= 1 ? 4 : m <= 3 ? 2 : m === 8 ? 3 : 1;
     var sel = el('select', null, OCC.map(function (o, i) { return el('option', { value: String(i), text: o[0] }); })); sel.value = String(pick);
     var list = el('div');

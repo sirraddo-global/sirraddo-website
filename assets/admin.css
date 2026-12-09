@@ -783,3 +783,18 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-briefwords { white-space: pre-wrap; font: inherit; font-size: .9rem; margin: 6px 0; max-height: 180px; overflow: auto; }
 .st-animslot { display: grid; gap: 10px; }
 .st-animwhat { font-weight: 700; margin: 0; }
+/* ★ Shortlist tray */
+.st-tray { position: sticky; bottom: 0; z-index: 3; background: var(--surface, #fff); border: 2px solid #13254F; border-radius: 14px; padding: 8px 12px; box-shadow: 0 -4px 16px rgba(0,0,0,.12); display: grid; gap: 8px; }
+.st-tray.is-empty { border-style: dashed; border-color: var(--line, #C8D0DC); box-shadow: none; }
+.st-traybar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 40px; }
+.st-traybody { display: grid; gap: 8px; max-height: 60vh; overflow: auto; }
+.st-traybody h4 { margin: 6px 0 0; }
+.st-traygrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.st-traygrid figure { margin: 0; position: relative; display: grid; gap: 4px; font-size: .8rem; }
+.st-traygrid img { width: 100%; border-radius: 6px; border: 1px solid var(--line, #E1E6EF); }
+.st-trayx { position: absolute; top: -6px; right: -6px; width: 30px; height: 30px; border-radius: 50%; border: 0; background: #B42318; color: #fff; font-weight: 800; cursor: pointer; }
+.st-star.is-on { background: #E8B230; border-color: #E8B230; color: #13254F; }
+.st-chose { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: #E8F7EE; border: 1px solid #2E9E5B; font-weight: 700; }
+.st-chose img { width: 72px; border-radius: 6px; }
+.st-sent { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: #E8F7EE; }
+.st-sent input { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; }

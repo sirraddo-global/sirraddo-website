@@ -961,7 +961,7 @@
     var D = r.desk || {}, files = D.files || {}, msg = el('p', { class: 'admin-hint', role: 'status' });
     var revs = D.revisions || 0, free = Number(state.settings.free_revisions || 2);
     box.appendChild(el('summary', null, [el('span', { class: 'admin-fold-title', text: '📁 Files, approval & delivery' }),
-      D.reply ? badge(D.reply.kind === 'approved' ? 'Approved' : 'Changes asked', D.reply.kind === 'approved' ? 'is-won' : 'is-new') : null,
+      D.reply ? badge(D.reply.kind === 'approved' ? 'Approved' : D.reply.kind === 'chosen' ? '⭐ Chose' : 'Changes asked', D.reply.kind === 'approved' || D.reply.kind === 'chosen' ? 'is-won' : 'is-new') : null,
       revs ? badge('Revisions ' + revs + ' / ' + free + ' free' + (revs > free ? ' · ' + (revs - free) + ' paid' : ''), revs > free ? 'is-due' : '') : null]));
     box.open = Boolean(D.reply) || state.deskOpen === r.id;
     function after(j, text) { if (j && j.row) replaceRequest(j.row); state.deskOpen = r.id; if (text) flash(text); render(); }
@@ -1013,7 +1013,7 @@
     if (L) box.appendChild(el('div', { class: 'admin-callout' }, [el('p', { class: 'admin-meta', text: L.link }), el('div', { class: 'admin-actions' }, [
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(L.text), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
-    if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
+    if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : D.reply.kind === 'chosen' ? '⭐ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
     box.appendChild(fileList('final', 'Final files to deliver'));
     var days = el('input', { type: 'number', min: '1', max: '365', value: String(state.settings.delivery_days || 7), 'aria-label': 'Link works for (days)', style: 'max-width:80px' });
     var dl = D.delivery || {};
@@ -1075,6 +1075,12 @@
     window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, music: (r.desk && r.desk.music) || null, videoApi: canDo('build') ? function (blob, meta, msg, out) { videoExport(r, blob, meta, msg, out); } : null, musicApi: canDo('build') ? function (m) { return api('POST', Object.assign({ action: 'video_music', id: r.id }, m)); } : null, sound: (r.desk && r.desk.sound && r.desk.sound.pack) || '', soundApi: canDo('build') ? function (pk) { return api('POST', { action: 'video_sound', id: r.id, pack: pk }).then(function (j) { r.desk = r.desk || {}; if (j.sound) r.desk.sound = j.sound; else delete r.desk.sound; return j; }); } : null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
+      orderId: r.id, chose: (r.desk && r.desk.picks) || null,
+      // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.
+      shortlistApi: canDo('build') ? function (files, onStep) {
+        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option }); }); }, Promise.resolve())
+          .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); });
+      } : null,
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
       emailApi: function (images, note) { return api('POST', { action: 'design_send_email', id: r.id, images: images, note: note }); },
       reviewApi: function (images) { return api('POST', { action: 'review_work', id: r.id, kind: 'design', images: images }); },

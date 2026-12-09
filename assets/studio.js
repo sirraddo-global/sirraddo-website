@@ -2552,10 +2552,10 @@
       var promoSizes = isCard ? [['card', 'Business card', 'card']] : isMenu ? [['a4', 'A4 menu', 'menu'], ['post', 'Post', 'menu'], ['story', 'Status', 'menu']]
         : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
       var tabs = [];
-      if (isLogo) tabs.push({ label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 8 });
-      if (kit && !isCard) tabs.push({ label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
-      if (!o.logoOnly) tabs.push({ label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : function () { return o.words || ''; }, fold: oldBox, anim: !isCard, count: 6 });
-      if (kit) tabs.push({ label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
+      if (isLogo) tabs.push({ part: 'Logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 8 });
+      if (kit && !isCard) tabs.push({ part: 'Business card', label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
+      if (!o.logoOnly) tabs.push({ part: isCard ? 'Business card' : isMenu ? 'Menu' : 'Flyer', label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : function () { return o.words || ''; }, fold: oldBox, anim: !isCard, count: 6 });
+      if (kit) tabs.push({ part: 'Letterhead', label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
       if (isLogo && !kit && !o.logoOnly && oldLogos) tabs[0].fold = oldLogos;
       if (!tabs.some(function (t) { return t.fold === oldLogos; }) && oldLogos) tabs[tabs.length - 1].extraFold = oldLogos;
       var brief = el('details', { class: 'st-brief' }, [el('summary', { text: '📌 The brief: ' + (f.business.value || 'their business') }),
@@ -2566,14 +2566,16 @@
       tabs.forEach(function (tb, n) {
         var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, tb.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
         var again = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ New set', onclick: function () { start(); } });
-        var panel = el('div', { class: 'st-engsec', role: 'tabpanel', hidden: n ? '' : null }, [el('div', { class: 'st-enghead' }, [tb.list.length > 1 ? pick : el('b', { text: tb.list[0][1] }), again]), host,
+        var ch = o.chose && o.chose[tb.part];
+        var choseBox = ch ? el('div', { class: 'st-chose' }, [ch.url ? el('img', { src: ch.url, alt: '' }) : null, el('span', { text: '⭐ The customer chose: ' + ch.name })]) : null;
+        var panel = el('div', { class: 'st-engsec', role: 'tabpanel', hidden: n ? '' : null }, [choseBox, el('div', { class: 'st-enghead' }, [tb.list.length > 1 ? pick : el('b', { text: tb.list[0][1] }), again]), host,
           tb.anim && animSlot ? animSlot : null, tb.fold || null, tb.extraFold || null]);
         var chip = el('button', { class: 'st-tab' + (n ? '' : ' is-on'), type: 'button', role: 'tab', text: tb.label, onclick: function () { show(); } });
         tb.started = false;
         function start() {
           var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
           o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
-            onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: tb.anim ? animButton : null },
+            onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim ? animButton(info) : []); } },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
         }
         function show() {
@@ -2587,6 +2589,73 @@
       });
       return boxEl;
     }
+    // ★ The shortlist: the best options from every tab, kept on this phone until sent. Sending uploads each one as an
+    // option for its part (Logo, Business card, Flyer…) and makes the approval link, where the customer picks one each.
+    var SKEY = 'sir-short-' + (o.orderId || 'new'), starLabs = [];
+    state.short = (function () { try { return JSON.parse(localStorage.getItem(SKEY) || '[]') || []; } catch (e) { return []; } })();
+    var trayCount = el('b'), trayMsg = el('p', { class: 'admin-hint', role: 'status' }), trayBody = el('div', { class: 'st-traybody', hidden: '' });
+    var trayBtn = el('button', { class: 'admin-btn admin-btn--primary admin-btn--small', type: 'button', text: 'View & send', onclick: function () { trayBody.hidden = !trayBody.hidden; trayBtn.textContent = trayBody.hidden ? 'View & send' : 'Hide'; drawTray(); } });
+    var tray = el('div', { class: 'st-tray' }, [el('div', { class: 'st-traybar' }, [trayCount, trayBtn]), trayBody]);
+    function inShort(id) { return state.short.some(function (x) { return x.id === id; }); }
+    function saveShort() {
+      try { localStorage.setItem(SKEY, JSON.stringify(state.short)); } catch (e) { trayMsg.textContent = '⚠ This phone is short of space for the shortlist: send it soon.'; }
+      drawTray();
+    }
+    function starBtn(info, part) {
+      var b = el('button', { class: 'admin-btn admin-btn--small st-star', type: 'button' });
+      function lab() { var on = inShort(info.id); b.textContent = on ? '★ Shortlisted' : '☆ Shortlist'; b.classList.toggle('is-on', on); }
+      b.onclick = function () {
+        if (inShort(info.id)) state.short = state.short.filter(function (x) { return x.id !== info.id; });
+        else state.short.push({ id: info.id, part: part, name: info.name, look: info.look, data: info.data, back: info.back, width: info.width, height: info.height, thumb: info.thumb });
+        saveShort();
+      };
+      starLabs.push(lab); lab(); return b;
+    }
+    function drawTray() {
+      starLabs.forEach(function (f) { f(); });
+      trayCount.textContent = '★ Shortlist · ' + state.short.length;
+      tray.classList.toggle('is-empty', !state.short.length);
+      if (trayBody.hidden) return;
+      trayBody.textContent = '';
+      if (!state.short.length) { trayBody.appendChild(el('p', { class: 'admin-hint', text: 'Tap ☆ Shortlist on the designs you like best in each tab (2 or 3 per part is ideal).' })); return; }
+      var parts = []; state.short.forEach(function (x) { if (parts.indexOf(x.part) < 0) parts.push(x.part); });
+      parts.forEach(function (p) {
+        var items = state.short.filter(function (x) { return x.part === p; });
+        trayBody.appendChild(el('h4', { text: p + ' · ' + items.length + ' option' + (items.length === 1 ? '' : 's') }));
+        trayBody.appendChild(el('div', { class: 'st-traygrid' }, items.map(function (x, n) {
+          return el('figure', null, [el('img', { src: x.thumb, alt: x.name }), el('figcaption', { text: 'Option ' + (n + 1) + ' · ' + x.name }),
+            el('button', { type: 'button', class: 'st-trayx', 'aria-label': 'Remove ' + x.name, text: '✕', onclick: function () { state.short = state.short.filter(function (y) { return y.id !== x.id; }); saveShort(); } })]);
+        })));
+      });
+      var sendBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📤 Send for the customer to choose', onclick: function () { sendShort(sendBtn); } });
+      trayBody.appendChild(el('div', { class: 'admin-actions' }, [sendBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Clear', onclick: function () { if (confirm('Clear the shortlist?')) { state.short = []; saveShort(); } } })]));
+      trayBody.appendChild(trayMsg);
+    }
+    function sendShort(btn) {
+      if (!o.shortlistApi) { trayMsg.textContent = 'Open the studio from an order to send.'; return; }
+      var parts = []; state.short.forEach(function (x) { if (parts.indexOf(x.part) < 0) parts.push(x.part); });
+      if (!confirm('Send ' + state.short.length + ' option(s) in ' + parts.length + ' group(s) (' + parts.join(', ') + ') for ' + (o.customer || 'the customer') + ' to choose?')) return;
+      btn.disabled = true; var files = [], n = 0, stamp = Date.now().toString(36);
+      var counts = {};
+      state.short.reduce(function (p, x) { return p.then(function () {
+        n++; trayMsg.textContent = 'Preparing ' + n + ' of ' + state.short.length + '…';
+        counts[x.part] = (counts[x.part] || 0) + 1;
+        return window.SirEditor.renderImage(x.data, x.width, x.height, 1600, x.back).then(function (b64) {
+          files.push({ name: x.part.toLowerCase().replace(/\W+/g, '-') + '-option-' + counts[x.part] + '-' + stamp + '.jpg', data: b64, part: x.part, option: 'Option ' + counts[x.part] + (x.back ? ' (front and back)' : '') });
+        });
+      }); }, Promise.resolve()).then(function () {
+        return o.shortlistApi(files, function (i, t) { trayMsg.textContent = 'Uploading ' + i + ' of ' + t + '…'; });
+      }).then(function (j) {
+        state.short = []; saveShort(); trayBody.hidden = false; trayBtn.textContent = 'Hide';
+        var msg = 'Hello ' + (o.customer || '') + ', here are your design options from SIRRADDO. Tap the link and pick your favourite' + (parts.length > 1 ? ' in each group (' + parts.join(', ') + ')' : '') + ': ' + j.link;
+        trayBody.appendChild(el('div', { class: 'st-sent' }, [el('b', { text: '✅ Sent for choosing. Share the link:' }), el('input', { value: j.link, readonly: '', 'aria-label': 'Link' }),
+          el('div', { class: 'admin-actions' }, [
+            o.phone ? el('a', { class: 'admin-btn admin-btn--primary', href: 'https://wa.me/' + o.phone + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
+            el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { var b = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = 'Copied ✓'; }).catch(function () { b.textContent = 'Copy failed: select the link'; }); } })])]));
+      }).catch(function (e) { trayMsg.textContent = '⚠ ' + ((e && e.message) || 'Could not send.'); }).then(function () { btn.disabled = false; });
+    }
+    if (engBox) engBox.appendChild(tray);
+    drawTray();
     // 🎬 Animate a new design: its words and pictures become animation layers; the animation box below plays it.
     function animButton(info) {
       return [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🎬 Animate this', onclick: function (e) {

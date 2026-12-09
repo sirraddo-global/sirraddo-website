@@ -34,6 +34,8 @@ async function schema() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
     await q(`CREATE INDEX IF NOT EXISTS editor_designs_req ON editor_designs (request_id, updated_at DESC)`);
     await q(`ALTER TABLE editor_designs ADD COLUMN IF NOT EXISTS versions JSONB NOT NULL DEFAULT '[]'::jsonb`);
+    await q(`CREATE TABLE IF NOT EXISTS editor_templates (id SERIAL PRIMARY KEY, title TEXT NOT NULL DEFAULT '', size TEXT NOT NULL DEFAULT 'post', width INTEGER NOT NULL, height INTEGER NOT NULL,
+      data JSONB NOT NULL, thumb TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
   })().catch((e) => { ready = null; throw e; });
   await ready;
 }
@@ -47,7 +49,8 @@ export function cleanDesignData(data) {
   if (!data || typeof data !== "object" || Array.isArray(data) || !Array.isArray(data.objects)) throw new Error("That design couldn't be read. Please try again.");
   const text = JSON.stringify(data);
   if (text.length > MAX_JSON) throw new Error("This design is too big to save. Remove some pictures and try again.");
-  if (/"src"\s*:\s*"data:/.test(text)) throw new Error("A picture in this design hasn't finished uploading. Wait a moment and save again.");
+  // Pictures must be uploaded first; the one exception is a QR code (a small SVG the engine makes).
+  if (/"src"\s*:\s*"data:(?!image\/svg\+xml;base64,)/.test(text)) throw new Error("A picture in this design hasn't finished uploading. Wait a moment and save again.");
   if (/javascript:/i.test(text)) throw new Error("That design couldn't be read. Please try again.");
   return JSON.parse(text);
 }
@@ -141,3 +144,45 @@ function looksLike(type, b) {
   if (type === "image/svg+xml") { const t = b.slice(0, 4000).toString("utf8"); return /<svg[\s>]/i.test(t) && !/<script|on\w+\s*=|javascript:/i.test(b.toString("utf8")); }
   return false;
 }
+
+// ---------- ⭐ Your templates: a design saved to start new ones from ----------
+// The customer's own details never travel into a template: their photos and logo become empty spots, phone numbers
+// and emails become samples (08000000000), and a QR code (which holds their number) becomes an empty spot.
+const PHONE_RE = /(\+?234|\b0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/g, EMAIL_RE = /[\w.+-]+@[\w-]+\.[\w.]+/g;
+export function templateData(data) {
+  const d = cleanDesignData(data);
+  d.objects = d.objects.map((o) => {
+    if (o.type === "Textbox" || o.type === "IText" || o.type === "Text") return { ...o, text: String(o.text || "").replace(PHONE_RE, "08000000000").replace(EMAIL_RE, "hello@example.com") };
+    const isImg = /image/i.test(String(o.type)), name = String(o.name || "");
+    if (isImg || (o.slot && o.slot.url)) {
+      const w = (o.width || 0) * Math.abs(o.scaleX || 1), h = (o.height || 0) * Math.abs(o.scaleY || 1);
+      const left = o.originX === "center" ? o.left - w / 2 : o.left, top = o.originY === "center" ? o.top - h / 2 : o.top;
+      const kind = /^QR/i.test(name) ? "QR code" : /logo/i.test(name) ? "Logo spot" : /background/i.test(name) ? null : "Photo spot";
+      if (!kind) return o; // a background picture (our own) stays
+      return { type: "Rect", name: kind, left, top, width: w, height: h, angle: o.angle || 0, fill: kind === "Photo spot" ? "#D9DEE7" : "rgba(255,255,255,0.35)", strokeWidth: 0,
+        slot: { url: "", shape: kind === "Photo spot" ? (o.slot && o.slot.shape) || "rect" : "contain", ...(kind === "QR code" ? { as: "QR code" } : {}) } };
+    }
+    return o;
+  });
+  return d;
+}
+export async function saveTemplate({ title, size, width, height, data, thumb }, by = "") {
+  await schema();
+  const z = sizeOf(String(size || ""), Number(width), Number(height));
+  const d = templateData(data);
+  const [{ n }] = await q(`SELECT count(*)::int AS n FROM editor_templates`);
+  if (n >= 300) throw new Error("You have 300 templates: delete some old ones first.");
+  // The preview is drawn again from the cleaned design (by the editor, editor_tpl_thumb), so it never shows their details.
+  const [r] = await q(`INSERT INTO editor_templates (title, size, width, height, data, thumb, by_name) VALUES ($1,$2,$3,$4,$5,'',$6) RETURNING id, title, size, width, height, created_at`,
+    [clip(title, 80) || "Template", z.size, z.w, z.h, JSON.stringify(d), clip(by, 60)]);
+  void thumb;
+  return { ...r, data: d };
+}
+export async function setTemplateThumb(id, thumb) { await schema(); await q(`UPDATE editor_templates SET thumb = $2 WHERE id = $1`, [Number(id), cleanThumb(thumb)]); }
+export async function listTemplates(size) {
+  await schema();
+  return size ? q(`SELECT id, title, size, width, height, thumb, created_at FROM editor_templates WHERE size = $1 ORDER BY id DESC LIMIT 100`, [String(size)])
+    : q(`SELECT id, title, size, width, height, thumb, created_at FROM editor_templates ORDER BY id DESC LIMIT 200`);
+}
+export async function getTemplate(id) { await schema(); return (await q(`SELECT * FROM editor_templates WHERE id = $1`, [Number(id)]))[0] || null; }
+export async function deleteTemplate(id) { await schema(); await q(`DELETE FROM editor_templates WHERE id = $1`, [Number(id)]); }

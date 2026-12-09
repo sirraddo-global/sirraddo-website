@@ -208,6 +208,21 @@
       box.appendChild(body);
       body.appendChild(el('h3', { text: '2. Start from' }));
       var grid = el('div', { class: 'ed-tpls' });
+      // ⭐ Your templates for this size (saved from designs you liked) come first.
+      var mine = el('div', { class: 'ed-tpls ed-mytpls' });
+      api({ action: 'editor_tpl_list', size: sizeKey }).then(function (j) {
+        if (!(j.templates || []).length) return;
+        body.insertBefore(el('h3', { text: '⭐ Your templates' }), mine);
+        j.templates.forEach(function (t) {
+          var tile = el('div', { class: 'ed-tpl' }, [
+            el('button', { class: 'ed-tpl-pic', type: 'button', 'aria-label': 'Start from ' + t.title, onclick: function () { openTemplate(t); } }, [t.thumb ? el('img', { src: t.thumb, alt: '' }) : el('span', { text: '⭐' })]),
+            el('b', { text: t.title }),
+            el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Use', onclick: function () { openTemplate(t); } }),
+              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete', onclick: function () { if (confirm('Delete the template "' + t.title + '"?')) api({ action: 'editor_tpl_delete', template_id: t.id }).then(function () { tile.remove(); }).catch(function (e) { alert(e.message); }); } })])]);
+          mine.appendChild(tile);
+        });
+      }).catch(function () {});
+      body.insertBefore(mine, body.lastChild);
       body.appendChild(grid);
       grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank', type: 'button', onclick: function () { startBlank(sizeKey); } }, [el('span', { text: '＋' }), el('b', { text: 'Blank canvas' })]));
       grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank ed-tpl--ai', type: 'button', onclick: function () { engineForm(sizeKey); } }, [el('span', { text: '🧩' }), el('b', { text: 'New designs from the brief' }), el('small', { text: '8 different editable designs, no AI needed' })]));
@@ -292,7 +307,7 @@
         if (!append) { out.textContent = ''; shown = []; }
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
           last = j;
-          note.textContent = 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
+          note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
           j.candidates.sort(function (a, b) { return (b.recommended ? 1 : 0) - (a.recommended ? 1 : 0); }); // ⭐ recommended first
           (function next(i) {
@@ -320,6 +335,7 @@
                   var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName + (ready.back ? ' (front)' : ''), data: ready.data, source: 'engine' };
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }),
+                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '⭐ Save as template', onclick: function () { saveAsTemplate(ready.data, j.width, j.height, sizeKey, d.structureName + ' · ' + d.lookName, ready.thumb, ready.back ? ready.back.data : null); } }),
                 ready.back ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open the back', onclick: function () {
                   var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName + ' (back)', data: ready.back.data, source: 'engine' };
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
@@ -332,7 +348,8 @@
           more.textContent = '';
           if (j.shorter && j.shorter !== words.value.trim()) more.appendChild(el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '✂ Shorter words that fit better (optional lines left out; prices, phone numbers, names and dates unchanged):' }), el('pre', { class: 'ed-short-pre', text: j.shorter }),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words', onclick: function () { words.value = j.shorter; run(null, false); } })]));
-          if (j.layoutsLeft > 0) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
+          if (!j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '⭐ Best ' + Number(count.value) + ' from the whole library', title: 'Tries every layout with your looks, scores them all and shows only the best', onclick: function () { shown = []; run({ whole: true, exclude: [] }, false); } }));
+          if (j.layoutsLeft > 0 && !j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
         }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } }).then(function () { go.disabled = false; });
       }
       go.onclick = function () { run(null, false); };
@@ -673,9 +690,27 @@
       }).catch(function (e) { status(e.message, true); });
     }
     // An AI draft (Phase 2): { size, title, data } in the editor's own format.
+    // ⭐ Save as template: the design (and a card's back) goes to Your templates. The customer's photos, logo, phone
+    // numbers, emails and QR code are taken out on the server, so a template never carries their details.
+    function saveAsTemplate(data, W, H, size, title, thumb, back) {
+      var name = window.prompt('Name for this template (it shows under "⭐ Your templates" for this size):', title || 'My template');
+      if (name === null) return;
+      // The preview is drawn from the cleaned template (no photos, logo, phone numbers or emails of the customer).
+      var one = function (d, nm) { return api({ action: 'editor_tpl_save', template: { title: nm, size: size, width: W, height: H, data: d } }).then(function (j) {
+        return renderImage(j.template.data, W, H, 300).then(function (b64) { return api({ action: 'editor_tpl_thumb', template_id: j.template.id, thumb: 'data:image/jpeg;base64,' + b64 }); }).catch(function () {});
+      }); };
+      void thumb;
+      var p = one(data, name || 'My template');
+      if (back) p = p.then(function () { return one(back, (name || 'My template') + ' (back)'); });
+      p.then(function () { status('⭐ Saved to Your templates' + (back ? ' (front and back)' : '') + '. The customer\'s photos, logo, phone numbers and emails were taken out.'); try { window.alert('Saved to ⭐ Your templates.'); } catch (e) {} })
+        .catch(function (e) { status(e.message, true); try { window.alert(e.message); } catch (er) {} });
+    }
+    function openTemplate(t) {
+      api({ action: 'editor_tpl_get', template_id: t.id }).then(function (j) { startDraft({ size: j.template.size, title: j.template.title, data: j.template.data, source: 'template' }); }).catch(function (e) { alert(e.message); });
+    }
     function startDraft(dr) {
       build(dr.size in SIZES ? dr.size : 'post'); S.title = dr.title || 'AI draft'; S.source = dr.source || 'ai'; titleInput.value = S.title;
-      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status((S.source === 'engine' ? 'New design' : 'AI draft') + ': every word, shape and colour can be changed.'); });
+      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status((S.source === 'engine' ? 'New design' : S.source === 'template' ? 'From your template' : 'AI draft') + ': every word, shape and colour can be changed.'); });
     }
     function busy(msg) { if (!canvas) { box.textContent = ''; box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: msg })); } else status(msg); }
 
@@ -710,6 +745,7 @@
         el('button', { class: 'admin-btn', type: 'button', text: '💬 Change with chat', onclick: chatPanel }),
         el('button', { class: 'admin-btn', type: 'button', text: '✅ Checklist', onclick: checklist }),
         el('button', { class: 'admin-btn', type: 'button', text: '🤖 AI check', onclick: aiCheckSheet }),
+        el('button', { class: 'admin-btn', type: 'button', text: '⭐ Save as template', onclick: function () { saveAsTemplate(canvas.toObject(PROPS), S.W, S.H, S.size, S.title, render(Math.min(1, 300 / S.W) * S.W / canvas.width, 'jpeg', 0.8)); } }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖼 Reference', onclick: refMenu }),
         fileInput, refInput
       ]);
@@ -1082,7 +1118,7 @@
       if (S.chatAuto && input.value.trim()) { S.chatAuto = false; send.onclick(); }
     }
     // ----- 🔁 Before / after a fix: the design before the fix next to now, with the checklist counts -----
-    function snapshot(label, counts) {
+    function fixSnapshot(label, counts) {
       var t = null; try { t = render(Math.min(1, 260 / S.W) * S.W / canvas.width, 'jpeg', 0.75); } catch (er) {}
       S.beforeFix = { thumb: t, label: label, counts: counts || null };
     }
@@ -1125,14 +1161,14 @@
             el('p', null, [el('b', { text: (x.level === 'fix' ? '❌ ' : x.level === 'check' ? '🔎 ' : '💡 ') + (x.where || 'Design') + ': ' }), x.problem, x.source === 'rules' ? el('small', { class: 'admin-meta', text: ' (checklist)' }) : null,
               x.i != null ? ' ' : null, x.i != null ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👁 Show it', onclick: function () { pickObj(x.i); } }) : null]),
             el('small', { class: 'admin-hint', text: '💬 Prompt for the chat (edit it before sending if you like):' }), ta,
-            el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { if (ta.value.trim().length < 3) return; snapshot(ta.value, j.rules); toChat(ta.value.trim(), true); } }),
-              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Put in chat (edit there)', onclick: function () { snapshot(ta.value, j.rules); toChat(ta.value.trim(), false); } }), cp])
+            el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { if (ta.value.trim().length < 3) return; fixSnapshot(ta.value, j.rules); toChat(ta.value.trim(), true); } }),
+              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Put in chat (edit there)', onclick: function () { fixSnapshot(ta.value, j.rules); toChat(ta.value.trim(), false); } }), cp])
           ]));
         });
         var fixes = j.issues.filter(function (x) { return x.level === 'fix'; }).map(function (x) { return x.prompt; });
         body.appendChild(el('div', { class: 'admin-actions' }, [
-          fixes.length > 1 ? el('button', { class: 'admin-btn', type: 'button', text: '💬 Send all ' + fixes.length + ' must-fix prompts', onclick: function () { snapshot('All must-fix items', j.rules); toChat(fixes.join(' Then: '), true); } }) : null,
-          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { snapshot('Make it more premium', j.rules); toChat(j.premium, true); } })]));
+          fixes.length > 1 ? el('button', { class: 'admin-btn', type: 'button', text: '💬 Send all ' + fixes.length + ' must-fix prompts', onclick: function () { fixSnapshot('All must-fix items', j.rules); toChat(fixes.join(' Then: '), true); } }) : null,
+          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { fixSnapshot('Make it more premium', j.rules); toChat(j.premium, true); } })]));
       }).catch(function (er) { body.textContent = '⚠ ' + er.message; });
     }
     // ----- ✅ Checklist: the same checks as new designs, measured here with the real fonts -----
@@ -1166,7 +1202,7 @@
         var pass = j.items.filter(function (x) { return x.status !== 'fail'; }).length;
         body.appendChild(el('p', { class: 'ed-check-sum ' + (j.mustFails ? 'is-bad' : j.shouldFails ? 'is-warn' : 'is-ok'), text: (j.mustFails ? '❌ ' + j.mustFails + ' must-fix' : j.shouldFails ? '⚠ ' + j.shouldFails + ' should-fix' : '✅ All good') + ' · ' + pass + ' of ' + j.items.length + ' checks pass' }));
         body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🤖 Check with AI', onclick: aiCheckSheet }),
-          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { snapshot('Make it more premium', j); toChat(PREMIUM, true); } })]));
+          el('button', { class: 'admin-btn', type: 'button', text: '✨ Make it more premium', onclick: function () { fixSnapshot('Make it more premium', j); toChat(PREMIUM, true); } })]));
         j.items.forEach(function (it) {
           var d = el('details', { class: 'ed-check-item is-' + it.status + ' sev-' + it.severity }, [el('summary', null, [el('span', { text: it.status === 'fail' ? (it.severity === 'must' ? '❌ ' : '⚠ ') : it.status === 'na' ? '➖ ' : '✅ ' }), el('span', { text: it.label + (it.status === 'fail' ? ' (' + (it.severity === 'must' ? 'Must fix' : 'Should fix') + ')' : it.status === 'na' ? ' (not needed)' : '') })])]);
           d.open = it.status === 'fail' && it.severity === 'must';
@@ -1175,12 +1211,12 @@
             d.appendChild(el('div', { class: 'ed-check-prob' }, [
               el('p', null, [p.detail, p.i != null ? ' ' : null, p.i != null ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👁 Show it', onclick: function () { pickObj(p.i); } }) : null]),
               el('p', { class: 'ed-check-fix', text: '💬 ' + p.fix }),
-              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { snapshot(p.fix, j); toChat(p.fix, true); } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Edit in chat', onclick: function () { snapshot(p.fix, j); toChat(p.fix, false); } }), cp])
+              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '💬 Send to chat', onclick: function () { fixSnapshot(p.fix, j); toChat(p.fix, true); } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Edit in chat', onclick: function () { fixSnapshot(p.fix, j); toChat(p.fix, false); } }), cp])
             ]));
           });
           body.appendChild(d);
         });
-        if (j.fixAll) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '💬 Fix all must-fix items in chat', onclick: function () { snapshot('Fix all', j); toChat(j.fixAll, true); } })]));
+        if (j.fixAll) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '💬 Fix all must-fix items in chat', onclick: function () { fixSnapshot('Fix all', j); toChat(j.fixAll, true); } })]));
         // Add to the order for the customer's approval (any failing item needs your confirmation first).
         if (S.requestId) body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '➕ Add to the order for approval', onclick: function (e) {
           var fails = j.items.filter(function (x) { return x.status === 'fail'; });

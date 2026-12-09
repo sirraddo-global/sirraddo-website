@@ -140,14 +140,18 @@ export async function buildPool(brief = {}, opts = {}) {
   }).sort((a, b) => b.score - a.score).map((x) => x.s);
   // Looks: the ones that suit the business/occasion first; every look gets a turn before one repeats.
   const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
-  const top = ranked.slice(0, Math.max(3, Math.min(ranked.length, Math.ceil(count * 0.75))));
+  // ⭐ "Best from the whole library": every layout with two looks (every suitable look gets a turn), all scored, and
+  // only the best `count` shown. Otherwise: the looks that suit the brief best, one set of `count`.
+  const whole = Boolean(opts.whole);
+  const top = whole ? ranked.filter((L) => lookScore(L, text, occ) > -10) : ranked.slice(0, Math.max(3, Math.min(ranked.length, Math.ceil(count * 0.75))));
+  const target = whole ? Math.min(48, structs.length * 2) : count, loop = whole ? structs.concat(structs) : structs;
   const out = [], backup = [];
   let tried = 0;
   // Up to 3 rounds of replacements: then we show what passed and say so.
-  for (let i = 0; i < structs.length && out.length < count && tried < count * 4; i++) {
-    const st = structs[i];
+  for (let i = 0; i < loop.length && out.length < target && tried < target * 4; i++) {
+    const st = loop[i];
     const brandLook = refLook || (opts.brand?.look ? usable.find((L) => L.key === opts.brand.look) || null : null);
-    let L = brandLook || top[out.length % top.length];
+    let L = brandLook || top[(out.length + (whole && i >= structs.length ? Math.ceil(top.length / 2) : 0)) % top.length];
     // The variety guard: if recent customers in this business type got this layout with this look, try another look.
     if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
     const palIdx = opts.brand?.palette != null ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
@@ -177,12 +181,13 @@ export async function buildPool(brief = {}, opts = {}) {
   }
   // ⭐ Recommended: the best few of this set. Score = passed every check, fewest things to check, an approved look,
   // how often you picked this look for this kind of business (last 180 days) and its feedback. Shown first and marked.
-  if (out.length && set.recommendCount > 0) {
+  if (out.length && (set.recommendCount > 0 || whole)) {
     const picks = new Map((await q(`SELECT look, count(*)::int AS n FROM engine_log WHERE business_type = $1 AND at > now() - interval '180 days' GROUP BY look`, [type]).catch(() => [])).map((r) => [r.look, r.n]));
     const maxPick = Math.max(1, ...picks.values());
     // Your Good / Poor and the customers' choices nudge the looks that work up (and the weak ones down).
     const boost = await (await import("./feedback.mjs")).lookBoost().catch(() => new Map());
     for (const c of out) c.score = Math.round(((c.checks.passed ? 10 : 0) - c.checks.shouldFails * 2 + (c.lookStatus === "approved" ? 2 : 0) + 3 * ((picks.get(c.look) || 0) / maxPick) + 3 * (boost.get(c.look) || 0) + (c.reference ? 1 : 0)) * 10) / 10;
+    if (whole) { out.sort((a, b) => b.score - a.score); out.length = Math.min(out.length, count); }
     [...out].sort((a, b) => b.score - a.score).slice(0, set.recommendCount).forEach((c) => { c.recommended = true; });
   }
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
@@ -190,7 +195,7 @@ export async function buildPool(brief = {}, opts = {}) {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
     // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
     shorter: out.length < count ? shorterWords(content) : "",
-    candidates: out, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
+    candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
   };
 }
 

@@ -174,6 +174,14 @@ export async function buildPool(brief = {}, opts = {}) {
       checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },
     });
   }
+  // ⭐ Recommended: the best few of this set. Score = passed every check, fewest things to check, an approved look,
+  // and how often you picked this look for this kind of business (last 180 days). Shown first and marked.
+  if (out.length && set.recommendCount > 0) {
+    const picks = new Map((await q(`SELECT look, count(*)::int AS n FROM engine_log WHERE business_type = $1 AND at > now() - interval '180 days' GROUP BY look`, [type]).catch(() => [])).map((r) => [r.look, r.n]));
+    const maxPick = Math.max(1, ...picks.values());
+    for (const c of out) c.score = Math.round(((c.checks.passed ? 10 : 0) - c.checks.shouldFails * 2 + (c.lookStatus === "approved" ? 2 : 0) + 3 * ((picks.get(c.look) || 0) / maxPick) + (c.reference ? 1 : 0)) * 10) / 10;
+    [...out].sort((a, b) => b.score - a.score).slice(0, set.recommendCount).forEach((c) => { c.recommended = true; });
+  }
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
   return {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,

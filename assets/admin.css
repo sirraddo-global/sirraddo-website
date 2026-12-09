@@ -798,3 +798,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-chose img { width: 72px; border-radius: 6px; }
 .st-sent { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: #E8F7EE; }
 .st-sent input { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; }
+.ed-tpl.is-rec { outline: 3px solid #E8B230; outline-offset: 2px; border-radius: 10px; }
+.ed-rec { justify-self: start; font-size: .8rem; font-weight: 800; background: #E8B230; color: #13254F; padding: 2px 8px; border-radius: 999px; }
+.st-lock { font-weight: 700; padding: 8px 10px; border-radius: 10px; background: #EEF2FA; }

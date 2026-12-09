@@ -923,7 +923,8 @@ export default async function handler(req, res) {
           if (body.look_test) { const LK = await import("./_lib/engine/looks.mjs"); if (me.role !== "owner") throw new Bad("Only the owner tests looks."); if (!(await LK.getLooks()).some((L) => L.key === body.look_test)) throw new Bad("Unknown look"); }
           const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [], styleNotes, testLook: body.look_test ? String(body.look_test) : null,
             brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0,
-            photos: files.filter((f) => f !== logo).map((f) => f.url), logo: logo ? logo.url : null });
+            // 🔒 Brand lock: the logo the customer chose (our own stored see-through picture) goes on every design.
+            photos: files.filter((f) => f !== logo).map((f) => f.url), logo: /^https?:\/\/\S{4,490}$/.test(String(body.logo_url || "")) ? String(body.logo_url) : logo ? logo.url : null });
           return res.status(200).json(pool);
         } catch (e) { throw new Bad(e.message); }
       }
@@ -1239,7 +1240,7 @@ export default async function handler(req, res) {
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
           if (body.action === "desk_file") {
-            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option }, by);
+            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option, brand: body.brand }, by);
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });

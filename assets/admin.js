@@ -4347,6 +4347,7 @@
     box.appendChild(el('p', { class: 'admin-hint', text: 'Every product with a plain price (e.g. 4500) gets "Add to cart". Buyers then choose "Pay online" (only when a key is set) or "Order on WhatsApp". Products priced like "from 5k" stay WhatsApp-only. Paid orders are emailed to the store owner; buyers save or share their receipt on the thank-you page (we never email buyers). No need to republish after changing these settings.' }));
     box.appendChild(storeOwnerBlock(r));
     box.appendChild(storeStaffBlock(r));
+    if (isOwner()) box.appendChild(dpaBlock(r));
     box.appendChild(storeOptionsBlock(r));
     return box;
   }
@@ -4409,6 +4410,20 @@
 
   // Staff & sales records (staff logins, positions, sales per person) and the Branches add-on: only you switch them,
   // and only you set how many branches a store may have. Turning Branches off keeps everything.
+  // 🛡 The data processing agreement the store owner accepts (their buyers' data, our role as processor).
+  function dpaBlock(r) {
+    var dpa = (r.desk || {}).dpa || {};
+    var box = el('div', { class: 'admin-sub' }, [el('h4', { text: '🛡 Data processing agreement' }),
+      el('p', { class: 'admin-meta', text: dpa.accepted_at ? '✅ Accepted by ' + dpa.accepted_by + ' on ' + when(dpa.accepted_at) + ' (version ' + dpa.version + ')' : (dpa.sent_at ? 'Sent ' + when(dpa.sent_at) + ', not accepted yet.' : 'Not sent yet. Send it when you switch on their store or staff module.') })]);
+    box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: dpa.accepted_at ? 'Open accepted copy' : 'Send agreement on WhatsApp', onclick: function () {
+      api('POST', { action: 'dp_dpa_link', id: r.id }).then(function (j) {
+        if (j.status === 'accepted') { window.open(j.link, '_blank', 'noopener'); return; }
+        var n = waNumber(r.contact);
+        window.open('https://wa.me/' + (n || '') + '?text=' + encodeURIComponent('Hello ' + String(r.name).split(' ')[0] + ', before we switch on your store\u2019s customer and staff features, please read and accept our data processing agreement (who is responsible for your buyers\u2019 data). It takes 2 minutes:\n' + j.link), '_blank', 'noopener');
+      }).catch(fail);
+    } })]));
+    return box;
+  }
   function storeStaffBlock(r) {
     if (!isOwner()) return document.createTextNode('');
     var box = el('div', { class: 'admin-sub' }, [el('h4', { text: 'Staff & sales records · Branches' })]), out = el('div');
@@ -4423,6 +4438,7 @@
       out.appendChild(el('div', { class: 'admin-actions' }, [
         el('button', { class: 'admin-btn' + (j.module ? '' : ' admin-btn--primary'), type: 'button', text: j.module ? 'Switch staff module off' : 'Switch staff module on', onclick: function () {
           if (j.module && !window.confirm('Switch Staff & sales records off? Staff can\u2019t log in until it is on again. Nothing is deleted.')) return;
+          if (!j.module && !((r.desk || {}).dpa || {}).accepted_at && !window.confirm('They haven\u2019t accepted the data processing agreement yet (send it below). Switch on anyway?')) return;
           api('POST', { action: 'store_staff_admin', id: r.id, do: 'module', on: !j.module }).then(function (k) { draw(k); flash(k.module ? 'Staff module on: the owner sees Staff in My store' : 'Staff module off'); }).catch(fail);
         } }),
         lim,
@@ -5215,6 +5231,126 @@
     draw();
   }
 
+  // ---------- 🛡 Data protection (Phase 8): requests, retention, incidents, checklist, AI and processors ----------
+  function dataProtCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🛡 Data protection' }),
+      el('p', { class: 'admin-warn', text: '⚖️ A working aid for the Nigeria Data Protection Act, not legal advice. Check what applies to you with a lawyer or the NDPC.' })]);
+    var tabs = [['req', 'Requests'], ['ret', 'Retention'], ['inc', 'Incidents'], ['chk', 'Checklist'], ['ai', 'AI & companies']];
+    var pick = state.dpTab || 'req';
+    var bar = el('div', { class: 'admin-tabs admin-subtabs' }, tabs.map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === pick), text: t[1], onclick: function () { state.dpTab = t[0]; render(); } }); }));
+    card.appendChild(bar);
+    var out = el('div'); card.appendChild(out);
+    var D = null;
+    function call(body) { return api('POST', body).then(function (j) { if (j.settings) { D = j; draw(); } return j; }); }
+    function draw() {
+      out.textContent = '';
+      var today = todayNg();
+      if (pick === 'req') {
+        out.appendChild(el('p', { class: 'admin-hint', text: 'People ask on sirraddo.com.ng/my-data. Check it is really them (e.g. message the WhatsApp number on their order), then: Find their records → Send a copy, correct them in the order, or Erase. Erasing keeps invoices, receipts and payments (tax law) and removes everything else.' }));
+        var days = el('input', { value: D.settings.response_days, inputmode: 'numeric' });
+        out.appendChild(el('div', { class: 'admin-actions' }, [field('Days to answer', days), el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { call({ action: 'dp_save', settings: { response_days: days.value } }).then(function () { flash('Saved'); }).catch(fail); } })]));
+        if (!D.requests.length) out.appendChild(el('p', { class: 'admin-empty', text: 'No data requests yet.' }));
+        D.requests.forEach(function (q) {
+          var late = q.status === 'open' && q.due < today, note = el('input', { value: q.note || '', placeholder: 'What you did (kept on record)' });
+          var res = el('div');
+          out.appendChild(el('div', { class: 'admin-card' + (late ? ' is-late' : '') }, [
+            el('b', { text: 'DR-' + q.id + ' · ' + (D.kinds[q.kind] || q.kind) }), ' ', badge(q.status === 'open' ? (late ? 'Late: due ' + q.due : 'Due ' + q.due) : q.status === 'done' ? 'Done' : 'Refused', q.status === 'open' ? (late ? 'is-lost' : 'is-new') : 'is-won'),
+            el('p', { class: 'admin-meta', text: q.name + ' · ' + (q.contact || '') + (q.email ? ' · ' + q.email : '') + ' · asked ' + when(q.created_at) }),
+            q.details ? el('p', { text: q.details }) : null, note,
+            el('div', { class: 'admin-actions' }, [
+              el('button', { class: 'admin-btn', type: 'button', text: '🔎 Find their records', onclick: function () {
+                api('POST', { action: 'dp_find', contact: q.contact, email: q.email }).then(function (j) {
+                  res.textContent = '';
+                  if (!j.records.length) { res.appendChild(el('p', { class: 'admin-meta', text: 'Nothing found with that phone or email.' })); return; }
+                  var ids = j.records.map(function (x) { return x.id; });
+                  res.appendChild(el('p', { class: 'admin-meta', text: j.records.map(function (x) { return 'SGL-' + String(x.id).padStart(4, '0') + ' ' + x.interest + ((x.payments || []).length ? ' (paid: money records kept)' : '') + (x.erased ? ' (already erased)' : ''); }).join(' · ') }));
+                  res.appendChild(el('div', { class: 'admin-actions' }, [
+                    el('button', { class: 'admin-btn', type: 'button', text: '⬇ Copy of their data (file)', onclick: function () {
+                      api('POST', { action: 'dp_export', ids: ids }).then(function (x) { var a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(x, null, 2)], { type: 'application/json' })), download: 'DR-' + q.id + '-data.json' }); document.body.appendChild(a); a.click(); a.remove(); flash('Downloaded: send it to them privately'); }).catch(fail);
+                    } }),
+                    el('button', { class: 'admin-btn', type: 'button', text: '🗑 Erase their data', onclick: function () {
+                      if (!window.confirm('Erase ' + ids.length + ' record(s)? Orders with payments keep only name, business, what was bought and amounts (for tax). This can\u2019t be undone.')) return;
+                      api('POST', { action: 'dp_erase', ids: ids }).then(function (x) { flash(x.deleted + ' deleted, ' + x.kept_for_tax + ' kept for tax'); note.value = (note.value ? note.value + '. ' : '') + 'Erased ' + x.deleted + ', kept for tax ' + x.kept_for_tax; }).catch(fail);
+                    } })]));
+                }).catch(fail);
+              } }),
+              el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✓ Mark done', onclick: function () { call({ action: 'dp_request_update', id: q.id, status: 'done', note: note.value }).then(function () { flash('Marked done'); }).catch(fail); } }),
+              el('button', { class: 'admin-btn', type: 'button', text: 'Refuse (with reason)', onclick: function () { call({ action: 'dp_request_update', id: q.id, status: 'refused', note: note.value }).catch(fail); } }),
+              q.status !== 'open' ? el('button', { class: 'admin-btn', type: 'button', text: 'Reopen', onclick: function () { call({ action: 'dp_request_update', id: q.id, status: 'open', note: note.value }).catch(fail); } }) : null]), res]));
+        });
+      }
+      if (pick === 'ret') {
+        var R = D.settings.retention, ins = {};
+        [['lead_months', 'Leads that never ordered (months)'], ['unpaid_months', 'Orders never paid (months)'], ['files_months', 'Uploaded files, after delivery (months)'], ['delivered_months', 'Customer details on finished orders (months; money records always kept 6+ years)']].forEach(function (x) { ins[x[0]] = el('input', { value: R[x[0]], inputmode: 'numeric' }); out.appendChild(field(x[1], ins[x[0]])); });
+        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save periods', onclick: function () { var r = {}; Object.keys(ins).forEach(function (k) { r[k] = ins[k].value; }); call({ action: 'dp_save', settings: { retention: r } }).then(function () { flash('Saved'); }).catch(fail); } }),
+          el('button', { class: 'admin-btn', type: 'button', text: '🔎 Check what is due now', onclick: function () { call({ action: 'dp_retention_check' }).then(function () { flash('Checked'); }).catch(fail); } })]));
+        out.appendChild(el('p', { class: 'admin-hint', text: 'On the 1st of each month the list below is made and you get an email. Nothing is deleted until you tap Approve for a group. Invoices, receipts, payments and refunds are never deleted.' }));
+        var due = D.due;
+        if (!due) out.appendChild(el('p', { class: 'admin-empty', text: 'No list yet: tap "Check what is due now".' }));
+        else [['leads', 'Old leads (deleted)'], ['unpaid', 'Orders never paid (deleted)'], ['files', 'Uploaded files of delivered orders (files removed)'], ['finished', 'Finished orders (personal details erased, money records kept)']].forEach(function (g) {
+          var list = due[g[0]] || [];
+          out.appendChild(el('details', { class: 'admin-fold' }, [el('summary', { text: g[1] + ': ' + list.length }),
+            el('p', { class: 'admin-meta', text: list.slice(0, 60).map(function (x) { return x.ref + ' ' + x.name + ' (' + x.interest + ', ' + x.since + ')'; }).join(' · ') || 'Nothing due.' }),
+            list.length ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Approve: ' + g[1].split(' (')[0].toLowerCase() + ' (' + list.length + ')', onclick: function () {
+              if (!window.confirm('Approve ' + list.length + '? This can\u2019t be undone.')) return;
+              call({ action: 'dp_retention_approve', group: g[0] }).then(function (j) { flash('Done: ' + j.done.done); }).catch(fail);
+            } }) : null]));
+        });
+        out.appendChild(el('p', { class: 'admin-meta', text: due ? 'List made ' + when(due.made) : '' }));
+      }
+      if (pick === 'inc') {
+        out.appendChild(el('p', { class: 'admin-hint', text: 'Record any security incident with personal data: a lost phone with admin open, a wrong email with someone else\u2019s invoice, a leaked key, a hacked account. The NDPC may need to be told within 72 hours of you finding it; you get a reminder until it is reported or ticked.' }));
+        var blank = { title: '', found_at: new Date().toISOString().slice(0, 16), steps: {} };
+        [blank].concat(D.breaches).forEach(function (b) {
+          var f = { title: el('input', { value: b.title || '', placeholder: 'e.g. Invoice emailed to the wrong customer' }), found: el('input', { type: 'datetime-local', value: String(b.found_at || '').slice(0, 16) }), happened: el('input', { value: b.happened || '', placeholder: 'When it happened (if known)' }),
+            what: el('textarea', { rows: '3', placeholder: 'What happened' }), affected: el('textarea', { rows: '2', placeholder: 'Who is affected' }), types: el('input', { value: b.data_types || '', placeholder: 'What data (names, phones, emails, payments…)' }), people: el('input', { value: b.people == null ? '' : b.people, inputmode: 'numeric', placeholder: 'How many people' }),
+            actions: el('textarea', { rows: '3', placeholder: 'What was done, with times' }), reported: el('input', { type: 'date', value: b.reported_at ? String(b.reported_at).slice(0, 10) : '' }), closed: el('input', { type: 'checkbox' }) };
+          f.what.value = b.what || ''; f.affected.value = b.affected || ''; f.actions.value = b.actions || ''; f.closed.checked = b.status === 'closed';
+          var steps = {}, stepBox = el('div', null, D.steps.map(function (st) { var c = el('input', { type: 'checkbox' }); c.checked = !!(b.steps || {})[st[0]]; steps[st[0]] = c; return el('label', { class: 'admin-check' }, [c, ' ' + st[1]]); }));
+          var isNew = !b.id;
+          out.appendChild(el('details', { class: 'admin-fold', open: isNew && !D.breaches.length ? null : null }, [el('summary', { text: isNew ? '＋ Record an incident' : (b.status === 'closed' ? '✅ ' : '⚠️ ') + b.title + ' · found ' + when(b.found_at) + (b.status === 'open' && !b.reported_at && !(b.steps || {}).ndpc ? ' · report by ' + when(b.deadline) : '') }),
+            field('Title', f.title), field('Found (date and time)', f.found), field('Happened', f.happened), field('What happened', f.what), field('Who is affected', f.affected), field('What data', f.types), field('How many people', f.people), field('What was done', f.actions),
+            el('b', { text: 'Checklist' }), stepBox, field('Reported to the NDPC on (if you reported it)', f.reported), el('label', { class: 'admin-check' }, [f.closed, ' Closed']),
+            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () {
+              var st = {}; Object.keys(steps).forEach(function (k) { st[k] = steps[k].checked; });
+              call({ action: 'dp_breach_save', breach: { id: b.id, title: f.title.value, found_at: f.found.value ? new Date(f.found.value).toISOString() : '', happened: f.happened.value, what: f.what.value, affected: f.affected.value, data_types: f.types.value, people: f.people.value, actions: f.actions.value, steps: st, reported_at: f.reported.value || null, status: f.closed.checked ? 'closed' : 'open' } }).then(function () { flash('Saved'); }).catch(fail);
+            } })]));
+        });
+      }
+      if (pick === 'chk') {
+        var C = D.settings.compliance, ci = {};
+        out.appendChild(el('p', { class: 'admin-hint', text: 'Fill in what you know; leave blank what you don\u2019t. You get an email 30 days before the renewal and audit dates. Ask the NDPC or a lawyer whether you must register and file audit returns.' }));
+        var status = select(D.statuses.map(function (x) { return [x, x || '— not set —']; }), C.registration_status); ci.registration_status = status;
+        out.appendChild(field('NDPC registration status', status));
+        [['registration_number', 'Registration number', 'text'], ['registration_date', 'Registered on', 'date'], ['registration_renewal', 'Renewal due', 'date'], ['audit_due', 'Next audit return due', 'date'], ['audit_last_filed', 'Last audit return filed', 'date'],
+          ['dpo_name', 'Data protection officer: name', 'text'], ['dpo_email', 'DPO email', 'email'], ['dpo_phone', 'DPO phone', 'tel'], ['dpo_appointed', 'DPO appointed on', 'date'], ['dpco_name', 'Data protection compliance organisation (DPCO), if any', 'text']].forEach(function (x) {
+          ci[x[0]] = el('input', { type: x[2], value: C[x[0]] || '' }); out.appendChild(field(x[1], ci[x[0]]));
+        });
+        ci.notes = el('textarea', { rows: '3' }); ci.notes.value = C.notes || ''; out.appendChild(field('Notes', ci.notes));
+        out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save checklist', onclick: function () { var c = {}; Object.keys(ci).forEach(function (k) { c[k] = ci[k].value; }); call({ action: 'dp_save', settings: { compliance: c } }).then(function () { flash('Saved'); }).catch(fail); } }));
+      }
+      if (pick === 'ai') {
+        out.appendChild(el('h3', { text: 'What each AI feature sends' }));
+        out.appendChild(el('ul', null, D.ai.map(function (a) { return el('li', null, [el('b', { text: a.feature + ': ' }), a.sends]); })));
+        out.appendChild(el('p', { class: 'admin-hint', text: 'Payment card details never pass through our website (Paystack handles them). Passwords are stored only as scrambled hashes. Visitor statistics are counted on our own server, with no outside analytics.' }));
+        out.appendChild(el('h3', { text: 'Companies that handle customer data' }));
+        var list = D.settings.processors.map(function (p) { return Object.assign({}, p); }), box = el('div');
+        function drawP() {
+          box.textContent = '';
+          list.forEach(function (p, i) {
+            var ins2 = {}; ['name', 'role', 'data', 'where'].forEach(function (k) { ins2[k] = el('input', { value: p[k] || '', 'aria-label': k }); ins2[k].oninput = function () { p[k] = ins2[k].value; }; });
+            box.appendChild(el('div', { class: 'print-row' }, [el('label', null, ['Company', ins2.name]), el('label', null, ['Does', ins2.role]), el('label', null, ['Data', ins2.data]), el('label', null, ['Where stored', ins2.where]), el('button', { class: 'admin-btn', type: 'button', text: '✕', 'aria-label': 'Remove', onclick: function () { list.splice(i, 1); drawP(); } })]));
+          });
+          box.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Company', onclick: function () { list.push({ name: '', role: '', data: '', where: '' }); drawP(); } }));
+        }
+        drawP(); out.appendChild(box);
+        out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save list', onclick: function () { call({ action: 'dp_save', settings: { processors: list } }).then(function () { flash('Saved'); }).catch(fail); } }));
+      }
+    }
+    call({ action: 'dp_get' }).catch(fail);
+    return card;
+  }
+
   // ---------- 📜 Policies & notices (Phase 8): every policy, notice and template, editable, with versions ----------
   function policiesCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '📜 Policies & notices' }),
@@ -5245,7 +5381,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['dataprot', 'Data protection'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -5276,6 +5412,7 @@
       });
       return form;
     }
+    if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {

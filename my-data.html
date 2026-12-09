@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your data: see, correct or delete it · SIRRADDO GLOBAL LIMITED</title>
+  <meta name="description" content="Ask SIRRADDO GLOBAL LIMITED for a copy of your personal data, to correct it, to delete it, or to stop marketing messages.">
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+  <script src="/assets/greeting.js" defer></script>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SIRRADDO GLOBAL LIMITED">
+  <meta property="og:title" content="Your data · SIRRADDO GLOBAL LIMITED">
+  <meta property="og:description" content="Terms of use for the SIRRADDO GLOBAL LIMITED company website.">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og-image.png">
+  <meta property="og:url" content="{{SITE_URL}}/my-data">
+  <link rel="canonical" href="{{SITE_URL}}/my-data">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/chat.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#products">Products</a></li>
+          <li><a href="/websites">Websites</a></li>
+          <li><a href="/design">Designs</a></li>
+          <li data-svc-page="services" hidden><a href="/services">Services</a></li>
+          <li><a href="/#compliance">Compliance</a></li>
+          <li><a class="btn btn--navy" href="/#contact">Contact us</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1>Your data</h1>
+        <p>See, correct or delete what we hold about you.</p>
+      </div>
+    </section>
+    <article class="container prose">
+<p>Under the Nigeria Data Protection Act you can ask us for a copy of the personal data we hold about you, ask us to correct it or delete it, or ask us to stop marketing messages. Fill this in and we will answer within the time shown after you send it. We may ask you to confirm it's you (for example from the WhatsApp number you used with us) before we share or delete anything.</p>
+<p>When we delete your data, we keep only what the law requires us to keep, such as invoices, receipts and payment records for tax; we remove everything else. See our <a href="/privacy">Privacy Policy</a>.</p>
+<form class="pr-form" id="dr-form" novalidate>
+  <fieldset><legend>What would you like?</legend>
+    <label for="dr-kind">Request</label>
+    <select id="dr-kind"><option value="access">See a copy of my data</option><option value="correct">Correct my data</option><option value="delete">Delete my data</option><option value="stop">Stop marketing messages</option><option value="other">Something else</option></select>
+    <label for="dr-details">Details (what to correct, which order, anything that helps)</label><textarea id="dr-details" rows="3" maxlength="2000"></textarea>
+  </fieldset>
+  <fieldset><legend>So we can find your records</legend>
+    <label for="dr-name">Your name</label><input id="dr-name" autocomplete="name" maxlength="120">
+    <label for="dr-contact">The phone / WhatsApp number you used with us</label><input id="dr-contact" inputmode="tel" autocomplete="tel" maxlength="40">
+    <label for="dr-email">The email you used with us (if any)</label><input id="dr-email" type="email" autocomplete="email" maxlength="200">
+  </fieldset>
+  <input id="dr-hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+  <p class="tpl-err" id="dr-err" role="alert"></p>
+  <button class="btn btn--gold btn--block" type="submit" id="dr-go">Send my request</button>
+</form>
+<script src="/assets/mydata.js" defer></script>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo logo--light" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+      <nav aria-label="Footer">
+        <div class="footer-cols">
+          <div><h4>Services</h4><ul class="footer-links">
+            <li><a href="/websites">Websites</a></li>
+            <li><a href="/design">Flyers &amp; graphics</a></li>
+            <li><a href="/design-samples">Design samples</a></li>
+            <li><a href="/templates">Template shop</a></li>
+            <li><a href="/tools">Free CV &amp; QR tools</a></li>
+            <li><a href="/print">Printing</a></li>
+            <li><a href="/bulk">Bulk packages</a></li>
+            <li><a href="/services">Quick services</a></li>
+            <li><a href="/agents">Earn as an agent</a></li>
+          </ul></div>
+          <div><h4>Website templates</h4><ul class="footer-links">
+            <li><a href="/school-websites-nigeria">School websites</a></li>
+            <li><a href="/real-estate-websites-nigeria">Real estate websites</a></li>
+            <li><a href="/ecommerce-online-store-nigeria">Online stores</a></li>
+            <li><a href="/clinic-hospital-websites-nigeria">Clinic &amp; pharmacy websites</a></li>
+            <li><a href="/hotel-websites-nigeria">Hotel &amp; short-let websites</a></li>
+            <li><a href="/filling-station-websites-nigeria">Filling station &amp; gas plant websites</a></li>
+            <li><a href="/demo">Live demo websites</a></li>
+          </ul></div>
+          <div><h4>Company &amp; legal</h4><ul class="footer-links">
+            <li><a href="https://zappipay.com.ng" target="_blank" rel="noopener">ZAPPI PAY<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+            <li><a href="/#about">About us</a></li>
+            <li><a href="/#compliance">Compliance</a></li>
+            <li><a href="/#contact">Contact</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/my-data">Terms</a></li>
+          </ul></div>
+        </div>
+      </nav>
+      <p class="footer-legal">© 2026 SIRRADDO GLOBAL LIMITED · RC 9939920 · TIN 2623092457685 · SCUML SC 311502618</p>
+    </div>
+  </footer>
+</body>
+</html>

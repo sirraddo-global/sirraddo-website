@@ -376,6 +376,14 @@ export default async function handler(req, res) {
     if (req.method === "DELETE") {
       const id = Number(query.id);
       if (!Number.isInteger(id)) throw new Bad("Missing id");
+      // Orders with payments keep their money records (tax law): personal details are erased, invoices and receipts stay.
+      const had = await getRequest(id);
+      if (had && (had.payments || []).length) {
+        const D = await import("./_lib/dataprotect.mjs");
+        await D.eraseRecords([id], me?.name || "Owner", "deleted in admin");
+        await logStaff(me, "Erased personal details (money records kept)", id);
+        return res.status(200).json({ ok: true, kept_for_tax: true });
+      }
       if (!(await deleteRequest(id))) return res.status(404).json({ error: "Not found" });
       // Their logo, photos and screenshots go too (privacy policy: deleted with the project).
       await Promise.all([deleteFiles(`briefs/${id}/`), deleteFiles(`design-refs/${id}/`), deleteFiles(`changes/${id}/`)]).catch((e) => console.error("file delete failed", id, e));
@@ -877,6 +885,29 @@ export default async function handler(req, res) {
           const B = await import("./_lib/backup.mjs");
           if (body.run) return res.status(200).json({ made: await B.dailyLocalBackup(new Date(), Number((await getSettings()).backup_keep_days) || 14), ...(await B.listLocalBackups()) });
           return res.status(200).json(await B.listLocalBackups());
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // 🛡 Data protection (owner): requests, retention, breach log, compliance checklist, AI features, store agreements.
+      if (/^dp_/.test(body.action || "")) {
+        if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const D = await import("./_lib/dataprotect.mjs");
+        const by = me?.name || "Owner";
+        const all = async () => ({ settings: await D.dpSettings(), requests: await D.listRequests(), breaches: await D.listBreaches(), due: await D.savedDue(),
+          kinds: D.KINDS, steps: D.BREACH_STEPS, ai: D.AI_FEATURES, statuses: D.REG_STATUSES });
+        try {
+          switch (body.action) {
+            case "dp_get": return res.status(200).json(await all());
+            case "dp_save": await D.saveDp(body.settings || {}); return res.status(200).json(await all());
+            case "dp_request_update": await D.updateRequest(body.id, body, by); return res.status(200).json(await all());
+            case "dp_find": return res.status(200).json({ records: await D.findRecords(body) });
+            case "dp_export": return res.status(200).json(await D.exportRecords((body.ids || []).map(Number)));
+            case "dp_erase": { const out = await D.eraseRecords((body.ids || []).map(Number), by, "customer request"); await logStaff(me, `Data request: erased ${out.deleted} deleted, ${out.kept_for_tax} kept for tax`, null); return res.status(200).json(out); }
+            case "dp_retention_check": { const due = await D.retentionDue(); await (await import("./_lib/store.mjs")).setMeta("retention_due", JSON.stringify(due)); return res.status(200).json(await all()); }
+            case "dp_retention_approve": { const out = await D.approveRetention(String(body.group || ""), by); await logStaff(me, `Retention: approved ${out.group} (${out.done})`, null); return res.status(200).json({ ...(await all()), done: out }); }
+            case "dp_breach_save": await D.saveBreach(body.breach || {}); return res.status(200).json(await all());
+            case "dp_dpa_link": return res.status(200).json(await D.dpaLink(body.id));
+            default: return res.status(400).json({ error: "Unknown action" });
+          }
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       // 📜 Policies & notices (owner): every document, versions, and the consent records.

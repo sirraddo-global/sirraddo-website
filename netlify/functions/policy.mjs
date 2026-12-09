@@ -3,4 +3,4 @@ import handler from "../../api/policy.mjs";
 import { adapt } from "../lib/adapter.mjs";
 
 export default adapt(handler);
-export const config = { path: ["/privacy", "/privacy.html", "/terms", "/terms.html", "/refunds", "/refunds.html", "/api/policy"] };
+export const config = { path: ["/privacy", "/privacy.html", "/terms", "/terms.html", "/refunds", "/refunds.html", "/api/policy", "/dpa"] };

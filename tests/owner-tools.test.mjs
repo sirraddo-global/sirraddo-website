@@ -104,6 +104,9 @@ test("white label, stop renewals, delete chat, company documents, full delete", 
   await h.sql(`INSERT INTO store_users (request_id, name, username, pass_hash) VALUES ($1, 'Ade Prints', 'adeprints', 'x')`, [id]);
   assert.equal((await h.admin("DELETE", `/api/requests?id=${id}`)).status, 200);
   for (const t of ["store_users", "site_reviews", "change_requests"]) assert.equal((await h.sql(`SELECT 1 FROM ${t} WHERE request_id = $1`, [id])).length, 0, t);
+  // A customer who paid keeps only the money records (tax law); everything personal is erased.
+  const left = await h.row(id);
+  if (left) { assert.equal(left.contact, "erased"); assert.equal(left.email, null); }
 });
 
 test("store: check an unfinished payment, and delete a buyer's data (you or the store owner)", async () => {

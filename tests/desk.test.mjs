@@ -67,7 +67,7 @@ test("approval link: long random token, only that order, approve or ask for chan
   assert.equal(pg.status, 200); assert.match(pg.text, /Approve this design/); assert.match(pg.text, /Ngozi/);
   assert.doesNotMatch(pg.text, /08000000000/, "no private details on the page");
   assert.equal((await h.call("GET", `/approve?t=${t}&f=0`)).status, 200, "the design picture");
-  assert.equal((await h.call("GET", `/approve?t=${t.slice(0, -1)}X`)).status, 404);
+  assert.equal((await h.call("GET", `/approve?t=${t.slice(0, -1)}${t.endsWith("X") ? "Y" : "X"}`)).status, 404);
   assert.equal((await h.call("GET", `/approve?t=${id}`)).status, 404, "an order number is not a link");
   const ans = (body) => h.call("POST", "/approve", { t, ...body }, { "content-type": "application/json" });
   // Revisions 1 and 2 are free; 3 is flagged paid.

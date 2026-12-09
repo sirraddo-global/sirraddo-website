@@ -8,7 +8,7 @@
 import { getMeta, setMeta, sendEmail, emailConfigured } from "./store.mjs";
 
 export const ALERT_TYPES = {
-  new_order: "New order", payment: "Payment received", reply: "Customer approved or asked for changes", deadline: "Deadline within 24 hours", failure: "Something failed (payment, email)",
+  new_order: "New order", payment: "Payment received", reply: "Customer approved or asked for changes", deadline: "Deadline within 24 hours", failure: "Something failed (payment, email)", compliance: "Data protection (requests due, incidents, dates)",
 };
 export async function alertSettings() {
   const m = await getMeta(["alerts"]).catch(() => ({}));

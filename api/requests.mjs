@@ -149,7 +149,7 @@ function activityFor(method, b, query) {
   const a = String(b.action || "");
   const map = {
     catalog_save: ["price", "Changed service prices or add-ons"], print_save: ["price", "Changed the printing price list"], bulk_save: ["price", "Changed bulk packages"], tpl_save: ["price", "Changed a template"],
-    mk_code_save: ["price", "Changed a discount code"], mk_code_delete: ["delete", "Deleted a discount code"], acc_tax_save: ["settings", "Changed VAT settings"],
+    mk_code_save: ["price", "Changed a discount code"], mk_code_delete: ["delete", "Deleted a discount code"], acc_tax_save: ["settings", "Changed VAT settings"], acc_fees_save: ["settings", "Changed payment fee settings"], acc_exp_add: ["price", "Added an expense"], acc_exp_delete: ["delete", "Deleted an expense"], acc_costs: ["price", "Changed costs on an order"],
     staff_add: ["permission", "Added a staff account"], staff_update: ["permission", "Changed a staff account or its permissions"], staff_delete: ["delete", "Deleted a staff account"], staff_reset: ["permission", "Reset a staff password"],
     settings: ["settings", "Changed settings"], policy_save: ["settings", "Saved a new version of a policy"], wa_save: ["settings", "Changed WhatsApp cost settings"], dp_save: ["settings", "Changed data protection settings"],
     dp_erase: ["delete", "Erased a person's data (data request)"], dp_retention_approve: ["delete", "Approved deletion of old data (retention)"], tpl_delete: ["delete", "Deleted a template"],
@@ -1091,6 +1091,29 @@ export default async function handler(req, res) {
             const cols = [["date", "Date"], ["type", "Type"], ["number", "Number"], ["ref", "Order"], ["customer", "Customer"], ["service", "Service"], ["amount", "Amount (NGN)"], ["vat", "VAT inside (NGN)"], ["method", "Method"], ["note", "Reference / note"]];
             if (body.kind === "summary") { const s = await A.monthlySummary(year); return res.status(200).json({ csv: A.toCsv(s.months, [["month", "Month"], ["invoiced", "Invoiced"], ["vat", "VAT inside"], ["received", "Received"], ["refunds", "Refunds"], ["net", "Net received"], ["credit_notes", "Credit notes"]]), name: `sirraddo-monthly-summary-${year}.csv` }); }
             return res.status(200).json({ csv: A.toCsv(rows.slice().reverse(), cols), name: body.from ? `sirraddo-transactions-${body.from}-to-${body.to || "now"}.csv` : `sirraddo-records-${year}.csv` });
+          }
+          if (/^acc_(profit|pl|costs|order_profit|exp_|fees_save)/.test(body.action)) {
+            const P = await import("./_lib/profit.mjs");
+            if (body.action === "acc_fees_save") { if (me?.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ fees: await P.saveFeeSettings(body.fees || {}) }); }
+            if (body.action === "acc_costs") { const row = await P.setCosts(body.id, body.costs); return res.status(200).json({ row, profit: P.orderProfit(row, await P.feeSettings()) }); }
+            if (body.action === "acc_order_profit") { const row = await getRequest(Number(body.id)); if (!row) return res.status(404).json({ error: "Not found" }); return res.status(200).json({ profit: P.orderProfit(row, await P.feeSettings()), types: P.COST_TYPES }); }
+            if (body.action === "acc_exp_add") { await P.addExpense(body.expense || {}, me?.name || "Owner"); return res.status(200).json({ rows: await P.listExpenses(body) }); }
+            if (body.action === "acc_exp_delete") { await P.deleteExpense(body.expense_id); return res.status(200).json({ rows: await P.listExpenses(body) }); }
+            if (body.action === "acc_exp_list") {
+              const rows = await P.listExpenses(body);
+              if (body.csv) return res.status(200).json({ csv: A.toCsv(rows.slice().reverse(), [["day", "Date"], ["category", "Category"], ["amount", "Amount (NGN)"], ["note", "Note"], ["request_id", "Order id"], ["created_by", "Added by"]]), name: `sirraddo-expenses-${year}.csv` });
+              return res.status(200).json({ rows, categories: P.EXPENSE_CATS, fees: await P.feeSettings() });
+            }
+            if (body.action === "acc_profit") {
+              const r = await P.profitReport(year);
+              if (body.csv) return res.status(200).json({ csv: A.toCsv(r.orders, [["month", "Month"], ["ref", "Order"], ["customer", "Customer"], ["service", "Service"], ["income", "Money in (NGN)"], ["total_costs", "Costs (NGN)"], ["profit", "Profit (NGN)"], ["margin", "Margin %"]]), name: `sirraddo-profit-per-order-${year}.csv` });
+              return res.status(200).json(r);
+            }
+            if (body.action === "acc_pl") {
+              const r = await P.profitAndLoss(year);
+              if (body.csv) return res.status(200).json({ csv: A.toCsv([...r.months, { month: "Total", ...r.total }], [["month", "Month"], ["income", "Money in (NGN)"], ["order_costs", "Order costs"], ["expenses", "Expenses"], ["ad_spend", "Ad spend"], ["profit", "Profit (NGN)"]]), name: `sirraddo-profit-and-loss-${year}.csv` });
+              return res.status(200).json(r);
+            }
           }
           if (body.action === "acc_pdf") return res.status(200).json({ pdf: (await A.yearPdf(year)).toString("base64"), name: `sirraddo-records-${year}.pdf` });
           return res.status(400).json({ error: "Unknown action" });

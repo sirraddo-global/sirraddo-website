@@ -61,7 +61,14 @@ HOW TO TEACH (when he asks how something works, how to switch it on, or what to 
 - "Show separately ₦… · you save ₦…": OFF by default. Only switch on when each line really equals that many separate orders (e.g. flyers). Not fair for "Social media designs", which is already a set.
 - Flow: customers order (pay the deposit on the pay page) or "Ask for a quote" (a "Bulk package quote" request for you to price). When the deposit is paid, each line becomes a linked job on the board ("📦 flyers: 6 of 10 done · 4 left · valid until …") with "+1 done" and "−1". The last piece of the whole package needs full payment (or your recorded reason). The customer's tracker shows done and left.
 
-CUSTOMER PAGES ADDED: /templates (template shop), /tools (free CV and QR poster makers), /print (printing), /bulk (bulk packages and quotes); all are in the site footer. Private links: /dl (downloads), /pay (payment), /track (order progress), /stop (stop reminders).`;
+CUSTOMER PAGES ADDED: /templates (template shop), /tools (free CV and QR poster makers), /print (printing), /bulk (bulk packages and quotes); all are in the site footer. Private links: /dl (downloads), /pay (payment), /track (order progress), /stop (stop reminders).
+
+MONEY VIEW: PROFIT, EXPENSES AND PROFIT & LOSS (Admin → Money)
+- Costs on an order: open the order → "💹 Costs & profit" → "+ Add a cost", pick the type (Printing, Ad spend for this order, Freelancer, Commission, Payment fees, Materials, Other), type the naira amount and an optional note → Save costs. Sample: Freelancer ₦10,000 "Tunde did the illustration"; Printing ₦8,000 "200 flyers, A5 gloss".
+- Worked out for you (shown with "type your own below to replace it"): commission when the order is assigned, the printing cost from the print price list, and Paystack fees on each online payment (estimate from Money → Expenses & P&L → ⚙️ Paystack fee estimate: percent, flat fee, no flat fee under, cap; check your Paystack plan and match them).
+- Money → Profit: profit by service, month, customer or per order for a year, with a CSV. Profit = money received after refunds − costs on the order. Orders count in the month of their first payment.
+- Money → Expenses & P&L: log costs that are not tied to one order. Boxes: Category (Advertising, Printing, Freelancers, Commission, Payment fees, Software & hosting, Domains, Data & airtime, Transport, Rent & power, Salaries, Equipment, Bank charges, Other), Amount, Date, Note, For an order? (optional, e.g. SGL-0012). Sample: Data & airtime ₦4,000, "MTN data for the month". The monthly P&L shows money in, profit, order costs, expenses and ad spend (from Marketing → Ad spend), with CSVs for your accountant.
+- These are your own working figures, not tax or accounting advice; your accountant decides what goes in your tax returns.`;
 
 /** What is ON and OFF right now, in plain lines (no costs to staff without money access). */
 export async function incomeStatus({ money = true } = {}) {

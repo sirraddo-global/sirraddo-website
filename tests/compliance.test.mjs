@@ -389,3 +389,47 @@ test("team: designer invited by email, sees only assigned orders (no payments), 
   assert.equal((await dami("POST", "/api/requests", { action: "team_report", month })).status, 403);
   assert.equal((await dami("POST", "/api/requests", { action: "assign", id: otherId, staff_id: damiId })).status, 403, "can't assign without Money");
 });
+
+test("money view: profit per order with typed and worked-out costs, expenses and monthly P&L", async () => {
+  const year = new Date(Date.now() + 3600e3).toISOString().slice(0, 4), today = new Date(Date.now() + 3600e3).toISOString().slice(0, 10);
+  const id = Number((await h.call("POST", "/api/order", { service: "Logo design", words: "Logo for a bakery", name: "Profit Test", contact: "08000006661" }, { ...J, "x-forwarded-for": "10.8.0.61" })).json.ref.replace(/\D/g, ""));
+  // One bank transfer (no fee) and one Paystack payment (fee estimated), then a refund.
+  await h.sql(`UPDATE customer_requests SET payments = $2::jsonb WHERE id = $1`, [id, JSON.stringify([
+    { date: today, amount: 20000, kind: "project" }, { date: today, amount: 30000, kind: "project", ref: "ps_test_1" }, { date: today, amount: -5000, kind: "refund" }])]);
+  let p = (await h.action({ action: "acc_order_profit", id })).json.profit;
+  assert.equal(p.income, 45000);
+  const fee = p.costs.find((c) => c.type === "payment_fee");
+  assert.ok(fee && fee.auto); assert.equal(fee.amount, 550, "1.5% of 30,000 + ₦100");
+  assert.equal(p.profit, 45000 - 550);
+  // Typed costs; a typed payment fee replaces the estimate.
+  const saved = await h.action({ action: "acc_costs", id, costs: [{ type: "freelancer", amount: "₦10,000", note: "Tunde" }, { type: "payment_fee", amount: 600 }, { type: "other", amount: "" }] });
+  assert.equal(saved.status, 200, saved.text);
+  assert.equal(saved.json.row.desk.costs.length, 2, "empty rows dropped");
+  assert.equal(saved.json.profit.total_costs, 10600);
+  assert.equal(saved.json.profit.profit, 34400);
+  // Fee settings change the estimate (owner only).
+  assert.equal((await h.action({ action: "acc_fees_save", fees: { pct: 2, flat: 0, flat_waived_under: 0, cap: 0 } })).status, 200);
+  // Reports.
+  const rep = (await h.action({ action: "acc_profit", year })).json;
+  const o = rep.orders.find((x) => x.id === id);
+  assert.equal(o.profit, 34400); assert.equal(o.service, "Logo design");
+  assert.ok(rep.by_service.some((s) => s.service === "Logo design" && s.profit >= 34400));
+  assert.ok(rep.by_customer.some((c) => c.customer === "Profit Test"));
+  const csv = (await h.action({ action: "acc_profit", year, csv: true })).json;
+  assert.match(csv.csv, /Profit \(NGN\)/); assert.match(csv.csv, /Profit Test/);
+  // Expenses and P&L.
+  const before = (await h.action({ action: "acc_pl", year })).json;
+  assert.equal((await h.action({ action: "acc_exp_add", expense: { category: "Data & airtime", amount: "" } })).status, 400);
+  const ex = await h.action({ action: "acc_exp_add", expense: { category: "Data & airtime", amount: "4,000", day: today, note: "MTN data" }, from: `${year}-01-01`, to: `${year}-12-31` });
+  assert.equal(ex.status, 200, ex.text);
+  const e = ex.json.rows.find((x) => x.note === "MTN data");
+  assert.equal(e.amount, 4000);
+  const pl = (await h.action({ action: "acc_pl", year })).json;
+  const m = pl.months[Number(today.slice(5, 7)) - 1];
+  assert.equal(pl.total.expenses, before.total.expenses + 4000);
+  assert.equal(m.profit, m.income - m.order_costs - m.expenses - m.ad_spend);
+  assert.equal(pl.by_category["Data & airtime"], 4000);
+  assert.match((await h.action({ action: "acc_pl", year, csv: true })).json.csv, /Total/);
+  const del = await h.action({ action: "acc_exp_delete", expense_id: e.id, from: `${year}-01-01`, to: `${year}-12-31` });
+  assert.ok(!del.json.rows.some((x) => x.id === e.id));
+});

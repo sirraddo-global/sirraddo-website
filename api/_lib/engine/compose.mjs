@@ -356,7 +356,8 @@ export function compose(ctx) {
       });
     } else {
       const f = b.f;
-      if (b.stripe) { /* the stripe accent already sits behind the headline area */ }
+      // The stripe hugs the headline (however many lines it ended up with), so no word spills onto the page colour.
+      if (b.stripe) { const sp = parts.find((p) => p.name === "Accent" && p.type === "rect" && p.x === 0 && p.w === W); if (sp) { const pad = 34 * u; sp.y = y - pad; sp.h = b.hh + pad * 2; } }
       parts.push(T({ name: b.name, text: f.lines.join("\n"), x: left, y, w: width, size: f.size, font: b.font, weight: b.weight, upper: b.upper, color: b.color, align: st.align, lineHeight: b.lh, spacing: b.spacing || 0 }));
     }
     y += b.hh + gap + spread;

@@ -118,6 +118,30 @@ export async function deletePrivateFile(key) {
   if (globalThis.__TEST_BLOB__) return TEST_PRIVATE.delete(key);
   const st = await storage(); if (st) await st.del(key); return true;
 }
+/** On the VPS (FILES_DIR): every stored file under prefix with its size and age (for Server health and clean-up).
+ *  null when files aren't on this server's disk. */
+export async function storedFileStats(prefix = "") {
+  const root = filesDir(); if (!root) return null;
+  const fs = await import("node:fs/promises"), { join } = await import("node:path");
+  const base = String(prefix).replace(/^\/+|\/+$/g, "");
+  if (base.includes("..")) return [];
+  const out = [];
+  const walk = async (dir, rel) => {
+    for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+      if (out.length > 200000) return;
+      const r = rel ? `${rel}/${e.name}` : e.name, full = join(dir, e.name);
+      if (e.isDirectory()) await walk(full, r);
+      else if (!e.name.endsWith(".type")) { const st = await fs.stat(full).catch(() => null); if (st) out.push({ key: r, size: st.size, mtime: st.mtimeMs }); }
+    }
+  };
+  await walk(base ? join(root, base) : root, base);
+  return out;
+}
+export const filesRoot = () => filesDir() || null;
+export async function deleteStoredKey(key) {
+  if (!/^[\w-]+\/[\w./-]+$/.test(String(key || "")) || String(key).includes("..") || String(key).startsWith("private/")) return false;
+  const st = await storage(); if (st) await st.del(key); return true;
+}
 // Deletes every stored file whose path starts with prefix (e.g. "briefs/12/" when a project is deleted).
 export async function deleteFiles(prefix) {
   if (globalThis.__TEST_BLOB__) return globalThis.__TEST_BLOB__.deleted?.push(prefix) ?? 0;

@@ -2716,7 +2716,7 @@
         out.appendChild(bar('🧠 Memory', j.memory.pct, j.settings.warnPct, sizeText(j.memory.used) + ' of ' + sizeText(j.memory.total) + ' · this app ' + sizeText(j.memory.app)));
         out.appendChild(el('p', { class: 'admin-meta', text: 'Load ' + j.memory.load.join(' / ') + ' (' + j.memory.cpus + ' CPU) · up ' + j.memory.uptimeHours + ' h · database ' + sizeText(j.database) + ' · videos queued ' + j.queues.videoQueued + ', making ' + j.queues.videoRunning + (j.queues.testsRunning ? ' · engine test running' : '') }));
         out.appendChild(el('h3', { text: '📁 Stored files: ' + j.files.where + (j.files.total != null ? ' · ' + sizeText(j.files.total) : '') }));
-        if (j.files.folders) { var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Biggest folders', 'Size', 'Files'].map(function (h) { return el('th', { text: h }); }))]); j.files.folders.forEach(function (f) { t.appendChild(el('tr', null, [el('td', { text: f.folder }), el('td', { text: sizeText(f.size) }), el('td', { text: String(f.files) })])); }); out.appendChild(el('div', { class: 'acc-scroll' }, [t])); }
+        if (j.files.folders && j.files.folders.length) { var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Biggest folders', 'Size', 'Files'].map(function (h) { return el('th', { text: h }); }))]); j.files.folders.forEach(function (f) { t.appendChild(el('tr', null, [el('td', { text: f.folder }), el('td', { text: sizeText(f.size) }), el('td', { text: String(f.files) })])); }); out.appendChild(el('div', { class: 'acc-scroll' }, [t])); }
         if (j.r2) out.appendChild(r2Box(j.r2));
         // Settings
         var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
@@ -2755,10 +2755,13 @@
       b.appendChild(acts); b.appendChild(msg);
       return b;
     }
+    var cleanRun = 0;
     function cleanList() {
+      var mine = ++cleanRun; // only the latest check draws (two quick checks used to show the message twice)
       clean.textContent = '';
       clean.appendChild(el('h3', { text: '🧹 Clean-up (you approve)' }));
       api('POST', { action: 'cleanup_list' }).then(function (c) {
+        if (mine !== cleanRun) return;
         if (!c.supported) { clean.appendChild(el('p', { class: 'admin-hint', text: 'Clean-up works when files are on this server\'s disk (the VPS).' })); return; }
         if (!c.items.length) { clean.appendChild(el('p', { class: 'admin-hint', text: 'Nothing to clean: no editor pictures older than ' + c.days + ' days that nothing uses.' })); return; }
         clean.appendChild(el('p', { class: 'admin-hint', text: c.count + ' editor picture(s) older than ' + c.days + ' days that no design, order, website or setting uses (' + sizeText(c.total) + '). Drafts and test backgrounds mostly. Untick any you want to keep.' }));

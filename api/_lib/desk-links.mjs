@@ -121,7 +121,25 @@ export async function sendForApproval(id, by) {
   await q(`UPDATE customer_requests SET job_stage = 'options', updated_at = now() WHERE id = $1`, [r.id]);
   await addHistory(id, { what: "approval_sent", by, text: `Design round ${round} sent for approval` });
   r = await getRequest(id);
-  return { row: r, link: approveUrl(r) };
+  // 📤 Auto-send (Settings → Design engine, off by default): options to choose from are emailed to the customer at once.
+  let emailed = null;
+  const parts = [...new Set(designs.filter((d) => (d.version || 1) === round && d.part).map((d) => d.part))];
+  if (parts.length) {
+    const { engineSettings } = await import("./engine/looks.mjs");
+    if ((await engineSettings()).autoSend) {
+      const { customerEmail, customerEmailConfigured, sendCustomerEmail } = await import("./store.mjs");
+      const to = customerEmail(r);
+      if (to && customerEmailConfigured()) {
+        try {
+          const { customerHtml } = await import("./automation.mjs");
+          await sendCustomerEmail(to, `Pick your favourite designs (${reference(r.id)})`, customerHtml(r, [`Your design options are ready: ${esc(parts.join(", "))}. Tap below and pick the one you like best in each group. You can add a note for small changes.`], { url: approveUrl(r), label: "Pick my favourites" }));
+          emailed = to;
+          await addHistory(id, { what: "approval_sent", by: "Auto-send", text: `Options to choose from emailed to ${to}` });
+        } catch (e) { console.error("auto-send failed", e.message); }
+      }
+    }
+  }
+  return { row: r, link: approveUrl(r), emailed };
 }
 export const approveUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/approve?t=${r.approve_token}`;
 export const getUrl = (r) => `${process.env.URL || "https://www.sirraddo.com.ng"}/get?t=${r.deliver_token}`;

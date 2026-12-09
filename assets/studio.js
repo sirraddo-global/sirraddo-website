@@ -2660,7 +2660,7 @@
       }).then(function (j) {
         state.short = []; saveShort(); trayBody.hidden = false; trayBtn.textContent = 'Hide';
         var msg = 'Hello ' + (o.customer || '') + ', here are your design options from SIRRADDO. Tap the link and pick your favourite' + (parts.length > 1 ? ' in each group (' + parts.join(', ') + ')' : '') + ': ' + j.link;
-        trayBody.appendChild(el('div', { class: 'st-sent' }, [el('b', { text: '✅ Sent for choosing. Share the link:' }), el('input', { value: j.link, readonly: '', 'aria-label': 'Link' }),
+        trayBody.appendChild(el('div', { class: 'st-sent' }, [el('b', { text: j.emailed ? '✅ Sent for choosing, and emailed to ' + j.emailed + ' (auto-send). Also send it on WhatsApp:' : '✅ Sent for choosing. Share the link:' }), el('input', { value: j.link, readonly: '', 'aria-label': 'Link' }),
           el('div', { class: 'admin-actions' }, [
             o.phone ? el('a', { class: 'admin-btn admin-btn--primary', href: 'https://wa.me/' + o.phone + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
             el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { var b = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(msg) : Promise.reject()).then(function () { b.textContent = 'Copied ✓'; }).catch(function () { b.textContent = 'Copy failed: select the link'; }); } })])]));

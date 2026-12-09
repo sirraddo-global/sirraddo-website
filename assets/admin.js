@@ -2792,11 +2792,16 @@
       // Pool settings
       var st = j.settings, inputs = {};
       var grid = el('div', { class: 'admin-grid' });
-      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts'], ['recommendCount', '⭐ Recommended per set'], ['aiCheckDaily', '🤖 AI checks per day']].forEach(function (f) {
+      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts'], ['recommendCount', '⭐ Recommended per set'], ['aiCheckDaily', '🤖 AI checks per day'], ['aiCompareDaily', '🤖 AI comparisons per day']].forEach(function (f) {
         inputs[f[0]] = el('input', { type: 'number', inputmode: 'numeric', value: String(st[f[0]]) }); grid.appendChild(field(f[1], inputs[f[0]]));
       });
+      // On / off switches: the AI comparison for ⭐ Recommended, and auto-send of options to choose from.
+      [['aiCompare', '🤖 AI picks the ⭐ Recommended (compares the top 10 of each set: 1 AI call)'], ['autoSend', '📤 Auto-send: email the "pick your favourites" link to the customer as soon as you send options (if they have an email)']].forEach(function (f) {
+        inputs[f[0]] = el('input', { type: 'checkbox', checked: st[f[0]] ? '' : null }); inputs[f[0]].isSwitch = true;
+        grid.appendChild(el('label', { class: 'st-check' }, [inputs[f[0]], ' ' + f[1]]));
+      });
       out.appendChild(el('h3', { text: 'Pool' })); out.appendChild(grid);
-      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save pool settings', onclick: function () { var v = {}; Object.keys(inputs).forEach(function (k) { v[k] = Number(inputs[k].value); }); call({ action: 'engine_settings_save', settings: v }).then(function () { flash('Saved'); }); } })]));
+      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save pool settings', onclick: function () { var v = {}; Object.keys(inputs).forEach(function (k) { v[k] = inputs[k].isSwitch ? (inputs[k].checked ? 1 : 0) : Number(inputs[k].value); }); call({ action: 'engine_settings_save', settings: v }).then(function () { flash('Saved'); }); } })]));
       // Looks
       var approved = j.looks.filter(function (L) { return L.status === 'approved'; }).length;
       out.appendChild(el('h3', { text: 'Looks (' + approved + ' approved of ' + j.looks.length + ')' }));

@@ -65,3 +65,32 @@ export async function aiCheck({ thumb, rules, brief, r }, budgetMs = 40000) {
     return fallback(`The AI couldn't check it (${friendlyAiError(e)}), so this list comes from the checklist.`);
   }
 }
+
+// ---------- 🤖 AI comparison for ⭐ Recommended ----------
+// The best-scoring designs of a set (up to 10, as small pictures) go to the AI once; it picks the best 3 for this
+// customer, with a short reason each. No AI, the daily limit used, or a failure → the score's picks stay.
+const cmpKey = () => `aicompare:${new Date().toISOString().slice(0, 10)}`;
+export async function aiCompareUsage() { const s = await engineSettings(); const k = cmpKey(); return { used: Number((await getMeta([k]))[k] || 0), limit: s.aiCompareDaily, on: Boolean(s.aiCompare) }; }
+const CMP_SYSTEM = `DESIGN COMPARE. You are SIRRADDO's senior designer in Nigeria. You get a customer's brief and several finished design options (numbered pictures).
+Pick the best 3 for THIS customer, best first: what would sell best for their business and look most professional, with every word readable and nothing cut off or crowded. Prefer variety (not three that look alike).
+Reply with ONLY JSON: {"best":[{"n":1,"why":"one short reason"}]}`;
+export async function aiCompare({ images = [], brief = {} }, budgetMs = 40000) {
+  const use = await aiCompareUsage();
+  if (!use.on) return { ok: false, reason: "off" };
+  if (use.used >= use.limit) return { ok: false, reason: "limit", usage: use };
+  const provider = pickProvider();
+  if (!provider) return { ok: false, reason: "no-ai" };
+  const pics = (Array.isArray(images) ? images : []).slice(0, 10).map((u) => /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(u || ""))).map((m) => (m && m[2].length < 600_000 ? { mime: m[1], data: m[2] } : null));
+  if (pics.filter(Boolean).length < 2 || pics.some((x) => !x)) return { ok: false, reason: "pictures" };
+  const prompt = `DESIGN COMPARE\nBusiness: ${clip(brief.business, 120) || "(not given)"}\nWhat they do: ${clip(brief.what, 200) || "(not given)"}\nTheir words:\n${clip(brief.words, 2000) || "(none)"}\n\nThere are ${pics.length} options, numbered 1 to ${pics.length} in the order of the pictures. Pick the best 3.`;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: prompt, images: pics }]), CMP_SYSTEM, [], budgetMs, { maxTokens: 800, attemptMs: budgetMs - 1500 });
+    await setMeta(cmpKey(), String(use.used + 1));
+    const t = String(out.text || ""); let j;
+    try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return { ok: false, reason: "answer" }; }
+    const seen = new Set();
+    const best = (Array.isArray(j.best) ? j.best : []).map((x) => ({ n: Math.round(Number(x?.n)), why: clip(x?.why, 160) })).filter((x) => x.n >= 1 && x.n <= pics.length && !seen.has(x.n) && seen.add(x.n)).slice(0, 3);
+    if (!best.length) return { ok: false, reason: "answer" };
+    return { ok: true, best, usage: { used: use.used + 1, limit: use.limit } };
+  } catch (e) { console.error("ai compare failed", e.message); return { ok: false, reason: "failed" }; }
+}

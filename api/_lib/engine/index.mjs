@@ -195,7 +195,7 @@ export async function buildPool(brief = {}, opts = {}) {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
     // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
     shorter: out.length < count ? shorterWords(content) : "",
-    candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
+    candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount, aiCompare: set.aiCompare },
   };
 }
 

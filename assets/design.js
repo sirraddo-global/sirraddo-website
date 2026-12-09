@@ -108,13 +108,13 @@
     list.forEach(function (k) {
       var l = document.createElement('label'); l.className = 'ds-check';
       var i = document.createElement('input'); i.type = 'checkbox'; i.value = k; i.checked = keep.indexOf(k) !== -1;
-      i.addEventListener('change', drawTotal);
+      i.addEventListener('change', function () { drawTotal(); animPicker(); });
       var t = document.createElement('span');
       t.innerHTML = '<b>' + EXTRAS[k][0] + ' (+' + naira(EXTRAS[k][1]) + ')</b><small>' + EXTRAS[k][2] + '</small>';
       l.appendChild(i); l.appendChild(t); extrasBox.appendChild(l);
     });
     extrasBox.hidden = !list.length;
-    drawTotal();
+    drawTotal(); animPicker();
   }
 
   // "Brand on file": the logo, colours and style from this customer's last order on this phone.
@@ -327,6 +327,52 @@
       join();
     };
   })();
+  // ---------- 🎬 Animated version: moving previews of THEIR design in each style; tap one ----------
+  var lastPv = null, animChoice = null, animRun = 0, animStops = [], animLib = null;
+  try { animChoice = JSON.parse(localStorage.getItem('sirraddo-anim') || 'null'); } catch (e) { animChoice = null; }
+  function animPicker() {
+    animStops = animStops || [];
+    var want = extrasBox && chosenExtras().indexOf('animated') >= 0 && window.SirAnim && window.SirStudio && lastPv && lastPv.kind !== 'card';
+    var box = $('ds-anim');
+    if (!want) { if (box) box.hidden = true; animStops.forEach(function (x) { x.stop(); }); animStops = []; return; }
+    if (!box) { box = document.createElement('div'); box.id = 'ds-anim'; box.className = 'ds-anim'; extrasBox.parentNode.insertBefore(box, extrasBox.nextSibling); }
+    box.hidden = false;
+    if (!animLib) { fetch('/api/order?anim=1').then(function (r) { return r.json(); }).then(function (j) { animLib = j; window.SirAnim.setStyles(j.custom, j.off); animPicker(); }).catch(function () { animLib = { custom: [], off: {} }; animPicker(); }); return; }
+    var A = window.SirAnim, run = ++animRun, text = [$('ds-business').value, $('ds-words').value, sel.value].join(' ');
+    var cur = A.clean(Object.assign({ style: A.suggest(text) }, (animChoice && animChoice.all) || {})), sug = A.suggest(text);
+    var pick = /^Look (\d+)/.exec(pickedLook || ''), li = pick ? Number(pick[1]) - 1 : 0;
+    window.SirStudio.preview(Object.assign({}, lastPv, { split: true, noMark: true }), 150).then(function (cvs) {
+      if (run !== animRun || !cvs || !cvs.length) return;
+      var cv = cvs[Math.min(li, cvs.length - 1)], texts = cv.texts || [];
+      var layers = texts.some(function (t) { return !t.fill && !t.stroke; }) ? null : { picture: cv, texts: texts, w: cv.width, h: cv.height, bg: '#13254F' };
+      if (!layers) return window.SirStudio.preview(Object.assign({}, lastPv, { noMark: true }), 150).then(function (c2) { if (run === animRun) draw({ flat: c2[Math.min(li, c2.length - 1)], bg: '#13254F' }); });
+      draw(layers);
+    }).catch(function () {});
+    function draw(layers) {
+      animStops.forEach(function (x) { x.stop(); }); animStops = [];
+      box.innerHTML = '';
+      var h = document.createElement('b'); h.textContent = '🎬 How should your design move?'; box.appendChild(h);
+      var tip = document.createElement('p'); tip.className = 'ds-small'; tip.textContent = 'These are moving previews of your design. Tap the one you like. You can change it later.'; box.appendChild(tip);
+      var fmt = document.createElement('select'); fmt.setAttribute('aria-label', 'Video shape');
+      Object.keys(A.FORMATS).forEach(function (k) { var o = document.createElement('option'); o.value = k; o.textContent = A.FORMATS[k].label; fmt.appendChild(o); });
+      fmt.value = cur.format; fmt.onchange = function () { save({ format: fmt.value }); animPicker(); };
+      box.appendChild(fmt);
+      var row = document.createElement('div'); row.className = 'ds-anim-row'; box.appendChild(row);
+      var F = A.FORMATS[cur.format];
+      A.styles().forEach(function (S) {
+        if (S.id === 'none') return;
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'ds-anim-s' + (S.id === cur.style ? ' is-on' : ''); b.setAttribute('aria-pressed', S.id === cur.style);
+        var c = document.createElement('canvas'); c.width = 108; c.height = Math.round(108 * F.h / F.w); b.appendChild(c);
+        var l = document.createElement('span'); l.textContent = S.label + (S.id === sug ? ' ⭐' : ''); b.appendChild(l);
+        b.onclick = function () { save({ style: S.id }); Array.prototype.forEach.call(row.children, function (x) { x.classList.toggle('is-on', x === b); x.setAttribute('aria-pressed', x === b); }); note.textContent = '✓ ' + S.label + ' chosen.'; };
+        row.appendChild(b);
+        animStops.push(A.preview(c, layers, Object.assign({}, cur, { style: S.id })));
+      });
+      var note = document.createElement('p'); note.className = 'ds-small'; note.textContent = animChoice ? '✓ ' + A.byId(cur.style).label + ' chosen.' : '⭐ = suggested for your kind of business.'; box.appendChild(note);
+    }
+    function save(patch) { cur = A.clean(Object.assign({}, cur, patch)); animChoice = { all: cur }; try { localStorage.setItem('sirraddo-anim', JSON.stringify(animChoice)); } catch (e) { /* private mode */ } }
+  }
+
   // ---------- Live preview: 3 rough drafts that update as they type ----------
   var pvBox = $('ds-preview'), pvRow = $('ds-preview-row'), pvTimer = null, pickedLook = '', pvRun = 0;
   function previewNow() {
@@ -348,8 +394,9 @@
     var words = $('ds-words').value.trim();
     if (!words && !$('ds-business').value.trim() && !info.person) { pvBox.hidden = true; return; }
     var szv = $('ds-size') ? $('ds-size').value : '';
-    window.SirStudio.preview({ size: /status/.test(szv) ? 'status' : /square/.test(szv) ? 'square' : 'post', kind: key === 'card' ? 'card' : '', service: sel.value, words: words, business: $('ds-business').value.trim(), contact: info.phone || $('ds-contact').value,
-      colours: v('ds-colours'), info: info, photos: files }, 260).then(function (cvs) {
+    lastPv = { size: /status/.test(szv) ? 'status' : /square/.test(szv) ? 'square' : 'post', kind: key === 'card' ? 'card' : '', service: sel.value, words: words, business: $('ds-business').value.trim(), contact: info.phone || $('ds-contact').value,
+      colours: v('ds-colours'), info: info, photos: files };
+    window.SirStudio.preview(lastPv, 260).then(function (cvs) {
       if (run !== pvRun) return;
       if (!cvs || !cvs.length) { pvBox.hidden = true; return; }
       pvRow.innerHTML = '';
@@ -363,7 +410,7 @@
         pvRow.appendChild(f);
       });
       var note = $('ds-pv-note'); if (note) note.textContent = pickedLook ? '👍 Got it: we\'ll start from ' + pickedLook.replace(/^Look \d+: /, '') + ' and polish it with your photos.' : 'Tap the look you like best (optional).';
-      pvBox.hidden = false;
+      pvBox.hidden = false; animPicker();
     }).catch(function () { if (run === pvRun) pvBox.hidden = true; });
   }
   var PV_TEXT = [$('ds-pv-title') && $('ds-pv-title').textContent, $('ds-pv-tip') && $('ds-pv-tip').textContent];
@@ -513,6 +560,7 @@
       info: (function () { var i = {}; ['sell', 'person', 'title', 'phone', 'bizmail', 'web', 'address', 'socials'].forEach(function (k) { var x = $('ds-' + k); if (x && !x.closest('[hidden]') && x.value.trim()) i[k] = x.value.trim(); }); return i; })(),
       from: window.sirraddoFrom ? window.sirraddoFrom() : '', ref: refCode, look: pvBox && !pvBox.hidden ? pickedLook : '',
       consent: window.SirConsent ? window.SirConsent.value(form) : null,
+      anim: chosenExtras().indexOf('animated') >= 0 && animChoice ? animChoice : undefined,
     };
     if (!body.service) { $('ds-service').focus(); return say('Please choose a service.', true); }
     btn.disabled = true; say('Sending your order…');

@@ -408,14 +408,15 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🧩 Design engine settings (owner): looks (Draft / Approved / Retired), pool sizes and the variety report.
-    if (req.method === "POST" && /^engine_(looks|look_save|look_status|settings_save|report)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^engine_(looks|look_save|look_status|settings_save|report|monthly)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
       const LK = await import("./_lib/engine/looks.mjs"), EN = await import("./_lib/engine/index.mjs"), { LAYOUT_FONTS } = await import("./_lib/layout-ai.mjs");
       try {
         if (b0.action === "engine_look_save") await LK.saveLook(b0.look || {});
         if (b0.action === "engine_look_status") await LK.setLookStatus(String(b0.key || ""), String(b0.status || ""));
         if (b0.action === "engine_settings_save") await LK.saveEngineSettings(b0.settings || {});
-        if (b0.action !== "engine_looks" && b0.action !== "engine_report") await (await import("./_lib/security.mjs")).activity(me, "settings", "Changed the design engine (" + b0.action.slice(7) + ")", { ip }).catch(() => {});
+        if (b0.action === "engine_monthly") { const FB = await import("./_lib/engine/feedback.mjs"); return res.status(200).json({ report: await FB.monthlyReport(String(b0.month || "")), ranking: await FB.lookRanking(90), reasons: FB.REASONS }); }
+        if (b0.action !== "engine_looks" && b0.action !== "engine_report" && b0.action !== "engine_monthly") await (await import("./_lib/security.mjs")).activity(me, "settings", "Changed the design engine (" + b0.action.slice(7) + ")", { ip }).catch(() => {});
         return res.status(200).json({ looks: await LK.getLooks(), settings: await LK.engineSettings(), report: await EN.varietyReport(), fonts: Object.keys(LAYOUT_FONTS), patterns: LK.PATTERNS, shapes: LK.SHAPES, photoStyles: LK.PHOTO_STYLES });
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
@@ -909,6 +910,12 @@ export default async function handler(req, res) {
           const out = await I.analyseInspiration(item.id, FUNCTION_BUDGET_MS() - 5000).catch((e) => ({ error: e.message }));
           return res.status(200).json({ ref: out.item || item, error: out.error || null, usage: await I.aiUsage() });
         } catch (e) { throw new Bad(e.message); }
+      }
+      // 👍 Good / 👎 Poor on a new design (with a reason).
+      if (body.action === "engine_rate") {
+        const FB = await import("./_lib/engine/feedback.mjs");
+        try { return res.status(200).json(await FB.rate({ requestId: Number(body.id) || null, type: String(body.type || "general"), category: String(body.category || ""), structure: String(body.structure || ""), look: String(body.look || ""), rating: String(body.rating || ""), reason: String(body.reason || ""), by: me.name || "" })); }
+        catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
         const EN = await import("./_lib/engine/index.mjs");

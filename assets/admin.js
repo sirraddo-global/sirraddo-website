@@ -2649,6 +2649,34 @@
 
   // 🧩 Design engine: the style library (looks: Draft / Approved / Retired, palettes, fonts, margins, patterns),
   // pool sizes and the variety report. Only Approved looks are used for customers once 3 or more are approved.
+  // 📊 The month's design report and the look ranking (your Good / Poor and the customers' choices).
+  function monthlyBox() {
+    var box = el('div', { class: 'eng-monthly' }), monthSel = el('select', { 'aria-label': 'Month' }), res = el('div');
+    for (var k = 0; k < 6; k++) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); var v = d.toISOString().slice(0, 7); monthSel.appendChild(el('option', { value: v, text: d.toLocaleDateString('en-NG', { month: 'long', year: 'numeric' }) })); }
+    function load() {
+      res.textContent = 'Loading…';
+      api('POST', { action: 'engine_monthly', month: monthSel.value }).then(function (j) {
+        var r = j.report; res.textContent = '';
+        res.appendChild(el('ul', { class: 'eng-stats' }, [
+          el('li', { text: r.opened + ' new designs opened (' + r.orders + ' order' + (r.orders === 1 ? '' : 's') + ')' }),
+          el('li', { text: '👍 ' + r.good + ' Good · 👎 ' + r.poor + ' Poor' + (Object.keys(r.poorReasons).length ? ' (' + Object.keys(r.poorReasons).map(function (k) { return k + ': ' + r.poorReasons[k]; }).join(', ') + ')' : '') }),
+          el('li', { text: '⭐ Customers chose ' + r.customerChoices + ' option(s), passed over ' + r.passedOver + (Object.keys(r.chosenByPart).length ? ' (' + Object.keys(r.chosenByPart).map(function (k) { return k + ': ' + r.chosenByPart[k]; }).join(', ') + ')' : '') }),
+          el('li', { text: '🤖 AI checks used: ' + r.aiChecks }),
+          el('li', { text: '🏆 Best looks: ' + (r.bestLooks.map(function (x) { return x.name; }).join(', ') || 'not enough feedback yet') }),
+          el('li', { text: '📉 Weakest looks: ' + (r.weakLooks.map(function (x) { return x.name; }).join(', ') || 'none') })]));
+        if (j.ranking.length) {
+          var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Look (last 90 days)', '👍', '👎', '⭐ chosen', 'passed', 'Score'].map(function (h) { return el('th', { text: h }); }))]);
+          j.ranking.forEach(function (x) { t.appendChild(el('tr', { class: x.score < 0 ? 'is-warn' : '' }, [el('td', { text: x.name }), el('td', { text: String(x.good) }), el('td', { text: String(x.poor) }), el('td', { text: String(x.chosen) }), el('td', { text: String(x.passed) }), el('td', { text: String(x.score) })])); });
+          res.appendChild(el('h4', { text: '🏆 Look ranking' })); res.appendChild(el('div', { class: 'acc-scroll' }, [t]));
+          res.appendChild(el('p', { class: 'admin-hint', text: 'Score: Good +1, Poor −1, chosen by a customer +2, passed over −0.5. Looks that score well are recommended more often; think about retiring looks that keep scoring below zero.' }));
+        } else res.appendChild(el('p', { class: 'admin-hint', text: 'No feedback yet: tap 👍 Good or 👎 Poor on new designs, and send options for customers to choose.' }));
+      }).catch(function (e) { res.textContent = e.message; });
+    }
+    monthSel.onchange = load;
+    box.appendChild(el('h3', { text: '📊 Monthly design report' })); box.appendChild(monthSel); box.appendChild(res);
+    load();
+    return box;
+  }
   function engineCard() {
     var card = el('div', { class: 'admin-card admin-settings eng' }, [el('h2', { text: '🧩 Design engine' }),
       el('p', { class: 'admin-intro', text: 'New designs are built from these parts: layouts × looks × colours × fonts. Approve the looks you want customers to get (at least 3); until then Draft looks are used and marked. Retire a look to hide it without deleting it.' })]);
@@ -2662,6 +2690,7 @@
       out.appendChild(el('h3', { text: 'Variety report' }));
       out.appendChild(el('div', { class: 'acc-scroll' }, [rep]));
       if (j.report.some(function (r) { return r.warn; })) out.appendChild(el('p', { class: 'admin-hint', text: '⚠ A category with fewer than ' + j.settings.minLayoutsWarn + ' layouts for one of its sizes.' }));
+      out.appendChild(monthlyBox());
       // Pool settings
       var st = j.settings, inputs = {};
       var grid = el('div', { class: 'admin-grid' });

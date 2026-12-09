@@ -13,7 +13,10 @@
     square: { w: 1080, h: 1080, label: 'Square post', tpl: 'square' },
     story: { w: 1080, h: 1920, label: 'Story / WhatsApp status', tpl: 'status' },
     card: { w: 1050, h: 600, label: 'Business card', mm: [88.9, 50.8], tpl: null },
-    logo: { w: 1000, h: 1000, label: 'Logo', tpl: 'logo' }
+    logo: { w: 1000, h: 1000, label: 'Logo', tpl: 'logo' },
+    banner: { w: 3600, h: 1200, label: 'Banner (3:1, e.g. 6 × 2 ft)', mm: [1829, 610], tpl: null },
+    label: { w: 1063, h: 709, label: 'Label / sticker (90 × 60 mm)', mm: [90, 60], tpl: null },
+    a4l: { w: 3508, h: 2480, label: 'A4 landscape (certificates)', mm: [297, 210], tpl: null }
   };
   var FONTS = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'DM Serif Display', 'Bebas Neue', 'Oswald', 'Lora', 'Great Vibes', 'Fredoka', 'Cinzel', 'Cormorant Garamond'];
   var PROPS = ['name', 'locked', 'ai', 'slot', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
@@ -182,7 +185,7 @@
       list.forEach(function (d) {
         into.appendChild(el('div', { class: 'ed-card' }, [
           el('button', { class: 'ed-card-pic', type: 'button', 'aria-label': 'Open ' + d.title, onclick: function () { loadSaved(d.id); } }, [d.thumb ? el('img', { src: d.thumb, alt: '' }) : el('span', { text: '🖌️' })]),
-          el('b', { text: d.title }), el('small', { text: (SIZES[d.size] ? SIZES[d.size].label : d.width + '×' + d.height) + ' · ' + new Date(d.updated_at).toLocaleDateString('en-NG', { dateStyle: 'medium' }) + (d.source === 'ai' ? ' · AI draft' : '') }),
+          el('b', { text: d.title }), el('small', { text: (SIZES[d.size] ? SIZES[d.size].label : d.width + '×' + d.height) + ' · ' + new Date(d.updated_at).toLocaleDateString('en-NG', { dateStyle: 'medium' }) + (d.source === 'ai' ? ' · AI draft' : d.source === 'engine' ? ' · New design' : '') }),
           el('div', { class: 'admin-actions' }, [
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open', onclick: function () { loadSaved(d.id); } }),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Duplicate', onclick: function () { api({ action: 'editor_duplicate', design_id: d.id }).then(function () { home(); }).catch(function (e) { alert(e.message); }); } }),
@@ -202,6 +205,7 @@
       var grid = el('div', { class: 'ed-tpls' });
       body.appendChild(grid);
       grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank', type: 'button', onclick: function () { startBlank(sizeKey); } }, [el('span', { text: '＋' }), el('b', { text: 'Blank canvas' })]));
+      grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank ed-tpl--ai', type: 'button', onclick: function () { engineForm(sizeKey); } }, [el('span', { text: '🧩' }), el('b', { text: 'New designs from the brief' }), el('small', { text: '8 different editable designs, no AI needed' })]));
       grid.appendChild(el('button', { class: 'ed-tpl ed-tpl--blank ed-tpl--ai', type: 'button', onclick: function () { aiForm(sizeKey); } }, [el('span', { text: '✨' }), el('b', { text: 'AI draft from a description' }), el('small', { text: 'Their words and sample → an editable layout' })]));
       if (!z.tpl || !window.SirStudio) { body.appendChild(el('p', { class: 'admin-hint', text: z.tpl ? '' : 'Ready-made starts aren\'t available for this size yet: start blank.' })); return; }
       var od = o.order || {};
@@ -223,6 +227,63 @@
           setTimeout(function () { next(i + 1); }, 30);
         }).catch(function () { next(i + 1); });
       })(0);
+    }
+    // ----- 🧩 Design engine: a pool of new, different designs from the brief (layouts × looks; no AI) -----
+    function engineForm(sizeKey) {
+      var z = SIZES[sizeKey], od = o.order || {};
+      box.textContent = '';
+      box.appendChild(el('div', { class: 'st-top' }, [el('button', { class: 'admin-btn', type: 'button', text: '← Back', onclick: function () { starts(sizeKey); } }), el('b', { text: '🧩 New designs · ' + z.label }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: close })]));
+      var body = el('div', { class: 'ed-home ed-ai' }); box.appendChild(body);
+      var cat = el('select', { 'aria-label': 'What it is' }), count = el('select', { 'aria-label': 'How many' });
+      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === 8 })); });
+      var business = el('input', { maxlength: '120', value: od.business || od.name || '', placeholder: 'Business name' });
+      var what = el('input', { maxlength: '200', value: od.interest || '', placeholder: 'What they do, e.g. bakery, church, salon' });
+      var words = el('textarea', { rows: '7', maxlength: '4000', placeholder: 'The words, one per line: headline, offer or price, items with prices (Meatpie - ₦1,500), date, venue, phone number…' }); words.value = od.words || '';
+      var colours = el('input', { maxlength: '200', value: od.colours || '', placeholder: 'Their colours (optional), e.g. wine and gold, #13254F' });
+      var style = el('input', { maxlength: '200', placeholder: 'Style words (optional): luxury, playful, Christmas…' });
+      var note = el('p', { class: 'admin-hint', role: 'status', 'aria-live': 'polite' }), out = el('div', { class: 'ed-tpls' }), more = el('div', { class: 'admin-actions' });
+      var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🧩 Make the designs' });
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Every design is new: a different layout, look, colours and fonts each time, built from your style library. Words, prices and phone numbers stay exactly as typed and stay editable. ' + ((od.photos || []).length ? 'The order\'s photos go into the photo spots.' : 'Photo layouts appear when the order has photos.') }));
+      body.appendChild(el('label', { class: 'st-field' }, ['What it is', cat]));
+      body.appendChild(el('label', { class: 'st-field' }, ['Business name', business]));
+      body.appendChild(el('label', { class: 'st-field' }, ['Business type', what]));
+      body.appendChild(el('label', { class: 'st-field' }, ['Words on the design', words]));
+      body.appendChild(el('label', { class: 'st-field' }, ['Colours', colours]));
+      body.appendChild(el('label', { class: 'st-field' }, ['Style', style]));
+      body.appendChild(el('div', { class: 'admin-actions' }, [count, go]));
+      body.appendChild(note); body.appendChild(out); body.appendChild(more);
+      api({ action: 'engine_cats', size: sizeKey }).then(function (j) { (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); }); }).catch(function () {});
+      var shown = [], attempt = 0, last = null;
+      function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value }; }
+      function run(opts, append) {
+        go.disabled = true; note.textContent = '🧩 Making the designs…';
+        if (!append) { out.textContent = ''; shown = []; }
+        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++ }, opts || {})).then(function (j) {
+          last = j;
+          note.textContent = 'Built ' + j.candidates.length + ' new designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
+          j.candidates.forEach(function (d) { shown.push(d.structure); });
+          (function next(i) {
+            if (i >= j.candidates.length) return;
+            var d = j.candidates[i];
+            var tile = el('div', { class: 'ed-tpl' }, [el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + (d.warnings && d.warnings.length ? ' · ⚠ ' + d.warnings.join(', ') : '') })]);
+            out.appendChild(tile);
+            prepareDraft(d.data, j.width, j.height).then(function (ready) {
+              var pic = tile.querySelector('.ed-tpl-pic'); pic.textContent = ''; pic.appendChild(el('img', { src: ready.thumb, alt: d.name }));
+              tile.appendChild(el('div', { class: 'admin-actions' }, [
+                el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
+                  api({ action: 'engine_pick', id: od.id, category: j.category, structure: d.structure, look: d.look, palette: d.palette, type: j.businessType }).catch(function () {});
+                  startDraft({ size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName, data: ready.data, source: 'engine' });
+                } }),
+                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
+              ]));
+              setTimeout(function () { next(i + 1); }, 20);
+            }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
+          })(0);
+          more.textContent = '';
+          if (j.layoutsLeft > 0) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
+        }).catch(function (e) { note.textContent = '⚠ ' + e.message; }).then(function () { go.disabled = false; });
+      }
+      go.onclick = function () { run(null, false); };
     }
     // ----- ✨ AI draft: what the customer wants (and their sample) → editable layouts -----
     function aiForm(sizeKey) {
@@ -541,8 +602,8 @@
     }
     // An AI draft (Phase 2): { size, title, data } in the editor's own format.
     function startDraft(dr) {
-      build(dr.size in SIZES ? dr.size : 'post'); S.title = dr.title || 'AI draft'; S.source = 'ai'; titleInput.value = S.title;
-      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status('AI draft: every word, shape and colour can be changed.'); });
+      build(dr.size in SIZES ? dr.size : 'post'); S.title = dr.title || 'AI draft'; S.source = dr.source || 'ai'; titleInput.value = S.title;
+      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status((S.source === 'engine' ? 'New design' : 'AI draft') + ': every word, shape and colour can be changed.'); });
     }
     function busy(msg) { if (!canvas) { box.textContent = ''; box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: msg })); } else status(msg); }
 

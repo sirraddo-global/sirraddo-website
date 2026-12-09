@@ -13,6 +13,9 @@ export const EDITOR_SIZES = {
   story: { w: 1080, h: 1920, label: "Story / WhatsApp status" },
   card: { w: 1050, h: 600, label: "Business card", mm: [88.9, 50.8] },
   logo: { w: 1000, h: 1000, label: "Logo" },
+  banner: { w: 3600, h: 1200, label: "Banner (3:1, e.g. 6 × 2 ft)", mm: [1829, 610] },
+  label: { w: 1063, h: 709, label: "Label / sticker (90 × 60 mm)", mm: [90, 60] },
+  a4l: { w: 3508, h: 2480, label: "A4 landscape (certificates)", mm: [297, 210] },
 };
 
 const MAX_JSON = 1_500_000; // characters of editor JSON (pictures are links, so real designs are far smaller)
@@ -94,7 +97,7 @@ export async function saveEditorDesign(d, by = "") {
   const title = clip(d.title, 100) || "Untitled design";
   const reqId = Number.isInteger(Number(d.request_id)) && Number(d.request_id) > 0 ? Number(d.request_id) : null;
   const thumb = cleanThumb(d.thumb);
-  const source = ["editor", "template", "ai"].includes(d.source) ? d.source : "editor";
+  const source = ["editor", "template", "ai", "engine"].includes(d.source) ? d.source : "editor";
   if (d.id) {
     const rows = await q(`UPDATE editor_designs SET title = $2, size = $3, width = $4, height = $5, data = $6, thumb = CASE WHEN $7 = '' THEN thumb ELSE $7 END,
       request_id = $8, by_name = $9, versions = COALESCE($10::jsonb, versions), updated_at = now() WHERE id = $1 RETURNING *`, [Number(d.id), title, size, w, h, JSON.stringify(data), thumb, reqId, clip(by, 60), versions ? JSON.stringify(versions) : null]);

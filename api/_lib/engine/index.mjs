@@ -1,0 +1,174 @@
+// 🧩 The design engine: from a customer's brief it builds a POOL of new, different, editable designs by combining
+// independent parts — a layout structure, a look (fonts, palette, margins, scale, pattern) and an image treatment —
+// instead of filling one fixed template. No AI is needed (free, instant, works when the AI is down).
+// Rules: no two designs in a pool share a layout; colours and typography vary too (unless the customer has their
+// own brand colours/logo, which then stay the same across their designs while the layouts change); and the
+// variety guard avoids layout + look pairs given to the last customers in the same business type.
+import { createHash } from "node:crypto";
+import { q, ensureSchema } from "../store.mjs";
+import { EDITOR_SIZES } from "../editor.mjs";
+import { layoutToEditor } from "../layout-ai.mjs";
+import { readContent } from "./content.mjs";
+import { STRUCTURES, compose, toPercent, orientOf, contrastOf, mix } from "./compose.mjs";
+import { LOGO_STRUCTURES, MARKS, composeLogo } from "./logos.mjs";
+import { usableLooks, engineSettings, getLooks } from "./looks.mjs";
+
+export const CATEGORIES = {
+  flyer: { label: "Flyer", sizes: ["a4", "a5", "post", "square"], kind: "flyer" },
+  post: { label: "Social post", sizes: ["post", "square"], kind: "post" },
+  status: { label: "WhatsApp status", sizes: ["story"], kind: "status" },
+  menu: { label: "Menu / price list", sizes: ["a4", "post", "story"], kind: "menu" },
+  card: { label: "Business card", sizes: ["card"], kind: "card" },
+  logo: { label: "Logo", sizes: ["logo"], kind: "logo" },
+  letterhead: { label: "Letterhead", sizes: ["a4"], kind: "letterhead" },
+  banner: { label: "Banner", sizes: ["banner"], kind: "banner" },
+  invitation: { label: "Invitation", sizes: ["a5", "post", "story", "square"], kind: "invitation" },
+  label: { label: "Label / sticker", sizes: ["label"], kind: "label" },
+  certificate: { label: "Certificate", sizes: ["a4l"], kind: "certificate" },
+};
+/** The categories a size can be used for (the editor asks after the size is picked). */
+export const categoriesFor = (size) => Object.entries(CATEGORIES).filter(([, c]) => c.sizes.includes(size)).map(([k, c]) => ({ key: k, label: c.label }));
+
+const COLOUR_WORDS = { red: "#B91C1C", maroon: "#7F1D1D", wine: "#5B1A2A", orange: "#C2410C", yellow: "#FACC15", gold: "#D4AF37", green: "#15803D", "dark green": "#14532D", lime: "#84CC16", teal: "#0F766E", blue: "#1D4ED8", "sky blue": "#0EA5E9", navy: "#13254F", purple: "#6D28D9", violet: "#7C3AED", pink: "#DB2777", rose: "#E11D48", black: "#111111", brown: "#7C4A21", cream: "#F7EFDC", white: "#FFFFFF", grey: "#4B5563", gray: "#4B5563", silver: "#9CA3AF", peach: "#F4A261", "baby pink": "#F9A8D4" };
+const lumOf = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+/** The customer's own colours (words or hex) → a palette, or null. */
+export function brandPalette(text) {
+  const t = String(text || "").toLowerCase();
+  const found = [];
+  for (const m of t.matchAll(/#[0-9a-f]{6}\b/g)) found.push(m[0].toUpperCase());
+  for (const w of Object.keys(COLOUR_WORDS).sort((a, b) => b.length - a.length)) { const re = new RegExp(`\\b${w}\\b`); if (re.test(t)) { found.push(COLOUR_WORDS[w]); } }
+  const cols = [...new Set(found)].filter((c) => c !== "#FFFFFF");
+  if (!cols.length) return null;
+  const darks = cols.filter((c) => lumOf(c) < 0.25), lights = cols.filter((c) => lumOf(c) >= 0.25);
+  const dark = darks[0] || mix(cols[0], "#000000", 0.55);
+  const accent = cols.find((c) => c !== dark && contrastOf(c, dark) >= 2) || lights[0] || "#D4AF37";
+  return { dark, accent, light: mix(dark, "#FFFFFF", 0.94), ink: "#1F2937", brand: true };
+}
+
+const OCCASIONS = { xmas: /christmas|xmas|new year/i, sallah: /sallah|eid|ramadan|iftar/i, easter: /easter/i, independence: /independence|october\s*1/i };
+export const occasionOf = (text) => Object.keys(OCCASIONS).find((k) => OCCASIONS[k].test(String(text || ""))) || "";
+/** A short business type for the variety guard ("bakery", "salon"…), from the words. */
+export function businessTypeOf(text) {
+  const t = String(text || "").toLowerCase();
+  const types = ["bakery", "cake", "restaurant", "food", "salon", "hair", "fashion", "boutique", "church", "school", "pharmacy", "clinic", "hospital", "phone", "gadget", "real estate", "property", "hotel", "event", "wedding", "filling station", "gas", "laundry", "gym", "spa", "supermarket", "logistics", "printing", "photography", "tailor", "barber", "juice", "catering"];
+  return types.find((w) => t.includes(w)) || "general";
+}
+function lookScore(L, text, occ) {
+  let s = 0;
+  for (const tag of L.tags) if (tag !== "general" && text.includes(tag)) s += tag.length > 5 ? 2 : 1;
+  if (occ && L.occasion === occ) s += 10;
+  if (!occ && L.occasion) s -= 6; // festive looks only for festive briefs (unless the words ask for them)
+  return s;
+}
+const hash = (s) => parseInt(createHash("sha1").update(s).digest("hex").slice(0, 8), 16) || 1;
+
+let ready = null;
+async function schema() {
+  await ensureSchema();
+  ready ||= q(`CREATE TABLE IF NOT EXISTS engine_log (id SERIAL PRIMARY KEY, request_id INTEGER, business_type TEXT NOT NULL DEFAULT 'general', category TEXT NOT NULL,
+    structure TEXT NOT NULL, look TEXT NOT NULL, palette TEXT NOT NULL DEFAULT '', by_name TEXT NOT NULL DEFAULT '', at TIMESTAMPTZ NOT NULL DEFAULT now())`, [])
+    .then(() => q(`CREATE INDEX IF NOT EXISTS engine_log_type ON engine_log (business_type, at DESC)`, [])).catch((e) => { ready = null; throw e; });
+  return ready;
+}
+/** Layout + look pairs the last N customers in this business type received (picked options). */
+export async function recentPairs(type, n) {
+  if (!n) return new Map();
+  await schema();
+  const rows = await q(`SELECT structure, look FROM engine_log WHERE business_type = $1 ORDER BY at DESC LIMIT $2`, [type, n]);
+  const m = new Map(); for (const r of rows) { const k = r.structure + "|" + r.look; m.set(k, (m.get(k) || 0) + 1); m.set(r.structure, (m.get(r.structure) || 0) + 1); }
+  return m;
+}
+/** Records the option you opened (or sent) so the variety guard and the variety report know about it. */
+export async function logPick({ requestId = null, type = "general", category, structure, look, palette = "", by = "" }) {
+  await schema();
+  await q(`INSERT INTO engine_log (request_id, business_type, category, structure, look, palette, by_name) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [requestId, String(type).slice(0, 40), String(category).slice(0, 20), String(structure).slice(0, 60), String(look).slice(0, 40), String(palette).slice(0, 40), String(by).slice(0, 60)]);
+}
+
+/** The structures a category can use at a size. */
+export function structuresFor(category, size) {
+  const cat = CATEGORIES[category], z = EDITOR_SIZES[size];
+  if (!cat || !z) return [];
+  if (cat.kind === "logo") return LOGO_STRUCTURES;
+  const ori = orientOf(z.w, z.h);
+  return STRUCTURES.filter((s) => s.kinds.includes(cat.kind) && s.orient.includes(ori));
+}
+
+/**
+ * Builds a pool of designs.
+ * brief: { words, business, tagline, what, occasion, colours, style, contact, handles }
+ * opts: { category, size, count, photos[], logo, exclude[] (structure ids already shown), brand ({ look, palette, fonts }), requestId, attempt }
+ */
+export async function buildPool(brief = {}, opts = {}) {
+  const set = await engineSettings();
+  const category = CATEGORIES[opts.category] ? opts.category : "flyer";
+  const cat = CATEGORIES[category];
+  const size = cat.sizes.includes(opts.size) ? opts.size : cat.sizes[0];
+  const z = EDITOR_SIZES[size];
+  const count = Math.round(Math.min(set.poolMax, Math.max(set.poolMin, Number(opts.count) || set.poolDefault)));
+  const content = readContent(brief);
+  if (!content.headline && !content.business) throw Object.assign(new Error("Type the words for the design (or at least the business name) first."), { status: 400 });
+  const text = [brief.what, brief.business, brief.words, brief.style, brief.occasion].join(" ").toLowerCase();
+  const occ = occasionOf(text), type = businessTypeOf(text);
+  const { looks: usable, draftsUsed } = await usableLooks();
+  if (!usable.length) throw Object.assign(new Error("No looks are available: approve some in Admin → Settings → Design engine."), { status: 409 });
+  const photos = (opts.photos || []).filter(Boolean), logo = opts.logo || null;
+  const brandPal = brandPalette(brief.colours);
+  const seed0 = hash(JSON.stringify([text, category, size, opts.attempt || 0, (opts.exclude || []).length]));
+  let seed = seed0; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Layouts: distinct, not already shown, suited to the content, least used by recent customers of this type.
+  const recent = await recentPairs(type, set.recentOrders).catch(() => new Map());
+  const exclude = new Set(opts.exclude || []);
+  const structs = structuresFor(category, size).filter((s) => !exclude.has(s.id)).map((s) => {
+    let score = rand() * 2;
+    if (s.photo && s.photo !== "none" && !String(s.photo).startsWith("logo")) score += photos.length ? 1.5 : -3; // photo layouts need a photo
+    if (content.items.length > 6 && ["circle", "band", "full"].includes(s.photo)) score -= 2;
+    if (cat.kind === "logo" && MARKS[s.mark]?.tags.some((t) => text.includes(t))) score += 3;
+    score -= (recent.get(s.id) || 0) * 1.2;
+    return { s, score };
+  }).sort((a, b) => b.score - a.score).map((x) => x.s);
+  // Looks: the ones that suit the business/occasion first; every look gets a turn before one repeats.
+  const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
+  const top = ranked.slice(0, Math.max(3, Math.min(ranked.length, Math.ceil(count * 0.75))));
+  const out = [], backup = [];
+  for (let i = 0; i < structs.length && out.length < count; i++) {
+    const st = structs[i];
+    const brandLook = opts.brand?.look ? usable.find((L) => L.key === opts.brand.look) : null;
+    let L = brandLook || top[out.length % top.length];
+    // The variety guard: if recent customers in this business type got this layout with this look, try another look.
+    if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
+    const palIdx = opts.brand?.palette != null ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
+    const pal = brandPal || L.palettes[palIdx];
+    const fontIdx = opts.brand?.fonts != null ? Number(opts.brand.fonts) % L.fonts.length : (out.length + i) % L.fonts.length;
+    const fonts = L.fonts[fontIdx];
+    const mode = st.mode || (rand() < L.dark ? "dark" : "light");
+    const ctx = { W: z.w, H: z.h, kind: cat.kind, st, look: L, pal, fonts, mode, content, hasPhotos: photos.length > 0, logo: Boolean(logo), seed: seed0 + i * 7919 };
+    // Crowded? Try again with a smaller photo (up to 3 rounds) before giving up on this layout.
+    let res = cat.kind === "logo" ? composeLogo(ctx) : compose(ctx);
+    for (const shrink of [0.8, 0.65]) { if (cat.kind === "logo" || !res.warnings.includes("crowded") || !ctx.hasPhotos) break; res = compose({ ...ctx, shrink }); }
+    const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160 });
+    (res.warnings.includes("crowded") ? backup : out).push({
+      id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
+      lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data,
+    });
+  }
+  // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
+  return {
+    category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
+    candidates: out, skipped: backup.length, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount },
+  };
+}
+
+/** For the admin: per category, how many layouts, looks and combinations exist and how many different ones customers got. */
+export async function varietyReport() {
+  const set = await engineSettings();
+  const looks = (await getLooks()).filter((L) => L.status !== "retired");
+  await schema();
+  const got = await q(`SELECT category, count(DISTINCT structure || '|' || look)::int AS n, count(*)::int AS total FROM engine_log WHERE at > now() - interval '30 days' GROUP BY category`, []);
+  return Object.entries(CATEGORIES).map(([k, c]) => {
+    const ids = new Set(c.sizes.flatMap((s) => structuresFor(k, s).map((x) => x.id)));
+    const minPerSize = Math.min(...c.sizes.map((s) => structuresFor(k, s).length));
+    const styles = looks.reduce((t, L) => t + L.palettes.length * L.fonts.length * 2, 0);
+    const g = got.find((x) => x.category === k);
+    return { category: k, label: c.label, layouts: ids.size, minPerSize, looks: looks.length, combinations: ids.size * styles, received30: g ? g.n : 0, picked30: g ? g.total : 0, warn: minPerSize < set.minLayoutsWarn };
+  });
+}

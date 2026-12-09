@@ -2448,6 +2448,78 @@
     }
   }
 
+  // 🧩 Design engine: the style library (looks: Draft / Approved / Retired, palettes, fonts, margins, patterns),
+  // pool sizes and the variety report. Only Approved looks are used for customers once 3 or more are approved.
+  function engineCard() {
+    var card = el('div', { class: 'admin-card admin-settings eng' }, [el('h2', { text: '🧩 Design engine' }),
+      el('p', { class: 'admin-intro', text: 'New designs are built from these parts: layouts × looks × colours × fonts. Approve the looks you want customers to get (at least 3); until then Draft looks are used and marked. Retire a look to hide it without deleting it.' })]);
+    var out = el('div', null, [el('p', { class: 'admin-hint', text: 'Loading…' })]); card.appendChild(out);
+    function call(body) { return api('POST', body).then(draw).catch(fail); }
+    function draw(j) {
+      out.textContent = '';
+      // Variety report
+      var rep = el('table', { class: 'eng-rep' }, [el('tr', null, ['What', 'Layouts', 'Looks', 'Combinations', 'Given (30 days)'].map(function (h) { return el('th', { text: h }); }))]);
+      j.report.forEach(function (r) { rep.appendChild(el('tr', { class: r.warn ? 'is-warn' : '' }, [el('td', { text: r.label + (r.warn ? ' ⚠' : '') }), el('td', { text: String(r.layouts) }), el('td', { text: String(r.looks) }), el('td', { text: Number(r.combinations).toLocaleString('en-NG') }), el('td', { text: r.received30 + ' different (' + r.picked30 + ' opened)' })])); });
+      out.appendChild(el('h3', { text: 'Variety report' }));
+      out.appendChild(el('div', { class: 'acc-scroll' }, [rep]));
+      if (j.report.some(function (r) { return r.warn; })) out.appendChild(el('p', { class: 'admin-hint', text: '⚠ A category with fewer than ' + j.settings.minLayoutsWarn + ' layouts for one of its sizes.' }));
+      // Pool settings
+      var st = j.settings, inputs = {};
+      var grid = el('div', { class: 'admin-grid' });
+      [['poolDefault', 'Designs per brief'], ['poolMin', 'Fewest'], ['poolMax', 'Most'], ['moreCount', '"Generate more" adds'], ['sameBrandCount', '"More in this style" adds'], ['recentOrders', 'Variety guard: last N picks'], ['minLayoutsWarn', 'Warn below N layouts']].forEach(function (f) {
+        inputs[f[0]] = el('input', { type: 'number', inputmode: 'numeric', value: String(st[f[0]]) }); grid.appendChild(field(f[1], inputs[f[0]]));
+      });
+      out.appendChild(el('h3', { text: 'Pool' })); out.appendChild(grid);
+      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save pool settings', onclick: function () { var v = {}; Object.keys(inputs).forEach(function (k) { v[k] = Number(inputs[k].value); }); call({ action: 'engine_settings_save', settings: v }).then(function () { flash('Saved'); }); } })]));
+      // Looks
+      var approved = j.looks.filter(function (L) { return L.status === 'approved'; }).length;
+      out.appendChild(el('h3', { text: 'Looks (' + approved + ' approved of ' + j.looks.length + ')' }));
+      j.looks.forEach(function (L) {
+        var sel = el('select', { 'aria-label': 'Status of ' + L.name }, [['draft', 'Draft'], ['approved', 'Approved'], ['retired', 'Retired']].map(function (x) { return el('option', { value: x[0], text: x[1], selected: L.status === x[0] }); }));
+        sel.onchange = function () { call({ action: 'engine_look_status', key: L.key, status: sel.value }).then(function () { flash(L.name + ': ' + sel.value); }); };
+        var sw = el('span', { class: 'eng-sw' }, L.palettes.map(function (p) { return el('span', { class: 'eng-pal' }, [p.dark, p.accent, p.light].map(function (c) { return el('i', { style: 'background:' + c }); })); }));
+        var d = el('details', { class: 'eng-look is-' + L.status }, [el('summary', null, [el('b', { text: L.name }), sw, el('small', { class: 'admin-meta', text: ' ' + L.fonts.map(function (f) { return f.head + ' + ' + f.body; }).join(' · ') })])]);
+        d.appendChild(el('div', { class: 'admin-actions' }, [field('Status', sel)]));
+        d.addEventListener('toggle', function () { if (d.open && !d.querySelector('.eng-edit')) d.appendChild(lookEditor(L, j)); });
+        out.appendChild(d);
+      });
+      out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '＋ New look (copy of the first)', onclick: function () {
+        var base = JSON.parse(JSON.stringify(j.looks[0])); base.key = 'my-look-' + Date.now().toString(36); base.name = 'My new look'; base.status = 'draft'; delete base.builtin;
+        call({ action: 'engine_look_save', look: base }).then(function () { flash('Added: open "My new look" to edit it'); });
+      } })]));
+    }
+    function lookEditor(L, j) {
+      var box = el('div', { class: 'eng-edit' });
+      var name = el('input', { value: L.name, maxlength: '60' }), tags = el('input', { value: L.tags.join(', ') });
+      var margin = el('input', { type: 'number', step: '0.5', value: String(L.margin) }), hs = el('input', { type: 'number', step: '0.05', value: String(L.headline) }), prs = el('input', { type: 'number', step: '0.05', value: String(L.price) }), dk = el('input', { type: 'number', step: '0.05', min: '0', max: '1', value: String(L.dark) });
+      var pat = el('select', null, j.patterns.map(function (p) { return el('option', { value: p, text: p, selected: L.pattern === p }); }));
+      box.appendChild(field('Name', name)); box.appendChild(field('Business types and words it suits (commas)', tags));
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Margin (% of page)', margin), field('Headline size ×', hs), field('Price size ×', prs), field('Dark background chance (0–1)', dk), field('Pattern', pat)]));
+      var pals = L.palettes.map(function (p) { return { dark: el('input', { type: 'color', value: p.dark }), accent: el('input', { type: 'color', value: p.accent }), light: el('input', { type: 'color', value: p.light }), ink: el('input', { type: 'color', value: p.ink }) }; });
+      var palBox = el('div'); box.appendChild(el('p', { class: 'admin-label', text: 'Palettes: main, accent, paper, text' })); box.appendChild(palBox);
+      function drawPals() { palBox.textContent = ''; pals.forEach(function (p, i) { palBox.appendChild(el('div', { class: 'eng-palrow' }, [p.dark, p.accent, p.light, p.ink, pals.length > 1 ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove', onclick: function () { pals.splice(i, 1); drawPals(); } }) : null])); }); }
+      drawPals();
+      box.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '＋ Palette', onclick: function () { if (pals.length < 4) { pals.push({ dark: el('input', { type: 'color', value: '#13254F' }), accent: el('input', { type: 'color', value: '#E8B230' }), light: el('input', { type: 'color', value: '#F7F5EE' }), ink: el('input', { type: 'color', value: '#1F2937' }) }); drawPals(); } } }));
+      var fonts = L.fonts.map(function (f) { var mk = function (v) { return el('select', null, j.fonts.map(function (n) { return el('option', { value: n, text: n, selected: n === v }); })); }; return { head: mk(f.head), body: mk(f.body), hw: f.hw, bw: f.bw, upper: el('input', { type: 'checkbox', checked: f.upper }) }; });
+      var fBox = el('div'); box.appendChild(el('p', { class: 'admin-label', text: 'Font pairings (headline + text), 1 to 3. Only our commercial-safe fonts.' })); box.appendChild(fBox);
+      function drawFonts() { fBox.textContent = ''; fonts.forEach(function (f, i) { fBox.appendChild(el('div', { class: 'eng-palrow' }, [f.head, f.body, el('label', { class: 'admin-check' }, [f.upper, ' capitals']), fonts.length > 1 ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove', onclick: function () { fonts.splice(i, 1); drawFonts(); } }) : null])); }); }
+      drawFonts();
+      box.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '＋ Font pairing', onclick: function () { if (fonts.length < 3) { var a = fonts[0]; fonts.push({ head: a.head.cloneNode(true), body: a.body.cloneNode(true), hw: a.hw, bw: a.bw, upper: el('input', { type: 'checkbox' }) }); drawFonts(); } } }));
+      var chk = function (list, have) { var m = {}; return { box: el('div', { class: 'eng-chk' }, list.map(function (x) { m[x] = el('input', { type: 'checkbox', checked: have.indexOf(x) >= 0 }); return el('label', { class: 'admin-check' }, [m[x], ' ' + x]); })), get: function () { return list.filter(function (x) { return m[x].checked; }); } }; };
+      var shapes = chk(j.shapes, L.shapes), photo = chk(j.photoStyles, L.photo);
+      box.appendChild(field('Shapes it uses', shapes.box)); box.appendChild(field('Photo styles', photo.box));
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save look', onclick: function () {
+        var look = { key: L.key, name: name.value, tags: tags.value.split(','), margin: Number(margin.value), headline: Number(hs.value), price: Number(prs.value), dark: Number(dk.value), pattern: pat.value, status: L.status, occasion: L.occasion,
+          palettes: pals.map(function (p) { return { dark: p.dark.value, accent: p.accent.value, light: p.light.value, ink: p.ink.value }; }),
+          fonts: fonts.map(function (f) { return { head: f.head.value, body: f.body.value, hw: f.hw, bw: f.bw, upper: f.upper.checked }; }), shapes: shapes.get(), photo: photo.get() };
+        call({ action: 'engine_look_save', look: look }).then(function () { flash('Look saved'); });
+      } })]));
+      return box;
+    }
+    call({ action: 'engine_looks' });
+    return card;
+  }
+
   // 🎨 Design samples page: seasonal pack order and dates, hide packs or sets, turnaround, photos per set.
   function samplesCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎨 Design samples page' }),
@@ -6193,7 +6265,7 @@
   // ---------- Settings ----------
   // Settings are split into small sections (chips at the top) so there's no long scrolling.
   var SETTINGS_SECTIONS = [
-    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['samples', 'Design samples'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
+    ['business', 'Bank & invoices'], ['messages', 'WhatsApp messages'], ['orders', 'Order desk'], ['policies', 'Policies & notices'], ['faq', 'FAQ'], ['samples', 'Design samples'], ['engine', 'Design engine'], ['security', 'Login security'], ['activity', 'Activity log'], ['dataprot', 'Data protection'], ['wa', 'WhatsApp costs'], ['handover', 'Handover'],
     ['notices', 'Service notices'], ['reviews', 'Reviews'], ['email', 'Email usage'], ['keys', 'Keys & connections'], ['storelogins', 'Store logins'], ['ai', 'AI backup'], ['greetings', 'Festive greetings'], ['staff', 'Staff'], ['docs', 'Company documents'], ['backup', 'Backup']
   ];
   function renderSettings(view) {
@@ -6224,6 +6296,7 @@
       });
       return form;
     }
+    if (pick === 'engine') { if (isOwner()) view.appendChild(engineCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
     if (pick === 'samples') { if (isOwner()) view.appendChild(samplesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
     if (pick === 'faq') { if (isOwner()) view.appendChild(faqCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change the FAQ.' })); }
     if (pick === 'wa') view.appendChild(waCostCard());

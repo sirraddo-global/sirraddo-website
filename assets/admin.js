@@ -647,6 +647,7 @@
         ]));
       }
       var ab = assignBox(r); if (ab) box.appendChild(ab);
+      var pb = profitBox(r); if (pb) box.appendChild(pb);
       // 🧾 Invoice number and credit notes (refunds).
       if (canDo('money') && r.desk && (r.desk.invoice_no || (r.desk.credit_notes || []).length)) {
         box.appendChild(el('p', { class: 'admin-meta' }, ['🧾 ' + (r.desk.invoice_no ? 'Invoice ' + r.desk.invoice_no + (r.desk.vat ? ' (VAT ' + r.desk.vat.rate + '%)' : '') : '')].concat((r.desk.credit_notes || []).map(function (c) {
@@ -2100,6 +2101,42 @@
     return el('div', { class: 'admin-actions assign-row' }, [el('span', { text: '👤' }), sel, com, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Assign', onclick: function () {
       api('POST', { action: 'assign', id: r.id, staff_id: sel.value ? Number(sel.value) : null, commission: com.value }).then(function (j) { replaceRequest(j.row); flash(sel.value ? 'Assigned' : 'Unassigned'); render(); }).catch(fail);
     } })]);
+  }
+
+  // 💹 Costs and profit on one order (money received minus costs). Typed costs + worked-out commission, printing, Paystack fees.
+  var COST_LABELS = { printing: 'Printing', ad_spend: 'Ad spend for this order', freelancer: 'Freelancer', commission: 'Commission', payment_fee: 'Payment fees', materials: 'Materials', other: 'Other' };
+  function profitBox(r) {
+    if (!canDo('money') || !(r.payments || []).length && !(r.desk && (r.desk.costs || []).length)) return null;
+    var wrap = el('details', { class: 'profit-box' }, [el('summary', { text: '💹 Costs & profit' })]);
+    var out = el('div'); wrap.appendChild(out);
+    var loaded = false;
+    wrap.addEventListener('toggle', function () { if (wrap.open && !loaded) { loaded = true; load(); } });
+    function draw(p) {
+      out.textContent = '';
+      out.appendChild(el('p', { class: 'admin-meta', text: 'Money in ' + naira(p.income) + (p.refunded ? ' (after ' + naira(p.refunded) + ' refunded)' : '') + ' − costs ' + naira(p.total_costs) + ' = ' }, []));
+      out.appendChild(el('p', { class: 'profit-line ' + (p.profit < 0 ? 'acc-neg' : ''), text: (p.profit < 0 ? 'Loss ' : 'Profit ') + naira(p.profit) + (p.margin != null ? ' (' + p.margin + '%)' : '') }));
+      p.costs.filter(function (c) { return c.auto; }).forEach(function (c) { out.appendChild(el('p', { class: 'admin-meta', text: '• ' + c.label + ' ' + naira(c.amount) + ' — ' + c.note + ' (type your own below to replace it)' })); });
+      var rows = el('div');
+      function addRow(c) {
+        var t = select(Object.keys(COST_LABELS).map(function (k) { return [k, COST_LABELS[k]]; }), c.type || 'printing');
+        var a = el('input', { value: c.amount || '', inputmode: 'numeric', placeholder: '₦', 'aria-label': 'Amount' });
+        var n = el('input', { value: c.note || '', placeholder: 'Note (optional)', 'aria-label': 'Note' });
+        var row = el('div', { class: 'cost-row' }, [t, a, n, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Remove', onclick: function () { row.remove(); } })]);
+        row._get = function () { return { type: t.value, amount: a.value, note: n.value }; };
+        rows.appendChild(row);
+      }
+      ((r.desk && r.desk.costs) || []).forEach(addRow);
+      out.appendChild(el('p', { class: 'admin-hint', text: 'Your costs on this order (what you paid out for it):' }));
+      out.appendChild(rows);
+      out.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '+ Add a cost', onclick: function () { addRow({}); } }),
+        el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Save costs', onclick: function () {
+          var costs = Array.prototype.map.call(rows.children, function (x) { return x._get(); }).filter(function (c) { return String(c.amount).trim(); });
+          api('POST', { action: 'acc_costs', id: r.id, costs: costs }).then(function (j) { replaceRequest(j.row); r = j.row; flash('Costs saved'); draw(j.profit); }).catch(fail);
+        } })]));
+    }
+    function load() { api('POST', { action: 'acc_order_profit', id: r.id }).then(function (j) { draw(j.profit); }).catch(fail); }
+    return wrap;
   }
 
   // Staff: choose a new password (compulsory after a temporary one; also from My access at any time).
@@ -5493,7 +5530,7 @@
   // ---------- 💰 Money (Phase 8): transactions, monthly summary, yearly exports, invoices & VAT ----------
   function saveText(name, text, type) { var a = el('a', { href: URL.createObjectURL(new Blob([text], { type: type || 'text/csv' })), download: name }); document.body.appendChild(a); a.click(); a.remove(); }
   function renderMoney(view) {
-    var tabs = [['tx', 'Transactions'], ['sum', 'Monthly summary'], ['exp', 'Yearly export']].concat(isOwner() ? [['vat', 'Invoices & VAT']] : []);
+    var tabs = [['tx', 'Transactions'], ['sum', 'Monthly summary'], ['profit', 'Profit'], ['pl', 'Expenses & P&L'], ['exp', 'Yearly export']].concat(isOwner() ? [['vat', 'Invoices & VAT']] : []);
     var pick = state.moneyTab || 'tx';
     view.appendChild(el('div', { class: 'admin-tabs admin-subtabs' }, tabs.map(function (t) { return el('button', { type: 'button', 'aria-pressed': String(t[0] === pick), text: t[1], onclick: function () { state.moneyTab = t[0]; render(); } }); })));
     var card = el('div', { class: 'admin-card admin-settings' }); view.appendChild(card);
@@ -5538,6 +5575,71 @@
         }).catch(fail);
       }
       ys.onchange = show; show();
+    }
+    if (pick === 'profit') {
+      var yp = select(years, String(thisYear)), by = select([['service', 'By service'], ['month', 'By month'], ['customer', 'By customer'], ['order', 'Per order']], state.profitBy || 'service'), pbox = el('div');
+      card.appendChild(el('h2', { text: '💹 Profit' }));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'Profit = money received (after refunds) minus the costs on each order: what you typed on the order (💹 Costs & profit), plus commission, printing cost and Paystack fees worked out for you. Orders count in the month of their first payment.' }));
+      card.appendChild(el('div', { class: 'admin-actions' }, [yp, by, el('button', { class: 'admin-btn', type: 'button', text: '⬇ CSV per order', onclick: function () { api('POST', { action: 'acc_profit', year: yp.value, csv: true }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+      card.appendChild(pbox);
+      function showP() {
+        state.profitBy = by.value;
+        api('POST', { action: 'acc_profit', year: yp.value }).then(function (j) {
+          pbox.textContent = '';
+          var list = by.value === 'service' ? j.by_service : by.value === 'month' ? j.by_month : by.value === 'customer' ? j.by_customer : j.orders;
+          var name = function (x) { return by.value === 'service' ? x.service : by.value === 'month' ? x.month : by.value === 'customer' ? x.customer : x.ref + ' · ' + x.customer; };
+          var tot = list.reduce(function (t, x) { t.i += x.income; t.c += (x.costs != null && typeof x.costs === 'number' ? x.costs : x.total_costs); t.p += x.profit; return t; }, { i: 0, c: 0, p: 0 });
+          if (!list.length) { pbox.appendChild(el('p', { class: 'admin-meta', text: 'No paid orders in ' + yp.value + ' yet.' })); return; }
+          pbox.appendChild(el('div', { class: 'acc-scroll' }, [el('table', { class: 'acc-table' }, [
+            el('thead', null, [el('tr', null, [by.value === 'order' ? 'Order' : by.value === 'month' ? 'Month' : by.value === 'customer' ? 'Customer' : 'Service', 'In', 'Costs', 'Profit'].map(function (h) { return el('th', { text: h }); }))]),
+            el('tbody', null, list.map(function (x) { var c = typeof x.costs === 'number' ? x.costs : x.total_costs; return el('tr', null, [el('td', { text: name(x) + (x.orders ? ' (' + x.orders + ')' : '') }), el('td', { text: naira(x.income) }), el('td', { text: naira(c) }), el('td', { class: x.profit < 0 ? 'acc-neg' : '', text: naira(x.profit) })]); })),
+            el('tfoot', null, [el('tr', null, ['Total', naira(tot.i), naira(tot.c), naira(tot.p)].map(function (v) { return el('th', { text: v }); }))])])]));
+        }).catch(fail);
+      }
+      yp.onchange = showP; by.onchange = showP; showP();
+    }
+    if (pick === 'pl') {
+      var yl = select(years, String(thisYear)), lbox = el('div'), ebox = el('div');
+      card.appendChild(el('h2', { text: '📒 Expenses & profit and loss' }));
+      card.appendChild(el('p', { class: 'admin-hint', text: 'Log business costs that are not tied to one order (data, hosting, transport, rent…). Ad spend from Marketing → Ad spend is counted too. Profit = money in − order costs − expenses − ad spend.' }));
+      var cats = el('select'), amt = el('input', { inputmode: 'numeric', placeholder: '₦' }), day = el('input', { type: 'date', value: todayNg() }), note = el('input', { placeholder: 'e.g. MTN data for the month' }), ord = el('input', { placeholder: 'SGL-0012 (optional)' });
+      card.appendChild(el('div', { class: 'admin-grid' }, [field('Category', cats), field('Amount', amt), field('Date', day), field('Note', note), field('For an order?', ord)]));
+      card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '+ Add expense', onclick: function () {
+        api('POST', { action: 'acc_exp_add', expense: { category: cats.value, amount: amt.value, day: day.value, note: note.value, order: ord.value }, from: yl.value + '-01-01', to: yl.value + '-12-31' }).then(function (j) { amt.value = ''; note.value = ''; ord.value = ''; flash('Expense added'); showE(j.rows); showL(); }).catch(fail);
+      } })]));
+      card.appendChild(el('div', { class: 'admin-actions' }, [yl,
+        el('button', { class: 'admin-btn', type: 'button', text: '⬇ P&L CSV', onclick: function () { api('POST', { action: 'acc_pl', year: yl.value, csv: true }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } }),
+        el('button', { class: 'admin-btn', type: 'button', text: '⬇ Expenses CSV', onclick: function () { api('POST', { action: 'acc_exp_list', year: yl.value, from: yl.value + '-01-01', to: yl.value + '-12-31', csv: true }).then(function (j) { saveText(j.name, j.csv); }).catch(fail); } })]));
+      card.appendChild(lbox); card.appendChild(el('h3', { text: 'Expenses' })); card.appendChild(ebox);
+      function showE(rows) {
+        ebox.textContent = '';
+        if (!rows.length) { ebox.appendChild(el('p', { class: 'admin-meta', text: 'No expenses logged for ' + yl.value + '.' })); return; }
+        rows.forEach(function (x) {
+          ebox.appendChild(el('div', { class: 'acc-row' }, [el('span', { text: x.day }), el('b', { text: x.category }), el('b', { text: naira(x.amount) }), el('span', { class: 'acc-desc', text: (x.note || '') + (x.request_id ? ' · order #' + x.request_id : '') }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Delete expense', onclick: function () { if (!confirm('Delete this expense?')) return; api('POST', { action: 'acc_exp_delete', expense_id: x.id, from: yl.value + '-01-01', to: yl.value + '-12-31' }).then(function (j) { showE(j.rows); showL(); }).catch(fail); } })]));
+        });
+      }
+      function showL() {
+        api('POST', { action: 'acc_pl', year: yl.value }).then(function (j) {
+          lbox.textContent = '';
+          var ms = j.months.filter(function (m) { return m.income || m.order_costs || m.expenses || m.ad_spend; });
+          if (!ms.length) { lbox.appendChild(el('p', { class: 'admin-meta', text: 'Nothing for ' + yl.value + ' yet.' })); return; }
+          lbox.appendChild(el('div', { class: 'acc-scroll' }, [el('table', { class: 'acc-table' }, [
+            el('thead', null, [el('tr', null, ['Month', 'In', 'Profit', 'Order costs', 'Expenses', 'Ads'].map(function (h) { return el('th', { text: h }); }))]),
+            el('tbody', null, ms.map(function (m) { return el('tr', null, [el('td', { text: m.month }), el('td', { text: naira(m.income) }), el('td', { class: m.profit < 0 ? 'acc-neg' : '', text: naira(m.profit) }), el('td', { text: naira(m.order_costs) }), el('td', { text: naira(m.expenses) }), el('td', { text: naira(m.ad_spend) })]); })),
+            el('tfoot', null, [el('tr', null, ['Total', naira(j.total.income), naira(j.total.profit), naira(j.total.order_costs), naira(j.total.expenses), naira(j.total.ad_spend)].map(function (v) { return el('th', { text: v }); }))])])]));
+          var cs = Object.keys(j.by_category); if (cs.length) lbox.appendChild(el('p', { class: 'admin-meta', text: 'Expenses by category: ' + cs.map(function (k) { return k + ' ' + naira(j.by_category[k]); }).join(' · ') }));
+        }).catch(fail);
+      }
+      function loadE() { api('POST', { action: 'acc_exp_list', from: yl.value + '-01-01', to: yl.value + '-12-31' }).then(function (j) {
+        if (!cats.options.length) j.categories.forEach(function (c) { cats.appendChild(el('option', { value: c, text: c })); });
+        showE(j.rows);
+        if (isOwner() && !card._fees) { card._fees = true; var f = j.fees, pct = el('input', { value: f.pct, inputmode: 'decimal' }), flat = el('input', { value: f.flat, inputmode: 'numeric' }), under = el('input', { value: f.flat_waived_under, inputmode: 'numeric' }), cap = el('input', { value: f.cap, inputmode: 'numeric' });
+          card.appendChild(el('details', { class: 'profit-box' }, [el('summary', { text: '⚙️ Paystack fee estimate' }), el('p', { class: 'admin-hint', text: 'Used to work out payment fees on each online payment. Check the fees on your Paystack plan and change these to match.' }),
+            el('div', { class: 'admin-grid' }, [field('Percent (%)', pct), field('Flat fee (₦)', flat), field('No flat fee under (₦)', under), field('Cap per payment (₦, 0 = none)', cap)]),
+            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'acc_fees_save', fees: { pct: pct.value, flat: flat.value, flat_waived_under: under.value, cap: cap.value } }).then(function () { flash('Saved'); showL(); }).catch(fail); } })])); }
+      }).catch(fail); }
+      yl.onchange = function () { loadE(); showL(); }; loadE(); showL();
     }
     if (pick === 'exp') {
       var ye = select(years, String(thisYear));

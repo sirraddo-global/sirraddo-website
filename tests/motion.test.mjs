@@ -111,3 +111,25 @@ test("Animate for me: presets that suit the brief come first, always three diffe
   assert.notEqual(M.suggestPlans(els, "birthday", M.PRESETS.map((p) => (p.key === "birthday" ? { ...p, off: true } : p)))[0].preset, "birthday");
   assert.deepEqual(M.cleanPreset({ label: "Mine", overlay: "lasers", pick: { headline: { enter: "explode", loop: "shine" } } }).pick, { headline: { loop: "shine" } });
 });
+
+test("chat: plain-words changes to the animation; words never change; protected words stay still; rule checks", () => {
+  const els = M.classify(design(2).objects, W, H), plan = M.makePlan(els, { length: 8 }), by = (f) => els.find(f);
+  const head = by((e) => e.type === "headline"), ph = by((e) => e.kind === "phone");
+  let r = M.chat("Make the headline bounce in", els, plan); assert.ok(r.understood); assert.equal(r.plan.parts[head.i].enter, "drop");
+  r = M.chat("photos should zoom in slowly", els, plan); assert.ok(els.filter((e) => e.type === "photo").every((e) => r.plan.parts[e.i].loop === "zoom-in"));
+  r = M.chat("add confetti and make it 10 seconds", els, plan); assert.equal(r.plan.overlay, "confetti"); assert.equal(r.plan.length, 10);
+  r = M.chat("less movement please", els, plan); assert.ok(r.plan.movement < plan.movement);
+  r = M.chat("no confetti", els, { ...plan, overlay: "confetti" }); assert.equal(r.plan.overlay, "none");
+  r = M.chat("make the phone number pulse", els, plan); assert.equal(r.plan.parts[ph.i].loop, "none"); assert.match(r.done.join(" "), /never move/);
+  r = M.chat('make "join us to celebrate" fade in', els, plan); assert.equal(r.plan.parts[by((e) => e.type === "text").i].enter, "fade");
+  r = M.chat("change the spelling of Ada", els, plan); assert.ok(!r.understood); assert.match(r.done.join(" "), /kept exactly/);
+  assert.equal(M.chat("make it more magical", els, plan).understood, false, "left for the AI");
+  // AI answers applied safely
+  const a = M.applyChanges(els, plan, { changes: [{ part: "#" + head.i, enter: "pop", loop: "warp" }, { part: "#" + ph.i, loop: "rotate" }, { part: "#999", enter: "pop" }], overlay: "lasers", movement: 9 });
+  assert.equal(a.plan.parts[head.i].enter, "pop"); assert.equal(a.plan.parts[ph.i].loop, "none"); assert.equal(a.plan.movement, 2); assert.equal(a.plan.overlay, plan.overlay);
+  // rule checks
+  const still = M.cleanPlan({ length: 8, parts: Object.fromEntries(els.map((e) => [e.i, { enter: "none", loop: "none" }])) }, els);
+  assert.ok(M.checkPlan(els, still).some((x) => /Nothing moves/.test(x.problem)));
+  const late = M.cleanPlan({ ...plan, length: 5 }, els); assert.ok(M.checkPlan(els, late).some((x) => x.where === "Timing" && x.level === "fix"));
+  assert.match(M.describe(els, plan), /headline "Happy Birthday Ada!": comes in/);
+});

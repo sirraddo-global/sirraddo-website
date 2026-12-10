@@ -2676,6 +2676,7 @@
           var L = r[0];
           state.animEng = { name: info.name, layers: L, motion: r[1] };
           state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
+          resetVersions('Suggested');
           drawMotionBox();
           animWhat.textContent = '🎬 Animating: ' + info.name + ' (' + info.look + ')' + (r[1] ? ' · every part moves on its own' : '');
           animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2941,6 +2942,7 @@
               close();
               state.animEng = { name: name || 'Flat picture', layers: null, motion: sc };
               state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: 'none' });
+              resetVersions('Suggested (flat picture)');
               animWhat.textContent = '🎬 Animating: ' + (name || 'your picture') + ' · the brushed parts move, the rest stays still';
               drawMotionBox(); animPreview();
             } });
@@ -2984,23 +2986,87 @@
         });
         if (!plansBox.parentNode) motionBox.insertBefore(plansBox, forMe.nextSibling);
       });
-      function use(plan) { setAnim({ length: plan.length }); state.plan = JSON.parse(JSON.stringify(plan)); drawMotionBox(); animPreview(); }
+      function use(plan) { setAnim({ length: plan.length }); state.plan = JSON.parse(JSON.stringify(plan)); pushVersion('Animate for me: ' + plan.label); drawMotionBox(); animPreview(); }
     }
+    // 💬 Change it in plain words ("make the headline bounce in", "less movement", "add confetti", "9 seconds"),
+    // 🕘 versions with Undo and "restore version N", and ✅ Check with AI (pictures of a few moments + the rule checks).
+    var versions = [];
+    function resetVersions(note) { versions = state.plan ? [{ plan: JSON.parse(JSON.stringify(state.plan)), note: note }] : []; chatOut.textContent = ''; checkOut.textContent = ''; }
+    function pushVersion(note) { if (!state.plan) return; var last = versions[versions.length - 1]; if (last && JSON.stringify(last.plan) === JSON.stringify(state.plan)) return; versions.push({ plan: JSON.parse(JSON.stringify(state.plan)), note: note }); if (versions.length > 40) versions.shift(); }
+    function applyVersion(n, note) { var v = versions[n - 1]; if (!v) return false; state.plan = JSON.parse(JSON.stringify(v.plan)); setAnim({ length: state.plan.length }); pushVersion(note || ('Restored version ' + n)); drawMotionBox(); animPreview(); return true; }
+    function undo() { if (versions.length < 2) { say('Nothing to undo.'); return; } versions.pop(); var v = versions[versions.length - 1]; state.plan = JSON.parse(JSON.stringify(v.plan)); setAnim({ length: state.plan.length }); drawMotionBox(); animPreview(); say('↩ Undone. Now at version ' + versions.length + '.'); }
+    var chatIn = el('input', { placeholder: 'e.g. make the headline bounce in, add confetti', 'aria-label': 'Tell me what to change', maxlength: '300' });
+    var chatOut = el('div', { class: 'mo-chatout', 'aria-live': 'polite' }), checkOut = el('div', { class: 'mo-check' }), verBox = el('details', { class: 'mo-vers' });
+    function say(t) { chatOut.textContent = ''; String(t).split('\n').forEach(function (l) { chatOut.appendChild(el('p', { text: l })); }); }
+    function sendChat(text) {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; text = String(text || chatIn.value).trim(); if (!sc || !text) return;
+      chatIn.value = '';
+      var rv = /(?:restore|go back to|back to|use) (?:version|v)\s*(\d+)/i.exec(text);
+      if (rv) { say(applyVersion(Number(rv[1])) ? '🕘 Restored version ' + rv[1] + '.' : 'There’s no version ' + rv[1] + ' (1–' + versions.length + ').'); return; }
+      if (/^\s*undo\b/i.test(text)) { undo(); return; }
+      var r = M.chat(text, sc.els, state.plan);
+      if (r.understood) { state.plan = r.plan; setAnim({ length: r.plan.length }); pushVersion('“' + text.slice(0, 50) + '”'); drawMotionBox(); animPreview(); say('✓ ' + r.done.join('\n✓ ')); return; }
+      if (!o.chatApi) { say(r.done.length ? r.done.join('\n') : 'I didn’t understand. Try “make the headline pop in”, “photos zoom slowly”, “add confetti” or “less movement”.'); return; }
+      say('💬 Asking the AI…');
+      o.chatApi({ action: 'motion_chat', text: text, summary: M.describe(sc.els, state.plan) }).then(function (j) {
+        if (!j.ok) { say(j.reply); return; }
+        var a = M.applyChanges(sc.els, state.plan, j);
+        if (!a.done.length) { say(j.reply || 'Nothing to change.'); return; }
+        state.plan = a.plan; setAnim({ length: a.plan.length }); pushVersion('“' + text.slice(0, 50) + '” (AI)'); drawMotionBox(); animPreview();
+        say((j.reply ? j.reply + '\n' : '') + '✓ ' + a.done.join('\n✓ '));
+      }).catch(function (e) { say(e.message || 'Couldn’t ask the AI.'); });
+    }
+    chatIn.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); sendChat(); } });
+    function frames(sc, plan) {
+      var M = window.SirMotion, F = A.FORMATS[curAnim().format], k = 360 / Math.min(F.w, F.h), w = Math.round(F.w * k), h = Math.round(F.h * k), c = el('canvas'); c.width = w; c.height = h;
+      return [0.6, plan.length * 0.45, plan.length * 0.75, plan.length - 0.1].map(function (t) { M.frame(c.getContext('2d'), w, h, sc, plan, t); return c.toDataURL('image/jpeg', 0.7); });
+    }
+    function checkAnim() {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
+      var rules = M.checkPlan(sc.els, state.plan);
+      checkOut.textContent = 'Checking…';
+      var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: (o.words || '') + ' ' + (o.title || '') }) : Promise.resolve({ source: 'rules', issues: rules, score: rules.length ? 6 : 9, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
+      go.then(function (j) {
+        checkOut.textContent = '';
+        checkOut.appendChild(el('p', { class: 'admin-meta', text: (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.score ? j.score + '/10 · ' : '') + (j.summary || '') + (j.note ? ' ' + j.note : '') }));
+        (j.issues || []).forEach(function (x) {
+          checkOut.appendChild(el('div', { class: 'mo-issue is-' + x.level }, [el('b', { text: (x.level === 'fix' ? '⛔ ' : x.level === 'check' ? '⚠️ ' : '💡 ') + x.where }), el('span', { text: ' ' + x.problem }),
+            x.prompt ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '💬 ' + x.prompt, onclick: function () { sendChat(x.prompt); } }) : null]));
+        });
+        if (!(j.issues || []).length) checkOut.appendChild(el('p', { class: 'admin-meta', text: '👍 Nothing to fix.' }));
+      }).catch(function (e) { checkOut.textContent = e.message || 'Couldn’t check.'; });
+    }
+    function drawVersions() {
+      verBox.textContent = '';
+      verBox.appendChild(el('summary', { text: '🕘 Versions (' + versions.length + ')' }));
+      versions.slice().reverse().forEach(function (v, r) {
+        var n = versions.length - r;
+        verBox.appendChild(el('div', { class: 'mo-ver' }, [el('span', { text: 'v' + n + ' · ' + v.note + (n === versions.length ? ' (now)' : '') }),
+          n === versions.length ? null : el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Restore', onclick: function () { applyVersion(n); say('🕘 Restored version ' + n + '.'); } })]));
+      });
+    }
+    var chatBox = el('div', { class: 'mo-chat' }, [
+      el('b', { text: '💬 Change it in your own words' }),
+      el('div', { class: 'mo-chatrow' }, [chatIn, el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Send', onclick: function () { sendChat(); } })]),
+      chatOut,
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↩ Undo', onclick: undo }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✅ Check with AI', onclick: checkAnim })]),
+      checkOut, verBox]);
     function drawMotionBox() {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion;
       motionBox.textContent = ''; motionBox.hidden = !sc;
       if (!sc) { planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = ''; }
       if (!sc) return;
       var P = state.plan;
-      function refresh() { state.plan = M.cleanPlan(P, sc.els); P = state.plan; animPreview(); }
+      function refresh() { state.plan = M.cleanPlan(P, sc.els); P = state.plan; pushVersion('Changed by hand'); drawVersions(); animPreview(); }
       function sel(list, val, labels, on) { var x = el('select', null, list.map(function (k) { return el('option', { value: k, text: labels[k].label || labels[k] }); })); x.value = val; x.onchange = function () { on(x.value); refresh(); }; return x; }
       var mv = el('select', { 'aria-label': 'Movement' }, [['0.6', 'Less movement'], ['1', 'Normal movement'], ['1.5', 'More movement']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })); mv.value = String(P.movement === 1 ? 1 : P.movement);
       mv.onchange = function () { P.movement = Number(mv.value); refresh(); };
       var ov = sel(Object.keys(M.OVERLAY), P.overlay, M.OVERLAY, function (v) { P.overlay = v; }); ov.classList.add('mo-overlay');
       motionBox.appendChild(el('b', { text: '🎞 Each part moves on its own' }));
       motionBox.appendChild(forMe); if (plansBox.children.length) motionBox.appendChild(plansBox);
+      motionBox.appendChild(chatBox); drawVersions();
       motionBox.appendChild(el('small', { class: 'admin-hint', text: 'Pick how each part comes in and how it moves after. 🔒 Phone numbers, prices, dates and addresses only come in, then stay still and sharp.' }));
-      motionBox.appendChild(el('div', { class: 'st-bgrow' }, [mv, el('label', { class: 'mo-lab' }, ['Whole design: ', ov]), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↺ Suggested', onclick: function () { state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: P.overlay, movement: P.movement }); drawMotionBox(); animPreview(); } })]));
+      motionBox.appendChild(el('div', { class: 'st-bgrow' }, [mv, el('label', { class: 'mo-lab' }, ['Whole design: ', ov]), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↺ Suggested', onclick: function () { state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: P.overlay, movement: P.movement }); pushVersion('Back to suggested'); drawMotionBox(); animPreview(); } })]));
       var photos = sc.els.filter(function (e) { return e.type === 'photo'; });
       if (photos.length > 1) {
         var c0 = M.choices(photos[0]);

@@ -2581,6 +2581,45 @@
     return card;
   }
 
+  // 🎞 Presets by occasion and business: what "Animate for me" uses. Each says which words in a brief it suits, the
+  // whole-design effect, how lively, how long, and how each kind of part comes in and moves.
+  function presetsBox(list) {
+    var M = window.SirMotion, box = el('div', { class: 'mo-presets' }), items = list.map(function (p) { return JSON.parse(JSON.stringify(p)); });
+    var KIND = { person: '🧑 People photos', food: '🍲 Food photos', product: '🛍 Product photos', place: '🏠 Place photos', photo: '🖼 Other photos', logo: '🔤 Logo', badge: '🏷 Badges', headline: '🅰 Headline', text: '📝 Other words', shape: '◼ Decorations' };
+    function opts(obj, cur, none) { var x = el('select', null, [el('option', { value: '', text: none })].concat(Object.keys(obj).map(function (k) { return el('option', { value: k, text: obj[k].label || obj[k] }); }))); x.value = cur || ''; return x; }
+    function row(p) {
+      var on = el('input', { type: 'checkbox' }); on.checked = !p.off; on.onchange = function () { if (on.checked) delete p.off; else p.off = true; };
+      var nm = el('input', { value: p.label }), wd = el('textarea', { rows: '2', text: p.words }), ov = opts(M.OVERLAY, p.overlay, 'None');
+      var mv = el('select', null, [['0.6', 'Less movement'], ['1', 'Normal'], ['1.4', 'More movement']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })); mv.value = p.movement <= 0.75 ? '0.6' : p.movement >= 1.25 ? '1.4' : '1';
+      var ln = el('input', { value: p.length, inputmode: 'numeric' });
+      nm.oninput = function () { p.label = nm.value; }; wd.oninput = function () { p.words = wd.value; }; ov.onchange = function () { p.overlay = ov.value || 'none'; };
+      mv.onchange = function () { p.movement = Number(mv.value); }; ln.oninput = function () { p.length = Number(ln.value) || 8; };
+      var kinds = el('div', { class: 'admin-grid' }, Object.keys(KIND).map(function (k) {
+        var cur = (p.pick || {})[k] || {}, en = opts(M.ENTER, cur.enter, 'Comes in: suggested'), lp = opts(M.LOOP, cur.loop, 'Then: suggested');
+        function set() { p.pick = p.pick || {}; var y = {}; if (en.value) y.enter = en.value; if (lp.value) y.loop = lp.value; if (y.enter || y.loop) p.pick[k] = y; else delete p.pick[k]; }
+        en.onchange = set; lp.onchange = set;
+        return field(KIND[k], el('div', { class: 'mo-pair' }, [en, lp]));
+      }));
+      var tools = [];
+      if (p.builtIn && p.changed) tools.push(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↺ Back to the default', onclick: function () { p.reset = true; save(); } }));
+      if (!p.builtIn) tools.push(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕ Delete', onclick: function () { if (!confirm('Delete the preset "' + p.label + '"?')) return; items.splice(items.indexOf(p), 1); save(); } }));
+      return el('details', { class: 'profit-box' }, [el('summary', { text: p.label + (p.off ? ' (off)' : '') + (p.builtIn ? '' : ' (yours)') }),
+        el('label', { class: 'admin-check' }, [on, ' Offered in “Animate for me”']),
+        el('div', { class: 'admin-grid' }, [field('Name', nm), field('Whole-design effect', ov), field('Movement', mv), field('Seconds (5–30)', ln)]),
+        field('Words in a brief that suit it (comma-separated)', wd),
+        el('p', { class: 'admin-hint', text: '🔒 Phone numbers, prices, dates and addresses only ever fade or slide in, whatever is set here.' }), kinds,
+        el('div', { class: 'admin-actions' }, tools)]);
+    }
+    function save() { api('POST', { action: 'anim_presets_save', presets: items }).then(function (j2) { flash('Presets saved'); box.replaceWith(presetsBox(j2.presets)); }).catch(fail); }
+    box.appendChild(el('h3', { text: '🎞 Presets by occasion and business' }));
+    box.appendChild(el('p', { class: 'admin-hint', text: '“Animate for me” offers the 2–3 presets that best suit the words in the brief, plus a lively, classic or calm look so there are always choices.' }));
+    items.forEach(function (p) { box.appendChild(row(p)); });
+    box.appendChild(el('div', { class: 'admin-actions' }, [
+      el('button', { class: 'admin-btn', type: 'button', text: '＋ New preset', onclick: function () { var p = { key: 'mine-' + Date.now().toString(36), label: 'My preset', words: '', overlay: 'none', movement: 1, length: 8, pick: {}, builtIn: false }; items.push(p); box.insertBefore(row(p), box.lastChild); } }),
+      el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save presets', onclick: save })]));
+    return box;
+  }
+
   // 🎬 Animation styles: switch built-ins on/off, add your own (no code), and the video export limits.
   function animLibCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎬 Animation styles' }),
@@ -2609,6 +2648,7 @@
         el('label', { class: 'admin-check' }, [fade, ' Fades in']),
         el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Add style', onclick: function () { if (!nm.value.trim()) { flash('Give it a name'); return; } custom.push({ label: nm.value, direction: dir.value, distance: dist.value, start_size: size.value, ease: ease.value, wipe: wipe.value, fade: fade.checked, seconds: secs.value }); save(); } })]));
       out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save styles', onclick: save }));
+      if (j.presets && window.SirMotion) out.appendChild(presetsBox(j.presets));
       // Export limits.
       var L = j.limits, ml = el('input', { value: L.max_len, inputmode: 'numeric' }), js = el('input', { value: L.job_seconds, inputmode: 'numeric' }), rt = el('input', { value: L.retries, inputmode: 'numeric' }), qm = el('input', { value: L.queue_max, inputmode: 'numeric' }), gw = el('input', { value: L.gif_width, inputmode: 'numeric' }), mb = el('input', { value: L.max_mb || 10, inputmode: 'numeric' }), ad = el('input', { type: 'checkbox' }), gif = el('input', { type: 'checkbox' }); gif.checked = L.gif;
       out.appendChild(el('h3', { text: 'Video export limits' }));

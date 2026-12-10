@@ -129,8 +129,8 @@
     var order = els.slice().sort(function (a, b) { return rank(a) - rank(b) || a.box.y - b.box.y || a.box.x - b.box.x; });
     if (opts.wordsFirst) order.sort(function (a, b) { return (isWord(a) ? 0 : 1) - (isWord(b) ? 0 : 1); });
     order.forEach(function (el) {
-      var c = choices(el), pick = (opts.pick && opts.pick[el.kind]) || {};
-      var enter = pick.enter || c.enter[0], loop = pick.loop || c.loop[0];
+      var P0 = opts.pick || {}, pick = P0[el.kind] || (el.type === 'photo' && P0.photo) || {}, c = choices(el);
+      var enter = pick.enter && c.enter.indexOf(pick.enter) >= 0 ? pick.enter : c.enter[0], loop = pick.loop && c.loop.indexOf(pick.loop) >= 0 ? pick.loop : c.loop[0];
       if (el.type === 'background' || el.type === 'qr') { plan.parts[el.i] = { enter: 'none', loop: 'none', start: 0, dur: 0 }; return; }
       var dur = enter === 'typewriter' ? 1.4 : enter === 'none' ? 0 : 0.8;
       plan.parts[el.i] = { enter: enter, loop: loop, start: round(t), dur: dur, ease: ENTER[enter] && ENTER[enter].ease || 'out' };
@@ -199,7 +199,67 @@
     return s;
   }
 
-  var core = { ENTER: ENTER, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
+  // ---------- presets by occasion and business (defaults; edited in Settings → Animation) ----------
+  // pick: per kind of part → { enter, loop }. Kinds: person, food, product, place, photo, logo, badge, headline, text, shape.
+  var PRESETS = [
+    { key: 'birthday', label: '🎂 Birthday', words: 'birthday,bday,celebrant,turning,cake,party,surprise', overlay: 'confetti', movement: 1.2, length: 8,
+      pick: { person: { enter: 'zoom', loop: 'zoom-out' }, headline: { enter: 'pop' }, badge: { enter: 'pop', loop: 'pulse' }, logo: { enter: 'pop' } } },
+    { key: 'wedding', label: '💍 Wedding & engagement', words: 'wedding,engagement,bride,groom,introduction,traditional,marriage,anniversary,love', overlay: 'hearts', movement: 0.7, length: 9,
+      pick: { person: { enter: 'fade', loop: 'zoom-in' }, headline: { enter: 'reveal' }, text: { enter: 'fade' }, logo: { enter: 'fade', loop: 'glow' } } },
+    { key: 'remembrance', label: '🕊 Remembrance & burial', words: 'burial,funeral,remembrance,memorial,rip,transition,celebration of life,in loving memory,thanksgiving service', overlay: 'none', movement: 0.5, length: 10,
+      pick: { person: { enter: 'fade', loop: 'zoom-in' }, headline: { enter: 'fade' }, text: { enter: 'fade' }, shape: { enter: 'fade', loop: 'none' }, badge: { enter: 'fade', loop: 'none' } } },
+    { key: 'church', label: '⛪ Church & programme', words: 'church,crusade,service,revival,programme,program,conference,praise,worship,ministry,mosque,ramadan,eid,jumat', overlay: 'sparkles', movement: 0.9, length: 8,
+      pick: { headline: { enter: 'slide-up', loop: 'shimmer' }, person: { enter: 'fade', loop: 'zoom-out' } } },
+    { key: 'christmas', label: '🎄 Christmas & New Year', words: 'christmas,xmas,new year,happy new year,season,festive,yuletide,december', overlay: 'snow', movement: 1, length: 8,
+      pick: { headline: { enter: 'pop', loop: 'shimmer' }, logo: { enter: 'reveal', loop: 'shine' } } },
+    { key: 'food', label: '🍲 Food & drinks', words: 'food,kitchen,restaurant,chops,small chops,cake,pastry,bakery,catering,rice,jollof,drinks,zobo,juice,shawarma,grill,suya', overlay: 'none', movement: 1, length: 8,
+      pick: { food: { enter: 'zoom', loop: 'steam' }, photo: { enter: 'zoom', loop: 'zoom-in' }, badge: { enter: 'pop', loop: 'pulse' }, headline: { enter: 'slide-up' }, logo: { enter: 'pop', loop: 'shine' } } },
+    { key: 'sale', label: '🏷 Sale & promo', words: 'sale,promo,discount,off,offer,deal,black friday,bonanza,price,now only,limited', overlay: 'flash', movement: 1.4, length: 6,
+      pick: { badge: { enter: 'pop', loop: 'pulse' }, product: { enter: 'pop', loop: 'shine' }, photo: { enter: 'pop', loop: 'zoom-in' }, headline: { enter: 'pop', loop: 'none' }, price: { enter: 'pop' } } },
+    { key: 'property', label: '🏠 Property & real estate', words: 'property,real estate,land,plot,house,apartment,duplex,bungalow,rent,lease,estate,shortlet', overlay: 'none', movement: 0.8, length: 9,
+      pick: { place: { enter: 'fade', loop: 'pan' }, photo: { enter: 'fade', loop: 'pan' }, headline: { enter: 'slide-right' }, badge: { enter: 'pop', loop: 'none' } } },
+    { key: 'fashion', label: '👗 Fashion & beauty', words: 'fashion,clothing,boutique,wig,hair,salon,makeup,beauty,skincare,perfume,fabric,ankara,tailor,nails,lashes', overlay: 'sparkles', movement: 1, length: 7,
+      pick: { product: { enter: 'zoom', loop: 'shine' }, person: { enter: 'fade', loop: 'zoom-out' }, headline: { enter: 'reveal' }, logo: { enter: 'reveal', loop: 'shine' } } },
+    { key: 'business', label: '💼 Business & services', words: 'business,company,limited,ltd,services,consult,agency,logistics,school,admission,training,clinic,hospital,pharmacy,tech,printing', overlay: 'none', movement: 0.8, length: 7,
+      pick: { headline: { enter: 'slide-up' }, text: { enter: 'fade' }, logo: { enter: 'reveal', loop: 'shine' }, photo: { enter: 'fade', loop: 'zoom-in' }, badge: { enter: 'fade', loop: 'none' } } },
+  ];
+  // The three general looks offered when nothing above fits (and to fill up to three).
+  var GENERAL = [
+    { key: 'lively', label: '⚡ Lively', words: '', overlay: 'sparkles', movement: 1.4, length: 6, pick: { headline: { enter: 'pop' }, badge: { enter: 'pop', loop: 'pulse' }, photo: { enter: 'zoom', loop: 'zoom-in' }, logo: { enter: 'pop', loop: 'shine' } } },
+    { key: 'classic', label: '✨ Classic', words: '', overlay: 'none', movement: 1, length: 8, pick: {} },
+    { key: 'calm', label: '🌿 Calm & classy', words: '', overlay: 'none', movement: 0.6, length: 9, pick: { headline: { enter: 'fade' }, text: { enter: 'fade' }, photo: { enter: 'fade', loop: 'zoom-in' }, badge: { enter: 'fade', loop: 'none' }, logo: { enter: 'fade', loop: 'glow' } } },
+  ];
+  var KINDS = ['person', 'food', 'product', 'place', 'photo', 'logo', 'badge', 'headline', 'text', 'phone', 'price', 'date', 'address', 'shape'];
+
+  /** A preset made safe: known effects only, sensible numbers. */
+  function cleanPreset(p) {
+    p = p || {};
+    var out = { key: String(p.key || p.label || 'preset').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30) || 'preset', label: String(p.label || 'Preset').slice(0, 40),
+      words: String(p.words || '').toLowerCase().split(',').map(function (w) { return w.trim().slice(0, 30); }).filter(Boolean).slice(0, 40).join(','),
+      overlay: OVERLAY[p.overlay] ? p.overlay : 'none', movement: num(p.movement, 0.3, 2, 1), length: num(p.length, 5, 30, 8), pick: {} };
+    if (p.off) out.off = true;
+    KINDS.forEach(function (k) { var x = (p.pick || {})[k]; if (!x) return; var y = {}; if (ENTER[x.enter]) y.enter = x.enter; if (LOOP[x.loop]) y.loop = x.loop; if (y.enter || y.loop) out.pick[k] = y; });
+    return out;
+  }
+  function presetPlan(els, preset, opts) {
+    var p = cleanPreset(preset);
+    return Object.assign(makePlan(els, { length: (opts && opts.length) || p.length, overlay: p.overlay, movement: p.movement, pick: p.pick }), { preset: p.key, label: p.label });
+  }
+  /** "Animate for me": 2–3 different plans for this design. The occasion/business presets whose words are in the brief
+   *  come first (best match first), then general looks so there are always three to choose from. */
+  function suggestPlans(els, brief, presets, n) {
+    n = n || 3;
+    var text = ' ' + String(brief || '').toLowerCase().replace(/[^a-z0-9₦ ]+/g, ' ') + ' ';
+    var list = (presets || PRESETS).map(cleanPreset).filter(function (p) { return !p.off; });
+    var scored = list.map(function (p) { var hits = 0; p.words.split(',').forEach(function (w) { if (w && text.indexOf(' ' + w.replace(/[^a-z0-9₦ ]+/g, ' ') + ' ') >= 0) hits += 1 + w.split(' ').length * 0.2; }); return { p: p, hits: hits }; })
+      .filter(function (x) { return x.hits > 0; }).sort(function (a, b) { return b.hits - a.hits; }).map(function (x) { return x.p; });
+    var calmFirst = scored[0] && scored[0].key === 'remembrance';
+    var chosen = scored.slice(0, n);
+    (calmFirst ? [GENERAL[2], GENERAL[1]] : GENERAL).forEach(function (g) { if (chosen.length < n && !chosen.some(function (c) { return c.key === g.key; })) chosen.push(cleanPreset(g)); });
+    return chosen.slice(0, n).map(function (p, i) { var plan = presetPlan(els, p); plan.why = i < scored.length ? 'Matches “' + p.words.split(',').filter(function (w) { return text.indexOf(' ' + w + ' ') >= 0; }).slice(0, 2).join('”, “') + '” in the brief' : 'A ' + p.label.replace(/^\S+\s/, '').toLowerCase() + ' option'; return plan; });
+  }
+
+  var core = { ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
 
   // ===================== browser: drawing =====================
@@ -369,15 +429,21 @@
 
   function draw(c, OW, OH, scene, plan, t) { NOW = t; frame(c, OW, OH, scene, plan, t); }
   /** A looping live preview; returns { stop() }. */
-  function preview(cv, scene, plan) {
-    var stop = false, t0 = performance.now(), c = cv.getContext('2d');
-    (function tick() {
+  // Only draws while it's on screen (phones stay cool); small previews draw 15 times a second, not 60.
+  function preview(cv, scene, plan, opts) {
+    var stop = false, t0 = performance.now(), c = cv.getContext('2d'), seen = true, last = 0, gap = 1000 / ((opts && opts.fps) || (cv.width < 300 ? 15 : 30)), io = null;
+    if (window.IntersectionObserver) { io = new IntersectionObserver(function (es) { seen = es[es.length - 1].isIntersecting; }); io.observe(cv); }
+    (function tick(now) {
       if (stop) return;
-      var t = (performance.now() - t0) / 1000; if (plan.loop) t = t % (plan.length + 0.6); else t = Math.min(t, plan.length);
-      draw(c, cv.width, cv.height, scene, plan, t);
+      if (!cv.isConnected && now && now - t0 > 2000) { stop = true; if (io) io.disconnect(); return; }
+      if (seen && (!now || now - last >= gap)) {
+        last = now || 0;
+        var t = (performance.now() - t0) / 1000; if (plan.loop) t = t % (plan.length + 0.6); else t = Math.min(t, plan.length);
+        draw(c, cv.width, cv.height, scene, plan, t);
+      }
       requestAnimationFrame(tick);
     })();
-    return { stop: function () { stop = true; } };
+    return { stop: function () { stop = true; if (io) io.disconnect(); } };
   }
 
   root.SirMotion = Object.assign({}, core, { build: build, frame: draw, preview: preview });

@@ -831,3 +831,12 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .mo-all { background: #EEF2FA; border-radius: 8px; padding: 6px 8px; }
 .mo-lab { display: flex; gap: 6px; align-items: center; }
 @media (min-width: 560px) { .mo-row { grid-template-columns: 1.3fr 1fr 1fr; align-items: center; } }
+.mo-pair { display: grid; grid-template-columns: 1fr; gap: 6px; }
+@media (min-width: 560px) { .mo-pair { grid-template-columns: 1fr 1fr; } }
+.mo-pair select, .mo-presets select { min-height: 40px; max-width: 100%; font: inherit; }
+.mo-presets { display: grid; gap: 8px; margin: 12px 0; }
+.mo-plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.mo-plan { border: 2px solid var(--line, #E1E6EF); border-radius: 12px; padding: 6px; background: #fff; text-align: left; font: inherit; cursor: pointer; display: grid; gap: 4px; }
+.mo-plan canvas { width: 100%; height: auto; border-radius: 8px; background: #EEF2FA; }
+.mo-plan b { font-size: .82rem; } .mo-plan small { font-size: .7rem; color: #6B7280; line-height: 1.25; }
+.mo-plan.is-on { border-color: #D9A21B; box-shadow: 0 0 0 2px rgba(217,162,27,.25); }

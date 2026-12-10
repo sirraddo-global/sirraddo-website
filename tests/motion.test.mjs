@@ -87,3 +87,8 @@ test("decorations come in early together; a shape behind a phone number (a conta
   assert.ok(els.filter((e) => e.name === "Pattern").every((e) => p.parts[e.i].start < 0.6));
   assert.ok(p.parts[els.find((e) => e.type === "headline").i].start < 0.6, "the words don't wait for the decorations");
 });
+
+test("collage photos (Photo 1, Photo 2…) are photos; a photo's frame, ring or shade is a decoration", () => {
+  const els = M.classify([photo(0, "Photo 1"), photo(1, "Photo 2"), { type: "Rect", name: "Photo frame", left: 0, top: 0, width: 500, height: 500 }, { type: "Circle", name: "Photo ring", left: 0, top: 0, radius: 50 }, { type: "Rect", name: "Photo spot", left: 0, top: 0, width: 50, height: 50 }], W, H);
+  assert.deepEqual(els.map((e) => e.type), ["photo", "photo", "shape", "shape", "photo"]);
+});

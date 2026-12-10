@@ -84,7 +84,8 @@
       if (/^(background|card|panel|frame|border)$/i.test(name) || area > 0.6) type = 'background';
       else if (/^QR/i.test(name)) type = 'qr';
       else if (/logo|initials|mark/i.test(name)) type = 'logo';
-      else if (/image/i.test(String(o.type)) || (o.slot && /photo/i.test(name)) || /photo/i.test(name)) type = 'photo';
+      else if (/^photo (frame|ring|shade)/i.test(name)) type = 'shape'; // decorations around a photo
+      else if (/image/i.test(String(o.type)) || /^photo( spot| \d+)?$/i.test(name)) type = 'photo';
       else if (/badge|burst|pill|sticker|seal|offer|price/i.test(name)) type = 'badge';
       else type = 'shape';
       var subject = (o.slot && o.slot.label) || o.subject || ''; // filled in by picture labelling (person, food, product, place…)

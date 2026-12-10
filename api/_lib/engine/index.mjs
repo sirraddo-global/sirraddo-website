@@ -9,7 +9,7 @@ import { q, ensureSchema } from "../store.mjs";
 import { EDITOR_SIZES } from "../editor.mjs";
 import { layoutToEditor } from "../layout-ai.mjs";
 import { readContent } from "./content.mjs";
-import { STRUCTURES, compose, toPercent, orientOf, contrastOf, mix } from "./compose.mjs";
+import { STRUCTURES, compose, toPercent, orientOf, contrastOf, mix, MAX_PHOTOS } from "./compose.mjs";
 import { LOGO_STRUCTURES, MARKS, composeLogo } from "./logos.mjs";
 import { usableLooks, engineSettings, getLooks } from "./looks.mjs";
 import { floors } from "./text.mjs";
@@ -123,7 +123,11 @@ export async function buildPool(brief = {}, opts = {}) {
   if (opts.testLook) { const tl = (await getLooks()).find((L) => L.key === opts.testLook); if (tl) { refLook = { ...tl, fonts: tl.fonts.filter((f) => okFonts.has(f.head) && okFonts.has(f.body)) }; if (!refLook.fonts.length) refLook = null; } }
   if (opts.styleNotes && !refLook) { const { lookFromNotes } = await import("./inspiration.mjs"); try { refLook = cleanLook({ ...lookFromNotes(opts.styleNotes, { key: "their-reference", name: "Their reference (style only)" }), status: "draft" }); refLook.fonts = refLook.fonts.filter((f) => okFonts.has(f.head) && okFonts.has(f.body)); if (!refLook.fonts.length) refLook = null; } catch { refLook = null; } }
   if (!usable.length) throw Object.assign(new Error("No looks are available: approve some in Admin → Settings → Design engine."), { status: 409 });
-  const photos = (opts.photos || []).filter(Boolean), logo = opts.logo || null;
+  // Photos: every one the customer sent (up to 12), main ones first; logos, screenshots and documents left out when labelled.
+  let photos = [...new Set((opts.photos || []).filter(Boolean))], labels = opts.labels || {};
+  if (!opts.labels && photos.length) { try { const P = await import("../pictures.mjs"); const L = await P.labelsFor(photos); labels = Object.fromEntries(Object.entries(L || {}).map(([k, v]) => [k, v && v.label])); photos = photos.filter((u) => !P.NOT_MAIN.has(labels[u])); } catch { /* not labelled yet */ } }
+  photos = photos.slice(0, MAX_PHOTOS);
+  const logo = opts.logo || null;
   const brandPal = brandPalette(brief.colours);
   const seed0 = hash(JSON.stringify([text, category, size, opts.attempt || 0, (opts.exclude || []).length]));
   let seed = seed0; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -160,13 +164,13 @@ export async function buildPool(brief = {}, opts = {}) {
     const fonts = L.fonts[fontIdx];
     const mode = st.mode || (rand() < L.dark ? "dark" : "light");
     const ms = minSizes(z.w, z.h, z.mm, size);
-    const ctx = { W: z.w, H: z.h, kind: cat.kind, st, look: L, pal, fonts, mode, content, hasPhotos: photos.length > 0, logo: Boolean(logo), seed: seed0 + i * 7919, safe: ms.safe };
+    const ctx = { W: z.w, H: z.h, kind: cat.kind, st, look: L, pal, fonts, mode, content, hasPhotos: photos.length > 0, photoCount: photos.length, logo: Boolean(logo), seed: seed0 + i * 7919, safe: ms.safe };
     floors.min = ms.min; floors.key = ms.key; // fits never go below readable sizes
     // Crowded? Try again with a smaller photo (up to 3 rounds) before giving up on this layout.
     let res = cat.kind === "logo" ? composeLogo(ctx) : compose(ctx);
     for (const shrink of [0.8, 0.65]) { if (cat.kind === "logo" || !res.warnings.includes("crowded") || !ctx.hasPhotos) break; res = compose({ ...ctx, shrink }); }
     floors.min = 0; floors.key = 0;
-    const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160 });
+    const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160, labels });
     const back = res.back ? layoutToEditor({ background: res.back.background, parts: toPercent(res.back.parts, z.w, z.h) }, z.w, z.h, [], logo, { maxParts: 40 }) : null;
     // The checklist runs before anything is shown: a design failing a Must fix check is dropped and replaced.
     const pf = partsFromEditor(data, z.w, z.h);

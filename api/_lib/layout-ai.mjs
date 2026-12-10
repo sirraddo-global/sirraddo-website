@@ -106,7 +106,7 @@ export function layoutToEditor(d, W, H, photos = [], logo = null, opts = {}) {
       slotN++;
       const shape = ["rect", "rounded", "circle"].includes(p.shape) ? p.shape : "rect";
       objects.push({ type: "Rect", name: isLogo ? "Logo spot" : "Photo spot", left: px(p.x), top: py(p.y), width: pw(p.w, 2), height: ph(p.h, 2), rx: 0, ry: 0,
-        fill: isLogo ? "rgba(255,255,255,0.35)" : "#D9DEE7", strokeWidth: 0, slot: { url: url || "", shape: isLogo ? "contain" : shape }, ...common(p) });
+        fill: isLogo ? "rgba(255,255,255,0.35)" : "#D9DEE7", strokeWidth: 0, slot: { url: url || "", shape: isLogo ? "contain" : shape, ...(!isLogo && url && opts.labels?.[url] ? { label: String(opts.labels[url]).slice(0, 40) } : {}) }, ...common(p) });
     } else if (t === "text") {
       let text = clip(p.text, 400).replace(/\\n/g, "\n");
       if (!text) continue;

@@ -162,6 +162,31 @@ for (const [id, name, o] of [
 export const orientOf = (W, H) => (H / W > 1.15 ? "portrait" : W / H > 1.3 ? "landscape" : "square");
 
 // ---------- the composer ----------
+export const MAX_PHOTOS = 12;
+/** Cells for n photos inside box [x0,y0,x1,y1]: 3 = one big + two; otherwise the grid whose cells are closest to
+ *  square, with a short last row stretched to fill the width (no empty holes). */
+export function collage(box, n, gap = 0) {
+  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0, out = [];
+  if (n <= 1) return [box];
+  if (n === 3) {
+    if (w >= h) { const bw = (w - gap) * 0.58; out.push([x0, y0, x0 + bw, y1]); const hh = (h - gap) / 2; out.push([x0 + bw + gap, y0, x1, y0 + hh], [x0 + bw + gap, y0 + hh + gap, x1, y1]); }
+    else { const bh = (h - gap) * 0.58; out.push([x0, y0, x1, y0 + bh]); const hw = (w - gap) / 2; out.push([x0, y0 + bh + gap, x0 + hw, y1], [x0 + hw + gap, y0 + bh + gap, x1, y1]); }
+    return out;
+  }
+  let best = null;
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols), cw = (w - gap * (cols - 1)) / cols, ch = (h - gap * (rows - 1)) / rows;
+    const score = Math.abs(Math.log(cw / ch)) + (rows * cols - n) * 0.15;
+    if (!best || score < best.score) best = { cols, rows, score };
+  }
+  const { cols, rows } = best, ch = (h - gap * (rows - 1)) / rows;
+  for (let r = 0, k = 0; r < rows; r++) {
+    const inRow = Math.min(cols, n - k), cw = (w - gap * (inRow - 1)) / inRow;
+    for (let c = 0; c < inRow; c++, k++) out.push([x0 + c * (cw + gap), y0 + r * (ch + gap), x0 + c * (cw + gap) + cw, y0 + r * (ch + gap) + ch]);
+  }
+  return out;
+}
+
 /**
  * One design. ctx: { W, H, kind, st (structure), look, pal, fonts, mode, content, hasPhotos, logo, seed }
  * Returns { parts (px), background, warnings[] }.
@@ -217,8 +242,19 @@ export function compose(ctx) {
     const [px0, py0, px1, py1] = photoBox;
     const shape = photo === "circle" ? "circle" : photo === "inset" ? "rounded" : (look.photo || []).includes("rounded") && !["full", "top", "bottom", "left", "right", "band"].includes(photo) ? "rounded" : "rect";
     if (photo === "inset" && (look.shapes || []).includes("frame")) parts.push(R({ name: "Photo frame", x: px0 - 8 * u, y: py0 - 8 * u, w: px1 - px0 + 16 * u, h: py1 - py0 + 16 * u, fill: ro.accent, radius: 6 }));
-    if (photo === "circle") parts.push(CIRC({ name: "Photo ring", x: (px0 + px1) / 2, y: (py0 + py1) / 2, r: (px1 - px0) / 2 + 10 * u, fill: ro.accent }));
-    parts.push({ type: "photo", name: "Photo", x: px0, y: py0, w: px1 - px0, h: py1 - py0, slot: 1, shape });
+    const n = Math.max(1, Math.min(MAX_PHOTOS, ctx.photoCount || 1));
+    if (n === 1) {
+      if (photo === "circle") parts.push(CIRC({ name: "Photo ring", x: (px0 + px1) / 2, y: (py0 + py1) / 2, r: (px1 - px0) / 2 + 10 * u, fill: ro.accent }));
+      parts.push({ type: "photo", name: "Photo", x: px0, y: py0, w: px1 - px0, h: py1 - py0, slot: 1, shape });
+    } else if (photo === "circle" && n <= 3) {
+      // 2–3 round photos side by side in the same space (each with its ring).
+      const gap = 18 * u, d = Math.min(py1 - py0, (W - 2 * m - gap * (n - 1)) / n) * 0.96, y = (py0 + py1) / 2, x0 = (W - (d * n + gap * (n - 1))) / 2;
+      for (let k = 0; k < n; k++) { const cx = x0 + d / 2 + k * (d + gap); parts.push(CIRC({ name: "Photo ring", x: cx, y, r: d / 2 + 7 * u, fill: ro.accent })); parts.push({ type: "photo", name: "Photo " + (k + 1), x: cx - d / 2, y: y - d / 2, w: d, h: d, slot: k + 1, shape: "circle" }); }
+    } else {
+      // A collage: every photo gets a cell (one big + two for three photos; an even grid otherwise).
+      const gap = (photo === "full" ? 4 : 10) * u;
+      collage([px0, py0, px1, py1], n, gap).forEach((c, k) => parts.push({ type: "photo", name: "Photo " + (k + 1), x: c[0], y: c[1], w: c[2] - c[0], h: c[3] - c[1], slot: k + 1, shape: shape === "circle" ? "rounded" : shape }));
+    }
     if (photo === "full") parts.push(R({ name: "Photo shade", x: 0, y: 0, w: W, h: H, fill: ro.dark, opacity: 0.35 }));
     if (accentShape === "slant" && photo === "top" && ori !== "landscape") parts.push(R({ name: "Accent", x: -W * 0.1, y: py1 - H * 0.06, w: W * 1.2, h: H * 0.12, fill: ro.page, angle: -5 }));
   }

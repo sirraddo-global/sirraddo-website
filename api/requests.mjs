@@ -263,6 +263,7 @@ function readBody(req) {
   return body && typeof body === "object" ? body : {};
 }
 
+const bgQueue = { chain: Promise.resolve(), waiting: 0 };
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("X-Robots-Tag", "noindex");
@@ -813,10 +814,14 @@ export default async function handler(req, res) {
         const bytes = Buffer.from(m[2], "base64");
         if (bytes.length > 10 * 1024 * 1024) throw new Bad("That photo is too big (max 10 MB)");
         if (!process.env.BG_KEY) throw new Bad("The background remover isn't set up yet (it runs on the VPS: bash vps-app.sh bgremover).");
-        const r = await fetch(`http://127.0.0.1:${process.env.BG_PORT || 4105}/remove`, { method: "POST", headers: { "x-bg-key": process.env.BG_KEY, "content-type": "application/octet-stream" }, body: bytes, signal: AbortSignal.timeout(50000) })
-          .catch(() => { throw new Bad("The background remover isn't answering. On the VPS: pm2 restart bg-remover"); });
+        // One photo at a time (the remover uses a lot of memory): later ones wait their turn; more than 6 waiting = busy.
+        if (bgQueue.waiting >= 6) throw new Bad("The background remover is busy with other photos. Try again in a minute.");
+        bgQueue.waiting++;
+        const turn = bgQueue.chain.then(async () => { const x = await fetch(`http://127.0.0.1:${process.env.BG_PORT || 4105}/remove`, { method: "POST", headers: { "x-bg-key": process.env.BG_KEY, "content-type": "application/octet-stream" }, body: bytes, signal: AbortSignal.timeout(50000) }); return { ok: x.ok, status: x.status, buf: x.ok ? Buffer.from(await x.arrayBuffer()) : null }; });
+        bgQueue.chain = turn.catch(() => {});
+        const r = await turn.catch(() => { throw new Bad("The background remover isn't answering. On the VPS: pm2 restart bg-remover"); }).finally(() => { bgQueue.waiting--; });
         if (!r.ok) throw new Bad(r.status === 401 ? "Background remover key doesn't match (BG_KEY)." : "Couldn't remove the background from that photo.");
-        return res.status(200).json({ image: "data:image/png;base64," + Buffer.from(await r.arrayBuffer()).toString("base64") });
+        return res.status(200).json({ image: "data:image/png;base64," + r.buf.toString("base64") });
       }
       // Design studio "Save details to the order": business name, phone, socials, location… so the next open
       // starts with them (one labelled line each in the order, the same lines the order form writes).

@@ -19,7 +19,7 @@
     a4l: { w: 3508, h: 2480, label: 'A4 landscape (certificates)', mm: [297, 210], tpl: null }
   };
   var FONTS = ['Inter', 'Poppins', 'Montserrat', 'Playfair Display', 'DM Serif Display', 'Bebas Neue', 'Oswald', 'Lora', 'Great Vibes', 'Fredoka', 'Cinzel', 'Cormorant Garamond'];
-  var PROPS = ['name', 'locked', 'ai', 'slot', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
+  var PROPS = ['name', 'locked', 'ai', 'slot', 'subject', 'focus', 'cutout', 'selectable', 'lockMovementX', 'lockMovementY', 'lockScalingX', 'lockScalingY', 'lockRotation', 'hasControls'];
   var SWATCHES = ['#111111', '#FFFFFF', '#13254F', '#E8B230', '#B91C1C', '#C2410C', '#15803D', '#1D4ED8', '#6D28D9', '#DB2777', '#7C4A21', '#F7EFDC'];
 
   function el(tag, attrs, kids) {
@@ -45,6 +45,50 @@
   // can export it (pictures from other addresses would block the download).
   function local(url) {
     try { var u = new URL(url, location.href); if (u.origin !== location.origin && /^\/files\//.test(u.pathname) && /sirraddo|netlify\.app$/.test(u.hostname)) return u.pathname; return u.href; } catch (e) { return url; }
+  }
+  // Where the faces (or the main subject) are in a photo, 0–1 from the left/top. The phone's own face finder when it has
+  // one; otherwise skin tones (all shades), detail and colour, weighted a little toward the upper middle.
+  var FOCUS = {};
+  function focusOf(im) {
+    var key = im && (im.currentSrc || im.src);
+    if (!key) return Promise.resolve(null);
+    if (FOCUS[key]) return FOCUS[key];
+    var W0 = im.naturalWidth || im.width, H0 = im.naturalHeight || im.height;
+    var faces = window.FaceDetector ? new window.FaceDetector({ maxDetectedFaces: 6, fastMode: true }).detect(im).catch(function () { return []; }) : Promise.resolve([]);
+    return (FOCUS[key] = faces.then(function (fs) {
+      if (fs && fs.length) {
+        var sx = 0, sy = 0, sw = 0; fs.forEach(function (f) { var b = f.boundingBox, a = b.width * b.height; sx += (b.x + b.width / 2) * a; sy += (b.y + b.height / 2) * a; sw += a; });
+        return { x: sx / sw / W0, y: sy / sw / H0, face: true };
+      }
+      return guessFocus(im, W0, H0);
+    }).catch(function () { return null; }));
+  }
+  function guessFocus(im, W0, H0) {
+    try {
+      var n = 64, w = W0 >= H0 ? n : Math.round(n * W0 / H0), h = W0 >= H0 ? Math.round(n * H0 / W0) : n, c = document.createElement('canvas'); c.width = w; c.height = h;
+      var x = c.getContext('2d'); x.drawImage(im, 0, 0, w, h); var d = x.getImageData(0, 0, w, h).data, sc = new Float32Array(w * h), skinN = 0;
+      for (var y = 0; y < h; y++) for (var i = 0; i < w; i++) {
+        var p = (y * w + i) * 4, R = d[p], G = d[p + 1], B = d[p + 2], cb = 128 - 0.1687 * R - 0.3313 * G + 0.5 * B, cr = 128 + 0.5 * R - 0.4187 * G - 0.0813 * B;
+        var skin = cb > 77 && cb < 127 && cr > 135 && cr < 173 && R > 45 ? 1 : 0; skinN += skin;
+        var q = i + 1 < w ? p + 4 : p, e = Math.abs(R - d[q]) + Math.abs(G - d[q + 1]) + Math.abs(B - d[q + 2]), mx = Math.max(R, G, B), sat = mx ? (mx - Math.min(R, G, B)) / mx : 0;
+        var bias = 1 - 0.5 * Math.abs(i / w - 0.5) - 0.4 * Math.abs(y / h - 0.42);
+        sc[y * w + i] = (skin * 1.6 + Math.min(1, e / 90) * 0.7 + sat * 0.3) * bias;
+      }
+      // Skin found: the face is the top part of it (bodies and arms are skin too, lower down).
+      if (skinN > w * h * 0.02) {
+        var ys = [], xs = 0;
+        for (var j = 0; j < sc.length; j++) { var p2 = j * 4, R2 = d[p2], G2 = d[p2 + 1], B2 = d[p2 + 2], cb2 = 128 - 0.1687 * R2 - 0.3313 * G2 + 0.5 * B2, cr2 = 128 + 0.5 * R2 - 0.4187 * G2 - 0.0813 * B2;
+          if (cb2 > 77 && cb2 < 127 && cr2 > 135 && cr2 < 173 && R2 > 45) ys.push(Math.floor(j / w)); }
+        ys.sort(function (a, b) { return a - b; });
+        var fy0 = ys[Math.floor(ys.length * 0.2)], top = ys.slice(0, Math.ceil(ys.length * 0.4)), sx0 = 0, n0 = 0;
+        for (var j2 = 0; j2 < sc.length; j2++) { var yy = Math.floor(j2 / w); if (yy <= top[top.length - 1]) { var p3 = j2 * 4, R3 = d[p3], G3 = d[p3 + 1], B3 = d[p3 + 2], cb3 = 128 - 0.1687 * R3 - 0.3313 * G3 + 0.5 * B3, cr3 = 128 + 0.5 * R3 - 0.4187 * G3 - 0.0813 * B3; if (cb3 > 77 && cb3 < 127 && cr3 > 135 && cr3 < 173 && R3 > 45) { sx0 += j2 % w; n0++; } } }
+        if (n0) return { x: (sx0 / n0 + 0.5) / w, y: (fy0 + 0.5) / h, face: true };
+      }
+      var sorted = Array.prototype.slice.call(sc).sort(function (a, b) { return b - a; }), cut = sorted[Math.floor(sorted.length * 0.18)], sx = 0, sy = 0, sw = 0;
+      for (var k = 0; k < sc.length; k++) if (sc[k] >= cut) { sx += (k % w) * sc[k]; sy += Math.floor(k / w) * sc[k]; sw += sc[k]; }
+      if (!sw) return null;
+      return { x: (sx / sw + 0.5) / w, y: (sy / sw + 0.5) / h, face: false };
+    } catch (e) { return null; }
   }
   function b64(buf) { var s = '', a = new Uint8Array(buf); for (var i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); }
   // A picture file, resized (longest side `max`) and kept as PNG when it may have see-through parts.
@@ -633,20 +677,31 @@
       });
     }
     // Puts a picture in a photo or logo spot (an AI draft's grey box): cropped to fill it, or whole for a logo.
+    // 🎯 Photos are cropped around the faces (or the main subject), not just the middle.
     function fillSpot(c, r, url) {
       return fabric.FabricImage.fromURL(local(url), { crossOrigin: 'anonymous' }).then(function (img) {
         if (!img.width) return;
+        var contain = r.slot && r.slot.shape === 'contain';
+        return (contain ? Promise.resolve(null) : focusOf(img.getElement())).then(function (f) { return place(img, f); });
+      });
+      function place(img, f) {
         var bw = r.width * (r.scaleX || 1), bh = r.height * (r.scaleY || 1), contain = r.slot && r.slot.shape === 'contain';
         var k = contain ? Math.min(bw / img.width, bh / img.height) : Math.max(bw / img.width, bh / img.height);
-        if (!contain) { var cw = bw / k, ch = bh / k; img.set({ cropX: (img.width - cw) / 2, cropY: (img.height - ch) / 2, width: cw, height: ch }); }
+        if (!contain) {
+          var cw = bw / k, ch = bh / k, fx = f ? f.x : 0.5, fy = f ? f.y : 0.5;
+          // A face sits a little above the middle of its frame (room for the shoulders, none wasted above the head).
+          var cx = Math.max(0, Math.min(img.width - cw, fx * img.width - cw / 2)), cy = Math.max(0, Math.min(img.height - ch, fy * img.height - ch * (f && f.face ? 0.4 : 0.5)));
+          img.set({ cropX: cx, cropY: cy, width: cw, height: ch, focus: f ? { x: +fx.toFixed(3), y: +fy.toFixed(3), face: !!f.face } : null });
+        }
         var ctr = r.getCenterPoint();
         img.set({ originX: 'center', originY: 'center', left: ctr.x, top: ctr.y, scaleX: k, scaleY: k, angle: r.angle || 0, opacity: r.opacity == null ? 1 : r.opacity, name: r.slot && r.slot.as ? r.slot.as : contain ? 'Logo' : 'Photo' });
         var shape = r.slot && r.slot.shape, m = Math.min(img.width, img.height);
         if (shape === 'circle') img.set('clipPath', new fabric.Circle({ radius: m / 2, originX: 'center', originY: 'center' }));
         if (shape === 'rounded') img.set('clipPath', new fabric.Rect({ width: img.width, height: img.height, rx: m * 0.08, ry: m * 0.08, originX: 'center', originY: 'center' }));
+        if (r.slot && r.slot.label) img.set('subject', r.slot.label);
         var i = c.getObjects().indexOf(r); c.remove(r); c.insertAt(i, img); img.setCoords();
         return img;
-      });
+      }
     }
     function fillSlots(c) {
       return Promise.all(c.getObjects().filter(function (x) { return x.slot && x.slot.url; }).map(function (r) { return fillSpot(c, r, r.slot.url).catch(function () {}); }));
@@ -809,6 +864,29 @@
     // ----- Undo / redo: the whole design after each change (pictures are links, so this stays small) -----
     function json() { return canvas.toObject(PROPS); }
     function snapshot(reset) { var j = JSON.stringify(json()); if (reset) { hist = [j]; redo = []; return; } if (hist[hist.length - 1] === j) return; hist.push(j); if (hist.length > 60) hist.shift(); redo = []; }
+    // ✂ Cut-outs: one photo at a time (our own background remover on the server), each saved as a see-through picture
+    // in the same place and size; the frame shape is dropped so the person or product stands free with a soft shadow.
+    var cutBusy = Promise.resolve(), cutWaiting = 0;
+    function cutOut(list) {
+      list.forEach(function (img) {
+        cutWaiting++; status('✂ Cutting out… ' + (cutWaiting > 1 ? cutWaiting + ' photos waiting (one at a time)' : ''));
+        cutBusy = cutBusy.then(function () {
+          var el0 = img.getElement(), W0 = el0.naturalWidth || el0.width, H0 = el0.naturalHeight || el0.height, k = Math.min(1, 1600 / Math.max(W0, H0));
+          var cv = document.createElement('canvas'); cv.width = Math.round(W0 * k); cv.height = Math.round(H0 * k); cv.getContext('2d').drawImage(el0, 0, 0, cv.width, cv.height);
+          return api({ action: 'remove_bg', image: cv.toDataURL('image/jpeg', 0.92) })
+            .then(function (j) { return api({ action: 'editor_upload', name: 'cutout.png', type: 'image/png', data: j.image.split(',')[1] }); })
+            .then(function (up) { return fabric.FabricImage.fromURL(local(up.url), { crossOrigin: 'anonymous' }); })
+            .then(function (cut) {
+              var b = img.getBoundingRect(), kk = Math.min(b.width / cut.width, b.height / cut.height);
+              cut.set({ originX: 'center', originY: 'center', left: b.left + b.width / 2, top: b.top + b.height / 2, scaleX: kk, scaleY: kk, name: (img.name || 'Photo') + ' (cut out)', cutout: true, subject: img.subject || '',
+                shadow: new fabric.Shadow({ color: 'rgba(0,0,0,.28)', blur: 30, offsetX: 0, offsetY: 14 }) });
+              var i = canvas.getObjects().indexOf(img); if (i < 0) return; canvas.remove(img); canvas.insertAt(i, cut); cut.setCoords(); canvas.requestRenderAll(); changed();
+            })
+            .catch(function (e) { status((e && e.message) || 'Couldn’t cut out that photo.', true); })
+            .then(function () { cutWaiting--; status(cutWaiting ? '✂ ' + cutWaiting + ' more to cut out…' : '✓ Cut out. Undo puts the photo back.'); props(); });
+        });
+      });
+    }
     function changed() { if (quiet) return; touch(); clearTimeout(saveTimer); saveTimer = setTimeout(function () { snapshot(); }, 200); }
     function load(data) {
       quiet = true;
@@ -1346,6 +1424,11 @@
           btn('Fill the page', function () { var k = Math.max(S.W / a.width, S.H / a.height); a.set({ scaleX: k, scaleY: k, angle: 0, originX: 'center', originY: 'center', left: S.W / 2, top: S.H / 2 }); a.setCoords(); changed(); canvas.requestRenderAll(); }),
           btn('Rounded corners', function () { var r = Math.min(a.width, a.height) * 0.08; a.set('clipPath', a.clipPath ? null : new fabric.Rect({ width: a.width, height: a.height, rx: r, ry: r, originX: 'center', originY: 'center' })); changed(); canvas.requestRenderAll(); props(); })
         ]));
+        if (!/^(logo|qr)/i.test(a.name || '') && !a.cutout) {
+          var photosAll = canvas.getObjects().filter(function (x) { return x instanceof fabric.FabricImage && !/^(logo|qr)/i.test(x.name || '') && !x.cutout; });
+          panel.appendChild(el('div', { class: 'admin-actions' }, [btn('✂ Cut out (remove background)', function () { cutOut([a]); }),
+            photosAll.length > 1 ? btn('✂ Cut out all ' + photosAll.length + ' photos', function () { cutOut(photosAll); }) : null].filter(Boolean)));
+        }
         panel.appendChild(field('Shadow', el('div', { class: 'admin-actions' }, [btn(a.shadow ? 'Remove' : 'Add', function () { set('shadow', a.shadow ? null : new fabric.Shadow({ color: 'rgba(0,0,0,.35)', blur: 40, offsetX: 0, offsetY: 18 })); changed(); props(); canvas.requestRenderAll(); })])));
       } else if (K === 'group') {
         panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Ungroup (edit each part)', function () { ungroup(a); changed(); props(); })]));
@@ -1521,5 +1604,5 @@
       });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage };
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf };
 })();

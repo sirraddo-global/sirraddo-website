@@ -4177,6 +4177,8 @@
     }
     return Promise.resolve({ error: name + ': attach a picture, a PDF or a text file.' });
   }
+  // 📘 Learn by example: the assistant knows every part of the admin (phases 1–16) and answers with filled-in examples.
+  var LEARN = ['📘 Teach me the brand kit studio step by step, with an example', '📘 How do I animate a flyer and send the customer a free preview?', '📘 Show me what to type in each design studio box for a cake business', '📘 How do I set up AI motion safely, and what will it cost?', '📘 Give me a filled-in example of a new animation preset for graduations'];
   function renderAssistant(view) {
     var job = asst.id ? state.requests.filter(function (r) { return r.id === asst.id; })[0] : null;
     var pick = select([['', 'All jobs (general help)']].concat(state.requests.slice(0, 200).map(function (r) {
@@ -4184,14 +4186,14 @@
     })), job ? String(job.id) : '', null);
     pick.addEventListener('change', function () { asst = { id: pick.value ? Number(pick.value) : null, msgs: [], busy: false }; render(); });
     view.appendChild(el('div', { class: 'admin-card asst' }, [
-      el('p', { class: 'admin-hint', text: 'Ask anything about running a job: what to do next, what went wrong, or how to set something up in Cloudflare, Whogohost, another domain seller, Paystack or Netlify. It can see the job you pick (never any keys), and pictures, screenshots, PDFs or text files you attach with 📎, but it can\'t press buttons for you. Never paste keys or passwords here.' }),
+      el('p', { class: 'admin-hint', text: 'Ask anything about running a job: what to do next, what went wrong, or how to set something up in Cloudflare, Whogohost, another domain seller or Paystack, and how to use any part of the admin with filled-in examples. It can see the job you pick (never any keys), and pictures, screenshots, PDFs or text files you attach with 📎, but it can\'t press buttons for you. Never paste keys or passwords here.' }),
       field('About', pick)
     ]));
     var log = el('div', { class: 'asst-log', 'aria-live': 'polite' });
     if (!asst.msgs.length) {
       var starters = job
         ? (canDo('money') ? ['Suggest a price for this job (my saved prices first)'] : []).concat(['What should I do next for this job?', 'Is anything wrong with this job?', 'Their domain is stuck on waiting for nameservers. What should I check?', 'Write a WhatsApp message asking them for the missing details.'])
-        : (isOwner() ? ['🎓 What is switched off, and what can each one earn me?', '🎓 Teach me how to switch on Printing, box by box, with a sample', '🎓 Show me a sample bulk package I can copy', '🎓 Which add-ons should I switch on, and what do I put in each box?'] : ['🎓 How do print orders and package jobs move on the board?'])
+        : (isOwner() ? LEARN.concat(['🎓 What is switched off, and what can each one earn me?', '🎓 Teach me how to switch on Printing, box by box, with a sample', '🎓 Show me a sample bulk package I can copy', '🎓 Which add-ons should I switch on, and what do I put in each box?']) : ['🎓 How do print orders and package jobs move on the board?'])
           .concat(['Walk me through a job from lead to handover', 'How do I change nameservers at Whogohost?', 'A customer bought their domain on GoDaddy. What do they need to do?', 'Which jobs need my attention today?']);
       log.appendChild(el('div', { class: 'asst-starters' }, starters.map(function (q) {
         return el('button', { class: 'admin-btn', type: 'button', text: q, onclick: function () { sendAssistant(q); } });

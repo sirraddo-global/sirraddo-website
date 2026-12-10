@@ -2092,6 +2092,15 @@
       contact: el('input', { value: g.contact, maxlength: '70' }),
     };
     f.headline.value = g.headline; f.details.value = g.details;
+    // ✏️ Words corrected earlier and saved to the order win over the guess from the brief.
+    var oi = o.info || {};
+    if (oi.headline) f.headline.value = oi.headline;
+    if (oi.lines) f.details.value = String(oi.lines).split(/\s+\/\s+/).join('\n');
+    if (oi.badge) f.offer.value = oi.badge;
+    state.wordsEdited = !!(oi.headline || oi.lines);
+    ['business', 'headline', 'details', 'offer', 'contact', 'place'].forEach(function (k) { f[k].addEventListener('input', function () { state.wordsEdited = true; if (window.__engWordsChanged) window.__engWordsChanged();
+      // Saved to the order by itself a moment after you stop typing (so it's there next time).
+      clearTimeout(state.autoSave); state.autoSave = setTimeout(function () { if (saveBtn && !saveBtn.disabled && document.body.contains(saveBtn)) saveBtn.click(); }, 1800); }); });
     var showPrices = el('input', { type: 'checkbox' }); showPrices.checked = true;
     var mf = {
       listTitle: el('input', { value: mp.listTitle, maxlength: '40', placeholder: 'e.g. Contact us for / Our menu' }),
@@ -2368,9 +2377,18 @@
     var ideaBtn = el('button', { class: 'admin-btn', type: 'button', text: '\u2728 Headline ideas (AI)', onclick: function () {
       if (!o.ideasApi) { ideaMsg.textContent = 'Works from the admin page.'; return; }
       ideaBtn.disabled = true; ideaMsg.textContent = 'Writing 3 ideas…'; ideaRow.innerHTML = '';
-      o.ideasApi({ business: f.business.value, what: (o.info || {}).sell || '', words: o.words || (f.headline.value + '. ' + f.details.value) }).then(function (j) {
-        ideaMsg.textContent = 'Tap one to use it (you can still edit).';
-        (j.ideas || []).forEach(function (x) { ideaRow.appendChild(el('button', { type: 'button', class: 'st-chip st-idea', onclick: function () { f.headline.value = x.headline; f.details.value = x.line; draw(); } }, [el('b', { text: x.headline }), el('span', { text: x.line })])); });
+      // The AI gets the brief AND what's in the boxes now (so a cut-off headline like "Delicious Cakes &" gets finished).
+      var now = [f.headline.value.trim() ? 'Headline so far: ' + f.headline.value.trim() : '', f.details.value.trim() ? 'Other lines: ' + f.details.value.trim().replace(/\n+/g, '; ') : '', f.contact.value.trim()].filter(Boolean).join('\n');
+      o.ideasApi({ business: f.business.value, what: (o.info || {}).sell || '', words: [now, o.words || ''].filter(Boolean).join('\n') }).then(function (j) {
+        ideaMsg.textContent = (j.ideas || []).length ? 'Tap one to use it (you can still edit). The designs update when you tap “↻ Update the designs”.' : 'No ideas came back. Try again.';
+        (j.ideas || []).forEach(function (x) { ideaRow.appendChild(el('button', { type: 'button', class: 'st-chip st-idea', onclick: function () {
+          f.headline.value = x.headline;
+          // Their other lines stay; the idea's line goes on top (once).
+          var rest = f.details.value.split('\n').map(function (l) { return l.trim(); }).filter(function (l) { return l && normLine(l) !== normLine(x.line); });
+          f.details.value = [x.line].concat(rest).filter(Boolean).slice(0, 4).join('\n');
+          f.headline.dispatchEvent(new Event('input')); draw();
+          ideaMsg.textContent = '✓ Using “' + x.headline + '”. Saved to the order.';
+        } }, [el('b', { text: x.headline }), el('span', { text: x.line })])); });
       }).catch(function (e) { ideaMsg.textContent = (e && e.message) || 'Could not get ideas.'; }).then(function () { ideaBtn.disabled = false; });
     } });
     var promoBox = el('div', { class: 'st-group' }, [el('div', { class: 'st-bgrow' }, [ideaBtn, ideaMsg]), ideaRow, lab('Headline (the big words)', f.headline), lab('Details (smaller text)', f.details), lab('Contact line', f.contact)]);
@@ -2386,16 +2404,18 @@
     ]);
     // Save what you corrected here back to the order, so the next time the studio opens it starts with it.
     var saveMsg = el('span', { class: 'admin-hint', role: 'status' });
-    var saveRow = o.saveApi ? el('div', { class: 'st-bgrow' }, [el('button', { class: 'admin-btn', type: 'button', text: '💾 Save these details to the order', onclick: function (e) {
-      var b = e.currentTarget, nums = function (t) { return (String(t).match(PHONE_RE) || []).map(function (p) { return p.replace(/[\s-]/g, ''); }).join(', '); }; PHONE_RE.lastIndex = 0;
+    var saveBtn = null, saveRow = o.saveApi ? el('div', { class: 'st-bgrow' }, [saveBtn = el('button', { class: 'admin-btn', type: 'button', text: '💾 Save these details to the order', onclick: function (e) {
+      var b = saveBtn, nums = function (t) { return (String(t).match(PHONE_RE) || []).map(function (p) { return p.replace(/[\s-]/g, ''); }).join(', '); }; PHONE_RE.lastIndex = 0;
       var info = { 'Business name': f.business.value.trim() };
       if (state.mode === 'menu') { info['Phone on design'] = mf.phones.value.trim(); info['Social handles'] = socialList(mf.socials.value).join(', '); info['Address / area'] = mf.place.value.trim(); }
       else if (state.mode === 'card') { info['Name on card'] = cf.name.value.trim(); info['Job title'] = cf.title.value.trim(); info['Phone on design'] = cf.phones.value.trim(); info['Email on design'] = cf.email.value.trim(); info['Address / area'] = cf.address.value.trim();
         var dd = data(); if (dd.cardSocials.length) info['Social handles'] = dd.cardSocials.join(', '); info['Website'] = dd.web || ''; }
       else { var ph = nums(f.contact.value); if (ph) info['Phone on design'] = ph; info['Address / area'] = f.place.value.trim(); }
+      if (state.mode !== 'menu' && state.mode !== 'card') { info['Headline on design'] = f.headline.value.trim(); info['Smaller text on design'] = f.details.value.trim().split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean).join(' / '); info['Badge on design'] = f.offer.value.trim(); }
       b.disabled = true; saveMsg.textContent = 'Saving…';
       o.saveApi(info).then(function () {
-        o.info = o.info || {}; if (info['Social handles'] != null) o.info.socials = info['Social handles']; if (info['Address / area'] != null) o.info.address = info['Address / area']; if (info['Phone on design'] != null) o.info.phone = info['Phone on design'];
+        o.info = o.info || {}; if (info['Headline on design'] != null) { o.info.headline = info['Headline on design']; o.info.lines = info['Smaller text on design']; o.info.badge = info['Badge on design']; }
+        if (info['Social handles'] != null) o.info.socials = info['Social handles']; if (info['Address / area'] != null) o.info.address = info['Address / area']; if (info['Phone on design'] != null) o.info.phone = info['Phone on design'];
         saveMsg.textContent = 'Saved ✓ Next time you open the studio for this order, these are filled in.';
       }).catch(function (er) { saveMsg.textContent = (er && er.message) || 'Could not save.'; }).then(function () { b.disabled = false; });
     } }), saveMsg]) : el('span');
@@ -2543,7 +2563,12 @@
       el('div', { class: 'st-body' }, [el('div', { class: 'st-left' }, useEngine ? [sampleBox, engBox] : [sampleBox, preview, thumbs, dl, sendBox, logoOut]), panel])]));
     if (oldBox) oldBox.addEventListener('toggle', function () { if (oldBox.open && state.stale) draw(); if (oldBox.open && !state.animEng) animPreview(); });
     // The words each part needs: a card and a letterhead get the person, phone, email, website and address.
-    function cardWords() { var d = parseCard(o); return [f.business.value, d.tagline, d.name, d.title, d.phones.join(' · '), d.email, d.web, d.address].concat(d.socials || []).filter(Boolean).join('\n'); }
+    // The flyer's words: once you've corrected them in the boxes (or saved corrections), those; else the brief as sent.
+    function flyerWords() {
+      if (!state.wordsEdited) return o.words || '';
+      return [f.headline.value, f.details.value, f.offer.value, f.contact.value, f.place.value].map(function (x) { return String(x || '').trim(); }).filter(Boolean).join('\n');
+    }
+    function cardWords() { var d = parseCard(o); if (state.wordsEdited && f.headline.value.trim()) d.tagline = f.headline.value.trim(); return [f.business.value, d.tagline, d.name, d.title, d.phones.join(' · '), d.email, d.web, d.address].concat(d.socials || []).filter(Boolean).join('\n'); }
     function logoWords() { return [f.business.value, lg && lg.tagline ? lg.tagline.value : ''].filter(Boolean).join('\n'); }
     // 🧩 One tab per part of the order (a brand kit: logo, business card, flyers + animation, letterhead). Each tab makes
     // its new designs the first time it's opened (one at a time keeps phones fast); its older designs are folded inside.
@@ -2554,7 +2579,7 @@
       var tabs = [];
       if (isLogo) tabs.push({ part: 'Logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 8 });
       if (kit && !isCard) tabs.push({ part: 'Business card', label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
-      if (!o.logoOnly) tabs.push({ part: isCard ? 'Business card' : isMenu ? 'Menu' : 'Flyer', label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : function () { return o.words || ''; }, fold: oldBox, anim: !isCard, count: 6 });
+      if (!o.logoOnly) tabs.push({ part: isCard ? 'Business card' : isMenu ? 'Menu' : 'Flyer', label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : flyerWords, fold: oldBox, anim: !isCard, count: 6 });
       if (kit) tabs.push({ part: 'Letterhead', label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
       if (isLogo && !kit && !o.logoOnly && oldLogos) tabs[0].fold = oldLogos;
       if (!tabs.some(function (t) { return t.fold === oldLogos; }) && oldLogos) tabs[tabs.length - 1].extraFold = oldLogos;
@@ -2562,7 +2587,11 @@
         el('pre', { class: 'st-briefwords', text: String(o.words || '').trim() || '(no words yet)' }),
         el('small', { class: 'admin-hint', text: [o.colours ? 'Colours: ' + o.colours : '', o.style ? 'Style: ' + o.style : '', o.prefer ? '⭐ They liked: ' + o.prefer : ''].filter(Boolean).join(' · ') })]);
       var chips = el('div', { class: 'st-tabs', role: 'tablist' }), panels = el('div');
-      var boxEl = el('div', { class: 'st-eng' }, [brief, chips, panels]);
+      // ✏️ You changed the words: one tap makes this part's designs again with them (the other parts when you open them).
+      var upd = el('div', { class: 'st-wordsbar', hidden: '' }, [el('span', { text: '✏️ You changed the words.' }),
+        el('button', { class: 'admin-btn admin-btn--primary admin-btn--small', type: 'button', text: '↻ Update the designs', onclick: function () { upd.hidden = true; tabs.forEach(function (t) { if (t.started) t.stale = true; }); var cur = tabs.filter(function (t) { return t.isOn; })[0] || tabs[0]; cur.stale = false; cur.start(); } })]);
+      window.__engWordsChanged = function () { if (tabs.some(function (t) { return t.started; })) upd.hidden = false; };
+      var boxEl = el('div', { class: 'st-eng' }, [brief, upd, chips, panels]);
       tabs.forEach(function (tb, n) {
         var host = el('div', { class: 'st-enghost' }), pick = el('select', { 'aria-label': 'Size' }, tb.list.map(function (x, i) { return el('option', { value: String(i), text: x[1] }); }));
         var again = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ New set', onclick: function () { start(); } });
@@ -2588,8 +2617,10 @@
         function show() {
           [].forEach.call(chips.children, function (c) { c.classList.toggle('is-on', c === chip); });
           [].forEach.call(panels.children, function (p) { p.hidden = p !== panel; });
-          if (!tb.started) start();
+          tabs.forEach(function (t) { t.isOn = t === tb; });
+          if (!tb.started || tb.stale) { tb.stale = false; start(); }
         }
+        tb.start = start; tb.isOn = !n;
         pick.addEventListener('change', start);
         chips.appendChild(chip); panels.appendChild(panel);
         if (!n) setTimeout(start, 300);

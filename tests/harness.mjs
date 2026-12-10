@@ -150,6 +150,7 @@ export async function startHarness() {
         globalThis.__CMP_CALLS__ = (globalThis.__CMP_CALLS__ || 0) + 1; globalThis.__LAST_CMP_PARTS__ = parts0;
         return reply([{ text: JSON.stringify({ best: [{ n: 3, why: "Bold and clear" }, { n: 1, why: "Warm colours" }, { n: 3, why: "dup" }, { n: 99, why: "x" }, { n: 2, why: "Calm" }] }) }]);
       }
+      if (p.includes("short enough for 2") || /Each has a HEADLINE/.test(p)) { globalThis.__LAST_IDEAS__ = p; return reply([{ text: JSON.stringify({ ideas: [{ headline: "Delicious Cakes & Drinks", line: "Fresh cakes, small chops and drinks in Ibadan" }, { headline: "Sweet Treats Daily", line: "Order today" }, { headline: "Party Ready", line: "Cakes for every party" }] }) }]); }
       if (p.includes("ANIMATION CHAT")) { globalThis.__LAST_ANIMCHAT__ = p; return reply([{ text: JSON.stringify({ reply: "Done: the headline drops in and it's calmer.", changes: [{ part: "#9", enter: "drop", loop: "rotate" }, { part: "#999", enter: "pop" }, { part: "#10", loop: "spin-wildly" }], movement: 0.6 }) }]); }
       if (p.includes("ANIMATION CHECK")) { globalThis.__ANIMCHECK_IMGS__ = parts0.filter((x) => x.inline_data || x.inlineData).length; return reply([{ text: JSON.stringify({ score: 6, summary: "Confetti covers the date.", issues: [{ level: "fix", where: "Date", problem: "Confetti passes over the date.", prompt: "Remove the confetti" }], good: ["Headline first"] }) }]); }
       if (p.includes("ANIMATED PARTS")) {

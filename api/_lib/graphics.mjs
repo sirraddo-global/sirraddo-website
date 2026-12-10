@@ -418,6 +418,8 @@ export const INFO_FIELDS = [
   ["sell", "What they sell", 200], ["person", "Name on card", 60], ["title", "Job title", 60],
   ["phone", "Phone on design", 60], ["bizmail", "Email on design", 100], ["web", "Website", 100],
   ["address", "Address / area", 150], ["socials", "Social handles", 120],
+  // What the design studio's words were corrected to (the big words, the smaller lines joined with " / ", the badge).
+  ["headline", "Headline on design", 120], ["lines", "Smaller text on design", 400], ["badge", "Badge on design", 40],
 ];
 // The design studio's "Save details to the order": replace (or add, or remove when empty) the labelled info lines.
 const INFO_LABELS = ["Business name", ...INFO_FIELDS.map(([, label]) => label)];

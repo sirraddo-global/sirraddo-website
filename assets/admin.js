@@ -1089,7 +1089,8 @@
       set: /Social media designs/.test(r.interest) ? 5 : /Monthly social media posts/.test(r.interest) ? 8 : 0, kind: /Business card/i.test(r.interest) ? 'card' : '',
       info: { sell: orderField(details, 'What they sell'), person: orderField(details, 'Name on card'), title: orderField(details, 'Job title'),
         phone: orderField(details, 'Phone on design'), email: orderField(details, 'Email on design'), web: orderField(details, 'Website'),
-        address: orderField(details, 'Address / area'), socials: orderField(details, 'Social handles'), business: orderField(details, 'Business name') }, animated: /Animated WhatsApp status/i.test(details) });
+        address: orderField(details, 'Address / area'), socials: orderField(details, 'Social handles'), business: orderField(details, 'Business name'),
+        headline: orderField(details, 'Headline on design'), lines: orderField(details, 'Smaller text on design'), badge: orderField(details, 'Badge on design') }, animated: /Animated WhatsApp status/i.test(details) });
   }
   // 🖌️ Free design editor: from an order (its photos and words come along), or from the Designs tab.
   function orderFiles(r) {

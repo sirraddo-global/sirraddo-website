@@ -52,6 +52,12 @@ export async function startHarness() {
       if (url.includes("/projects/proj-test")) return j({ project: { id: "proj-test", compute_time_seconds: globalThis.__NEON_CU_SECONDS__ ?? 3600 * 20, active_time_seconds: 3600 * 80, synthetic_storage_size: 120e6, consumption_period_start: "2026-11-01T00:00:00Z" } });
       return new Response("{}", { status: 404 });
     }
+    if (url.includes("generativelanguage") && url.includes("/interactions")) {
+      const body = JSON.parse(opts.body); globalThis.__AIMOTION_CALLS__ = (globalThis.__AIMOTION_CALLS__ || 0) + 1; globalThis.__LAST_AIMOTION__ = body;
+      if (globalThis.__AIMOTION_FAIL__) return new Response('{"error":{"message":"busy"}}', { status: 503 });
+      const mp4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from("ftypisom"), Buffer.alloc(300, 1)]).toString("base64");
+      return new Response(JSON.stringify({ steps: [{ type: "model_output", content: [{ type: "video", mime_type: "video/mp4", data: mp4 }] }] }), { status: 200 });
+    }
     if (url.includes("generativelanguage")) return geminiFake(JSON.parse(opts.body));
     // The backup AI (any OpenAI-compatible service).
     if (url.endsWith("/chat/completions")) {

@@ -2790,14 +2790,25 @@
         out.appendChild(el('p', { class: 'admin-meta', text: 'Load ' + j.memory.load.join(' / ') + ' (' + j.memory.cpus + ' CPU) · up ' + j.memory.uptimeHours + ' h · database ' + sizeText(j.database) + ' · videos queued ' + j.queues.videoQueued + ', making ' + j.queues.videoRunning + (j.queues.testsRunning ? ' · engine test running' : '') }));
         out.appendChild(el('h3', { text: '📁 Stored files: ' + j.files.where + (j.files.total != null ? ' · ' + sizeText(j.files.total) : '') }));
         if (j.files.folders && j.files.folders.length) { var t = el('table', { class: 'acc-table' }, [el('tr', null, ['Biggest folders', 'Size', 'Files'].map(function (h) { return el('th', { text: h }); }))]); j.files.folders.forEach(function (f) { t.appendChild(el('tr', null, [el('td', { text: f.folder }), el('td', { text: sizeText(f.size) }), el('td', { text: String(f.files) })])); }); out.appendChild(el('div', { class: 'acc-scroll' }, [t])); }
+        if (j.animation) out.appendChild(animBox(j.animation, j.settings));
         if (j.r2) out.appendChild(r2Box(j.r2));
         // Settings
         var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
-        out.appendChild(el('div', { class: 'eng-grid' }, [field('Warn above (%)', w), field('Old editor pictures after (days)', d), field('Keep engine test runs', k)]));
-        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'health_settings_save', settings: { warnPct: +w.value, tempDays: +d.value, keepTestRuns: +k.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } }),
+        var pd = el('input', { type: 'number', min: '1', max: '60', value: String(j.settings.previewDays) }), vd = el('input', { type: 'number', min: '14', max: '730', value: String(j.settings.videoDays) });
+        out.appendChild(el('div', { class: 'eng-grid' }, [field('Warn above (%)', w), field('Old editor pictures after (days)', d), field('Keep engine test runs', k), field('Delete watermarked previews after (days)', pd), field('List customer videos for clean-up after (days)', vd)]));
+        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'health_settings_save', settings: { warnPct: +w.value, tempDays: +d.value, keepTestRuns: +k.value, previewDays: +pd.value, videoDays: +vd.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } }),
           el('button', { class: 'admin-btn', type: 'button', text: '↻ Check again', onclick: load })]));
       }).catch(function (e) { out.textContent = e.message; });
       cleanList();
+    }
+    // 🎬 Animation: the video queue, how long renders take, AI motion, and what videos are stored.
+    function animBox(a, set) {
+      var secs = function (ms) { return ms == null ? '–' : (ms / 1000).toFixed(1) + ' s'; };
+      return el('div', { class: 'hl-r2' }, [el('h3', { text: '🎬 Animation' }),
+        el('p', { class: 'admin-meta', text: 'Video queue: ' + a.videoRunning + ' making, ' + a.videoQueued + ' waiting' + (a.videoFailedDay ? ', ' + a.videoFailedDay + ' failed today' : '') + ' · render time ' + secs(a.renderAvgMs) + ' on average (' + secs(a.renderMsPerSecond) + ' per second of video, last ' + a.renders + ')' }),
+        el('p', { class: 'admin-meta', text: '🤖 AI motion: ' + a.aiMotionBusy + ' making, ' + a.aiMotionReview + ' waiting for your review, ' + a.aiMotionToday + ' today' }),
+        el('p', { class: 'admin-meta', text: '👀 Watermarked previews: ' + a.previews + ' (' + (a.previewBytes ? sizeText(a.previewBytes) : '0 MB') + '), deleted automatically after ' + set.previewDays + ' days · 🎬 customer videos: ' + a.videos + ' (' + (a.videoBytes ? sizeText(a.videoBytes) : '0 MB') + ')' }),
+        el('p', { class: 'admin-hint', text: 'Temporary files of each video are deleted as soon as it’s made. Customer videos are never deleted on their own: old ones are listed below for you to approve.' })]);
     }
     // ☁️ Cloudflare R2: start using it (new files there, old ones copied in the background), then free the disk.
     function r2Box(r) {
@@ -2828,8 +2839,23 @@
       b.appendChild(acts); b.appendChild(msg);
       return b;
     }
-    var cleanRun = 0;
+    var cleanRun = 0, vidsBox = el('div'); card.appendChild(vidsBox);
+    function vidList() {
+      vidsBox.textContent = '';
+      api('POST', { action: 'old_videos' }).then(function (c) {
+        vidsBox.appendChild(el('h3', { text: '🎬 Old customer videos (you approve)' }));
+        if (!c.items.length) { vidsBox.appendChild(el('p', { class: 'admin-hint', text: 'No customer videos older than ' + c.days + ' days.' })); return; }
+        vidsBox.appendChild(el('p', { class: 'admin-hint', text: c.count + ' video(s) older than ' + c.days + ' days (' + sizeText(c.total) + '). Tick the ones to delete: the order keeps its history; their download links stop working.' }));
+        var boxes = c.items.map(function (f) { var cb = el('input', { type: 'checkbox' }); cb.checked = true; vidsBox.appendChild(el('label', { class: 'admin-check' }, [cb, ' Order ' + f.id + ' · ' + f.customer + ' · ' + f.name + ' · ' + sizeText(f.size) + ' · ' + f.days + ' days'])); return { cb: cb, f: f }; });
+        vidsBox.appendChild(el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: '🧹 Delete the ticked videos', onclick: function () {
+          var pick = boxes.filter(function (x) { return x.cb.checked; }).map(function (x) { return { id: x.f.id, kind: x.f.kind, name: x.f.name }; });
+          if (!pick.length || !confirm('Delete ' + pick.length + ' old video(s)? This can’t be undone.')) return;
+          api('POST', { action: 'old_videos_delete', items: pick }).then(function (x) { flash('Deleted ' + x.deleted + ' (' + sizeText(x.bytes) + ')'); vidList(); }).catch(fail);
+        } }));
+      }).catch(function () {});
+    }
     function cleanList() {
+      vidList();
       var mine = ++cleanRun; // only the latest check draws (two quick checks used to show the message twice)
       clean.textContent = '';
       clean.appendChild(el('h3', { text: '🧹 Clean-up (you approve)' }));

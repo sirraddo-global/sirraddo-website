@@ -5,6 +5,7 @@ import { ON_TIME_PROMISE } from "./graphics.mjs";
 import { amountDue, paystackConfigured, payLink } from "./paystack.mjs";
 import { naira, COMPANY } from "./docs.mjs";
 import { DARK_PAGE_CSS } from "./darkcss.mjs";
+import { CONTRAST_JS } from "./sitegen.mjs";
 
 // What the customer sees for each stage (admin sets the stage on the request card).
 export const JOB_STAGES = [
@@ -55,7 +56,7 @@ li strong{display:block;color:#13254F}li span{font-size:.9rem;color:#4A5568}li.t
 #help textarea{width:100%;box-sizing:border-box;min-height:80px;padding:10px;border:1px solid #C8D0DC;border-radius:8px;font:inherit;font-size:16px;margin:8px 0}#help input{font-size:16px;margin-top:6px}.picg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.pic{padding:0;border:3px solid transparent;border-radius:10px;overflow:hidden;background:#EEF1F6;aspect-ratio:1;cursor:pointer}.pic.on{border-color:#D9A21B}.pic img{width:100%;height:100%;object-fit:cover;display:block}#pics label{display:flex;gap:8px;align-items:center;margin:4px 0 14px}#pics label input{width:22px;height:22px;flex:none}.tk{border-top:1px solid #E1E6EF;padding:8px 0}.tk summary{cursor:pointer;min-height:36px}.tk .msg{background:#F5F7FB;border-radius:10px;padding:8px 10px;margin:6px 0}.tk .msg.me{background:#FFF8E6}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head>
 <body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div><div class="sub">GLOBAL LIMITED</div>
-${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
+${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div><script>${CONTRAST_JS}</script></body></html>`);
 }
 
 // After delivery: stars, a comment and an optional photo of the design in use. Shown on the site once approved.

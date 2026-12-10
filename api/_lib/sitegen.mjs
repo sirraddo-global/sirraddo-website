@@ -251,10 +251,13 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-09e";
+export const SITE_LOOK = "2026-12-10a";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
+  "2026-12-10a": [
+    "Words on your website now always stay easy to read: if any text ever ends up too close in colour to what's behind it (for example after a colour or design change), it switches to dark or white by itself.",
+  ],
   "2026-12-09e": [
     "Hotels: each room has a “Book this room” button that fills in your booking form. Clinics and schools: “Book this” / “Ask about this” on each service. Property: visitors add several listings to one WhatsApp enquiry.",
     "Customers can now tap “+ Add to my WhatsApp request” on several of your services and send them in one WhatsApp message.",
@@ -1429,6 +1432,7 @@ ${site.notice ? `<div class="site-notice" role="status">${esc(site.notice)}</div
 ${preview ? panel ?? previewPanel(row, token, choice) : ""}
 ${footer(site, link)}
 ${site.products && site.products.length ? PRODUCT_POP : ""}${hasCart(site) ? cartScript(site, mode) + `<script>${ACCOUNT_JS}</script>` : actionBar(site, link, waLink(site))}${kitScript(site, { exportMode: mode === "export" && !notFound })}${mode === "export" && !notFound ? statsScript(site) : ""}
+<script>${CONTRAST_JS}</script>
 </body></html>`;
 }
 
@@ -1588,5 +1592,21 @@ export function manageParts(site, img = (u) => u) {
   const menu = site.products.length ? "" : industryBlock(site, img) || serviceCards(site, true, img);
   return `<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <style>${css(site.theme)}${GUARD_CSS}main section{padding:20px 0}.mq-bag{position:sticky}</style></head><body class="page-home kind-${site.kind}${site.theme?.ind ? " ind-" + site.theme.ind : ""} s-${site.theme?.surface || "tinted"}"><main>
-${menu ? `<section><div class="wrap"><h2>Menu</h2>${menu}</div></section>` : ""}<section><div class="wrap"><h2>Get in touch</h2>${contactCard(site, "preview")}</div></section></main></body></html>`;
+${menu ? `<section><div class="wrap"><h2>Menu</h2>${menu}</div></section>` : ""}<section><div class="wrap"><h2>Get in touch</h2>${contactCard(site, "preview")}</div></section></main><script>${CONTRAST_JS}</script></body></html>`;
 }
+
+// 👓 Readable text, always: if a page's colours end up too close (a custom design written for a light page on a
+// dark-text theme, a colour the owner picked, a dark-mode phone…), the words are switched to dark or white,
+// whichever reads on the background behind them. Text over photos/gradients is left alone (can't be measured).
+export const CONTRAST_JS = `(function(){function P(s){var m=String(s).match(/rgba?\\(([^)]+)\\)/);if(!m)return null;var p=m[1].split(/[\\s,\\/]+/).filter(Boolean).map(Number);return{r:p[0],g:p[1],b:p[2],a:p.length>3?p[3]:1}}
+function L(c){function f(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)}return .2126*f(c.r)+.7152*f(c.g)+.0722*f(c.b)}
+function B(el){for(var e=el;e&&e.nodeType===1;e=e.parentElement){var cs=getComputedStyle(e);if(cs.backgroundImage&&cs.backgroundImage!=='none')return null;
+for(var i=0;i<e.children.length;i++){var k=e.children[i];if(/^(IMG|PICTURE|VIDEO|CANVAS)$/.test(k.tagName)){var kp=getComputedStyle(k).position;if(kp==='absolute'||kp==='fixed')return null}}
+var c=P(cs.backgroundColor);if(c&&c.a>0.6)return c}return null}
+function fix(){var all=document.querySelectorAll('body *');for(var i=0;i<all.length;i++){var el=all[i];if(/^(SCRIPT|STYLE|IMG|CANVAS|VIDEO|OPTION|NOSCRIPT|svg|path|text|tspan)$/i.test(el.tagName)||el.closest('svg'))continue;
+var own=false;for(var n=el.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&n.textContent.trim().length>1){own=true;break}if(!own)continue;
+var cs=getComputedStyle(el);if(cs.display==='none'||cs.visibility==='hidden')continue;var c=P(cs.color),b=B(el);if(!c||!b)continue;
+var l1=L(c),l2=L(b),r=(Math.max(l1,l2)+.05)/(Math.min(l1,l2)+.05);if(r<1.8){el.style.setProperty('color',l2>.4?'#14213D':'#FFFFFF','important');el.setAttribute('data-readable','1')}}}
+var t;function later(){clearTimeout(t);t=setTimeout(fix,250)}if(document.readyState!=='loading')later();else document.addEventListener('DOMContentLoaded',later);window.addEventListener('load',later);
+try{new MutationObserver(function(ms){for(var i=0;i<ms.length;i++)if(ms[i].addedNodes.length){later();return}}).observe(document.body,{childList:true,subtree:true})}catch(e){}})();`;
+

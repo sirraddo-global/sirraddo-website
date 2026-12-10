@@ -11,6 +11,7 @@ import { putFile, readStoredFile } from "./platform.mjs";
 import { addHistory, setDesk, deliveryCheck, unpaid, columnOf } from "./desk.mjs";
 import { COMPANY } from "./docs.mjs";
 import { DARK_PAGE_CSS } from "./darkcss.mjs";
+import { CONTRAST_JS } from "./sitegen.mjs";
 
 const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -261,7 +262,7 @@ function page(res, code, body, title = "Your order") {
 .anb{border:1px solid #E1E6EF;border-radius:12px;padding:14px;margin:16px 0}.anf{display:grid;gap:8px;margin:8px 0}.anf select{width:100%;box-sizing:border-box;min-width:0;min-height:44px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #C8D0DC;padding:0 10px;background:#fff}.ans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.an{display:grid;gap:4px;justify-items:center;padding:6px;border:2px solid #E1E6EF;border-radius:12px;background:#fff;font:inherit;font-size:.8rem;font-weight:600;color:#1B2433;cursor:pointer}.an.on{border-color:#D9A21B}.an canvas{width:100%;height:auto;border-radius:8px;background:#13254F}.ansn{margin-top:12px}.ansn select{width:100%;box-sizing:border-box;min-height:44px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #C8D0DC;padding:0 10px;background:#fff;margin-bottom:8px}.ansn .btn2{width:auto;display:inline-block}.anmu{margin-top:12px}.anmu summary{cursor:pointer;font-weight:700;min-height:36px}.anmu input[type=file]{width:100%;margin:6px 0}.rt{display:flex;gap:8px;align-items:center}.rt input{width:22px;height:22px}.btn2{background:#13254F}.btn3{background:#fff;color:#13254F;border:2px solid #13254F;width:auto;display:inline-block;margin:0;padding:10px 14px}textarea{width:100%;box-sizing:border-box;min-height:110px;padding:12px;border:1px solid #C8D0DC;border-radius:10px;font:inherit;margin-top:8px}
 .note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
-${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
+${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div><script>${CONTRAST_JS}</script></body></html>`);
 }
 async function streamFile(res, f, inline, req) {
   let data = await readStoredFile(f.url);

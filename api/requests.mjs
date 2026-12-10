@@ -898,6 +898,13 @@ export default async function handler(req, res) {
       }
       // 🧩 Design engine: a pool of new, different, editable designs from the brief (no AI; free and instant).
       // 🖌 Flat picture: the AI suggests which parts to animate (boxes); the admin corrects them with the brush.
+      // 🎬 The public "Animate your flyer" page: off by default; price, AI option, delivery words, share button (owner).
+      if (body.action === "animate_page_settings") {
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const AP = await import("./_lib/animatepage.mjs");
+        try { return res.status(200).json({ settings: body.settings ? await AP.saveSettings(body.settings) : await AP.settings() }); }
+        catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+      }
       // 🤖 AI motion (optional, off by default): permission ticks, daily limit, every result reviewed by the admin.
       if (/^ai_motion_/.test(String(body.action || ""))) {
         const AM = await import("./_lib/aimotion.mjs");

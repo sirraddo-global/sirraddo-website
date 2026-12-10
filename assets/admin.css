@@ -869,3 +869,9 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .mo-aivid { width: 100%; max-height: 60vh; border-radius: 10px; background: #000; }
 .mf-pic.is-on { outline: 3px solid #D9A21B; }
 .st-wordsbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: #FFF8E6; border: 1px solid #E8B230; color: #13254F; margin: 6px 0; }
+/* Narrow phones: grids and fields never push a card wider than the screen. */
+.admin-grid > *, .admin-field, .perm-list label, .perm-list span { min-width: 0; }
+.admin-field input, .admin-field select, .admin-field textarea { max-width: 100%; box-sizing: border-box; }
+.perm-list span { overflow-wrap: anywhere; }
+.admin-settings { grid-template-columns: minmax(0, 1fr); }
+.admin-card .admin-btn { max-width: 100%; white-space: normal; text-align: center; }

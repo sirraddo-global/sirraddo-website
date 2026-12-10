@@ -11,6 +11,7 @@ import { FUEL, FUEL_STATUS, isFuelBusiness, SURFACES, surfaceOf } from "./_lib/s
 import { listReviews, starsText } from "./_lib/reviews.mjs";
 import { COMPANY } from "./_lib/docs.mjs";
 import { DARK_PAGE_CSS } from "./_lib/darkcss.mjs";
+import { CONTRAST_JS } from "./_lib/sitegen.mjs";
 
 const tries = new Map();
 function tooMany(ip) {
@@ -41,7 +42,7 @@ a.wa{display:inline-block;background:#1F8A4C;color:#fff;padding:12px 18px;border
 .ok{background:#E8F6EC;border-left:4px solid #1E8E3E;padding:10px 12px;border-radius:8px}.err{background:#FDECEC;border-left:4px solid #C0392B;padding:10px 12px;border-radius:8px}
 .m{color:#4A5568;font-size:.9rem}.p[hidden]{display:none}.rv{border-top:1px solid #EEF1F5;padding:12px 0}.rv p{margin:4px 0;overflow-wrap:anywhere}.rs{color:#D9A21B;font-size:1.2rem;letter-spacing:2px}.rv select{font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid #C9D1DE;margin-top:6px}.new{background:#D9A21B;color:#13254F;border-radius:999px;padding:2px 10px;font-size:.8rem}${DARK_PAGE_CSS}
 @media (prefers-color-scheme:dark){.p{border-color:#2A3242}}</style><script src="/assets/theme.js"></script></head><body><div class="w">${body}
-<p class="m" style="text-align:center">${esc(COMPANY.name)} · WhatsApp ${esc(COMPANY.phone)}</p></div></body></html>`);
+<p class="m" style="text-align:center">${esc(COMPANY.name)} · WhatsApp ${esc(COMPANY.phone)}</p></div><script>${CONTRAST_JS}</script></body></html>`);
 }
 
 function reviewsCard(reviews) {

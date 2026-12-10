@@ -1281,7 +1281,7 @@ body { overflow-x: clip; }
 .dsx-canvas.dsx-tall { aspect-ratio: 9 / 16; }
 .dsx-canvas.is-drawn { aspect-ratio: auto; background: none; display: block; }
 .dsx-cv { width: 100%; height: auto; display: block; border-radius: 6px; }
-.dsx-load { color: var(--muted); font-size: .85rem; }
+.dsx-load { color: #4A5568; font-size: .85rem; }
 .dsx-anim { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
 .dsx-biz { color: var(--muted); font-size: .84rem; }
 .dsx-order { width: 100%; text-align: center; padding: 10px 12px; min-height: 44px; }

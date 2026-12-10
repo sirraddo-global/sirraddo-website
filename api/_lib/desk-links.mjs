@@ -151,7 +151,7 @@ export async function byToken(col, t) {
   return row ? getRequest(row.id) : null;
 }
 // The customer's answer. Revisions after the free ones are flagged as paid (we confirm the cost with them).
-export async function answerApproval(t, { action, text, picks }) {
+export async function answerApproval(t, { action, text, picks, pick }) {
   const r = await byToken("approve_token", t);
   if (!r) throw bad("This link is not valid.", 404);
   const a = r.desk?.approval;
@@ -181,9 +181,19 @@ export async function answerApproval(t, { action, text, picks }) {
   if (a.answer) throw bad(a.answer === "approved" ? "You already approved this design. Thank you!" : "We have your changes and are working on them. You'll get a new link to check.", 409);
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0); // + any "extra revisions" add-on bought
   if (action === "approved") {
-    await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString() }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved design round ${a.round} ✓`, at: new Date().toISOString() } });
-    await addHistory(r.id, { what: "approved", by: "Customer", text: `Approved design round ${a.round}` });
-    await notifyOwner(r, `✅ ${r.name} approved their design`, `<p><b>${esc(r.name)}</b> approved design round ${a.round} for their ${esc(r.interest)}. Deliver it from Admin → Orders.</p>`, "approval");
+    // Several designs to look at: they say which one they approve (Design 1, 2…).
+    const round = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === a.round && !d.part);
+    const pics = round.filter((d) => d.image || /^video\//.test(d.type || ""));
+    let which = null;
+    if (pics.length > 1) {
+      const n = Number(pick);
+      if (!Number.isInteger(n) || n < 1 || n > pics.length) throw bad("Please choose which design you approve.");
+      which = { n, name: pics[n - 1].name, url: pics[n - 1].url };
+    }
+    const what = which ? `Design ${which.n} (${which.name})` : `design round ${a.round}`;
+    await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString(), ...(which ? { pick: which } : {}) }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved ${what} ✓`, at: new Date().toISOString() } });
+    await addHistory(r.id, { what: "approved", by: "Customer", text: `Approved ${what}` });
+    await notifyOwner(r, `✅ ${r.name} approved their design`, `<p><b>${esc(r.name)}</b> approved ${esc(what)} for their ${esc(r.interest)}. Deliver it from Admin → Orders.</p>`, "approval");
     const due = unpaid(r) && r.doc_token;
     return { message: due ? "Thank you! You approved the design. Pay now and we'll send your full files (no watermark)." : "Thank you! You approved the design. We'll send your final files shortly.", ...(due ? { pay: `/pay?t=${r.doc_token}` } : {}) };
   }
@@ -246,7 +256,7 @@ function page(res, code, body, title = "Your order") {
   res.end(`<!doctype html><html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow"><title>${esc(title)} · SIRRADDO</title>
 <style>body{margin:0;background:#F5F7FB;font-family:Inter,system-ui,Arial,sans-serif;color:#1B2433;line-height:1.5}.w{max-width:560px;margin:0 auto;padding:20px 16px}.c{background:#fff;border:1px solid #E1E6EF;border-radius:16px;padding:20px}
 .logo{font-weight:900;font-size:24px;letter-spacing:-1px}.ln{color:#13254F}.logo b{color:#D9A21B}h1{color:#13254F;font-size:1.3rem;margin:12px 0 4px}.muted{color:#4A5568;font-size:.92rem}
-.pic{display:block;width:100%;border-radius:12px;border:1px solid #E1E6EF;margin:12px 0;background:#eee}.file{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #E1E6EF;border-radius:12px;padding:12px;margin:8px 0}
+.pic{display:block;width:100%;border-radius:12px;border:1px solid #E1E6EF;margin:12px 0;background:#eee}.dz{margin:14px 0;padding:0}.dz figcaption{font-weight:800;color:#13254F;margin:0 0 -4px}.dz .pic{margin:8px 0 4px}.zoom{display:inline-block;font-size:14px;color:#13254F;margin:2px 0 6px;min-height:32px;line-height:32px}.pickr{display:flex;gap:10px;align-items:center;border:2px solid #E1E6EF;border-radius:12px;padding:10px 12px;font-weight:700;cursor:pointer;min-height:44px;box-sizing:border-box}.pickr input{width:22px;height:22px;flex:none;accent-color:#13254F}.pickr:has(input:checked){border-color:#D9A21B;background:#FFF8E6}.file{display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid #E1E6EF;border-radius:12px;padding:12px;margin:8px 0}
 .btn{display:block;width:100%;box-sizing:border-box;text-align:center;margin-top:12px;background:#127A3E;color:#fff;font:inherit;font-weight:800;border:0;border-radius:12px;padding:15px;text-decoration:none;cursor:pointer}
 .anb{border:1px solid #E1E6EF;border-radius:12px;padding:14px;margin:16px 0}.anf{display:grid;gap:8px;margin:8px 0}.anf select{width:100%;box-sizing:border-box;min-width:0;min-height:44px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #C8D0DC;padding:0 10px;background:#fff}.ans{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.an{display:grid;gap:4px;justify-items:center;padding:6px;border:2px solid #E1E6EF;border-radius:12px;background:#fff;font:inherit;font-size:.8rem;font-weight:600;color:#1B2433;cursor:pointer}.an.on{border-color:#D9A21B}.an canvas{width:100%;height:auto;border-radius:8px;background:#13254F}.ansn{margin-top:12px}.ansn select{width:100%;box-sizing:border-box;min-height:44px;font:inherit;font-size:16px;border-radius:10px;border:1px solid #C8D0DC;padding:0 10px;background:#fff;margin-bottom:8px}.ansn .btn2{width:auto;display:inline-block}.anmu{margin-top:12px}.anmu summary{cursor:pointer;font-weight:700;min-height:36px}.anmu input[type=file]{width:100%;margin:6px 0}.rt{display:flex;gap:8px;align-items:center}.rt input{width:22px;height:22px}.btn2{background:#13254F}.btn3{background:#fff;color:#13254F;border:2px solid #13254F;width:auto;display:inline-block;margin:0;padding:10px 14px}textarea{width:100%;box-sizing:border-box;min-height:110px;padding:12px;border:1px solid #C8D0DC;border-radius:10px;font:inherit;margin-top:8px}
 .note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
@@ -314,7 +324,12 @@ export async function approvePage(req, res, ip) {
   const used = r.desk?.revisions || 0;
   const parts = [...new Set(designs.filter((d) => d.part).map((d) => d.part))];
   if (parts.length) return choicesPage(res, qy.t, r, a, designs, parts);
-  const pics = designs.map((d) => /^video\//.test(d.type || "") ? `<video class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 A short preview with a watermark. After you approve and pay, you get the full video without it.</p>` : d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
+  const shown = designs.filter((d) => d.image || /^video\//.test(d.type || "")), many = shown.length > 1;
+  // Each design numbered (when there are several), tap to see it full size, and a "this one" choice.
+  const fig = (d, body) => { const n = shown.indexOf(d) + 1; if (!n) return body;
+    const big = d.image ? `<a class="zoom" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">🔍 See it full size</a>` : "";
+    return `<figure class="dz">${many ? `<figcaption>Design ${n}</figcaption>` : ""}${body}${big}${many && !a.answer ? `<label class="pickr"><input type="radio" name="pick" value="${n}"> I choose Design ${n}</label>` : ""}</figure>`; };
+  const pics = designs.map((d) => fig(d, /^video\//.test(d.type || "") ? `<video class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 A short preview with a watermark. After you approve and pay, you get the full video without it.</p>` : d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`)).join("");
   const payBtn = unpaid(r) && r.doc_token ? `<a class="btn" href="/pay?t=${encodeURIComponent(r.doc_token)}">Pay now to get the full files</a>` : "";
   const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> ${payBtn ? "Pay below and we'll send your full files (no watermark)." : "We'll send your final files shortly."}</div>${payBtn}`
     : a.answer === "changes" ? `<div class="note"><b>✏️ We have your changes</b> and are working on them. You'll get a new version to check on this same link.</div>` : "";
@@ -322,13 +337,14 @@ export async function approvePage(req, res, ip) {
   return page(res, 200, `<h1>Hello ${esc(first(r))}, here is your ${esc(r.interest)}</h1><p class="muted">Order ${esc(reference(r.id))}${round > 1 ? ` · version ${round}` : ""}. Look at it closely, then approve it or tell us what to change.</p>
 ${pics || `<p class="note">Your design isn't ready yet. We'll message you when it is.</p>`}
 ${(r.desk?.addons || []).includes("animated") ? animBox(qy.t, r, designs) : ""}
-${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">✅ Approve this design</button>
+${!answered && pics ? `<div class="note"><b>What happens next:</b> 1. ${many ? "Choose the design you like and approve it" : "Approve it"}, or tell us what to change. 2. ${unpaid(r) && r.doc_token ? "Pay the balance online. 3. " : ""}We send your final files${unpaid(r) && r.doc_token ? "" : " shortly"} on WhatsApp and email.</div>` : ""}
+${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">✅ ${many ? "Approve the design I chose" : "Approve this design"}</button>
 <p class="muted" style="margin-top:18px"><b>Want something changed?</b> ${left ? `You have ${left} free revision${left === 1 ? "" : "s"} left.` : `Your ${freeRevisions} free revision${freeRevisions === 1 ? " is" : "s are"} used: more changes have a small charge (we confirm it first).`}</p>
 <textarea id="tx" maxlength="2000" placeholder="e.g. Make the phone number bigger, use our green, change the date to 20 December"></textarea>
 <button class="btn btn2" type="button" id="ch">Send my changes</button><p class="muted" id="m"></p></form>
-<script>(function(){var m=document.getElementById('m');function go(action){m.textContent='Sending…';fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${JSON.stringify(String(qy.t))},action:action,text:document.getElementById('tx').value})})
+<script>(function(){var m=document.getElementById('m');function go(action){if(action==='approved'&&document.querySelector('input[name=pick]')&&!document.querySelector('input[name=pick]:checked')){m.textContent='Tap "I choose Design …" under the one you like first.';return;}m.textContent='Sending…';fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${JSON.stringify(String(qy.t))},action:action,text:document.getElementById('tx').value,pick:(document.querySelector('input[name=pick]:checked')||{}).value})})
 .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="'+(action==='approved'?'ok':'note')+'"><b>'+(action==='approved'?'✅ ':'✏️ ')+'</b>'+j.message.replace(/</g,'&lt;')+'</div>'+(j.pay?'<a class="btn" href="'+j.pay.replace(/"/g,'')+'">Pay now</a>':'');});}).catch(function(e){m.textContent=e.message;});}
-document.getElementById('ok').onclick=function(){if(confirm('Approve this design? We will prepare your final files.'))go('approved');};document.getElementById('ch').onclick=function(){if(document.getElementById('tx').value.trim().length<3){m.textContent='Please write what you want changed.';return;}go('changes');};})();</script>` : "")}`, "Approve your design");
+document.getElementById('ok').onclick=function(){var c=document.querySelector('input[name=pick]:checked');if(document.querySelector('input[name=pick]')&&!c){m.textContent='Tap "I choose Design …" under the one you like first.';return;}if(confirm(c?'Approve Design '+c.value+'? We will prepare your final files.':'Approve this design? We will prepare your final files.'))go('approved');};document.getElementById('ch').onclick=function(){if(document.getElementById('tx').value.trim().length<3){m.textContent='Please write what you want changed.';return;}go('changes');};})();</script>` : "")}`, "Approve your design");
 }
 // ⭐ The customer picks one option for each part of their order (logo, business card, flyer…).
 function choicesPage(res, t, r, a, designs, parts) {

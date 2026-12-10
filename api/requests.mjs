@@ -507,7 +507,7 @@ export default async function handler(req, res) {
         if (b0.action === "video_queue") return res.status(200).json(await V.queueInfo());
         if (b0.action === "video_status" && b0.job) { const j = await V.jobView(b0.job); return j ? res.status(200).json({ job: j }) : res.status(404).json({ error: "Not found" }); }
         if (me.role === "staff" && me.assignedOnly && !(await (await import("./_lib/team.mjs")).allowedOn(me, Number(b0.id)))) return res.status(403).json({ error: "This order isn't assigned to you." });
-        if (b0.action === "video_job") return res.status(200).json({ job: await V.enqueue(b0.id, { data: b0.data, name: b0.name, anim: b0.anim || {}, gif: b0.gif, still: b0.still }, me.name || "admin") });
+        if (b0.action === "video_job") return res.status(200).json({ job: await V.enqueue(b0.id, { data: b0.data, name: b0.name, anim: b0.anim || {}, gif: b0.gif, still: b0.still, preview: b0.preview === true }, me.name || "admin") });
         if (b0.action === "video_retry") return res.status(200).json({ job: await V.retry(b0.job) });
         if (b0.action === "video_sound") return res.status(200).json({ sound: await V.setSound(b0.id, b0.pack, me.name || "admin", b0.beat) });
         if (b0.action === "video_music") return res.status(200).json({ music: await V.setMusic(b0.id, { name: b0.name, data: b0.data, rights: b0.rights === true }, me.name || "admin") });

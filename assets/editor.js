@@ -171,6 +171,8 @@
   // ---------- The editor ----------
   function open(o) {
     o = o || {};
+    // Headless: only the "make a finished draft" step (texts fitted, photo spots filled), for previews on public pages.
+    if (o.headless) return { prepare: function (data, W, H) { return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () { return prepareDraft(data, W, H, true); }); } };
     var api = o.api;
     // o.inline: a host element on another page (e.g. the design studio) that shows only the new-designs grid; picking one
     // calls o.onPick, which opens the full editor.

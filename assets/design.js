@@ -401,6 +401,50 @@
     var szv = $('ds-size') ? $('ds-size').value : '';
     lastPv = { size: /status/.test(szv) ? 'status' : /square/.test(szv) ? 'square' : 'post', kind: key === 'card' ? 'card' : '', service: sel.value, words: words, business: $('ds-business').value.trim(), contact: info.phone || $('ds-contact').value,
       colours: v('ds-colours'), info: info, photos: files };
+    // 🎨 Our design engine's drafts first (the same new designs we make in the studio); the older quick drafts only if
+    // it can't (no connection, or a sample look was picked on the samples page).
+    if (ENGINE_KEYS.indexOf(key) >= 0 && !fromSample.layout) return enginePreview(run, key, words, info, szv, function () { oldPreview(run, key); });
+    return oldPreview(run, key);
+  }
+  var ENGINE_KEYS = ['flyer', 'social', 'invite', 'launch', 'xmas', 'easter', 'independence', 'ramadan', 'sallah', 'card'], editorP = null;
+  function loadEditor() {
+    if (window.SirEditor) return Promise.resolve(window.SirEditor);
+    if (!editorP) editorP = new Promise(function (ok, no) { var s0 = document.createElement('script'); s0.src = '/assets/editor.js'; s0.onload = function () { ok(window.SirEditor); }; s0.onerror = no; document.head.appendChild(s0); });
+    return editorP;
+  }
+  function enginePreview(run, key, words, info, szv, fallback) {
+    var size = key === 'card' ? 'card' : /status/.test(szv) ? 'story' : /square/.test(szv) ? 'square' : 'post';
+    var pics = files.filter(function (f) { return !/logo/i.test(f.name) && /\.(jpe?g|png|webp)(\?|$)/i.test(f.url || f.name); }).slice(0, 6);
+    var ph = info.phone || ($('ds-contact') && $('ds-contact').value) || '', digits = function (x) { return String(x).replace(/\D/g, ''); };
+    if (ph && digits(words).indexOf(digits(ph).slice(-10)) >= 0) ph = ''; // already in their words
+    var lines = [words, info.person, info.title, ph, info.bizmail, info.web, info.address, info.socials].filter(Boolean).join('\n');
+    var body = { action: 'engine_preview', size: size, words: lines, business: $('ds-business').value.trim(), colours: v('ds-colours'), what: info.sell || '', photos: pics.length };
+    var ed = null;
+    Promise.all([fetch('/api/order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }), loadEditor()]).then(function (r) {
+      var j = r[0]; ed = r[1] && r[1].open({ headless: true });
+      if (run !== pvRun) return;
+      if (!ed || !j.candidates || !j.candidates.length) return fallback();
+      var fill = function (d) { d = JSON.parse(JSON.stringify(d)); (d.objects || []).forEach(function (x) { var m = x.slot && /photo\.local\/(\d+)\.jpg$/.exec(x.slot.url || ''); if (m) x.slot.url = pics[Number(m[1])] ? pics[Number(m[1])].url : ''; }); return d; };
+      return Promise.all(j.candidates.map(function (c) {
+        return Promise.all([ed.prepare(fill(c.data), j.width, j.height), c.back ? ed.prepare(fill(c.back), j.width, j.height) : null]).then(function (x) { return { c: c, front: x[0].thumb, back: x[1] && x[1].thumb }; });
+      })).then(function (outs) {
+        if (run !== pvRun) return;
+        pvRow.innerHTML = '';
+        outs.forEach(function (o2, i) {
+          var label = 'Look ' + (i + 1) + ': ' + o2.c.name + ' · ' + o2.c.look;
+          var f = document.createElement('button'); f.type = 'button'; f.className = 'ds-pv ds-pv--eng' + (pickedLook === label ? ' is-on' : ''); f.setAttribute('aria-pressed', pickedLook === label);
+          [o2.front, o2.back].forEach(function (src) { if (!src) return; var im = document.createElement('img'); im.src = src; im.alt = 'Draft ' + (i + 1); im.className = 'ds-pv-img'; f.appendChild(im); });
+          var cap = document.createElement('span'); cap.className = 'ds-pv-cap'; cap.textContent = 'Look ' + (i + 1) + ': ' + o2.c.look; f.appendChild(cap);
+          var pick = document.createElement('span'); pick.className = 'ds-pv-pick'; pick.textContent = pickedLook === label ? '✓ Your choice' : 'Choose this look'; f.appendChild(pick);
+          f.addEventListener('click', function () { pickedLook = pickedLook === label ? '' : label; Array.prototype.forEach.call(pvRow.children, function (x) { var on = x === f && pickedLook; x.classList.toggle('is-on', !!on); x.setAttribute('aria-pressed', !!on); x.querySelector('.ds-pv-pick').textContent = on ? '✓ Your choice' : 'Choose this look'; }); pvNote(); });
+          pvRow.appendChild(f);
+        });
+        pvNote(); pvBox.hidden = false; animPicker();
+      });
+    }).catch(function () { if (run === pvRun) fallback(); });
+  }
+  function pvNote() { var note = $('ds-pv-note'); if (note) note.textContent = pickedLook ? '👍 Got it: we\'ll start from ' + pickedLook.replace(/^Look \d+: /, '') + ' and polish it with your photos.' : 'Rough drafts from your words: tap the look you like best (optional). Your designer polishes it with your photos.'; }
+  function oldPreview(run, key) {
     if (fromSample.layout && key !== 'card' && key !== 'logo') { lastPv.layout = fromSample.layout; if (fromSample.look) lastPv.looks = [fromSample.look]; }
     if (fromSample.layout && key === 'card') lastPv.layout = fromSample.layout;
     window.SirStudio.preview(lastPv, 260).then(function (cvs) {

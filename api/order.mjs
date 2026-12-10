@@ -114,7 +114,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
         try { const AN = await import("./_lib/animation.mjs"); return res.status(200).json({ anim: await AN.saveOrderAnim(r0.id, b.anim || {}, "customer") }); }
         catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
       }
-      try { return res.status(200).json(await L.answerApproval(b?.t, { action: b?.action === "approved" ? "approved" : b?.action === "choices" ? "choices" : "changes", text: b?.text, picks: b?.picks })); }
+      try { return res.status(200).json(await L.answerApproval(b?.t, { action: b?.action === "approved" ? "approved" : b?.action === "choices" ? "choices" : "changes", text: b?.text, picks: b?.picks, pick: b?.pick })); }
       catch (e) { return res.status(e.status || 500).json({ error: e.status ? e.message : "Something went wrong. Please try again." }); }
     }
     return res.status(405).json({ error: "Method not allowed" });
@@ -149,6 +149,25 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   const noteConsent = async (ref, form) => { const id = Number(String(ref || "").replace(/\D/g, "")); if (id) await (await import("./_lib/policies.mjs")).recordConsent({ form, requestId: id, contact: body.contact || body.phone || body.email, consent: body.consent }); };
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  // 🎨 Live preview on the order form: 3 drafts from our design engine (rule-based: free, no AI) as they type.
+  // Their photos never leave the phone for this: the designs get numbered photo spots, filled in their browser.
+  if (body.action === "engine_preview") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip, "engpv", 60)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    const EN = await import("./_lib/engine/index.mjs");
+    const size = ["post", "story", "square", "card"].includes(body.size) ? body.size : "post";
+    const category = size === "card" ? "card" : size === "story" ? "status" : "post";
+    const n = Math.max(0, Math.min(6, Math.floor(Number(body.photos) || 0)));
+    const photos = Array.from({ length: n }, (_, i) => `https://photo.local/${i}.jpg`);
+    const brief = { words: str(body.words, 1500), business: str(body.business, 80), colours: str(body.colours, 120), contact: str(body.contact, 120), what: str(body.what, 160) };
+    if (!brief.words && !brief.business) return res.status(400).json({ error: "Type a few words first." });
+    try {
+      const pool = await EN.buildPool(brief, { category, size, count: 6, photos, labels: Object.fromEntries(photos.map((u) => [u, "photo"])) });
+      const list = [...pool.candidates].sort((a, c) => (c.score || 0) - (a.score || 0)).slice(0, 3)
+        .map((c) => ({ id: c.id, name: c.structureName || c.name, look: c.lookName, data: c.data, back: c.back || null }));
+      return res.status(200).json({ width: pool.width, height: pool.height, candidates: list });
+    } catch (e) { console.error("engine preview failed", e?.message); return res.status(200).json({ candidates: [] }); }
+  }
   // 🖼 "Which picture should we use?" from the customer's private order link.
   if (body.action === "pic_options" || body.action === "pic_pick") {
     const { limited } = await import("./_lib/desk-links.mjs");

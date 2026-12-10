@@ -866,3 +866,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .mo-issue.is-fix { border-left-color: #E4572E; } .mo-issue.is-tip { border-left-color: #3B82F6; }
 .mo-issue button { justify-self: start; white-space: normal; text-align: left; }
 .mo-ver { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 4px 0; font-size: .86rem; border-top: 1px solid var(--line, #E1E6EF); }
+.mo-aivid { width: 100%; max-height: 60vh; border-radius: 10px; background: #000; }
+.mf-pic.is-on { outline: 3px solid #D9A21B; }

@@ -2951,10 +2951,69 @@
         im.src = url;
       }
     }
+    // 🤖 AI motion (optional; only when the owner has turned it on): a photo made to move by an AI video model.
+    // Needs permission ticks (a parent or guardian for a child); the admin reviews every result; if it fails, the
+    // normal animation is used. Shown with what it costs.
+    var aiBtn = o.chatApi && o.orderId ? el('button', { class: 'admin-btn', type: 'button', text: '🤖 AI motion for a photo (optional)', hidden: '', onclick: openAiMotion }) : null;
+    if (aiBtn) o.chatApi({ action: 'ai_motion_settings' }).then(function (j) { if (j.settings && j.settings.on) { aiBtn.hidden = false; aiBtn.dataset.cost = j.usage.estimate_usd; aiBtn.dataset.left = Math.max(0, j.usage.limit - j.usage.used); } }).catch(function () {});
+    function openAiMotion() {
+      var sheet = el('div', { class: 'mf-sheet', role: 'dialog', 'aria-label': 'AI motion' }), body = el('div', { class: 'mf-body' });
+      function close() { clearInterval(poll); sheet.remove(); document.body.style.overflow = ''; }
+      sheet.appendChild(el('div', { class: 'mf-head' }, [el('b', { text: '🤖 AI motion for a photo' }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕ Close', onclick: close })]));
+      sheet.appendChild(body); document.body.appendChild(sheet); document.body.style.overflow = 'hidden';
+      var pics = (o.photos || []).filter(function (p) { return /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || ''); }).slice(0, 12), chosen = null, poll = null;
+      var grid = el('div', { class: 'mf-pics' }), prompt = el('textarea', { rows: '3', maxlength: '500', placeholder: 'What should move? e.g. She smiles and blinks; gentle breeze in her hair; slow camera push-in.' });
+      function tick(t) { var c = el('input', { type: 'checkbox' }); return { box: c, row: el('label', { class: 'admin-check' }, [c, ' ' + t]) }; }
+      var t1 = tick('The customer agreed to this photo being sent to our AI provider to make it move.'), t2 = tick('Every person in the photo agreed (or there are no people in it).');
+      var child = el('select', null, [el('option', { value: '', text: 'Is a child (under 18) in the photo?' }), el('option', { value: 'no', text: 'No child in the photo' }), el('option', { value: 'yes', text: 'Yes, a child is in the photo' })]);
+      var t3 = tick('A parent or guardian of the child agreed.'); t3.row.hidden = true; child.onchange = function () { t3.row.hidden = child.value !== 'yes'; };
+      var msg = el('p', { class: 'admin-meta', role: 'status' }), out = el('div');
+      var go = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🤖 Make it move', onclick: submit });
+      pics.forEach(function (p) { var b = el('button', { type: 'button', class: 'mf-pic' }, [el('img', { src: p.url, alt: p.name || 'photo' })]); b.onclick = function () { chosen = p; Array.prototype.forEach.call(grid.children, function (x) { x.classList.toggle('is-on', x === b); }); prompt.value = prompt.value || defaultPrompt(p); }; grid.appendChild(b); });
+      function defaultPrompt(p) { var lab = String((o.labels || {})[p.url] || '').toLowerCase(); return /cake|food|drink|chops|rice/.test(lab) ? 'Steam rises gently and light glints on the food; slow camera push-in. Keep everything else the same.' : /person|people|portrait|celebrant|couple/.test(lab) ? 'The person smiles and blinks naturally; gentle movement in hair and clothes; slow camera push-in. Keep their face exactly the same.' : 'Gentle, natural movement only; slow camera push-in. Keep everything in the photo the same.'; }
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Optional and paid: about $' + aiBtn.dataset.cost + ' per clip on your AI key (' + aiBtn.dataset.left + ' left today). You check the result before anyone sees it. If the AI can’t do it, the normal animation is used.' }));
+      body.appendChild(pics.length ? grid : el('p', { class: 'admin-empty', text: 'This order has no photos.' }));
+      [el('b', { text: 'What should move' }), prompt, el('b', { text: 'Permission (needed)' }), t1.row, t2.row, child, t3.row, el('div', { class: 'admin-actions' }, [go]), msg, out].forEach(function (x) { body.appendChild(x); });
+      function submit() {
+        if (!chosen) { msg.textContent = 'Pick a photo first.'; return; }
+        var im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = function () {
+          var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = el('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          go.disabled = true; msg.textContent = 'Sending…';
+          o.chatApi({ action: 'ai_motion_start', id: o.orderId, image: c.toDataURL('image/jpeg', 0.9), prompt: prompt.value, aspect: curAnim().format === 'wide' ? '16:9' : '9:16',
+            consent: { customer: t1.box.checked, people: t2.box.checked, child: child.value === 'yes' ? true : child.value === 'no' ? false : null, guardian: t3.box.checked } })
+            .then(function (j) { msg.textContent = '⏳ The AI is making it (usually 1–3 minutes). You can close this; it waits in Settings → Order desk → AI motion for your review.'; watch(j.job.id); })
+            .catch(function (e) { go.disabled = false; msg.textContent = e.message; });
+        };
+        im.onerror = function () { msg.textContent = 'Couldn’t open that photo.'; }; im.src = chosen.url;
+      }
+      function watch(id) {
+        poll = setInterval(function () {
+          o.chatApi({ action: 'ai_motion_view', job: id }).then(function (j) {
+            var s0 = j.job.status; if (s0 === 'queued' || s0 === 'running') return;
+            clearInterval(poll); go.disabled = false;
+            if (s0 === 'fallback') { msg.textContent = '↩ ' + (j.job.error || 'The AI couldn’t do it.') + ' Nothing was added; the normal animation stays.'; return; }
+            if (s0 === 'review') reviewBox(id, out, msg);
+          }).catch(function () {});
+        }, 5000);
+      }
+    }
+    // The review: watch it, then Approve (added to this order's designs, behind approval and payment) or Reject.
+    function reviewBox(id, out, msg) {
+      msg.textContent = '👀 Ready for your review. Check faces, hands and any words closely.';
+      o.chatApi({ action: 'ai_motion_video', job: id }).then(function (v) {
+        out.textContent = '';
+        out.appendChild(el('video', { src: v.video, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', class: 'mo-aivid' }));
+        out.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✓ Approve: add to designs', onclick: function () { decide('approve'); } }),
+          el('button', { class: 'admin-btn', type: 'button', text: '✕ Reject and delete', onclick: function () { decide('reject'); } })]));
+      });
+      function decide(d) { o.chatApi({ action: 'ai_motion_review', job: id, decision: d }).then(function () { out.textContent = ''; msg.textContent = d === 'approve' ? '✓ Added to this order’s designs. Send it for approval as usual.' : 'Rejected and deleted.'; }).catch(function (e) { msg.textContent = e.message; }); }
+    }
     var vidBox = el('div', { class: 'st-set an-box' }, [
       el('b', { text: o.animated ? '🎬 This order includes an animated video' : '🎬 Animation (extra)' }),
       el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (the big preview plays the chosen one). Any style works on any design.' }),
-      flatBtn, styleRow, motionBox, el('div', { class: 'an-prev' }, [bigPrev]),
+      flatBtn, aiBtn, styleRow, motionBox, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
       soundRow, o.musicApi ? musicRow() : null,

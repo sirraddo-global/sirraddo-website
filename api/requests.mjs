@@ -896,6 +896,19 @@ export default async function handler(req, res) {
       }
       // 🧩 Design engine: a pool of new, different, editable designs from the brief (no AI; free and instant).
       // 🖌 Flat picture: the AI suggests which parts to animate (boxes); the admin corrects them with the brush.
+      // 🤖 AI motion (optional, off by default): permission ticks, daily limit, every result reviewed by the admin.
+      if (/^ai_motion_/.test(String(body.action || ""))) {
+        const AM = await import("./_lib/aimotion.mjs");
+        try {
+        if (body.action === "ai_motion_settings") { if (body.settings) { if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); await AM.saveSettings(body.settings); } return res.status(200).json({ settings: await AM.settings(), usage: await AM.usage(), waiting: await AM.list({ status: "review" }) }); }
+        if (body.action === "ai_motion_start") return res.status(200).json({ job: await AM.start(body.id, { image: body.image, prompt: body.prompt, aspect: body.aspect, consent: body.consent || {} }, me.name || "admin") });
+        if (body.action === "ai_motion_view") return res.status(200).json({ job: await AM.view(body.job) });
+        if (body.action === "ai_motion_list") return res.status(200).json({ jobs: await AM.list({ requestId: Number(body.id) || null, status: body.status || null }) });
+        if (body.action === "ai_motion_video") { const v = await AM.video(body.job); if (!v) return res.status(404).json({ error: "Not found" }); return res.status(200).json({ video: "data:video/mp4;base64," + v.toString("base64") }); }
+        if (body.action === "ai_motion_review") return res.status(200).json({ job: await AM.review(body.job, body.decision === "approve" ? "approve" : "reject", me.name || "admin") });
+        } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+        throw new Bad("Unknown action");
+      }
       if (body.action === "motion_chat") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animChat({ text: body.text, summary: body.summary })); }
       if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief })); }
       if (body.action === "motion_suggest_parts") { const MP = await import("./_lib/motionparts.mjs"); return res.status(200).json(await MP.suggestParts({ image: body.image })); }

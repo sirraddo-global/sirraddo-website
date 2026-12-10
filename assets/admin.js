@@ -2620,6 +2620,35 @@
     return box;
   }
 
+  // 🤖 AI motion (optional, OFF by default): settings, today's use and cost, and every result waiting for review.
+  function aiMotionCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🤖 AI motion (optional)' }),
+      el('p', { class: 'admin-hint', text: 'An AI video model makes a photo move (a smile, a blink, steam, a breeze). It is off by default. Each clip costs money on your Gemini key, needs the customer’s permission (and a parent or guardian’s for a child), and waits here for you to check it before it can be used. Everything else stays our own free animation.' })]);
+    function draw(j) {
+      Array.prototype.slice.call(card.querySelectorAll('.aim-body')).forEach(function (x) { x.remove(); });
+      var S = j.settings, U = j.usage, box = el('div', { class: 'aim-body' });
+      var on = el('input', { type: 'checkbox' }); on.checked = S.on;
+      var daily = el('input', { value: S.daily, inputmode: 'numeric' }), secs = el('input', { value: S.seconds, inputmode: 'numeric' }), price = el('input', { value: S.usd_per_sec, inputmode: 'decimal' }), model = el('input', { value: S.model });
+      var res = el('select', null, ['360p', '720p', '1080p'].map(function (x) { return el('option', { value: x, text: x }); })); res.value = S.resolution;
+      box.appendChild(el('label', { class: 'admin-check' }, [on, ' Turn AI motion on']));
+      box.appendChild(el('p', { class: 'admin-hint', text: '⚠️ Costs about $' + U.estimate_usd + ' a clip (' + S.seconds + ' s × $' + S.usd_per_sec + '/s at ' + S.resolution + '). Today: ' + U.used + ' of ' + U.limit + '. Check Google’s current price and change “$ per second” if it differs.' }));
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Clips per day (most)', daily), field('Seconds per clip (3–10)', secs), field('$ per second', price), field('Quality', res), field('AI model', model)]));
+      box.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'ai_motion_settings', settings: { on: on.checked, daily: daily.value, seconds: secs.value, usd_per_sec: price.value, resolution: res.value, model: model.value } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail); } }));
+      box.appendChild(el('h3', { text: '👀 Waiting for your review (' + j.waiting.length + ')' }));
+      if (!j.waiting.length) box.appendChild(el('p', { class: 'admin-empty', text: 'Nothing waiting.' }));
+      j.waiting.forEach(function (w) {
+        var slot = el('div'), row = el('div', { class: 'profit-box' }, [el('b', { text: 'Order ' + w.request_id + ' · clip ' + w.id }), el('p', { class: 'admin-meta', text: '“' + (w.prompt || '') + '” · permission: customer ✓, people ✓' + (w.consent && w.consent.child ? ', parent/guardian ✓' : '') }), slot]);
+        var show = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '▶ Watch', onclick: function () { show.disabled = true; api('POST', { action: 'ai_motion_video', job: w.id }).then(function (v) { slot.textContent = ''; slot.appendChild(el('video', { src: v.video, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', class: 'mo-aivid' })); }).catch(fail); } });
+        function decide(d) { api('POST', { action: 'ai_motion_review', job: w.id, decision: d }).then(function () { flash(d === 'approve' ? 'Added to the order’s designs' : 'Rejected and deleted'); api('POST', { action: 'ai_motion_settings' }).then(draw); }).catch(fail); }
+        row.appendChild(el('div', { class: 'admin-actions' }, [show, el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✓ Approve', onclick: function () { decide('approve'); } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕ Reject', onclick: function () { decide('reject'); } })]));
+        box.appendChild(row);
+      });
+      card.appendChild(box);
+    }
+    api('POST', { action: 'ai_motion_settings' }).then(draw).catch(fail);
+    return card;
+  }
+
   // 🎬 Animation styles: switch built-ins on/off, add your own (no code), and the video export limits.
   function animLibCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎬 Animation styles' }),
@@ -6731,6 +6760,7 @@
     if (pick === 'orders') {
       if (isOwner()) view.appendChild(picSettingsCard());
       if (isOwner()) view.appendChild(animLibCard());
+      if (isOwner()) view.appendChild(aiMotionCard());
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));

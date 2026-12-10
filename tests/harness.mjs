@@ -144,6 +144,10 @@ export async function startHarness() {
         globalThis.__CMP_CALLS__ = (globalThis.__CMP_CALLS__ || 0) + 1; globalThis.__LAST_CMP_PARTS__ = parts0;
         return reply([{ text: JSON.stringify({ best: [{ n: 3, why: "Bold and clear" }, { n: 1, why: "Warm colours" }, { n: 3, why: "dup" }, { n: 99, why: "x" }, { n: 2, why: "Calm" }] }) }]);
       }
+      if (p.includes("ANIMATED PARTS")) {
+        globalThis.__PARTS_CALLS__ = (globalThis.__PARTS_CALLS__ || 0) + 1;
+        return reply([{ text: JSON.stringify({ note: "Plain background: easy to animate.", parts: [{ type: "headline", label: "Happy Birthday", box: [10, 8, 80, 16] }, { type: "photo", label: "Celebrant", box: [20, 30, 60, 35] }, { type: "phone", label: "08000000000", box: [25, 88, 50, 5] }, { type: "weird", label: "x", box: [0, 0, 0.5, 0.5] }, { type: "badge", label: "₦5,000", box: [70, 70, 40, 40] }] }) }]);
+      }
       if (p.includes("DESIGN CHECK")) {
         globalThis.__AICHECK_CALLS__ = (globalThis.__AICHECK_CALLS__ || 0) + 1; globalThis.__LAST_AICHECK__ = p;
         if (globalThis.__AICHECK_FAIL__) return new Response("busy", { status: 503 });

@@ -2621,6 +2621,36 @@
     return box;
   }
 
+  // 🎬 The public "Animate your flyer" page: OFF until you turn it on. While off, only your private test link opens it.
+  function animatePageCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🎬 “Animate your flyer” page (public, optional)' }),
+      el('p', { class: 'admin-hint', text: 'Customers upload a flyer, brush what should move, pick a look and see a free preview with PREVIEW across it (made on their phone, no cost to you). Ordering sends you the full video privately and takes them to payment; you check it and send the download link. It stays hidden (page not found, not linked anywhere) until you turn it on.' })]);
+    function draw(S) {
+      Array.prototype.slice.call(card.querySelectorAll('.ap-body')).forEach(function (x) { x.remove(); });
+      var box = el('div', { class: 'ap-body' });
+      var on = el('input', { type: 'checkbox' }); on.checked = S.on;
+      var price = el('input', { value: S.price || '', inputmode: 'numeric', placeholder: 'e.g. 3000' }), ai = el('input', { type: 'checkbox' }); ai.checked = S.ai_on;
+      var aiPrice = el('input', { value: S.ai_price || '', inputmode: 'numeric', placeholder: 'e.g. 6000' }), del = el('input', { value: S.delivery, maxlength: '160' });
+      var sh = el('input', { type: 'checkbox' }); sh.checked = S.share_on; var shText = el('textarea', { rows: '2', maxlength: '300', text: S.share_text });
+      var tryUrl = location.origin + '/animate?try=' + S.try_key;
+      box.appendChild(el('label', { class: 'admin-check' }, [on, ' Show the page to everyone (www.sirraddo.com.ng/animate)']));
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Price, standard (₦)', price), field('Price, AI motion (₦)', aiPrice)]));
+      box.appendChild(el('label', { class: 'admin-check' }, [ai, ' Offer AI motion on the page (needs AI motion turned on above; you still run and check each one)']));
+      box.appendChild(field('Delivery promise shown to customers', del));
+      box.appendChild(el('label', { class: 'admin-check' }, [sh, ' “📲 Share the video on WhatsApp” button on the download page']));
+      box.appendChild(field('Message that goes with the shared video', shText));
+      box.appendChild(el('p', { class: 'admin-meta', text: (S.on ? '🟢 The page is ON.' : '⚪ The page is OFF (customers see “page not found”).') + ' Your private test link works either way:' }));
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('a', { class: 'admin-btn admin-btn--small', href: tryUrl, target: '_blank', rel: 'noopener', text: '🔗 Open my test link' }),
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ New test link', onclick: function () { api('POST', { action: 'animate_page_settings', settings: { new_try_key: true } }).then(function (j) { flash('New test link made'); draw(j.settings); }).catch(fail); } })]));
+      box.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () {
+        api('POST', { action: 'animate_page_settings', settings: { on: on.checked, price: price.value, ai_on: ai.checked, ai_price: aiPrice.value, delivery: del.value, share_on: sh.checked, share_text: shText.value } }).then(function (j) { flash('Saved'); draw(j.settings); }).catch(fail);
+      } }));
+      card.appendChild(box);
+    }
+    api('POST', { action: 'animate_page_settings' }).then(function (j) { draw(j.settings); }).catch(fail);
+    return card;
+  }
+
   // 🤖 AI motion (optional, OFF by default): settings, today's use and cost, and every result waiting for review.
   function aiMotionCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🤖 AI motion (optional)' }),
@@ -6790,6 +6820,7 @@
       if (isOwner()) view.appendChild(picSettingsCard());
       if (isOwner()) view.appendChild(animLibCard());
       if (isOwner()) view.appendChild(aiMotionCard());
+      if (isOwner()) view.appendChild(animatePageCard());
       view.appendChild(settingsForm('Design approvals and downloads', 'How many free revisions each design order includes (more are flagged as paid), and how long a download link works.', function (f, text) {
         f.appendChild(text('free_revisions', 'Free revisions per order', '2'));
         f.appendChild(text('delivery_days', 'Download link works for (days)', '7'));

@@ -88,6 +88,15 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   }
   // 📤 Share to library without the Admin app's helper running yet (first share, or it was cleared): nothing is kept
   // here (no login on a share); the app explains how to share again.
+  // 🎬 The public "Animate your flyer" page: "not found" while switched off (except the owner's private test link).
+  if (path === "/animate") {
+    const AP = await import("./_lib/animatepage.mjs");
+    const tk = String((req.query || {}).try || "").slice(0, 40), s = await AP.allowed(tk);
+    res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Cache-Control", "no-store");
+    if (!s) { res.statusCode = 404; return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Not found · SIRRADDO</title><body style="font-family:system-ui;padding:40px 20px;text-align:center"><h1>Page not found</h1><p><a href="/">Go to the home page</a></p>`); }
+    if (!s.on) res.setHeader("X-Robots-Tag", "noindex, nofollow");
+    res.statusCode = 200; return res.end(AP.pageHtml(s, s.on ? "" : tk));
+  }
   if (path === "/admin-share") { res.setHeader("Cache-Control", "no-store"); return res.redirect(303, "/admin?share=nosw"); }
   // Private links: long random tokens, rate-limited, only that one order.
   if (path === "/approve" || path === "/get") {
@@ -149,6 +158,14 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   const noteConsent = async (ref, form) => { const id = Number(String(ref || "").replace(/\D/g, "")); if (id) await (await import("./_lib/policies.mjs")).recordConsent({ form, requestId: id, contact: body.contact || body.phone || body.email, consent: body.consent }); };
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  // 🎬 An order from the "Animate your flyer" page (only while it's on, or with the owner's test link).
+  if (body.action === "animate_order") {
+    const { limited } = await import("./_lib/desk-links.mjs");
+    if (limited(ip, "animord", 8)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    const AP = await import("./_lib/animatepage.mjs");
+    try { return res.status(200).json(await AP.order(body, String(body.t || "").slice(0, 40))); }
+    catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
+  }
   // 🎨 Live preview on the order form: 3 drafts from our design engine (rule-based: free, no AI) as they type.
   // Their photos never leave the phone for this: the designs get numbered photo spots, filled in their browser.
   if (body.action === "engine_preview") {

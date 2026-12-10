@@ -22,3 +22,14 @@ test("headline ideas: the AI sees the cut-off headline first and is told to fini
     assert.match(globalThis.__LAST_IDEAS__, /Headline so far: Delicious Cakes &/); assert.match(globalThis.__LAST_IDEAS__, /cut off or unfinished/);
   } finally { await h.close(); }
 });
+
+test("the admin assistant knows phases 15–16 and teaches with filled-in examples (no Netlify keys advice)", async () => {
+  const { startHarness } = await import("./harness.mjs");
+  const h = await startHarness();
+  try {
+    const { assistantSystem } = await import("../api/_lib/assistant.mjs");
+    const s = await assistantSystem(null, { role: "owner" });
+    for (const k of ["DESIGN ENGINE + BRAND KITS", "ANIMATION FOR ANY DESIGN", "Animate a flat picture", "AI motion", "SERVER HEALTH + STORAGE", "FILL-IN EXAMPLES", "HOW TO TEACH", "08000000000"]) assert.ok(s.includes(k), k);
+    assert.doesNotMatch(s, /straight into Netlify/);
+  } finally { await h.close(); }
+});

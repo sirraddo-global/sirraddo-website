@@ -1,4 +1,5 @@
 // Invoices and receipts. One builder for the web page (/doc?t=...), the customer email and printing.
+import { SITE_URL } from "../../site.config.mjs";
 // Uses inline styles so the same HTML looks right in email apps.
 import { esc } from "./store.mjs";
 import { emailAllowance } from "./brief-schema.mjs";
@@ -102,7 +103,7 @@ function handoverDoc(r, settings) {
   const year = new Date().getFullYear();
   const number = `SGL-HND-${year}-${String(r.id).padStart(4, "0")}`;
   const td = "padding:9px 6px;border-bottom:1px solid #E1E6EF;vertical-align:top;";
-  const row = (label, value) => (value ? `<tr><th style="${td}text-align:left;width:38%;color:#13254F">${esc(label)}</th><td style="${td}">${value}</td></tr>` : "");
+  const row = (label, value) => (value ? `<tr><th style="${td}text-align:left;width:38%;color:#13254F">${esc(label)}</th><td style="${td}overflow-wrap:anywhere;word-break:break-word">${value}</td></tr>` : "");
   const link = (u) => `<a href="${esc(u)}" style="color:#13254F;font-weight:700">${esc(String(u).replace(/^https?:\/\//, "").replace(/\/$/, ""))}</a>`;
   const emails = String(h.emails || "").split(/[\n,]+/).map((e) => e.trim()).filter(Boolean);
   const section = (title, rows) => (rows.join("") ? `<h2 style="font-size:17px;color:#13254F;margin:22px 0 6px">${title}</h2><table style="width:100%;border-collapse:collapse">${rows.join("")}</table>` : "");
@@ -153,6 +154,10 @@ function handoverDoc(r, settings) {
     row("Paid", `${naira(projectPaid(r))} for your ${esc(r.interest)}: paid in full. A receipt was emailed for each payment; ask us if you need a copy.`),
   ]) : ""}
   ${h.has_logins ? section("Logins", [row("Passwords", "For your safety, we send passwords privately on WhatsApp, never by email. Please change each password the first time you log in, and don't share it.")]) : section("Changes to your website", [row("How", `There's no website login to remember. Everyday details (${r.interest === "Online Store" ? "prices, stock, sold-out items, " : ""}hours, numbers, a notice, reviews) you change yourself with your private Manage link below. For new products, pages, photos or text, use your Request a change link or WhatsApp us: we send you a preview with the changes, and they go live when you tap "Put these changes live". Your Manage link also has your referral link: for each business you send us that pays for a website, you get ${esc(settings.referral_reward || "₦5,000 off your next renewal")}.`)])}
+  ${r.website_url && r.doc_token ? `<h2 style="font-size:17px;color:#13254F;margin:22px 0 6px">Your website's QR code</h2>
+  <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;margin:0 0 10px"><img src="${SITE_URL}/doc?t=${encodeURIComponent(r.doc_token)}&amp;qr=1" alt="QR code that opens ${esc(r.website_url)}" width="160" height="160" style="border:1px solid #E1E6EF;border-radius:10px">
+  <div style="flex:1;min-width:200px"><p style="margin:0 0 8px">Anyone who scans it with their phone camera opens <b>${esc(r.website_url.replace(/^https?:\/\//, "").replace(/\/$/, ""))}</b>. Print it on flyers, receipts, business cards, your shop door or counter, and add it to your WhatsApp status.</p>
+  <a href="${SITE_URL}/doc?t=${encodeURIComponent(r.doc_token)}&amp;qr=1&amp;dl=1" style="display:inline-block;background:#13254F;color:#fff;font-weight:700;padding:10px 14px;border-radius:10px;text-decoration:none">Download the QR code</a></div></div>` : ""}
   ${section("Renewal", [
     row("Yearly renewal", r.renewal_amount ? naira(r.renewal_amount) : ""),
     row("Next renewal due", r.renewal_due ? niceDate(r.renewal_due) : ""),

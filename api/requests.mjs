@@ -918,6 +918,12 @@ export default async function handler(req, res) {
         } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
         throw new Bad("Unknown action");
       }
+      // 🔳 A customer's website QR code (PNG) to download or share from admin.
+      if (body.action === "site_qr") {
+        const SQ = await import("./_lib/siteqr.mjs"), r = await getRequest(Number(body.id));
+        const url = r && SQ.siteUrl(r); if (!url) return res.status(400).json({ error: "Add their website address first." });
+        return res.status(200).json({ url, png: "data:image/png;base64," + (await SQ.siteQrPng(url)).toString("base64") });
+      }
       if (body.action === "motion_chat") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animChat({ text: body.text, summary: body.summary })); }
       if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief })); }
       if (body.action === "motion_suggest_parts") { const MP = await import("./_lib/motionparts.mjs"); return res.status(200).json(await MP.suggestParts({ image: body.image })); }

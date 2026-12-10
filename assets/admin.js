@@ -6242,6 +6242,25 @@
     card.appendChild(field('Their website (checked daily)', site, r.site_checked_at
       ? 'Last check ' + when(r.site_checked_at) + ': ' + (r.site_status || '-') + (r.ssl_expires ? ' · SSL until ' + niceDate(r.ssl_expires) : '')
       : 'Add the address once the site is live.'));
+    // 🔳 Their website's QR code: download it or share it on WhatsApp (it's also in the handover pack).
+    if (r.website_url) {
+      var qrOut = el('div', { class: 'qr-out' });
+      card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🔳 Website QR code', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true;
+        api('POST', { action: 'site_qr', id: r.id }).then(function (j) {
+          b.disabled = false; qrOut.textContent = '';
+          var name = j.url.replace(/^https?:\/\//, '').replace(/[^a-z0-9.-]+/gi, '-').replace(/-+$/, '') + '-qr-code.png';
+          qrOut.appendChild(el('img', { src: j.png, alt: 'QR code for ' + j.url, width: '180', height: '180', class: 'qr-img' }));
+          var acts = el('div', { class: 'admin-actions' }, [el('a', { class: 'admin-btn admin-btn--small', href: j.png, download: name, text: '⬇ Download' })]);
+          if (navigator.canShare) acts.appendChild(el('button', { class: 'admin-btn admin-btn--small admin-btn--wa', type: 'button', text: '📲 Share', onclick: function () {
+            fetch(j.png).then(function (x) { return x.blob(); }).then(function (bl) { var f = new File([bl], name, { type: 'image/png' }); if (navigator.canShare({ files: [f] })) return navigator.share({ files: [f], text: 'Scan to open ' + j.url }); flash('Download it, then share from your gallery'); }).catch(function () {});
+          } }));
+          qrOut.appendChild(acts);
+          qrOut.appendChild(el('p', { class: 'admin-hint', text: 'Opens ' + j.url + '. It’s also in their handover pack with a download button.' }));
+        }).catch(function (e2) { b.disabled = false; fail(e2); });
+      } })]));
+      card.appendChild(qrOut);
+    }
 
     var renewed = el('button', { class: 'btn btn--navy', type: 'button', text: 'Renewal paid', disabled: !r.renewal_amount || !r.renewal_due, onclick: function () {
       if (!window.confirm('Record ' + naira(r.renewal_amount) + ' renewal paid today and move the next renewal to ' + niceDate(addYears(r.renewal_due, 1)) + '?')) return;

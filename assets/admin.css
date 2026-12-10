@@ -875,3 +875,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .perm-list span { overflow-wrap: anywhere; }
 .admin-settings { grid-template-columns: minmax(0, 1fr); }
 .admin-card .admin-btn { max-width: 100%; white-space: normal; text-align: center; }
+.qr-img { display: block; border: 1px solid #E1E6EF; border-radius: 10px; background: #fff; margin: 6px 0; }

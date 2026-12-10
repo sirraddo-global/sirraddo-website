@@ -2610,13 +2610,13 @@
         el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Add style', onclick: function () { if (!nm.value.trim()) { flash('Give it a name'); return; } custom.push({ label: nm.value, direction: dir.value, distance: dist.value, start_size: size.value, ease: ease.value, wipe: wipe.value, fade: fade.checked, seconds: secs.value }); save(); } })]));
       out.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save styles', onclick: save }));
       // Export limits.
-      var L = j.limits, ml = el('input', { value: L.max_len, inputmode: 'numeric' }), js = el('input', { value: L.job_seconds, inputmode: 'numeric' }), rt = el('input', { value: L.retries, inputmode: 'numeric' }), qm = el('input', { value: L.queue_max, inputmode: 'numeric' }), gw = el('input', { value: L.gif_width, inputmode: 'numeric' }), gif = el('input', { type: 'checkbox' }); gif.checked = L.gif;
+      var L = j.limits, ml = el('input', { value: L.max_len, inputmode: 'numeric' }), js = el('input', { value: L.job_seconds, inputmode: 'numeric' }), rt = el('input', { value: L.retries, inputmode: 'numeric' }), qm = el('input', { value: L.queue_max, inputmode: 'numeric' }), gw = el('input', { value: L.gif_width, inputmode: 'numeric' }), mb = el('input', { value: L.max_mb || 10, inputmode: 'numeric' }), gif = el('input', { type: 'checkbox' }); gif.checked = L.gif;
       out.appendChild(el('h3', { text: 'Video export limits' }));
-      out.appendChild(el('div', { class: 'admin-grid' }, [field('Longest video (seconds, 5–30)', ml), field('Time limit per job (s)', js), field('Retries', rt), field('Most jobs waiting', qm), field('GIF width (px)', gw)]));
+      out.appendChild(el('div', { class: 'admin-grid' }, [field('Longest video (seconds, 5–30)', ml), field('Time limit per job (s)', js), field('Retries', rt), field('Most jobs waiting', qm), field('GIF width (px)', gw), field('Largest video (MB)', mb)]));
       out.appendChild(el('label', { class: 'admin-check' }, [gif, ' Also make a GIF']));
       var qi = el('p', { class: 'admin-meta', text: 'Video queue: checking…' }); out.appendChild(qi);
       api('POST', { action: 'video_queue' }).then(function (q) { qi.textContent = 'Video queue: ' + q.running + ' making now, ' + q.queued + ' waiting' + (q.failed_today ? ', ' + q.failed_today + ' failed today' : '') + '. One at a time, lowest priority, so payments and other apps aren\u2019t slowed down.'; }).catch(function () { qi.textContent = ''; });
-      out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Save limits', onclick: function () { api('POST', { action: 'anim_limits_save', limits: { max_len: ml.value, job_seconds: js.value, retries: rt.value, queue_max: qm.value, gif_width: gw.value, gif: gif.checked } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail); } }));
+      out.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Save limits', onclick: function () { api('POST', { action: 'anim_limits_save', limits: { max_len: ml.value, job_seconds: js.value, retries: rt.value, queue_max: qm.value, gif_width: gw.value, max_mb: mb.value, gif: gif.checked } }).then(function (j2) { flash('Saved'); draw(j2); }).catch(fail); } }));
       function save() { api('POST', { action: 'anim_lib_save', library: { custom: custom, off: off } }).then(function (j2) { flash('Styles saved'); draw(j2); }).catch(fail); }
     }
     api('POST', { action: 'anim_lib' }).then(draw).catch(fail);
@@ -2628,7 +2628,7 @@
     msg.textContent = 'Sending the recording to the server…';
     var rd = new FileReader();
     rd.onload = function () {
-      api('POST', { action: 'video_job', id: r.id, data: String(rd.result).split(',')[1], name: meta.name, anim: meta.anim }).then(function (j) { watch(j.job); }).catch(function (e) { msg.textContent = (e && e.message) || 'Could not send it.'; });
+      api('POST', { action: 'video_job', id: r.id, data: String(rd.result).split(',')[1], name: meta.name, anim: meta.anim, still: meta.still || null }).then(function (j) { watch(j.job); }).catch(function (e) { msg.textContent = (e && e.message) || 'Could not send it.'; });
     };
     rd.readAsDataURL(blob);
     function watch(job) {

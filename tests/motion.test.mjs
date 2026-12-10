@@ -1,0 +1,89 @@
+// 🎞 Phase 16 (b): animation for any design, part by part (assets/motion.js, the same code the browser runs).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const M = createRequire(import.meta.url)("../assets/motion.js");
+
+const W = 1080, H = 1350;
+const T = (text, top, fontSize = 40, extra = {}) => ({ type: "Textbox", text, left: 100, top, width: 880, height: fontSize * 1.2, fontSize, ...extra });
+const photo = (n, name = "Photo", extra = {}) => ({ type: "Image", name, left: 100 + n * 300, top: 300, width: 260, height: 260, ...extra });
+const design = (photos) => ({ objects: [
+  { type: "Rect", name: "Background", left: 0, top: 0, width: W, height: H },
+  ...Array.from({ length: photos }, (_, n) => photo(n)),
+  { type: "Image", name: "Logo", left: 40, top: 40, width: 120, height: 120 },
+  { type: "Rect", name: "Price badge", left: 800, top: 250, width: 200, height: 200 },
+  { type: "Circle", name: "Dot", left: 900, top: 1200, radius: 20 },
+  T("Happy Birthday Ada!", 700, 110), T("Join us to celebrate", 840, 44),
+  T("Call 0803 111 2222", 1100), T("Cake ₦15,000", 1000), T("Saturday 5th June, 4pm", 940), T("12 Ring Road, Ibadan", 1160),
+  { type: "Image", name: "QR code", left: 940, top: 1220, width: 100, height: 100 },
+] });
+
+test("every part is recognised: photos, logo, badge, shape, headline, words, protected words (phone, price, date, address), QR, background", () => {
+  const els = M.classify(design(2).objects, W, H), by = (t) => els.filter((e) => e.type === t);
+  assert.equal(by("background").length, 1); assert.equal(by("photo").length, 2); assert.equal(by("logo").length, 1);
+  assert.equal(by("badge").length, 1); assert.equal(by("shape").length, 1); assert.equal(by("qr").length, 1);
+  assert.equal(by("headline")[0].text, "Happy Birthday Ada!"); assert.equal(by("text")[0].text, "Join us to celebrate");
+  assert.deepEqual(by("protected").map((e) => e.kind).sort(), ["address", "date", "phone", "price"]);
+  // A photo's kind comes from its label (person, food, place, product): each gets suitable suggestions.
+  const kinds = M.classify([photo(0, "Photo", { slot: { label: "person" } }), photo(1, "Photo", { slot: { label: "cake" } }), photo(2, "Photo", { slot: { label: "house" } }), photo(3, "Photo", { slot: { label: "perfume" } })], W, H).map((e) => e.kind);
+  assert.deepEqual(kinds, ["person", "food", "place", "product"]);
+  assert.equal(M.choices({ kind: "person", type: "photo" }).loop[0], "zoom-out");
+  assert.ok(M.choices({ kind: "food", type: "photo" }).loop.slice(0, 4).includes("steam"));
+  assert.equal(M.choices({ kind: "logo", type: "logo" }).loop[0], "shine");
+  assert.ok(M.choices({ kind: "headline", type: "headline" }).enter.includes("typewriter"));
+  assert.ok(!M.choices({ kind: "text", type: "text" }).enter.includes("typewriter"), "typewriter is for headlines only");
+  assert.deepEqual(M.choices({ kind: "phone", type: "protected" }).loop, ["none"]);
+});
+
+test("plans work with 0, 1, 2 and many photos: photos first (staggered), then the words; all in by 70% of the length", () => {
+  for (const n of [0, 1, 2, 6]) {
+    const els = M.classify(design(n).objects, W, H), p = M.makePlan(els, { length: 8 });
+    const photos = els.filter((e) => e.type === "photo").map((e) => p.parts[e.i]);
+    assert.equal(photos.length, n);
+    const starts = photos.map((x) => x.start); assert.deepEqual(starts, [...starts].sort((a, b) => a - b)); if (n > 1) assert.ok(starts[1] > starts[0], "staggered");
+    const words = els.filter((e) => ["headline", "text", "protected"].includes(e.type)).map((e) => p.parts[e.i]);
+    if (n) assert.ok(Math.min(...words.map((w) => w.start)) >= Math.max(...starts), "photos before the words");
+    for (const k of Object.keys(p.parts)) assert.ok(p.parts[k].start + p.parts[k].dur <= 8 * 0.7 + 1e-9, `part ${k} finishes in time`);
+  }
+  const els = M.classify(design(0).objects, W, H), p = M.makePlan(els, { length: 6 });
+  assert.ok(Object.values(p.parts).some((x) => x.enter !== "none"), "no photos: words and shapes still animate");
+});
+
+test("the rules hold whatever is asked: protected words never move after they appear; QR and background stay; Ken Burns only on photos", () => {
+  const els = M.classify(design(1).objects, W, H), byType = (t) => els.find((e) => e.type === t);
+  const asked = { length: 8, parts: {} };
+  for (const e of els) asked.parts[e.i] = { enter: "typewriter", loop: "zoom-in", start: 1, dur: 1 };
+  const p = M.cleanPlan(asked, els);
+  for (const e of els.filter((x) => x.type === "protected")) { assert.equal(p.parts[e.i].loop, "none"); assert.notEqual(p.parts[e.i].enter, "typewriter"); }
+  assert.equal(p.parts[byType("headline").i].enter, "typewriter"); assert.equal(p.parts[byType("text").i].enter, "reveal");
+  assert.equal(p.parts[byType("qr").i].loop, "none"); assert.equal(p.parts[byType("background").i].enter, "none");
+  assert.equal(p.parts[byType("logo").i].loop, "none", "Ken Burns isn't for logos"); assert.equal(p.parts[byType("photo").i].loop, "zoom-in");
+  // After it comes in, a protected part is exactly still and fully visible at every later moment.
+  const ph = els.find((e) => e.kind === "phone"), pp = { ...p.parts[ph.i], enter: "slide-up" };
+  for (const t of [pp.start + pp.dur, 4, 6.3, 7.99]) assert.deepEqual(pick(M.state(pp, t, 2)), { dx: 0, dy: 0, scale: 1, alpha: 1, rot: 0, reveal: 1, zoom: 1 });
+  assert.equal(M.state(pp, pp.start - 0.1, 1).alpha, 0, "not shown before its turn");
+});
+
+test("parts that don't move are identical at every moment; moving parts move; movement level scales the loops", () => {
+  const still = { enter: "none", loop: "none", start: 0, dur: 0 };
+  const ref = pick(M.state(still, 0, 1));
+  for (const t of [0.5, 2, 5, 9]) assert.deepEqual(pick(M.state(still, t, 2)), ref);
+  const kb = { enter: "fade", loop: "zoom-out", start: 0, dur: 0.8 };
+  assert.ok(M.state(kb, 1, 1).zoom > M.state(kb, 6, 1).zoom, "zoom-out gets smaller over time");
+  const fl = { enter: "none", loop: "float", start: 0, dur: 0 }, amp = (m) => Math.max(...[0.3, 0.7, 1.1, 1.5].map((t) => Math.abs(M.state(fl, t, m).dy)));
+  assert.ok(amp(0.6) < amp(1) && amp(1) < amp(1.5), "less / more movement");
+  const pop = { enter: "pop", loop: "none", start: 1, dur: 0.8, ease: "back" };
+  assert.ok(M.state(pop, 1.1, 1).scale < 0.8); assert.equal(M.state(pop, 2, 1).scale, 1);
+  const tw = { enter: "typewriter", loop: "none", start: 0, dur: 1.4 };
+  assert.ok(M.state(tw, 0.7, 1).reveal > 0.3 && M.state(tw, 0.7, 1).reveal < 0.7); assert.equal(M.state(tw, 1.5, 1).reveal, 1);
+});
+
+function pick(s) { return { dx: s.dx, dy: s.dy, scale: s.scale, alpha: s.alpha, rot: s.rot, reveal: s.reveal, zoom: s.zoom }; }
+
+test("decorations come in early together; a shape behind a phone number (a contact pill) doesn't loop", () => {
+  const objs = [{ type: "Rect", name: "Contact pill", left: 100, top: 1090, width: 600, height: 70 }, ...Array.from({ length: 8 }, (_, n) => ({ type: "Rect", name: "Pattern", left: 900 + n * 10, top: 40, width: 10, height: 10 })), T("Hello", 400, 110), T("Call 0803 111 2222", 1100)];
+  const els = M.classify(objs, W, H), p = M.makePlan(els, { length: 8 });
+  const pill = els.find((e) => e.name === "Contact pill"); assert.equal(pill.type, "badge"); assert.equal(p.parts[pill.i].loop, "none");
+  assert.ok(els.filter((e) => e.name === "Pattern").every((e) => p.parts[e.i].start < 0.6));
+  assert.ok(p.parts[els.find((e) => e.type === "headline").i].start < 0.6, "the words don't wait for the decorations");
+});

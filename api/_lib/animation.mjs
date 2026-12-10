@@ -5,7 +5,7 @@ import { getMeta, setMeta, q, getRequest } from "./store.mjs";
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 export const BUILT_IN = ["none", "fade", "slide-left", "slide-right", "slide-bottom", "zoom-in", "bounce", "pop-in", "typewriter", "wipe"];
-export const FORMATS = ["story", "square", "wide"];
+export const FORMATS = ["story", "square", "portrait", "wide"];
 const EASES = ["smooth", "out", "back", "bounce", "linear"];
 const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 
@@ -37,11 +37,11 @@ export async function saveLibrary({ custom, off } = {}) {
 }
 export async function limits() {
   let s = {}; try { s = JSON.parse((await getMeta(["anim_limits"])).anim_limits || "{}") || {}; } catch { s = {}; }
-  return { max_len: n(s.max_len, 5, 30, 15), gif: s.gif !== false, gif_width: n(s.gif_width, 240, 720, 480), job_seconds: n(s.job_seconds, 30, 300, 90), retries: n(s.retries, 0, 3, 2), queue_max: n(s.queue_max, 1, 100, 20) };
+  return { max_len: n(s.max_len, 5, 30, 15), gif: s.gif !== false, gif_width: n(s.gif_width, 240, 720, 480), job_seconds: n(s.job_seconds, 30, 300, 90), retries: n(s.retries, 0, 3, 2), queue_max: n(s.queue_max, 1, 100, 20), max_mb: n(s.max_mb, 2, 50, 10) };
 }
 export async function saveLimits(x = {}) {
   const cur = await limits(), next = { ...cur };
-  for (const [k, lo, hi] of [["max_len", 5, 30], ["gif_width", 240, 720], ["job_seconds", 30, 300], ["retries", 0, 3], ["queue_max", 1, 100]]) {
+  for (const [k, lo, hi] of [["max_len", 5, 30], ["gif_width", 240, 720], ["job_seconds", 30, 300], ["retries", 0, 3], ["queue_max", 1, 100], ["max_mb", 2, 50]]) {
     if (x[k] === undefined || x[k] === "") continue;
     const v = Number(x[k]); if (!(v >= lo && v <= hi)) throw bad(`${k.replace("_", " ")}: ${lo}–${hi}.`); next[k] = Math.round(v);
   }

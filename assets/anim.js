@@ -25,7 +25,7 @@
   var SUGGEST = [[/cake|bak|pastr|chin|party|birthday|kids|toy|sweet|snack/i, 'bounce'], [/clinic|hospital|pharm|health|law|church|mosque|school|bank|insur|consult/i, 'fade'],
     [/fashion|boutique|salon|hair|beauty|makeup|wig|spa|jewel/i, 'wipe'], [/food|restaurant|kitchen|chops|grill|catering|drink|zobo/i, 'slide-bottom'],
     [/tech|phone|gadget|computer|software|digital|print/i, 'typewriter'], [/sale|discount|promo|offer|deal/i, 'pop-in']];
-  var FORMATS = { story: { w: 1080, h: 1920, label: 'Vertical 9:16 (TikTok, WhatsApp status)' }, square: { w: 1080, h: 1080, label: 'Square 1:1 (Instagram)' }, wide: { w: 1920, h: 1080, label: 'Horizontal 16:9' } };
+  var FORMATS = { story: { w: 1080, h: 1920, label: 'Vertical 9:16 (TikTok, WhatsApp status)' }, square: { w: 1080, h: 1080, label: 'Square 1:1 (Instagram)' }, portrait: { w: 1080, h: 1350, label: 'Portrait 4:5 (Instagram, Facebook feed)' }, wide: { w: 1920, h: 1080, label: 'Horizontal 16:9' } };
   var DEFAULTS = { style: 'slide-bottom', speed: 1, first: 'picture', gap: 0.3, loop: true, format: 'story', length: 10 };
 
   function setStyles(list, offMap) { custom = (list || []).filter(function (s) { return s && s.id && s.label; }); off = offMap || {}; }

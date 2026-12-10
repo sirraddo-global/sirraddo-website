@@ -77,7 +77,7 @@ export async function setMusic(id, { name, data, rights } = {}, by = "admin") {
 }
 
 // ---------- the queue ----------
-export async function enqueue(id, { data, name, anim = {}, gif } = {}, by = "admin") {
+export async function enqueue(id, { data, name, anim = {}, gif, still } = {}, by = "admin") {
   await schema();
   const r = await getRequest(Number(id));
   if (!r) throw bad("Not found", 404);
@@ -91,7 +91,11 @@ export async function enqueue(id, { data, name, anim = {}, gif } = {}, by = "adm
   const kind = videoKind(buf);
   if (!kind) throw bad("That isn't a video recording.");
   const key = await putPrivateFile(`video-in/${r.id}/recording.${kind}`, buf, kind === "webm" ? "video/webm" : "video/mp4");
-  const settings = { length: Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
+  // 🖼 The still picture (the finished design at full size) goes with the video.
+  let stillKey = null;
+  const sm = String(still || "").match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/);
+  if (sm) { const sb = Buffer.from(sm[2], "base64"); if (sb.length > 6 * 1024 * 1024) throw bad("The still picture is too big."); stillKey = await putPrivateFile(`video-in/${r.id}/still.${sm[1] === "png" ? "png" : "jpg"}`, sb, `image/${sm[1]}`); }
+  const settings = { still_key: stillKey, max_mb: lim.max_mb, length: Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
     style: String(anim.style || "").slice(0, 40), format: String(anim.format || "story").slice(0, 10),
     speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "", beat: r.desk?.sound?.beat || "" };
   const base = String(name || `${r.business || r.name || "design"}-${settings.style || "video"}`).replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 60) || "video";
@@ -179,7 +183,17 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     const { addFile } = await import("./desk-links.mjs");
     const mp4Buf = await readFile(mp4);
     const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, "final", { name: fname, data: buf }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
-    await addOut(`${j.name}.mp4`, mp4Buf, "mp4");
+    // 📦 About 10 MB at most (Settings): too big → made again at the bitrate that fits, sound kept.
+    let outBuf = mp4Buf;
+    const cap = (Number(st.max_mb) || 10) * 1024 * 1024;
+    if (outBuf.length > cap) {
+      const kbps = Math.max(300, Math.floor((cap * 8 * 0.9) / len / 1000) - (audio ? 128 : 0)), small = join(dir, "small.mp4");
+      await ff(bin, ["-hide_banner", "-y", "-i", mp4, "-map", "0", "-c:a", "copy", "-c:v", "libx264", "-preset", "veryfast", "-b:v", `${kbps}k`, "-maxrate", `${kbps}k`, "-bufsize", `${kbps * 2}k`, "-threads", "1", "-movflags", "+faststart", small],
+        { timeoutMs: Math.max(5000, timeoutMs - (Date.now() - t0)) });
+      outBuf = await readFile(small);
+    }
+    await addOut(`${j.name}.mp4`, outBuf, "mp4");
+    if (st.still_key) { const sf = await getPrivateFile(st.still_key); if (sf) await addOut(`${j.name}.${/png$/.test(st.still_key) ? "png" : "jpg"}`, Buffer.from(sf.data), "image"); }
     if (st.gif) {
       const gif = join(dir, "out.gif"), w = Number(st.gif_width) || 480;
       await ff(bin, ["-hide_banner", "-y", "-t", String(len), "-i", mp4, "-vf", `fps=10,scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer`, "-threads", "1", gif],
@@ -190,6 +204,7 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     }
     await q(`UPDATE video_jobs SET status = 'done', progress = 100, outputs = $2, finished_at = now(), ms = $3, error = NULL, input_key = NULL WHERE id = $1`, [j.id, JSON.stringify(outputs), Date.now() - t0]);
     await deletePrivateFile(j.input_key).catch(() => {});
+    if (st.still_key) await deletePrivateFile(st.still_key).catch(() => {});
     const { addHistory } = await import("./desk.mjs");
     await addHistory(j.request_id, { what: "file", by: "Video export", text: `Video ready: ${outputs.filter((o) => o.url).map((o) => o.name).join(", ")} (in final files)` }).catch(() => {});
   } catch (e) {

@@ -2848,7 +2848,7 @@
     var anFirst = el('select', null, [['picture', 'Picture first'], ['text', 'Words first']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
     var anGap = el('select', null, [['0', 'No delay'], ['0.3', 'Short delay'], ['0.7', 'Medium delay'], ['1.2', 'Long delay']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
     var anFormat = el('select', null, Object.keys(A ? A.FORMATS : {}).map(function (k) { return el('option', { value: k, text: A.FORMATS[k].label }); }));
-    var anLen = el('input', { type: 'number', min: '3', max: '30', step: '1', 'aria-label': 'Length in seconds' }), anLoop = el('input', { type: 'checkbox' });
+    var anLen = el('input', { type: 'number', min: '5', max: '30', step: '1', 'aria-label': 'Length in seconds' }), anLoop = el('input', { type: 'checkbox' });
     var anFor = el('select');
     var anSave = el('button', { class: 'admin-btn', type: 'button', text: 'Save animation for this order', onclick: function () {
       if (!o.animApi) { vidMsg.textContent = 'Works from the admin page.'; return; }
@@ -3031,7 +3031,8 @@
       if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { vidMsg.textContent = 'Tap 🎬 Animate this on a design first.'; return; }
       var mime = pickMime();
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { vidMsg.textContent = 'This browser can\'t record video. Open admin in Chrome and try again.'; return; }
-      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = 720 / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = a.length, FPS = 30;
+      var loopIt = curAnim().loop !== false;
+      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = 720 / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = Math.max(5, a.length), FPS = 30;
       var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
       var c = cv.getContext('2d');
@@ -3044,12 +3045,25 @@
         vidOut.innerHTML = '';
         vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
         vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
-        if (o.videoApi) o.videoApi(blob, { name: name, anim: a, mime: mime }, vidMsg, vidOut);
+        // 🖼 The still picture: the finished moment at full size (1080 on the short side).
+        var still = stillShot();
+        if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
+        if (o.videoApi) o.videoApi(blob, { name: name, anim: a, mime: mime, still: still }, vidMsg, vidOut);
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
       vidBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
       var MO = state.animEng && state.animEng.motion && state.plan ? Object.assign({}, state.plan, { length: DUR, loop: false }) : null;
-      var paint = MO ? function (t) { window.SirMotion.frame(c, W, H, state.animEng.motion, MO, t); } : function (t) { A.frame(c, W, H, layers, a, t); };
+      var raw = MO ? function (x, w, h, t) { window.SirMotion.frame(x, w, h, state.animEng.motion, MO, t); } : function (x, w, h, t) { A.frame(x, w, h, layers, a, t); };
+      // 🔁 Loop: the last half-second fades into the first frame, so the video joins up when it plays again.
+      var first = loopIt ? el('canvas') : null; if (first) { first.width = W; first.height = H; raw(first.getContext('2d'), W, H, 0); }
+      var paint = function (t) {
+        raw(c, W, H, Math.min(t, DUR));
+        if (first && t > DUR - 0.5) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = Math.min(1, (t - (DUR - 0.5)) / 0.5); c.drawImage(first, 0, 0); c.restore(); }
+      };
+      function stillShot() {
+        try { var sk = 1080 / Math.min(F.w, F.h), sw = Math.round(F.w * sk), sh = Math.round(F.h * sk), sc = el('canvas'); sc.width = sw; sc.height = sh;
+          raw(sc.getContext('2d'), sw, sh, Math.max(0.1, DUR * 0.8)); return sc.toDataURL('image/jpeg', 0.92); } catch (e) { return null; }
+      }
       paint(0); rec.start(500);
       var t0 = performance.now();
       (function tick() {

@@ -101,3 +101,25 @@ test("customers add music from the approval link (rights tick required); expired
   assert.ok((await V.cleanupExpired(new Date())) >= 1);
   assert.ok(!(await h.row(id)).desk.files.final.some((f) => f.name.endsWith(".mp4")));
 });
+
+test("outputs: 4:5 format, a still picture with the video, and the video kept under the size limit (about 10 MB, set in Settings)", { timeout: 180000 }, async () => {
+  const A = await import("../api/_lib/animation.mjs");
+  assert.ok(A.FORMATS.includes("portrait"), "4:5 portrait");
+  assert.equal((await A.limits()).max_mb, 10, "10 MB by default");
+  await h.action({ action: "anim_limits_save", limits: { max_mb: 2 } });
+  try {
+    const id = await newOrder();
+    // A busy (noisy) 6 s recording: its first MP4 is well over 2 MB.
+    const f = join(dir, "noisy.webm");
+    execFileSync(FF, ["-y", "-f", "lavfi", "-i", "testsrc2=size=720x900:rate=30:duration=6", "-vf", "noise=alls=90:allf=t", "-c:v", "libvpx", "-b:v", "8M", "-deadline", "realtime", "-cpu-used", "8", f], { stdio: "ignore" });
+    const still = "data:image/jpeg;base64," + execFileSync(FF, ["-f", "lavfi", "-i", "color=c=red:s=1080x1350:d=1", "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] }).toString("base64");
+    const r = await h.action({ action: "video_job", id, data: readFileSync(f).toString("base64"), name: "ada-4x5", anim: { style: "pop-in", length: 6, format: "portrait" }, gif: false, still });
+    assert.equal(r.status, 200, r.text);
+    const j = await wait(r.json.job.id);
+    assert.equal(j.status, "done", j.error || "");
+    const mp4 = j.outputs.find((o) => o.kind === "mp4"), img = j.outputs.find((o) => o.kind === "image");
+    assert.ok(mp4.size <= 2 * 1024 * 1024 * 1.05, `under the limit: ${mp4.size}`);
+    assert.equal(img.name, "ada-4x5.jpg");
+    const ib = Buffer.from(await (await fetch(img.url)).arrayBuffer()); assert.equal(ib[0], 0xff, "a real JPEG");
+  } finally { await h.action({ action: "anim_limits_save", limits: { max_mb: 10 } }); }
+});

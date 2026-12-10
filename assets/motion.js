@@ -446,5 +446,167 @@
     return { stop: function () { stop = true; if (io) io.disconnect(); } };
   }
 
-  root.SirMotion = Object.assign({}, core, { build: build, frame: draw, preview: preview });
+  // ===================== 🖌 flat pictures (Phase 16g) =====================
+  // A flyer sent as ONE picture has no parts. The admin brushes over the parts that should move (or lets the AI
+  // suggest boxes, then corrects them). Each brushed part is cut out; the picture behind it is filled in from the
+  // colours around it (so a part can slide in over a believable background). Parts nobody brushed never move.
+  // Works well on plain or gradient backgrounds; on busy photos behind the words the filled-in area can look smudged
+  // while a part is moving in (once it's in place, the original pixels are back exactly).
+  var FLAT_TYPES = { headline: '🅰 Headline', text: '📝 Words', photo: '🖼 Photo', logo: '🔤 Logo', badge: '🏷 Badge / sticker', shape: '◼ Decoration', phone: '🔒 Phone', price: '🔒 Price', date: '🔒 Date', address: '🔒 Address' };
+  var COLORS = ['#E4572E', '#2E9E5B', '#3B82F6', '#EC4899', '#E8B230', '#8B5CF6', '#14B8A6', '#F97316', '#0EA5E9', '#84CC16', '#A855F7', '#EF4444', '#10B981', '#6366F1'];
+  function isWordType(t) { return /^(headline|text|phone|price|date|address)$/.test(t); }
+
+  // Fills holes (mask=1) with the surrounding colours: "push-pull" over halving sizes, then smooth blending back up.
+  function inpaint(d, hole, w, h) {
+    var L = [], R = new Float32Array(w * h), G = new Float32Array(w * h), B = new Float32Array(w * h), Wt = new Float32Array(w * h);
+    for (var i = 0; i < w * h; i++) { var k = hole[i] ? 0 : 1; Wt[i] = k; R[i] = d[i * 4] * k; G[i] = d[i * 4 + 1] * k; B[i] = d[i * 4 + 2] * k; }
+    L.push({ w: w, h: h, R: R, G: G, B: B, W: Wt });
+    while (L[L.length - 1].w > 2 || L[L.length - 1].h > 2) {
+      var p = L[L.length - 1], nw = Math.ceil(p.w / 2), nh = Math.ceil(p.h / 2), n = { w: nw, h: nh, R: new Float32Array(nw * nh), G: new Float32Array(nw * nh), B: new Float32Array(nw * nh), W: new Float32Array(nw * nh) };
+      for (var y = 0; y < p.h; y++) for (var x = 0; x < p.w; x++) { var a = y * p.w + x, b = (y >> 1) * nw + (x >> 1); n.R[b] += p.R[a]; n.G[b] += p.G[a]; n.B[b] += p.B[a]; n.W[b] += p.W[a]; }
+      for (var j = 0; j < nw * nh; j++) if (n.W[j] > 1) { var s = 1 / n.W[j]; n.R[j] *= s; n.G[j] *= s; n.B[j] *= s; n.W[j] = 1; }
+      L.push(n);
+    }
+    for (var l = L.length - 2; l >= 0; l--) {
+      var f = L[l], c = L[l + 1];
+      for (var yy = 0; yy < f.h; yy++) for (var xx = 0; xx < f.w; xx++) {
+        var q = yy * f.w + xx, fw = Math.min(1, f.W[q]); if (fw >= 1) continue;
+        // bilinear sample of the coarser level (normalised colour)
+        var cx = Math.max(0, Math.min(c.w - 1, (xx + 0.5) / 2 - 0.5)), cy = Math.max(0, Math.min(c.h - 1, (yy + 0.5) / 2 - 0.5)), x0 = Math.floor(cx), y0 = Math.floor(cy), x1 = Math.min(c.w - 1, x0 + 1), y1 = Math.min(c.h - 1, y0 + 1), tx = cx - x0, ty = cy - y0;
+        var r = 0, g = 0, bb = 0, ws = 0;
+        [[x0, y0, (1 - tx) * (1 - ty)], [x1, y0, tx * (1 - ty)], [x0, y1, (1 - tx) * ty], [x1, y1, tx * ty]].forEach(function (z) { var e = z[1] * c.w + z[0], cw = c.W[e]; if (cw > 0) { r += c.R[e] / cw * z[2]; g += c.G[e] / cw * z[2]; bb += c.B[e] / cw * z[2]; ws += z[2]; } });
+        if (ws > 0) { r /= ws; g /= ws; bb /= ws; }
+        var k2 = 1 - fw; f.R[q] += r * k2; f.G[q] += g * k2; f.B[q] += bb * k2; f.W[q] = 1;
+      }
+    }
+    var F = L[0];
+    for (var m = 0; m < w * h; m++) if (hole[m]) { var ww = F.W[m] || 1; d[m * 4] = F.R[m] / ww; d[m * 4 + 1] = F.G[m] / ww; d[m * 4 + 2] = F.B[m] / ww; d[m * 4 + 3] = 255; }
+  }
+
+  // Words inside an AI box: keep only the letters (pixels unlike the box's edge colour), so the background around
+  // them doesn't slide in as a rectangle.
+  function letterMask(src, mk, box) {
+    var x0 = Math.max(0, Math.floor(box[0])), y0 = Math.max(0, Math.floor(box[1])), bw = Math.min(src.width - x0, Math.ceil(box[2])), bh = Math.min(src.height - y0, Math.ceil(box[3]));
+    if (bw < 3 || bh < 3) return;
+    var d = src.getContext('2d').getImageData(x0, y0, bw, bh).data, edge = [];
+    for (var x = 0; x < bw; x++) { edge.push(x, (bh - 1) * bw + x); } for (var y = 0; y < bh; y++) { edge.push(y * bw, y * bw + bw - 1); }
+    var rs = [], gs = [], bs = []; edge.forEach(function (i) { rs.push(d[i * 4]); gs.push(d[i * 4 + 1]); bs.push(d[i * 4 + 2]); });
+    function med(a) { a.sort(function (p, q) { return p - q; }); return a[a.length >> 1]; }
+    var R0 = med(rs), G0 = med(gs), B0 = med(bs), m = mk.getContext('2d'), out = m.createImageData(bw, bh), on = new Uint8Array(bw * bh);
+    for (var i = 0; i < bw * bh; i++) if (Math.abs(d[i * 4] - R0) + Math.abs(d[i * 4 + 1] - G0) + Math.abs(d[i * 4 + 2] - B0) > 70) on[i] = 1;
+    var grow = Math.max(2, Math.round(Math.min(bw, bh) * 0.04));
+    for (var yy = 0; yy < bh; yy++) for (var xx = 0; xx < bw; xx++) {
+      var hit = 0; for (var dy = -grow; dy <= grow && !hit; dy++) for (var dx = -grow; dx <= grow; dx++) { var X = xx + dx, Y = yy + dy; if (X >= 0 && Y >= 0 && X < bw && Y < bh && on[Y * bw + X]) { hit = 1; break; } }
+      if (hit) { var o = (yy * bw + xx) * 4; out.data[o] = out.data[o + 1] = out.data[o + 2] = 255; out.data[o + 3] = 255; }
+    }
+    m.putImageData(out, x0, y0);
+  }
+
+  /** Builds a scene (same as build()) from a flat picture and its brushed parts [{type, label, mask (canvas)}]. */
+  function fromImage(src, regions, name) {
+    var w = src.width, h = src.height, base = canvas(w, h), bx = base.getContext('2d'); bx.drawImage(src, 0, 0);
+    var img = bx.getImageData(0, 0, w, h), hole = new Uint8Array(w * h), parts = [], els = [];
+    parts.push({ i: 0, el: { i: 0, type: 'background', kind: 'background', name: 'Background', label: 'Background' }, pic: base, x: 0, y: 0, w: w, h: h });
+    els.push(parts[0].el);
+    regions.forEach(function (r, n) {
+      // The brushed area, grown by 1px (so no faint outline of a moving part stays behind).
+      var md = r.mask.getContext('2d').getImageData(0, 0, w, h).data, on = new Uint8Array(w * h), x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) if (md[(y * w + x) * 4 + 3] > 20) { var q = y * w + x; on[q] = 1; if (x > 0) on[q - 1] = 1; if (x < w - 1) on[q + 1] = 1; if (y > 0) on[q - w] = 1; if (y < h - 1) on[q + w] = 1; }
+      for (var y3 = 0; y3 < h; y3++) for (var x3 = 0; x3 < w; x3++) if (on[y3 * w + x3]) { hole[y3 * w + x3] = 1; if (x3 < x0) x0 = x3; if (x3 > x1) x1 = x3; if (y3 < y0) y0 = y3; if (y3 > y1) y1 = y3; }
+      if (x1 < 0) return;
+      var pw = x1 - x0 + 1, ph = y1 - y0 + 1, pic = canvas(pw, ph), pc = pic.getContext('2d');
+      // Sharp-edged cut (in or out, like the hole behind it), so a part that isn't moving matches the picture exactly.
+      pc.drawImage(src, x0, y0, pw, ph, 0, 0, pw, ph);
+      var pd = pc.getImageData(0, 0, pw, ph), pa = pd.data;
+      for (var yy = 0; yy < ph; yy++) for (var xx = 0; xx < pw; xx++) { var o = (yy * pw + xx) * 4; pa[o + 3] = on[(y0 + yy) * w + x0 + xx] ? 255 : 0; }
+      pc.putImageData(pd, 0, 0);
+      var prot = /^(phone|price|date|address)$/.test(r.type), type = prot ? 'protected' : r.type, i = n + 1;
+      var el = { i: i, type: type, kind: prot ? r.type : type === 'photo' ? photoKind(r.label || '', '') : type, name: FLAT_TYPES[r.type] || r.type, label: r.label || String(FLAT_TYPES[r.type] || r.type).replace(/^\S+\s/, ''), box: { x: x0, y: y0, w: pw, h: ph }, text: isWordType(r.type) ? (r.label || '') : undefined };
+      els.push(el); parts.push({ i: i, el: el, pic: pic, x: x0, y: y0, w: pw, h: ph });
+    });
+    inpaint(img.data, hole, w, h); bx.putImageData(img, 0, 0);
+    var whole = canvas(w, h); whole.getContext('2d').drawImage(src, 0, 0);
+    var c0 = src.getContext('2d').getImageData(0, 0, 1, 1).data;
+    return { w: w, h: h, k: 1, W: w, H: h, bg: 'rgb(' + c0[0] + ',' + c0[1] + ',' + c0[2] + ')', parts: parts, els: els, whole: whole, cache: {}, flat: true, name: name || 'Flat picture' };
+  }
+
+  /** The brush screen. opts: { suggest(dataUrl) → Promise<{parts, note}>, onDone(scene), onCancel() }. */
+  function flatEditor(host, image, opts) {
+    opts = opts || {};
+    var k = Math.min(1, 1100 / Math.max(image.naturalWidth || image.width, image.naturalHeight || image.height));
+    var W = Math.round((image.naturalWidth || image.width) * k), H = Math.round((image.naturalHeight || image.height) * k);
+    var src = canvas(W, H); src.getContext('2d').drawImage(image, 0, 0, W, H);
+    var regions = [], cur = -1, erase = false, size = Math.round(Math.max(W, H) / 40);
+    function E(tag, attrs, kids) { var e = document.createElement(tag); Object.keys(attrs || {}).forEach(function (a) { if (a === 'text') e.textContent = attrs[a]; else if (a.indexOf('on') === 0) e[a] = attrs[a]; else e.setAttribute(a, attrs[a]); }); (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+    var view = canvas(W, H); view.className = 'mf-canvas'; view.style.touchAction = 'none';
+    var list = E('div', { class: 'mf-list' }), msg = E('p', { class: 'admin-meta mf-msg', text: 'Tap “＋ New part”, choose what it is, then brush over it. Or let the AI suggest the parts.' });
+    var brushBtn = E('button', { class: 'admin-btn admin-btn--small is-on', type: 'button', text: '🖌 Brush', onclick: function () { erase = false; brushBtn.classList.add('is-on'); eraseBtn.classList.remove('is-on'); } });
+    var eraseBtn = E('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🧽 Eraser', onclick: function () { erase = true; eraseBtn.classList.add('is-on'); brushBtn.classList.remove('is-on'); } });
+    var sizeIn = E('input', { type: 'range', min: '4', max: String(Math.round(Math.max(W, H) / 8)), value: String(size), 'aria-label': 'Brush size' }); sizeIn.oninput = function () { size = +sizeIn.value; };
+    var typeSel = E('select', { 'aria-label': 'What the new part is' }, Object.keys(FLAT_TYPES).map(function (t) { return E('option', { value: t, text: FLAT_TYPES[t] }); }));
+    var aiBtn = opts.suggest ? E('button', { class: 'admin-btn', type: 'button', text: '✨ Suggest animated parts', onclick: suggest }) : null;
+    var done = E('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🎬 Animate it', onclick: finish });
+    host.textContent = '';
+    host.appendChild(E('div', { class: 'mf' }, [
+      E('div', { class: 'admin-actions' }, [aiBtn, E('button', { class: 'admin-btn', type: 'button', text: '＋ New part', onclick: function () { add(typeSel.value, ''); } }), typeSel]),
+      E('div', { class: 'mf-stage' }, [view]),
+      E('div', { class: 'admin-actions mf-tools' }, [brushBtn, eraseBtn, E('label', { class: 'mo-lab' }, ['Size ', sizeIn])]),
+      msg, list,
+      E('div', { class: 'admin-actions' }, [done, E('button', { class: 'admin-btn', type: 'button', text: 'Cancel', onclick: function () { if (opts.onCancel) opts.onCancel(); } })])]));
+    function add(type, label, box) {
+      var mk = canvas(W, H), r = { type: type, label: label || '', mask: mk, color: COLORS[regions.length % COLORS.length] };
+      if (box) {
+        var b = [box[0] / 100 * W, box[1] / 100 * H, box[2] / 100 * W, box[3] / 100 * H];
+        if (isWordType(type)) letterMask(src, mk, b); else { var m = mk.getContext('2d'); m.fillStyle = '#fff'; if (type === 'badge' || type === 'logo') { m.beginPath(); m.ellipse(b[0] + b[2] / 2, b[1] + b[3] / 2, b[2] / 2, b[3] / 2, 0, 0, Math.PI * 2); m.fill(); if (type === 'logo') m.fillRect(b[0], b[1], b[2], b[3]); } else m.fillRect(b[0], b[1], b[2], b[3]); }
+      }
+      regions.push(r); cur = regions.length - 1; drawList(); paint();
+    }
+    function drawList() {
+      list.textContent = '';
+      regions.forEach(function (r, n) {
+        var sel = E('select', { 'aria-label': 'Part type' }, Object.keys(FLAT_TYPES).map(function (t) { return E('option', { value: t, text: FLAT_TYPES[t] }); })); sel.value = r.type; sel.onchange = function () { r.type = sel.value; };
+        var lab = E('input', { value: r.label, placeholder: 'e.g. Happy Birthday', 'aria-label': 'Name' }); lab.oninput = function () { r.label = lab.value; };
+        var row = E('div', { class: 'mf-row' + (n === cur ? ' is-on' : '') }, [E('span', { class: 'mf-dot', style: 'background:' + r.color }), sel, lab,
+          E('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Remove part', onclick: function (ev) { ev.stopPropagation(); regions.splice(n, 1); cur = Math.min(cur, regions.length - 1); drawList(); paint(); } })]);
+        row.onclick = function (ev) { if (ev.target.tagName === 'SELECT' || ev.target.tagName === 'INPUT') { cur = n; return; } cur = n; drawList(); paint(); };
+        list.appendChild(row);
+      });
+    }
+    function paint() {
+      var c = view.getContext('2d'); c.clearRect(0, 0, W, H); c.drawImage(src, 0, 0);
+      var tint = canvas(W, H), t = tint.getContext('2d');
+      regions.forEach(function (r, n) {
+        t.clearRect(0, 0, W, H); t.globalCompositeOperation = 'source-over'; t.drawImage(r.mask, 0, 0); t.globalCompositeOperation = 'source-in'; t.fillStyle = r.color; t.fillRect(0, 0, W, H);
+        c.globalAlpha = n === cur ? 0.55 : 0.35; c.drawImage(tint, 0, 0); c.globalAlpha = 1;
+      });
+    }
+    var down = false, last = null;
+    function at(ev) { var b = view.getBoundingClientRect(); return { x: (ev.clientX - b.left) * W / b.width, y: (ev.clientY - b.top) * H / b.height }; }
+    function stroke(p) {
+      if (cur < 0) { add(typeSel.value, ''); }
+      var m = regions[cur].mask.getContext('2d'); m.save(); m.globalCompositeOperation = erase ? 'destination-out' : 'source-over'; m.strokeStyle = m.fillStyle = '#fff'; m.lineCap = 'round'; m.lineWidth = size;
+      m.beginPath(); if (last) { m.moveTo(last.x, last.y); m.lineTo(p.x, p.y); m.stroke(); } else { m.arc(p.x, p.y, size / 2, 0, Math.PI * 2); m.fill(); } m.restore();
+      last = p; paint();
+    }
+    view.addEventListener('pointerdown', function (ev) { down = true; last = null; view.setPointerCapture(ev.pointerId); stroke(at(ev)); ev.preventDefault(); });
+    view.addEventListener('pointermove', function (ev) { if (down) stroke(at(ev)); });
+    ['pointerup', 'pointercancel'].forEach(function (n) { view.addEventListener(n, function () { down = false; last = null; }); });
+    function suggest() {
+      aiBtn.disabled = true; msg.textContent = '✨ Looking at the picture…';
+      var k2 = Math.min(1, 1024 / Math.max(W, H)), sm = canvas(W * k2, H * k2); sm.getContext('2d').drawImage(src, 0, 0, sm.width, sm.height);
+      opts.suggest(sm.toDataURL('image/jpeg', 0.85)).then(function (j) {
+        (j.parts || []).forEach(function (p) { add(p.type, p.label, p.box); });
+        msg.textContent = (j.parts && j.parts.length ? '✨ ' + j.parts.length + ' parts suggested. Check each one: brush to add, eraser to remove, ✕ to drop a part. ' : '') + (j.note || '');
+      }).catch(function (e) { msg.textContent = (e && e.message) || 'Couldn’t suggest parts. Brush them yourself.'; }).then(function () { aiBtn.disabled = false; });
+    }
+    function finish() {
+      if (!regions.length) { msg.textContent = 'Brush at least one part first (the parts you brush are the ones that move).'; return; }
+      done.disabled = true; msg.textContent = 'Getting it ready…';
+      setTimeout(function () { var sc = fromImage(src, regions); done.disabled = false; if (opts.onDone) opts.onDone(sc); }, 20);
+    }
+    paint();
+    return { regions: regions, add: add, finish: finish, src: src };
+  }
+
+  root.SirMotion = Object.assign({}, core, { build: build, frame: draw, preview: preview, fromImage: fromImage, flatEditor: flatEditor, inpaint: inpaint, FLAT_TYPES: FLAT_TYPES });
 })(typeof window !== 'undefined' ? window : this);

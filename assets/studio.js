@@ -2918,10 +2918,41 @@
     anLen.addEventListener('change', function () { setAnim({ length: +anLen.value }); }); anLoop.addEventListener('change', function () { setAnim({ loop: anLoop.checked }); });
     anFor.addEventListener('change', syncAnim);
     var motionBox = el('div', { class: 'mo-box', hidden: '' });
+    // 🖌 A flat picture (a flyer sent as one image): brush the parts that should move, or let the AI suggest them.
+    var flatBtn = window.SirMotion && window.SirMotion.flatEditor ? el('button', { class: 'admin-btn', type: 'button', text: '🖌 Animate a flat picture (one image)', onclick: openFlat }) : null;
+    function openFlat() {
+      var M = window.SirMotion, sheet = el('div', { class: 'mf-sheet', role: 'dialog', 'aria-label': 'Animate a flat picture' }), body = el('div', { class: 'mf-body' });
+      function close() { sheet.remove(); document.body.style.overflow = ''; }
+      sheet.appendChild(el('div', { class: 'mf-head' }, [el('b', { text: '🖌 Animate a flat picture' }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕ Close', onclick: close })]));
+      sheet.appendChild(body); document.body.appendChild(sheet); document.body.style.overflow = 'hidden';
+      var file = el('input', { type: 'file', accept: 'image/*' });
+      file.onchange = function () { if (file.files[0]) start(URL.createObjectURL(file.files[0]), file.files[0].name); };
+      var pics = (o.photos || []).filter(function (p) { return /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || '') || /^blob:/.test(p.url || ''); }).slice(0, 12);
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Pick the picture. Only the parts you brush will move; everything else stays exactly as it is. Works best when the background behind the words is plain or a smooth colour.' }));
+      body.appendChild(el('label', { class: 'admin-btn' }, ['📷 Upload a picture', file]));
+      if (pics.length) body.appendChild(el('div', { class: 'mf-pics' }, pics.map(function (p) { return el('button', { type: 'button', class: 'mf-pic', onclick: function () { start(p.url, p.name); } }, [el('img', { src: p.url, alt: p.name || 'photo' })]); })));
+      function start(url, name) {
+        var im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = function () {
+          M.flatEditor(body, im, {
+            suggest: o.chatApi ? function (img) { return o.chatApi({ action: 'motion_suggest_parts', image: img }); } : null,
+            onCancel: close,
+            onDone: function (sc) {
+              close();
+              state.animEng = { name: name || 'Flat picture', layers: null, motion: sc };
+              state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: 'none' });
+              animWhat.textContent = '🎬 Animating: ' + (name || 'your picture') + ' · the brushed parts move, the rest stays still';
+              drawMotionBox(); animPreview();
+            } });
+        };
+        im.onerror = function () { body.appendChild(el('p', { class: 'admin-error', text: 'Couldn’t open that picture.' })); };
+        im.src = url;
+      }
+    }
     var vidBox = el('div', { class: 'st-set an-box' }, [
       el('b', { text: o.animated ? '🎬 This order includes an animated video' : '🎬 Animation (extra)' }),
       el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (the big preview plays the chosen one). Any style works on any design.' }),
-      styleRow, motionBox, el('div', { class: 'an-prev' }, [bigPrev]),
+      flatBtn, styleRow, motionBox, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
       soundRow, o.musicApi ? musicRow() : null,

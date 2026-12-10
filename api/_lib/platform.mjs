@@ -165,6 +165,7 @@ export async function storedFileStats(prefix = "") {
   return out;
 }
 export const filesRoot = () => filesDir() || null;
+export const keyOfUrl = (url) => ourKey(url);
 export async function deleteStoredKey(key) {
   if (!/^[\w-]+\/[\w./-]+$/.test(String(key || "")) || String(key).includes("..") || String(key).startsWith("private/")) return false;
   const st = await storage(); if (st) await st.del(key); return true;

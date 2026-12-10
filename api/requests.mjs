@@ -409,7 +409,7 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🩺 Server health, clean-up (you approve) and the 🧪 30-brief engine test (owner).
-    if (req.method === "POST" && /^(server_health|health_settings_save|cleanup_list|cleanup_delete|engine_test_run|engine_test_list|engine_test_get|r2_start|r2_free)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^(server_health|health_settings_save|cleanup_list|cleanup_delete|old_videos|old_videos_delete|engine_test_run|engine_test_list|engine_test_get|r2_start|r2_free)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
       try {
         const a = b0.action;
@@ -429,6 +429,8 @@ export default async function handler(req, res) {
         const HL = await import("./_lib/health.mjs");
         if (a === "health_settings_save") await HL.saveHealthSettings(b0.settings || {});
         if (a === "cleanup_list") return res.status(200).json(await HL.cleanupCandidates());
+        if (a === "old_videos") return res.status(200).json(await HL.oldVideos());
+        if (a === "old_videos_delete") { const out = await HL.deleteOldVideos(b0.items, me.name || "admin"); return res.status(200).json({ ...out, list: await HL.oldVideos() }); }
         if (a === "cleanup_delete") {
           const out = await HL.cleanupDelete(b0.keys);
           await (await import("./_lib/security.mjs")).activity(me, "settings", `Clean-up: deleted ${out.deleted} old editor picture(s)`, { ip }).catch(() => {});

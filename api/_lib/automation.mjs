@@ -529,6 +529,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   report.removed = await cleanup(90);
   report.chatFilesRemoved = await deleteOldChatFiles(90, now).catch((e) => { console.error("chat files clean-up failed", e); return 0; });
   // Customers' reference designs (style notes for their order) are deleted after the retention period.
+  // 🎬 Retention: watermarked previews go after 7 days; leftovers of finished videos straight away.
+  try { const HL = await import("./health.mjs"); report.previewsDeleted = await HL.expirePreviews(); report.tempCleaned = await HL.sweepTemp(); }
+  catch (e) { console.error("retention failed", e?.message); }
   // 🩺 Server health: disk or memory above the limit → a warning on the Dashboard (and by email).
   try { const H = await (await import("./health.mjs")).serverHealth(); report.serverWarnings = H.warnings; if (H.warnings.length) await (await import("./alerts.mjs")).recordFailure("server", H.warnings.join(" ")); }
   catch (e) { console.error("health check failed", e?.message); }

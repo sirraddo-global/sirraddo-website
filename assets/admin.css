@@ -822,3 +822,12 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .hl-bar span { display: block; height: 100%; background: #2E9E5B; }
 .hl-row.is-warn .hl-bar span { background: #B42318; }
 .hl-clean { display: grid; gap: 4px; max-height: 320px; overflow: auto; font-size: .85rem; }
+/* 🎞 Each part's animation */
+.mo-box { display: grid; gap: 8px; width: 100%; box-sizing: border-box; border: 1px solid var(--line, #E1E6EF); border-radius: 12px; padding: 10px; }
+.mo-row { display: grid; grid-template-columns: 1fr; gap: 4px; padding: 6px 0; border-top: 1px solid var(--line, #E1E6EF); }
+.mo-row select { min-height: 40px; font: inherit; max-width: 100%; }
+.mo-name { font-weight: 600; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-row.is-locked .mo-name { color: #6B7280; }
+.mo-all { background: #EEF2FA; border-radius: 8px; padding: 6px 8px; }
+.mo-lab { display: flex; gap: 6px; align-items: center; }
+@media (min-width: 560px) { .mo-row { grid-template-columns: 1.3fr 1fr 1fr; align-items: center; } }

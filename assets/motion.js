@@ -1,0 +1,383 @@
+// 🎞 Motion (Phase 16): animation for ANY design, element by element.
+// A design made in our studio or editor is a list of parts (photos, words, logo, shapes, badges). Each part becomes its
+// own picture, drawn once at full size; parts that don't move are drawn together and stay pixel-identical in every
+// frame. Each moving part gets an entrance (fade, slide, pop, zoom, reveal, typewriter…) with its own start, length
+// and easing, then an optional gentle loop (Ken Burns zoom/pan, shine, glow, pulse, float, sway, shimmer, rotate,
+// steam). Whole-design effects (confetti, sparkles, snow, hearts, balloons, light flash) stay off the words.
+// Phone numbers, prices, dates and addresses only fade/slide in, then never move again.
+//
+//   SirMotion.classify(objects, W, H)       → elements (type, box, protected…)   [also works in Node, for tests]
+//   SirMotion.makePlan(elements, opts)      → a plan with suggestions; SirMotion.cleanPlan(plan, elements)
+//   SirMotion.state(elPlan, t, movement)    → { dx, dy, scale, alpha, rot, reveal, … } for one part at t seconds
+//   SirMotion.build(data, W, H, { res })    → Promise<scene> (browser: each part drawn once with the editor's engine)
+//   SirMotion.frame(ctx, OW, OH, scene, plan, t) draws one moment; SirMotion.preview(canvas, scene, plan) loops it.
+(function (root) {
+  'use strict';
+
+  // ---------- the effects library (data; your own are added in admin later) ----------
+  var ENTER = {
+    none: { label: 'Already there' },
+    fade: { label: 'Fade in', alpha: 0 },
+    'slide-up': { label: 'Slide up', dy: 0.25, alpha: 0 },
+    'slide-down': { label: 'Slide down', dy: -0.25, alpha: 0 },
+    'slide-left': { label: 'Slide in from the right', dx: 0.3, alpha: 0 },
+    'slide-right': { label: 'Slide in from the left', dx: -0.3, alpha: 0 },
+    pop: { label: 'Pop in', scale: 0.3, alpha: 0, ease: 'back' },
+    zoom: { label: 'Zoom in', scale: 0.85, alpha: 0 },
+    drop: { label: 'Drop in', dy: -0.6, ease: 'bounce' },
+    reveal: { label: 'Reveal (wipe)', reveal: true },
+    typewriter: { label: 'Typewriter (headlines)', reveal: true, steps: true, textOnly: true },
+  };
+  var LOOP = {
+    none: { label: 'Stay still' },
+    'zoom-out': { label: 'Slow zoom out (Ken Burns)', photo: true },
+    'zoom-in': { label: 'Slow zoom in (Ken Burns)', photo: true },
+    pan: { label: 'Slow pan', photo: true },
+    shine: { label: 'Shine sweep' },
+    glow: { label: 'Soft glow' },
+    pulse: { label: 'Pulse' },
+    float: { label: 'Float' },
+    sway: { label: 'Sway' },
+    shimmer: { label: 'Shimmer' },
+    rotate: { label: 'Slow rotate' },
+    drift: { label: 'Drift' },
+    steam: { label: 'Steam rising (food, drinks)' },
+    sparkle: { label: 'Sparkle on it' },
+  };
+  var OVERLAY = { none: 'None', confetti: 'Confetti', sparkles: 'Sparkles', snow: 'Snow', hearts: 'Floating hearts', balloons: 'Balloons', flash: 'Light flash' };
+  var EASE = {
+    linear: function (x) { return x; },
+    smooth: function (x) { return x * x * (3 - 2 * x); },
+    out: function (x) { return 1 - Math.pow(1 - x, 3); },
+    in: function (x) { return x * x * x; },
+    back: function (x) { var c = 1.70158, d = c + 1; return 1 + d * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); },
+    bounce: function (x) { var n = 7.5625, d = 2.75; if (x < 1 / d) return n * x * x; if (x < 2 / d) return n * (x -= 1.5 / d) * x + 0.75; if (x < 2.5 / d) return n * (x -= 2.25 / d) * x + 0.9375; return n * (x -= 2.625 / d) * x + 0.984375; },
+  };
+
+  // ---------- what each part is ----------
+  var PHONE = /(\+?234|\b0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}|\b0\d{10}\b/, PRICE = /₦\s?\d|\bN\d{1,3}(,\d{3})+|\d+\s?(k|naira)\b|\d+\s?%/i;
+  var DATE = /\b(\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}|(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?\b|\d{1,2}(:\d{2})?\s?(am|pm))/i;
+  var ADDRESS = /\b(street|st\.|road|rd\.|close|avenue|ave\.|layout|estate|junction|opposite|beside|plaza|ibadan|lagos|abuja|nationwide)\b|@[\w.]+|www\.|\.com|\.ng\b/i;
+  function isText(o) { return /text/i.test(String(o.type || '')); }
+  function boxOf(o) {
+    var w = (o.width || 0) * Math.abs(o.scaleX || 1), h = (o.height || 0) * Math.abs(o.scaleY || 1);
+    if (o.type === 'Circle' || o.type === 'circle') { w = h = (o.radius || 0) * 2 * Math.abs(o.scaleX || 1); }
+    if (isText(o) && !h) h = (o.fontSize || 20) * (o.lineHeight || 1.16) * Math.max(1, String(o.text || '').split('\n').length) * Math.abs(o.scaleY || 1);
+    var x = o.originX === 'center' ? o.left - w / 2 : o.originX === 'right' ? o.left - w : o.left;
+    var y = o.originY === 'center' ? o.top - h / 2 : o.originY === 'bottom' ? o.top - h : o.top;
+    return { x: x || 0, y: y || 0, w: w || 0, h: h || 0 };
+  }
+  /** The parts of a design and what kind each is. Hidden parts are left out. */
+  function classify(objects, W, H) {
+    var els = [], maxText = 0;
+    (objects || []).forEach(function (o) { if (isText(o) && (o.fontSize || 0) > maxText) maxText = o.fontSize || 0; });
+    (objects || []).forEach(function (o, i) {
+      if (!o || o.visible === false) return;
+      var name = String(o.name || ''), b = boxOf(o), area = (b.w * b.h) / (W * H), type, label = name;
+      if (isText(o)) {
+        var t = String(o.text || '');
+        var prot = PHONE.test(t) ? 'phone' : PRICE.test(t) ? 'price' : DATE.test(t) ? 'date' : ADDRESS.test(t) ? 'address' : '';
+        type = prot ? 'protected' : (o.fontSize || 0) >= maxText * 0.95 ? 'headline' : 'text';
+        label = t.replace(/\s+/g, ' ').slice(0, 40);
+        return els.push({ i: i, type: type, kind: prot || type, name: name, label: label, box: b, text: t, fontSize: o.fontSize || 0 });
+      }
+      if (/^(background|card|panel|frame|border)$/i.test(name) || area > 0.6) type = 'background';
+      else if (/^QR/i.test(name)) type = 'qr';
+      else if (/logo|initials|mark/i.test(name)) type = 'logo';
+      else if (/image/i.test(String(o.type)) || (o.slot && /photo/i.test(name)) || /photo/i.test(name)) type = 'photo';
+      else if (/badge|burst|pill|sticker|seal|offer|price/i.test(name)) type = 'badge';
+      else type = 'shape';
+      var subject = (o.slot && o.slot.label) || o.subject || ''; // filled in by picture labelling (person, food, product, place…)
+      els.push({ i: i, type: type, kind: type === 'photo' ? photoKind(subject, name) : type, name: name, label: label || type, box: b, subject: subject });
+    });
+    return els;
+  }
+  function photoKind(subject, name) {
+    var s = (subject + ' ' + name).toLowerCase();
+    if (/person|people|face|portrait|celebrant|couple|bride|groom|man|woman|child/.test(s)) return 'person';
+    if (/cake|food|chops|chinchin|pastry|meal|rice|drink|juice|zobo|coffee|tea|soup/.test(s)) return 'food';
+    if (/house|property|land|shop front|building|hall|venue|room|estate|place/.test(s)) return 'place';
+    if (/product|bottle|perfume|phone|shoe|bag|cloth|dress|wig|hair/.test(s)) return 'product';
+    return 'photo';
+  }
+
+  // ---------- suggestions ----------
+  // What suits each kind of part (the first one is used; the rest are offered in the menu).
+  var SUGGEST = {
+    person: { enter: ['fade', 'zoom'], loop: ['zoom-out', 'zoom-in', 'pan'] },
+    food: { enter: ['zoom', 'fade'], loop: ['zoom-in', 'shine', 'steam', 'sparkle', 'glow'] },
+    product: { enter: ['pop', 'zoom'], loop: ['shine', 'float', 'glow', 'sparkle', 'zoom-in'] },
+    place: { enter: ['fade'], loop: ['pan', 'zoom-in', 'zoom-out'] },
+    photo: { enter: ['fade', 'zoom'], loop: ['zoom-in', 'zoom-out', 'pan'] },
+    logo: { enter: ['reveal', 'pop', 'fade'], loop: ['shine', 'pulse', 'glow'] },
+    badge: { enter: ['pop', 'zoom'], loop: ['pulse', 'sway', 'glow'] },
+    headline: { enter: ['slide-up', 'typewriter', 'pop', 'fade', 'reveal'], loop: ['none', 'shimmer'] },
+    text: { enter: ['slide-up', 'fade'], loop: ['none'] },
+    phone: { enter: ['fade', 'slide-up'], loop: ['none'] }, price: { enter: ['pop', 'fade'], loop: ['none'] },
+    date: { enter: ['fade', 'slide-up'], loop: ['none'] }, address: { enter: ['fade', 'slide-up'], loop: ['none'] },
+    shape: { enter: ['fade', 'none'], loop: ['none', 'drift', 'float', 'rotate', 'shimmer'] },
+    qr: { enter: ['fade', 'none'], loop: ['none'] }, background: { enter: ['none'], loop: ['none'] },
+  };
+  function choices(el) { var s = SUGGEST[el.kind] || SUGGEST.shape; return { enter: s.enter.concat(Object.keys(ENTER).filter(function (k) { return s.enter.indexOf(k) < 0 && (!ENTER[k].textOnly || el.type === 'headline'); })), loop: el.type === 'protected' || el.type === 'qr' || el.type === 'background' ? ['none'] : s.loop.concat(Object.keys(LOOP).filter(function (k) { return s.loop.indexOf(k) < 0 && (!LOOP[k].photo || el.type === 'photo'); })) }; }
+
+  /** A whole plan: photos first (staggered), then headline, then the other words in reading order. */
+  function makePlan(els, opts) {
+    opts = opts || {};
+    var plan = { length: num(opts.length, 3, 30, 8), loop: opts.loop !== false, movement: num(opts.movement, 0.3, 2, 1), overlay: OVERLAY[opts.overlay] ? opts.overlay : 'none', parts: {} };
+    var t = 0.2, shapes = 0, gap = num(opts.stagger, 0.05, 1.5, 0.35) / plan.movement;
+    var order = els.slice().sort(function (a, b) { return rank(a) - rank(b) || a.box.y - b.box.y || a.box.x - b.box.x; });
+    if (opts.wordsFirst) order.sort(function (a, b) { return (isWord(a) ? 0 : 1) - (isWord(b) ? 0 : 1); });
+    order.forEach(function (el) {
+      var c = choices(el), pick = (opts.pick && opts.pick[el.kind]) || {};
+      var enter = pick.enter || c.enter[0], loop = pick.loop || c.loop[0];
+      if (el.type === 'background' || el.type === 'qr') { plan.parts[el.i] = { enter: 'none', loop: 'none', start: 0, dur: 0 }; return; }
+      var dur = enter === 'typewriter' ? 1.4 : enter === 'none' ? 0 : 0.8;
+      plan.parts[el.i] = { enter: enter, loop: loop, start: round(t), dur: dur, ease: ENTER[enter] && ENTER[enter].ease || 'out' };
+      if (el.type === 'shape') { plan.parts[el.i].start = round(0.1 + (shapes++ % 6) * 0.08); return; } // decorations come in together, early
+      if (enter !== 'none') t += gap;
+    });
+    return cleanPlan(plan, els);
+  }
+  function rank(el) { return { background: 0, shape: 1, photo: 2, logo: 3, badge: 5, headline: 4, text: 6, protected: 7, qr: 8 }[el.type] || 6; }
+  function isWord(el) { return el.type === 'headline' || el.type === 'text' || el.type === 'protected'; }
+  function num(v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
+  function round(x) { return Math.round(x * 100) / 100; }
+
+  /** The rules, whatever was asked: protected words never move after they appear; QR codes and backgrounds stay;
+   *  typewriter only on headlines; Ken Burns only on photos; everything finishes entering by 70% of the length. */
+  function cleanPlan(plan, els) {
+    plan = plan || {}; var out = { length: num(plan.length, 3, 30, 8), loop: plan.loop !== false, movement: num(plan.movement, 0.3, 2, 1), overlay: OVERLAY[plan.overlay] ? plan.overlay : 'none', parts: {} };
+    var byI = {}; (els || []).forEach(function (e) { byI[e.i] = e; });
+    var prot = (els || []).filter(function (e) { return e.type === 'protected'; });
+    function behindProtected(el) { return el.type !== 'photo' && prot.some(function (q) { var cx = q.box.x + q.box.w / 2, cy = q.box.y + q.box.h / 2; return cx > el.box.x && cx < el.box.x + el.box.w && cy > el.box.y && cy < el.box.y + el.box.h; }); }
+    Object.keys(plan.parts || {}).forEach(function (k) {
+      var el = byI[k], p = plan.parts[k] || {}; if (!el) return;
+      var enter = ENTER[p.enter] ? p.enter : 'fade', loop = LOOP[p.loop] ? p.loop : 'none';
+      if (ENTER[enter].textOnly && el.type !== 'headline') enter = 'reveal';
+      if (el.type === 'protected') { if (['fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'pop', 'zoom', 'none'].indexOf(enter) < 0) enter = 'fade'; loop = 'none'; }
+      if (el.type === 'qr' || el.type === 'background') { loop = 'none'; if (el.type === 'background') enter = 'none'; }
+      if (LOOP[loop].photo && el.type !== 'photo') loop = 'none';
+      if (el.type !== 'protected' && el.type !== 'background' && behindProtected(el)) loop = 'none'; // the phone's pill stays still under it
+      var dur = enter === 'none' ? 0 : num(p.dur, 0.2, 3, 0.8), start = num(p.start, 0, out.length, 0);
+      var last = out.length * 0.7; if (start + dur > last) { start = Math.max(0, last - dur); }
+      out.parts[k] = { enter: enter, loop: loop, start: round(start), dur: round(dur), ease: EASE[p.ease] ? p.ease : (ENTER[enter].ease || 'out') };
+    });
+    return out;
+  }
+
+  /** Where one part is at t seconds. movement 0.3 (calm) … 2 (lively) scales every loop. */
+  function state(p, t, movement, seed) {
+    var s = { dx: 0, dy: 0, scale: 1, alpha: 1, rot: 0, reveal: 1, steps: false, zoom: 1, panX: 0, shine: -1, glow: 0, steam: 0, sparkle: 0 };
+    if (!p) return s;
+    var m = movement == null ? 1 : movement, E = ENTER[p.enter] || ENTER.none, dur = p.dur || 0;
+    if (dur > 0) {
+      var x = Math.max(0, Math.min(1, (t - p.start) / dur)), e = (EASE[p.ease] || EASE.out)(x), k = 1 - e;
+      if (E.alpha === 0) s.alpha = Math.min(1, x * 1.6);
+      if (E.dx) s.dx = E.dx * k; if (E.dy) s.dy = E.dy * k;
+      if (E.scale) s.scale = E.scale + (1 - E.scale) * e;
+      if (E.reveal) { s.reveal = E.steps ? x : e; s.steps = !!E.steps; }
+      if (t < p.start) { s.alpha = 0; s.reveal = 0; } // not on screen before its turn
+    }
+    var L = p.loop, after = t - (p.start + dur), lt = Math.max(0, after), ph = (seed || 0) * 1.7;
+    if (L && L !== 'none' && after > -0.01) {
+      if (L === 'zoom-in') s.zoom = 1 + 0.12 * m * EASE.smooth(Math.min(1, lt / 8));
+      if (L === 'zoom-out') s.zoom = 1 + 0.12 * m * (1 - EASE.smooth(Math.min(1, lt / 8)));
+      if (L === 'pan') { s.zoom = 1 + 0.1 * m; s.panX = Math.sin(lt * 0.35 + ph) * 0.5; }
+      if (L === 'pulse') s.scale *= 1 + 0.035 * m * Math.sin(lt * 3 + ph);
+      if (L === 'float') s.dy += 0.03 * m * Math.sin(lt * 1.6 + ph);
+      if (L === 'sway') s.rot += 0.035 * m * Math.sin(lt * 1.8 + ph);
+      if (L === 'shimmer') s.alpha *= 0.86 + 0.14 * (0.5 + 0.5 * Math.cos(lt * 3 + ph));
+      if (L === 'rotate') s.rot += 0.12 * m * lt;
+      if (L === 'drift') { s.dx += 0.02 * m * Math.sin(lt * 0.7 + ph); s.dy += 0.02 * m * Math.cos(lt * 0.5 + ph); }
+      if (L === 'shine') { var c = (lt % 3.2) / 1.1; s.shine = c <= 1 ? c : -1; }
+      if (L === 'glow') s.glow = (0.5 + 0.5 * Math.sin(lt * 2.2 + ph)) * m;
+      if (L === 'steam') s.steam = m;
+      if (L === 'sparkle') s.sparkle = m;
+    }
+    if (p.loop === 'none' && dur > 0 && t >= p.start + dur) { s.dx = 0; s.dy = 0; s.scale = 1; s.alpha = 1; s.reveal = 1; } // still and sharp once in
+    return s;
+  }
+
+  var core = { ENTER: ENTER, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
+
+  // ===================== browser: drawing =====================
+  function canvas(w, h) { var c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; }
+  function script(src) { return window.fabric ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('Couldn’t load the drawing engine')); }; document.head.appendChild(s); }); }
+
+  /** Draws each part once. res = the longest side in pixels (600 for previews, 1100 for videos). */
+  function build(data, W, H, opts) {
+    opts = opts || {};
+    return script('/assets/vendor/fabric.min.js').then(function () { return document.fonts && document.fonts.ready; }).then(function () {
+      var k = Math.min(1, (opts.res || 1000) / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
+      var full = canvas(w, h), sc = new fabric.StaticCanvas(full, { width: w, height: h, renderOnAddRemove: false, enableRetinaScaling: false });
+      return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () {
+        var objs = sc.getObjects(), els = classify(data.objects || [], W, H);
+        // Real boxes (wrapped text height, rotation) from the drawing engine, measured before zooming.
+        els.forEach(function (e) { var o = objs[e.i]; if (!o) return; try { o.setCoords(); var r = o.getBoundingRect(); if (r && r.width) e.box = { x: r.left, y: r.top, w: r.width, h: r.height }; } catch (_) {} });
+        sc.setZoom(k);
+        objs.forEach(function (o) { o.objectCaching = false; });
+        var bg = typeof sc.backgroundColor === 'string' && sc.backgroundColor ? sc.backgroundColor : '#FFFFFF';
+        function only(list) { objs.forEach(function (o, i) { o.visible = list.indexOf(i) >= 0 && (data.objects[i] || {}).visible !== false; }); sc.backgroundColor = ''; sc.renderAll(); var c = canvas(w, h); c.getContext('2d').drawImage(full, 0, 0); return c; }
+        // Every part on its own, cut to where it actually has pixels (so a photo's zoom stays inside its frame).
+        var parts = els.map(function (e) {
+          var c = only([e.i]), b = alphaBox(c, e.box, k);
+          var pic = canvas(b.w, b.h); pic.getContext('2d').drawImage(c, b.x, b.y, b.w, b.h, 0, 0, b.w, b.h);
+          return { i: e.i, el: e, pic: pic, x: b.x, y: b.y, w: b.w, h: b.h };
+        });
+        objs.forEach(function (o, i) { o.visible = (data.objects[i] || {}).visible !== false; }); sc.backgroundColor = bg; sc.renderAll();
+        var whole = canvas(w, h); whole.getContext('2d').drawImage(full, 0, 0);
+        sc.dispose();
+        return { w: w, h: h, k: k, W: W, H: H, bg: bg, parts: parts, els: els, whole: whole, cache: {} };
+      });
+    });
+  }
+  function alphaBox(c, box, k) {
+    var pad = 24, x0 = Math.max(0, Math.floor(box.x * k) - pad), y0 = Math.max(0, Math.floor(box.y * k) - pad);
+    var x1 = Math.min(c.width, Math.ceil((box.x + box.w) * k) + pad), y1 = Math.min(c.height, Math.ceil((box.y + box.h) * k) + pad);
+    if (x1 <= x0 || y1 <= y0) { x0 = 0; y0 = 0; x1 = c.width; y1 = c.height; }
+    var d = c.getContext('2d').getImageData(x0, y0, x1 - x0, y1 - y0).data, W = x1 - x0, a = W, b = y1 - y0, cx = -1, cy = -1;
+    for (var y = 0; y < y1 - y0; y++) for (var x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 4) { if (x < a) a = x; if (x > cx) cx = x; if (y < b) b = y; if (y > cy) cy = y; }
+    if (cx < 0) return { x: x0, y: y0, w: 1, h: 1 };
+    return { x: x0 + a, y: y0 + b, w: cx - a + 1, h: cy - b + 1 };
+  }
+
+  // Runs of parts that don't move are drawn together (pixel-identical every frame). Cached per plan.
+  function layersFor(scene, plan) {
+    var key = JSON.stringify(plan.parts), hit = scene.cache.layers;
+    if (hit && hit.key === key) return hit.list;
+    var list = [], run = null;
+    scene.parts.forEach(function (p) {
+      var pp = plan.parts[p.i], moves = pp && (pp.enter !== 'none' || pp.loop !== 'none');
+      if (moves) { run = null; list.push({ part: p, plan: pp }); return; }
+      if (!run) { run = { still: canvas(scene.w, scene.h) }; list.push(run); }
+      run.still.getContext('2d').drawImage(p.pic, p.x, p.y);
+    });
+    scene.cache.layers = { key: key, list: list };
+    return list;
+  }
+  var tmp = null;
+  function tmpCanvas(w, h) { if (!tmp) tmp = canvas(w, h); if (tmp.width < w || tmp.height < h) { tmp.width = Math.max(tmp.width, Math.ceil(w)); tmp.height = Math.max(tmp.height, Math.ceil(h)); } return tmp; }
+
+  /** One moment. OW×OH = the video (or preview) size; the design sits inside it (on a soft backdrop if the shapes differ). */
+  function frame(c, OW, OH, scene, plan, t) {
+    var s = Math.min(OW / scene.w, OH / scene.h), dw = scene.w * s, dh = scene.h * s, ox = (OW - dw) / 2, oy = (OH - dh) / 2;
+    c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    if (Math.abs(dw - OW) > 2 || Math.abs(dh - OH) > 2) backdrop(c, OW, OH, scene);
+    else { c.fillStyle = scene.bg; c.fillRect(0, 0, OW, OH); }
+    c.beginPath(); c.rect(ox, oy, dw, dh); c.clip();
+    c.fillStyle = scene.bg; c.fillRect(ox, oy, dw, dh);
+    c.translate(ox, oy); c.scale(s, s);
+    var m = plan.movement, protectedBoxes = [];
+    layersFor(scene, plan).forEach(function (L, n) {
+      if (L.still) { c.drawImage(L.still, 0, 0); return; }
+      var p = L.part, st = state(L.plan, t, m, n);
+      if (p.el.type === 'protected' || p.el.type === 'headline' || p.el.type === 'text') protectedBoxes.push(p);
+      drawPart(c, p, st, scene);
+    });
+    if (plan.overlay && plan.overlay !== 'none') overlay(c, scene, plan, t, scene.parts.filter(function (p) { return p.el.type === 'protected' || p.el.type === 'headline' || p.el.type === 'text' || p.el.type === 'qr'; }));
+    c.restore();
+  }
+  function backdrop(c, W, H, scene) {
+    c.fillStyle = scene.bg; c.fillRect(0, 0, W, H);
+    var src = scene.whole, k = Math.max(W / src.width, H / src.height);
+    c.save(); c.globalAlpha = 0.35; if ('filter' in c) c.filter = 'blur(' + Math.round(Math.max(W, H) / 40) + 'px)';
+    c.drawImage(src, (W - src.width * k) / 2, (H - src.height * k) / 2, src.width * k, src.height * k); c.restore();
+  }
+  function drawPart(c, p, st, scene) {
+    if (st.alpha <= 0.001 || st.reveal <= 0.001) return;
+    var cx = p.x + p.w / 2, cy = p.y + p.h / 2, src = p.pic;
+    // Ken Burns: the photo zooms/pans inside its own shape (a circle stays a circle).
+    if (st.zoom !== 1 || st.panX) {
+      var T = tmpCanvas(p.w, p.h), x = T.getContext('2d');
+      x.save(); x.clearRect(0, 0, T.width, T.height);
+      var z = st.zoom, zw = p.w * z, zh = p.h * z, px = (zw - p.w) * st.panX;
+      x.drawImage(p.pic, (p.w - zw) / 2 - px, (p.h - zh) / 2, zw, zh);
+      x.globalCompositeOperation = 'destination-in'; x.drawImage(p.pic, 0, 0); x.restore();
+      src = T;
+    }
+    c.save();
+    c.globalAlpha = st.alpha;
+    c.translate(cx + st.dx * p.w, cy + st.dy * p.h);
+    if (st.rot) c.rotate(st.rot);
+    if (st.scale !== 1) c.scale(st.scale, st.scale);
+    if (st.reveal < 1) {
+      var r = st.steps ? stepReveal(p, st.reveal) : st.reveal;
+      c.beginPath(); c.rect(-p.w / 2 - 2, -p.h / 2 - 2, p.w * r + 4, p.h + 4); c.clip();
+    }
+    if (st.glow > 0) { c.shadowColor = 'rgba(255,240,200,' + Math.min(0.9, 0.5 * st.glow) + ')'; c.shadowBlur = 8 + 26 * st.glow; }
+    c.drawImage(src, 0, 0, p.w, p.h, -p.w / 2, -p.h / 2, p.w, p.h);
+    c.shadowBlur = 0;
+    if (st.shine >= 0) shine(c, p, src, st.shine);
+    c.restore();
+    if (st.steam > 0) steam(c, p, st.steam);
+    if (st.sparkle > 0) sparkleOn(c, p, st.sparkle);
+  }
+  // Typewriter: the wipe moves in steps, one per letter (roughly), like typing.
+  function stepReveal(p, x) { var n = Math.max(4, (p.el.text || '').replace(/\s/g, '').length); return Math.ceil(x * n) / n; }
+  function shine(c, p, src, x) {
+    var T = tmpCanvas(p.w, p.h), t = T.getContext('2d');
+    t.save(); t.clearRect(0, 0, T.width, T.height); t.drawImage(src, 0, 0, p.w, p.h, 0, 0, p.w, p.h);
+    t.globalCompositeOperation = 'source-atop';
+    var bx = -p.w * 0.6 + x * p.w * 2.2, g = t.createLinearGradient(bx, 0, bx + p.w * 0.35, p.h * 0.35);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.55)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    t.fillStyle = g; t.fillRect(0, 0, p.w, p.h); t.restore();
+    c.globalAlpha = 1; c.drawImage(T, 0, 0, p.w, p.h, -p.w / 2, -p.h / 2, p.w, p.h);
+  }
+  function rnd(n) { var x = Math.sin(n * 12.9898) * 43758.5453; return x - Math.floor(x); }
+  var NOW = 0;
+  function steam(c, p, m) {
+    c.save();
+    for (var n = 0; n < 5; n++) {
+      var life = ((NOW * 0.35 + rnd(n + p.i) ) % 1), x = p.x + p.w * (0.3 + 0.4 * rnd(n * 3 + p.i)) + Math.sin(life * 6 + n) * p.w * 0.04, y = p.y + p.h * 0.15 - life * p.h * 0.45;
+      var r = p.w * (0.05 + 0.08 * life), g = c.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,' + (0.28 * m * (1 - life)) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+    }
+    c.restore();
+  }
+  function star(c, x, y, r) { c.beginPath(); for (var k = 0; k < 8; k++) { var a = (k * Math.PI) / 4, rr = k % 2 ? r * 0.3 : r; c.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } c.closePath(); c.fill(); }
+  function sparkleOn(c, p, m) {
+    c.save(); c.fillStyle = '#FFFFFF';
+    for (var n = 0; n < 6; n++) { var ph = (NOW * 1.3 + rnd(n + p.i * 7)) % 1, a = Math.sin(ph * Math.PI); if (a < 0.05) continue; c.globalAlpha = a * 0.9 * Math.min(1, m); star(c, p.x + p.w * rnd(n * 5 + 1), p.y + p.h * rnd(n * 9 + 2), Math.max(3, p.w * 0.03) * a); }
+    c.restore();
+  }
+  // Whole-design effects, kept off the words (a particle over a word isn't drawn).
+  function overlay(c, scene, plan, t, keep) {
+    var W = scene.w, H = scene.h, kind = plan.overlay, m = plan.movement, n = kind === 'flash' ? 0 : Math.round((kind === 'snow' ? 60 : kind === 'balloons' ? 9 : 34) * Math.min(1.6, m));
+    var pad = W * 0.03;
+    function blocked(x, y) { for (var i = 0; i < keep.length; i++) { var p = keep[i]; if (x > p.x - pad && x < p.x + p.w + pad && y > p.y - pad && y < p.y + p.h + pad) return true; } return false; }
+    var cols = ['#E8B230', '#E4572E', '#2E9E5B', '#3B82F6', '#EC4899', '#FFFFFF'];
+    c.save();
+    if (kind === 'flash') { var f = (t % 4) / 4, a = f < 0.12 ? Math.sin((f / 0.12) * Math.PI) * 0.22 : 0; if (a > 0) { c.fillStyle = 'rgba(255,255,255,' + a + ')'; c.fillRect(0, 0, W, H); } }
+    for (var i = 0; i < n; i++) {
+      var sp = 0.08 + 0.12 * rnd(i + 3), life = (t * sp + rnd(i)) % 1, x = W * rnd(i * 7 + 1), y, r = W * 0.012 * (0.6 + rnd(i * 3));
+      if (kind === 'balloons' || kind === 'hearts') { y = H * (1.1 - life * 1.25); x += Math.sin(t * 1.2 + i) * W * 0.02; } else { y = H * (life * 1.15 - 0.08); x += Math.sin(t * 2 + i) * W * 0.015; }
+      if (blocked(x, y)) continue;
+      c.globalAlpha = kind === 'sparkles' ? Math.abs(Math.sin(t * 3 + i)) : 0.9;
+      c.fillStyle = kind === 'snow' ? '#FFFFFF' : cols[i % cols.length];
+      if (kind === 'confetti') { c.save(); c.translate(x, y); c.rotate(t * 3 + i); c.fillRect(-r, -r * 0.45, r * 2, r * 0.9); c.restore(); }
+      else if (kind === 'sparkles') { c.fillStyle = '#FFF6D6'; star(c, x, y, r * 1.6); }
+      else if (kind === 'snow') { c.beginPath(); c.arc(x, y, r * 0.55, 0, Math.PI * 2); c.fill(); }
+      else if (kind === 'hearts') { heart(c, x, y, r * 1.4); }
+      else if (kind === 'balloons') { c.beginPath(); c.ellipse(x, y, r * 2.6, r * 3.2, 0, 0, Math.PI * 2); c.fill(); c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x, y + r * 3.2); c.quadraticCurveTo(x + r, y + r * 6, x, y + r * 9); c.stroke(); }
+    }
+    c.restore();
+  }
+  function heart(c, x, y, r) { c.beginPath(); c.moveTo(x, y + r * 0.6); c.bezierCurveTo(x - r * 1.6, y - r * 0.4, x - r * 0.5, y - r * 1.5, x, y - r * 0.5); c.bezierCurveTo(x + r * 0.5, y - r * 1.5, x + r * 1.6, y - r * 0.4, x, y + r * 0.6); c.fill(); }
+
+  function draw(c, OW, OH, scene, plan, t) { NOW = t; frame(c, OW, OH, scene, plan, t); }
+  /** A looping live preview; returns { stop() }. */
+  function preview(cv, scene, plan) {
+    var stop = false, t0 = performance.now(), c = cv.getContext('2d');
+    (function tick() {
+      if (stop) return;
+      var t = (performance.now() - t0) / 1000; if (plan.loop) t = t % (plan.length + 0.6); else t = Math.min(t, plan.length);
+      draw(c, cv.width, cv.height, scene, plan, t);
+      requestAnimationFrame(tick);
+    })();
+    return { stop: function () { stop = true; } };
+  }
+
+  root.SirMotion = Object.assign({}, core, { build: build, frame: draw, preview: preview });
+})(typeof window !== 'undefined' ? window : this);

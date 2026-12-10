@@ -2672,8 +2672,12 @@
     function animButton(info) {
       return [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🎬 Animate this', onclick: function (e) {
         var b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing…';
-        window.SirEditor.animLayers(info.data, info.width, info.height, 720).then(function (L) {
-          state.animEng = { name: info.name, layers: L }; animWhat.textContent = '🎬 Animating: ' + info.name + ' (' + info.look + ')';
+        Promise.all([window.SirEditor.animLayers(info.data, info.width, info.height, 720), window.SirMotion ? window.SirMotion.build(info.data, info.width, info.height, { res: 1100 }) : null]).then(function (r) {
+          var L = r[0];
+          state.animEng = { name: info.name, layers: L, motion: r[1] };
+          state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
+          drawMotionBox();
+          animWhat.textContent = '🎬 Animating: ' + info.name + ' (' + info.look + ')' + (r[1] ? ' · every part moves on its own' : '');
           animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }).catch(function (er) { animWhat.textContent = '⚠ ' + er.message; }).then(function () { b.disabled = false; b.textContent = '🎬 Animate this'; });
       } })];
@@ -2868,6 +2872,12 @@
       // New-designs mode: nothing to play until a design is picked (the older layouts only when their fold is open).
       if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { prevs.forEach(function (p) { p.stop(); }); prevs = []; return; }
       prevs.forEach(function (p) { p.stop(); }); prevs = [];
+      if (state.animEng && state.animEng.motion && state.plan) {
+        var aa = curAnim(), FF = A.FORMATS[aa.format]; bigPrev.width = Math.round(FF.w / 3); bigPrev.height = Math.round(FF.h / 3);
+        state.plan.length = aa.length; state.plan.loop = aa.loop;
+        prevs.push(window.SirMotion.preview(bigPrev, state.animEng.motion, state.plan)); styleRow.hidden = true; return;
+      }
+      styleRow.hidden = false;
       var a = curAnim(), F = A.FORMATS[a.format], small = animLayers(240), big = animLayers(540);
       bigPrev.width = Math.round(F.w / 4); bigPrev.height = Math.round(F.h / 4);
       prevs.push(A.preview(bigPrev, big, a));
@@ -2904,15 +2914,57 @@
     [anSpeed, anFirst, anGap, anFormat].forEach(function (x, j) { x.addEventListener('change', function () { setAnim(j === 0 ? { speed: +x.value } : j === 1 ? { first: x.value } : j === 2 ? { gap: +x.value } : { format: x.value }); }); });
     anLen.addEventListener('change', function () { setAnim({ length: +anLen.value }); }); anLoop.addEventListener('change', function () { setAnim({ loop: anLoop.checked }); });
     anFor.addEventListener('change', syncAnim);
+    var motionBox = el('div', { class: 'mo-box', hidden: '' });
     var vidBox = el('div', { class: 'st-set an-box' }, [
       el('b', { text: o.animated ? '🎬 This order includes an animated video' : '🎬 Animation (extra)' }),
       el('small', { class: 'admin-hint', text: 'Pick a style for these words and pictures (the big preview plays the chosen one). Any style works on any design.' }),
-      styleRow, el('div', { class: 'an-prev' }, [bigPrev]),
+      styleRow, motionBox, el('div', { class: 'an-prev' }, [bigPrev]),
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
       soundRow, o.musicApi ? musicRow() : null,
       el('div', { class: 'admin-actions' }, [anSave, vidBtn]), vidMsg, vidOut,
     ]);
+    // 🎞 Each part's own animation (new designs): an entrance and a loop per part, "all photos" at once, movement level
+    // and a whole-design effect. Phone numbers, prices, dates and addresses only come in, then stay still (🔒).
+    function motionOverlay() { var s0 = motionBox.querySelector('.mo-overlay'); return s0 ? s0.value : 'none'; }
+    var ICON = { photo: '🖼', logo: '🔤', badge: '🏷', headline: '🅰', text: '📝', protected: '🔒', shape: '◼', qr: '🔳', background: '▭' };
+    function drawMotionBox() {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion;
+      motionBox.textContent = ''; motionBox.hidden = !sc;
+      if (!sc) return;
+      var P = state.plan;
+      function refresh() { state.plan = M.cleanPlan(P, sc.els); P = state.plan; animPreview(); }
+      function sel(list, val, labels, on) { var x = el('select', null, list.map(function (k) { return el('option', { value: k, text: labels[k].label || labels[k] }); })); x.value = val; x.onchange = function () { on(x.value); refresh(); }; return x; }
+      var mv = el('select', { 'aria-label': 'Movement' }, [['0.6', 'Less movement'], ['1', 'Normal movement'], ['1.5', 'More movement']].map(function (x) { return el('option', { value: x[0], text: x[1] }); })); mv.value = String(P.movement === 1 ? 1 : P.movement);
+      mv.onchange = function () { P.movement = Number(mv.value); refresh(); };
+      var ov = sel(Object.keys(M.OVERLAY), P.overlay, M.OVERLAY, function (v) { P.overlay = v; }); ov.classList.add('mo-overlay');
+      motionBox.appendChild(el('b', { text: '🎞 Each part moves on its own' }));
+      motionBox.appendChild(el('small', { class: 'admin-hint', text: 'Pick how each part comes in and how it moves after. 🔒 Phone numbers, prices, dates and addresses only come in, then stay still and sharp.' }));
+      motionBox.appendChild(el('div', { class: 'st-bgrow' }, [mv, el('label', { class: 'mo-lab' }, ['Whole design: ', ov]), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↺ Suggested', onclick: function () { state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: P.overlay, movement: P.movement }); drawMotionBox(); animPreview(); } })]));
+      var photos = sc.els.filter(function (e) { return e.type === 'photo'; });
+      if (photos.length > 1) {
+        var c0 = M.choices(photos[0]);
+        motionBox.appendChild(el('div', { class: 'mo-row mo-all' }, [el('span', { text: '🖼 All ' + photos.length + ' photos' }),
+          sel(c0.enter, P.parts[photos[0].i].enter, M.ENTER, function (v) { photos.forEach(function (e) { P.parts[e.i].enter = v; }); }),
+          sel(c0.loop, P.parts[photos[0].i].loop, M.LOOP, function (v) { photos.forEach(function (e) { P.parts[e.i].loop = v; }); })]));
+      }
+      // Repeated decorations (8 "Pattern" dots) are one row that sets them all.
+      var seen = {}, group = {};
+      sc.els.forEach(function (e) { if (e.type === 'shape') (group[e.name] = group[e.name] || []).push(e); });
+      sc.els.filter(function (e) { return e.type !== 'background'; }).forEach(function (e) {
+        var pp = P.parts[e.i]; if (!pp) return; var c1 = M.choices(e), same = e.type === 'shape' ? group[e.name] : null;
+        if (same && same.length > 1) {
+          if (seen[e.name]) return; seen[e.name] = 1;
+          motionBox.appendChild(el('div', { class: 'mo-row' }, [el('span', { class: 'mo-name', text: '◼ ' + e.name + ' ×' + same.length }),
+            sel(c1.enter, pp.enter, M.ENTER, function (v) { same.forEach(function (x) { P.parts[x.i].enter = v; P.parts[x.i].dur = v === 'none' ? 0 : 0.8; }); }),
+            sel(c1.loop, pp.loop, M.LOOP, function (v) { same.forEach(function (x) { P.parts[x.i].loop = v; }); })]));
+          return;
+        }
+        motionBox.appendChild(el('div', { class: 'mo-row' + (e.type === 'protected' ? ' is-locked' : '') }, [el('span', { class: 'mo-name', text: (ICON[e.type] || '•') + ' ' + (e.label || e.type) }),
+          sel(c1.enter, pp.enter, M.ENTER, function (v) { pp.enter = v; pp.dur = v === 'none' ? 0 : v === 'typewriter' ? 1.4 : 0.8; }),
+          e.type === 'protected' ? el('small', { class: 'admin-meta', text: 'then stays still' }) : sel(c1.loop, pp.loop, M.LOOP, function (v) { pp.loop = v; })]));
+      });
+    }
     function musicRow() {
       var mf = el('input', { type: 'file', accept: 'audio/mpeg,audio/mp4,audio/aac,audio/wav,audio/ogg,.mp3,.m4a,.aac,.wav,.ogg' }), ok = el('input', { type: 'checkbox' }), mm = el('small', { class: 'st-bgmsg', text: o.music ? '🎵 ' + o.music.name + ' (added by ' + o.music.by + ')' : 'No music: the video is silent.' });
       return el('div', { class: 'st-set an-music' }, [el('b', { text: '🎵 Music or voiceover (optional)' }), el('small', { class: 'admin-hint', text: 'Only music you have the right to use: your own recording, music bought with a licence, or free-to-use music. Songs from the radio or artists aren\u2019t allowed.' }),
@@ -2996,12 +3048,14 @@
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
       vidBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
-      A.frame(c, W, H, layers, a, 0); rec.start(500);
+      var MO = state.animEng && state.animEng.motion && state.plan ? Object.assign({}, state.plan, { length: DUR, loop: false }) : null;
+      var paint = MO ? function (t) { window.SirMotion.frame(c, W, H, state.animEng.motion, MO, t); } : function (t) { A.frame(c, W, H, layers, a, t); };
+      paint(0); rec.start(500);
       var t0 = performance.now();
       (function tick() {
         var t = (performance.now() - t0) / 1000;
-        if (t >= DUR) { A.frame(c, W, H, layers, a, DUR); setTimeout(function () { rec.stop(); }, 120); return; }
-        A.frame(c, W, H, layers, a, t); vidMsg.textContent = 'Recording… ' + Math.floor(t) + ' / ' + DUR + ' s (keep this screen open)';
+        if (t >= DUR) { paint(DUR); setTimeout(function () { rec.stop(); }, 120); return; }
+        paint(t); vidMsg.textContent = 'Recording… ' + Math.floor(t) + ' / ' + DUR + ' s (keep this screen open)';
         requestAnimationFrame(tick);
       })();
     }

@@ -144,6 +144,8 @@ export async function startHarness() {
         globalThis.__CMP_CALLS__ = (globalThis.__CMP_CALLS__ || 0) + 1; globalThis.__LAST_CMP_PARTS__ = parts0;
         return reply([{ text: JSON.stringify({ best: [{ n: 3, why: "Bold and clear" }, { n: 1, why: "Warm colours" }, { n: 3, why: "dup" }, { n: 99, why: "x" }, { n: 2, why: "Calm" }] }) }]);
       }
+      if (p.includes("ANIMATION CHAT")) { globalThis.__LAST_ANIMCHAT__ = p; return reply([{ text: JSON.stringify({ reply: "Done: the headline drops in and it's calmer.", changes: [{ part: "#9", enter: "drop", loop: "rotate" }, { part: "#999", enter: "pop" }, { part: "#10", loop: "spin-wildly" }], movement: 0.6 }) }]); }
+      if (p.includes("ANIMATION CHECK")) { globalThis.__ANIMCHECK_IMGS__ = parts0.filter((x) => x.inline_data || x.inlineData).length; return reply([{ text: JSON.stringify({ score: 6, summary: "Confetti covers the date.", issues: [{ level: "fix", where: "Date", problem: "Confetti passes over the date.", prompt: "Remove the confetti" }], good: ["Headline first"] }) }]); }
       if (p.includes("ANIMATED PARTS")) {
         globalThis.__PARTS_CALLS__ = (globalThis.__PARTS_CALLS__ || 0) + 1;
         return reply([{ text: JSON.stringify({ note: "Plain background: easy to animate.", parts: [{ type: "headline", label: "Happy Birthday", box: [10, 8, 80, 16] }, { type: "photo", label: "Celebrant", box: [20, 30, 60, 35] }, { type: "phone", label: "08000000000", box: [25, 88, 50, 5] }, { type: "weird", label: "x", box: [0, 0, 0.5, 0.5] }, { type: "badge", label: "₦5,000", box: [70, 70, 40, 40] }] }) }]);

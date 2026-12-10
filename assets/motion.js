@@ -259,7 +259,95 @@
     return chosen.slice(0, n).map(function (p, i) { var plan = presetPlan(els, p); plan.why = i < scored.length ? 'Matches “' + p.words.split(',').filter(function (w) { return text.indexOf(' ' + w + ' ') >= 0; }).slice(0, 2).join('”, “') + '” in the brief' : 'A ' + p.label.replace(/^\S+\s/, '').toLowerCase() + ' option'; return plan; });
   }
 
-  var core = { ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
+  // ---------- 💬 chat: plain-words changes to a plan (free, instant; the AI only for what this doesn't understand) ----------
+  // Never changes the customer's words; only how parts move. Returns { plan, done: [what changed], understood }.
+  var ENTER_WORDS = [[/typewrit|type ?out|typing/, 'typewriter'], [/bounce|drop/, 'drop'], [/reveal|wipe/, 'reveal'], [/pop/, 'pop'], [/from (the )?left|slide right/, 'slide-right'], [/from (the )?right|slide left/, 'slide-left'],
+    [/from (the )?top|slide down/, 'slide-down'], [/from (the )?bottom|slide up|slides? in|slide/, 'slide-up'], [/fade/, 'fade'], [/zoom(s|ing)? in to view|grow/, 'zoom'], [/already there|no entrance|just appear|appear at once/, 'none']];
+  var LOOP_WORDS = [[/ken ?burns|slow(ly)? zoom(s|ing)? in|zoom(s|ing)? in slowly/, 'zoom-in'], [/slow(ly)? zoom(s|ing)? out|zoom(s|ing)? out/, 'zoom-out'], [/\bpan/, 'pan'], [/shine|shiny|gleam/, 'shine'], [/glow/, 'glow'],
+    [/puls|heartbeat|beat/, 'pulse'], [/float|hover/, 'float'], [/sway|swing|wiggle/, 'sway'], [/shimmer|twinkle/, 'shimmer'], [/rotat|spin/, 'rotate'], [/drift/, 'drift'], [/steam|smok/, 'steam'], [/sparkl/, 'sparkle'],
+    [/stay still|stop moving|don'?t move|no movement|keep (it )?still|not move/, 'none']];
+  var TARGETS = [[/headline|title|heading|big words/, function (e) { return e.type === 'headline'; }], [/photo|picture|image|pic\b|celebrant/, function (e) { return e.type === 'photo'; }],
+    [/logo/, function (e) { return e.type === 'logo'; }], [/badge|sticker|tag|burst/, function (e) { return e.type === 'badge'; }], [/phone|number|contact/, function (e) { return e.kind === 'phone'; }],
+    [/price|amount|naira|₦/, function (e) { return e.kind === 'price'; }], [/date|time|day/, function (e) { return e.kind === 'date'; }], [/address|location|venue/, function (e) { return e.kind === 'address'; }],
+    [/decoration|shape|dots|pattern/, function (e) { return e.type === 'shape'; }], [/other words|small words|text|details|words/, function (e) { return e.type === 'text'; }],
+    [/everything|all parts|whole design|all of it/, function (e) { return e.type !== 'background' && e.type !== 'qr'; }]];
+  function chat(text, els, plan) {
+    var t = ' ' + String(text || '').toLowerCase().replace(/[“”"]/g, '"') + ' ', P = JSON.parse(JSON.stringify(plan)), done = [], hit = false;
+    // whole design
+    var mv = /more movement|livelier|more lively|more energy|more action|busier/.test(t) ? 1.4 : /less movement|calmer|more subtle|subtle|gentler|less busy|too much movement|too busy/.test(t) ? 0.7 : 0;
+    if (mv) { P.movement = Math.max(0.3, Math.min(2, Math.round(P.movement * mv * 10) / 10)); done.push((mv > 1 ? 'More' : 'Less') + ' movement'); hit = true; }
+    var len = /(\d{1,2}(\.\d)?)\s*(s\b|sec|second)/.exec(t);
+    if (len) { P.length = Math.max(5, Math.min(30, Number(len[1]))); done.push('Length ' + P.length + ' s'); hit = true; }
+    var ov = Object.keys(OVERLAY).filter(function (k) { return k !== 'none' && t.indexOf(k.replace(/s$/, '')) >= 0; })[0];
+    if (/no (confetti|effect|sparkle|snow|heart|balloon|flash|overlay)|remove (the )?(confetti|effect|sparkles|snow|hearts|balloons|flash)|without (confetti|effects?)/.test(t)) { P.overlay = 'none'; done.push('No whole-design effect'); hit = true; }
+    else if (ov && /add|put|want|with|more|use|some|\bgive/.test(t)) { P.overlay = ov; done.push('Whole design: ' + OVERLAY[ov]); hit = true; }
+    var speed = /faster|quicker|speed (it )?up/.test(t) ? 0.7 : /slower|slow (it )?down|take (its|it'?s) time/.test(t) ? 1.35 : 0;
+    // parts: quoted words or a label first, then kinds
+    var targets = [], q = /"([^"]{2,60})"/.exec(t);
+    (els || []).forEach(function (e) { var lab = String(e.label || '').toLowerCase(); if (lab.length > 2 && ((q && lab.indexOf(q[1]) >= 0) || (lab.length > 5 && t.indexOf(' ' + lab + ' ') >= 0))) targets.push(e); });
+    if (!targets.length) TARGETS.forEach(function (x) { if (x[0].test(t)) (els || []).forEach(function (e) { if (x[1](e) && targets.indexOf(e) < 0) targets.push(e); }); });
+    var enter = null, loop = null;
+    ENTER_WORDS.some(function (x) { if (x[0].test(t)) { enter = x[1]; return true; } });
+    LOOP_WORDS.some(function (x) { if (x[0].test(t)) { loop = x[1]; return true; } });
+    if (enter === 'zoom' && loop === 'zoom-in') enter = null;
+    var first = /\b(first|before everything|at the start|straight away|immediately)\b/.test(t), last = /\b(last|at the end|after everything)\b/.test(t);
+    targets.forEach(function (e) {
+      var pp = P.parts[e.i]; if (!pp) return;
+      var c = choices(e), what = [];
+      if (enter && (c.enter.indexOf(enter) >= 0 || enter === 'none')) { pp.enter = enter; pp.dur = enter === 'none' ? 0 : enter === 'typewriter' ? 1.4 : 0.8; what.push(ENTER[enter].label.toLowerCase()); }
+      if (loop && c.loop.indexOf(loop) >= 0) { pp.loop = loop; what.push(loop === 'none' ? 'then stays still' : LOOP[loop].label.toLowerCase()); }
+      else if (loop && e.type === 'protected') what.push('🔒 stays still (phone, price, date and address never move)');
+      if (speed && pp.dur) { pp.dur = Math.max(0.2, Math.min(3, Math.round(pp.dur * speed * 100) / 100)); what.push(speed < 1 ? 'faster' : 'slower'); }
+      if (first) { pp.start = 0.1; what.push('first'); } if (last) { pp.start = Math.max(0, P.length * 0.7 - (pp.dur || 0.8)); what.push('last'); }
+      if (what.length) { done.push((e.label || e.type) + ': ' + what.join(', ')); hit = true; }
+    });
+    if (!targets.length && speed) { Object.keys(P.parts).forEach(function (k) { var pp = P.parts[k]; if (pp.dur) pp.dur = Math.max(0.2, Math.min(3, Math.round(pp.dur * speed * 100) / 100)); }); done.push(speed < 1 ? 'Everything comes in faster' : 'Everything comes in slower'); hit = true; }
+    if (/change (the )?(words|text|spelling)|rewrite|correct the|wrong (spelling|number)/.test(t)) done.push('✋ Words are kept exactly as the customer typed them: change them in the design, then animate again');
+    return { plan: cleanPlan(P, els), done: done, understood: hit };
+  }
+
+  // ---------- ✅ rule checks for an animation (also the fallback when there's no AI) ----------
+  function checkPlan(els, plan) {
+    var out = [], parts = plan.parts || {}, byI = {}; els.forEach(function (e) { byI[e.i] = e; });
+    var moving = Object.keys(parts).filter(function (k) { var p = parts[k]; return p.enter !== 'none' || p.loop !== 'none'; });
+    if (!moving.length) out.push({ level: 'fix', where: 'Whole animation', problem: 'Nothing moves.', prompt: 'Make the headline pop in and the photos zoom slowly' });
+    var lastIn = 0; Object.keys(parts).forEach(function (k) { var p = parts[k]; if (p.dur) lastIn = Math.max(lastIn, p.start + p.dur); });
+    if (plan.length - lastIn < 2) out.push({ level: 'fix', where: 'Timing', problem: 'Everything is only fully on screen for ' + Math.max(0, plan.length - lastIn).toFixed(1) + ' s: not long enough to read.', prompt: 'Make it ' + Math.min(30, Math.ceil(lastIn + 3)) + ' seconds' });
+    var head = els.filter(function (e) { return e.type === 'headline'; })[0];
+    if (head && parts[head.i] && parts[head.i].start > 2.5) out.push({ level: 'check', where: 'Headline', problem: 'The headline only starts coming in at ' + parts[head.i].start + ' s; people scroll past in 2–3 s.', prompt: 'Bring the headline in first' });
+    var loops = Object.keys(parts).filter(function (k) { return parts[k].loop !== 'none' && byI[k] && byI[k].type !== 'shape'; }).length;
+    if (loops * plan.movement > 5) out.push({ level: 'check', where: 'Whole animation', problem: loops + ' parts keep moving at once: it can look busy.', prompt: 'Less movement' });
+    var prot = els.filter(function (e) { return e.type === 'protected'; });
+    prot.forEach(function (e) { var p = parts[e.i]; if (p && p.start + p.dur > plan.length - 2.5) out.push({ level: 'fix', where: e.label || e.kind, problem: 'The ' + e.kind + ' appears too late to be read.', prompt: 'Make the ' + e.kind + ' come in earlier' }); });
+    var starts = moving.map(function (k) { return parts[k].start; }); if (starts.length > 3 && Math.max.apply(null, starts) - Math.min.apply(null, starts) < 0.3) out.push({ level: 'tip', where: 'Timing', problem: 'Everything comes in at the same moment.', prompt: 'Make the headline come in first, then the photos' });
+    if (plan.overlay !== 'none' && plan.movement > 1.3 && loops > 3) out.push({ level: 'tip', where: 'Whole design', problem: 'A whole-design effect on top of lots of movement can distract from the words.', prompt: 'Remove the effect' });
+    return out;
+  }
+  /** A short description of a plan, for the AI and for the versions list. */
+  function describe(els, plan) {
+    var byI = {}; els.forEach(function (e) { byI[e.i] = e; });
+    return 'Length ' + plan.length + ' s, movement ' + plan.movement + ', whole-design effect: ' + (plan.overlay || 'none') + '\n' + Object.keys(plan.parts).map(function (k) { var e = byI[k], p = plan.parts[k]; if (!e || e.type === 'background') return ''; return '#' + k + ' ' + e.type + (e.kind !== e.type ? '/' + e.kind : '') + ' "' + String(e.label || '').slice(0, 40) + '": comes in ' + p.enter + ' at ' + p.start + ' s for ' + p.dur + ' s, then ' + p.loop; }).filter(Boolean).join('\n');
+  }
+
+  /** The AI's answer to a chat message, applied safely (known effects only; the rules still win). */
+  function applyChanges(els, plan, j) {
+    var P = JSON.parse(JSON.stringify(plan)), done = [];
+    j = j || {};
+    if (OVERLAY[j.overlay]) { P.overlay = j.overlay; done.push('Whole design: ' + OVERLAY[j.overlay]); }
+    if (j.movement != null && isFinite(j.movement)) { P.movement = num(j.movement, 0.3, 2, P.movement); done.push('Movement ' + P.movement); }
+    if (j.length != null && isFinite(j.length)) { P.length = num(j.length, 5, 30, P.length); done.push('Length ' + P.length + ' s'); }
+    (Array.isArray(j.changes) ? j.changes.slice(0, 30) : []).forEach(function (c) {
+      var k = String(c.part || '').replace(/^#/, ''), pp = P.parts[k], e = els.filter(function (x) { return String(x.i) === k; })[0]; if (!pp || !e) return;
+      var what = [];
+      if (ENTER[c.enter]) { pp.enter = c.enter; what.push(ENTER[c.enter].label.toLowerCase()); }
+      if (LOOP[c.loop]) { pp.loop = c.loop; what.push(c.loop === 'none' ? 'then still' : LOOP[c.loop].label.toLowerCase()); }
+      if (c.start != null && isFinite(c.start)) { pp.start = num(c.start, 0, 30, pp.start); what.push('at ' + pp.start + ' s'); }
+      if (c.dur != null && isFinite(c.dur)) { pp.dur = num(c.dur, 0.2, 3, pp.dur); }
+      if (what.length) done.push((e.label || e.type) + ': ' + what.join(', '));
+    });
+    return { plan: cleanPlan(P, els), done: done };
+  }
+  var core = { applyChanges: applyChanges, chat: chat, checkPlan: checkPlan, describe: describe, ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
 
   // ===================== browser: drawing =====================

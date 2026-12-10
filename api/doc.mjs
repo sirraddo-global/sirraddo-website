@@ -37,6 +37,18 @@ export default async function handler(req, res) {
   }
 
   const type = DOC_TYPES.includes(query.type) ? query.type : "receipt";
+  // 🔳 Their website's QR code as a picture (shown in the handover pack; &dl=1 downloads it).
+  if (query.qr) {
+    const r = await getByDocToken(String(query.t || "")).catch(() => null);
+    const { siteUrl, siteQrPng } = await import("./_lib/siteqr.mjs");
+    const url = r && siteUrl(r);
+    if (!url) return message(res, 404, "This QR code isn't ready yet");
+    const png = await siteQrPng(url);
+    res.statusCode = 200; res.setHeader("Content-Type", "image/png");
+    const host = url.replace(/^https?:\/\//, "").replace(/[^a-z0-9.-]+/gi, "-").replace(/-+$/, "");
+    if (query.dl) res.setHeader("Content-Disposition", `attachment; filename="${host}-qr-code.png"`);
+    return res.end(png);
+  }
   try {
     const r = await getByDocToken(String(query.t || ""));
     if (!r) return message(res, 404, "This link is not valid");

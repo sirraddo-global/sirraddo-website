@@ -123,3 +123,46 @@ test("outputs: 4:5 format, a still picture with the video, and the video kept un
     const ib = Buffer.from(await (await fetch(img.url)).arrayBuffer()); assert.equal(ib[0], 0xff, "a real JPEG");
   } finally { await h.action({ action: "anim_limits_save", limits: { max_mb: 10 } }); }
 });
+
+test("free preview (watermarked, 4 s, small) goes to the designs for approval; the customer approves, is asked to pay; nothing is delivered until you send it (auto-deliver off)", { timeout: 180000 }, async () => {
+  const id = await newOrder();
+  await h.sql(`UPDATE customer_requests SET quote_amount = 20000 WHERE id = $1`, [id]);
+  const f = join(dir, "pv.webm");
+  execFileSync(FF, ["-y", "-f", "lavfi", "-i", "testsrc=size=480x854:rate=30:duration=6", "-c:v", "libvpx", "-b:v", "600k", f], { stdio: "ignore" });
+  const r = await h.action({ action: "video_job", id, data: readFileSync(f).toString("base64"), name: "ada-pop-in-story-preview", anim: { style: "pop-in", length: 6 }, preview: true, still: "data:image/jpeg;base64,/9j/4AAQ" });
+  assert.equal(r.status, 200, r.text);
+  const j = await wait(r.json.job.id);
+  assert.equal(j.status, "done", j.error || "");
+  assert.deepEqual(j.outputs.map((o) => o.name), ["ada-pop-in-story-preview.mp4"], "just the preview: no GIF, no still");
+  let row = await h.row(id);
+  assert.equal((row.desk.files.final || []).length, 0, "never in the final files");
+  const pv = row.desk.files.design.find((d) => d.name.endsWith("-preview.mp4"));
+  const buf = Buffer.from(await (await fetch(pv.url)).arrayBuffer()), f2 = join(dir, "pv.mp4"); (await import("node:fs")).writeFileSync(f2, buf);
+  let txt = ""; try { execFileSync(FF, ["-hide_banner", "-i", f2], { stdio: ["ignore", "ignore", "pipe"] }); } catch (e) { txt = String(e.stderr); }
+  const dur = /Duration: 00:00:(\d+\.\d+)/.exec(txt); assert.ok(Number(dur[1]) <= 4.1, `4 s at most (${dur[1]})`);
+  assert.match(txt, /480x854/, "small");
+  // Sent for approval: the page plays it (in parts, for iPhones).
+  const sent = await h.action({ action: "desk_approval", id }); assert.equal(sent.status, 200, sent.text);
+  const t = new URL(sent.json.link).searchParams.get("t");
+  const page = await h.call("GET", `/approve?t=${t}`);
+  assert.match(page.text, /<video class="pic"/); assert.match(page.text, /full video without it/);
+  const i = (await h.row(id)).desk.files.design.findIndex((d) => d.name.endsWith("-preview.mp4"));
+  const part = await fetch(`${h.base}/approve?t=${t}&f=${i}`, { headers: { Range: "bytes=0-99" } });
+  assert.equal(part.status, 206); assert.equal((await part.arrayBuffer()).byteLength, 100);
+  // Approve → asked to pay.
+  const ap = await h.call("POST", "/approve", { t, action: "approved" }, J);
+  assert.equal(ap.status, 200, ap.text); assert.match(ap.json.message, /Pay now/); assert.match(ap.json.pay, /^\/pay\?t=/);
+  // The full video, after payment: auto-deliver is off by default, so it waits for you.
+  await h.sql(`UPDATE customer_requests SET quote_amount = NULL WHERE id = $1`, [id]);
+  const full = (await h.action({ action: "video_job", id, data: webm(2), name: "ada-full", anim: { style: "pop-in", length: 2 }, gif: false })).json.job;
+  assert.equal((await wait(full.id)).status, "done");
+  assert.ok(!(await h.row(id)).desk.delivery, "not delivered without you");
+  // Turned on (with its warning): a rule-based full video goes out once approved and paid.
+  assert.equal((await h.action({ action: "anim_limits_save", limits: { auto_deliver: true } })).json.limits.auto_deliver, true);
+  try {
+    const again = (await h.action({ action: "video_job", id, data: webm(2), name: "ada-full-2", anim: { style: "pop-in", length: 2 }, gif: false })).json.job;
+    const done = await wait(again.id);
+    assert.equal(done.settings.delivered, true);
+    row = await h.row(id); assert.ok(row.desk.delivery.sent_at); assert.ok(row.desk.history.some((x) => x.by === "Auto-deliver"));
+  } finally { await h.action({ action: "anim_limits_save", limits: { auto_deliver: false } }); }
+});

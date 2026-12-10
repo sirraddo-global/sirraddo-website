@@ -184,7 +184,8 @@ export async function answerApproval(t, { action, text, picks }) {
     await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString() }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved design round ${a.round} ✓`, at: new Date().toISOString() } });
     await addHistory(r.id, { what: "approved", by: "Customer", text: `Approved design round ${a.round}` });
     await notifyOwner(r, `✅ ${r.name} approved their design`, `<p><b>${esc(r.name)}</b> approved design round ${a.round} for their ${esc(r.interest)}. Deliver it from Admin → Orders.</p>`, "approval");
-    return { message: "Thank you! You approved the design. We'll send your final files shortly." };
+    const due = unpaid(r) && r.doc_token;
+    return { message: due ? "Thank you! You approved the design. Pay now and we'll send your full files (no watermark)." : "Thank you! You approved the design. We'll send your final files shortly.", ...(due ? { pay: `/pay?t=${r.doc_token}` } : {}) };
   }
   const change = clean(text, 2000);
   if (change.length < 3) throw bad("Please write what you want changed.");
@@ -252,10 +253,18 @@ function page(res, code, body, title = "Your order") {
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div></body></html>`);
 }
-async function streamFile(res, f, inline) {
-  const data = await readStoredFile(f.url);
+async function streamFile(res, f, inline, req) {
+  let data = await readStoredFile(f.url);
   if (!data) { res.statusCode = 404; return res.end("Not found"); }
   res.statusCode = 200;
+  // Phones (iPhone especially) play videos in parts: answer "Range" requests.
+  res.setHeader("Accept-Ranges", "bytes");
+  const rg = /^bytes=(\d*)-(\d*)$/.exec(String(req?.headers?.range || ""));
+  if (rg && (rg[1] || rg[2])) {
+    const size = data.length, start = rg[1] ? Number(rg[1]) : Math.max(0, size - Number(rg[2])), end = rg[1] && rg[2] ? Math.min(size - 1, Number(rg[2])) : size - 1;
+    if (start >= size || start > end) { res.statusCode = 416; res.setHeader("Content-Range", `bytes */${size}`); return res.end(); }
+    res.statusCode = 206; res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`); data = data.subarray(start, end + 1);
+  }
   res.setHeader("Content-Type", f.type || "application/octet-stream");
   res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename="${String(f.name).replace(/["\\]/g, "_")}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -300,13 +309,14 @@ export async function approvePage(req, res, ip) {
   if (!r) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   const a = r.desk?.approval || {}, round = a.round || 0;
   const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === round);
-  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true); }
+  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true, req); }
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0);
   const used = r.desk?.revisions || 0;
   const parts = [...new Set(designs.filter((d) => d.part).map((d) => d.part))];
   if (parts.length) return choicesPage(res, qy.t, r, a, designs, parts);
-  const pics = designs.map((d) => d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
-  const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> We'll send your final files shortly.</div>`
+  const pics = designs.map((d) => /^video\//.test(d.type || "") ? `<video class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 A short preview with a watermark. After you approve and pay, you get the full video without it.</p>` : d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
+  const payBtn = unpaid(r) && r.doc_token ? `<a class="btn" href="/pay?t=${encodeURIComponent(r.doc_token)}">Pay now to get the full files</a>` : "";
+  const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> ${payBtn ? "Pay below and we'll send your full files (no watermark)." : "We'll send your final files shortly."}</div>${payBtn}`
     : a.answer === "changes" ? `<div class="note"><b>✏️ We have your changes</b> and are working on them. You'll get a new version to check on this same link.</div>` : "";
   const left = Math.max(0, freeRevisions - used);
   return page(res, 200, `<h1>Hello ${esc(first(r))}, here is your ${esc(r.interest)}</h1><p class="muted">Order ${esc(reference(r.id))}${round > 1 ? ` · version ${round}` : ""}. Look at it closely, then approve it or tell us what to change.</p>
@@ -317,7 +327,7 @@ ${answered || (pics ? `<form id="f"><button class="btn" type="button" id="ok">�
 <textarea id="tx" maxlength="2000" placeholder="e.g. Make the phone number bigger, use our green, change the date to 20 December"></textarea>
 <button class="btn btn2" type="button" id="ch">Send my changes</button><p class="muted" id="m"></p></form>
 <script>(function(){var m=document.getElementById('m');function go(action){m.textContent='Sending…';fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${JSON.stringify(String(qy.t))},action:action,text:document.getElementById('tx').value})})
-.then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="'+(action==='approved'?'ok':'note')+'"><b>'+(action==='approved'?'✅ ':'✏️ ')+'</b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});}
+.then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="'+(action==='approved'?'ok':'note')+'"><b>'+(action==='approved'?'✅ ':'✏️ ')+'</b>'+j.message.replace(/</g,'&lt;')+'</div>'+(j.pay?'<a class="btn" href="'+j.pay.replace(/"/g,'')+'">Pay now</a>':'');});}).catch(function(e){m.textContent=e.message;});}
 document.getElementById('ok').onclick=function(){if(confirm('Approve this design? We will prepare your final files.'))go('approved');};document.getElementById('ch').onclick=function(){if(document.getElementById('tx').value.trim().length<3){m.textContent='Please write what you want changed.';return;}go('changes');};})();</script>` : "")}`, "Approve your design");
 }
 // ⭐ The customer picks one option for each part of their order (logo, business card, flyer…).
@@ -346,7 +356,7 @@ export async function getPage(req, res, ip) {
   if (!r || !r.desk?.delivery?.sent_at) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   if (new Date(r.desk.delivery.expires) < new Date()) return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Message us on WhatsApp and we'll send a new one.</p>`);
   const files = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
-  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false); }
+  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false, req); }
   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   return page(res, 200, `<h1>Your files are ready, ${esc(first(r))} 🎉</h1><p class="muted">${esc(r.interest)} · order ${esc(reference(r.id))}. Save them on your phone or computer. This link works until ${new Date(r.desk.delivery.expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
 ${files.map((f) => `<div class="file"><span>${f.image ? "🖼" : "📄"} ${esc(f.name)} <span class="muted">(${kb(f.size || 0)})</span></span><a class="btn btn3" href="/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}">Download</a></div>`).join("")}

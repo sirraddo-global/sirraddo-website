@@ -2842,7 +2842,10 @@
     // ---------- 🎬 Animation (any style on any design; previews of this design; video recorded here) ----------
     var A = window.SirAnim, AN = A ? A.clean(((o.anim || {}).all) || { style: A.suggest([o.business, o.words, (o.info || {}).sell].join(' ')) }) : null, animPer = Object.assign({}, (o.anim || {}).per || {});
     var vidMsg = el('small', { class: 'st-bgmsg' }), vidOut = el('div', { class: 'st-vid' });
-    var vidBtn = el('button', { class: 'admin-btn' + (o.animated ? ' admin-btn--primary' : ''), type: 'button', text: '🎬 Make the video', onclick: makeVideo });
+    var vidBtn = el('button', { class: 'admin-btn' + (o.animated ? ' admin-btn--primary' : ''), type: 'button', text: '🎬 Make the video', onclick: function () { makeVideo(false); } });
+    // 👀 A free preview for the customer: 4 seconds, small, with PREVIEW written across it. The full video comes after
+    // they approve and pay.
+    var prevBtn = o.videoApi ? el('button', { class: 'admin-btn', type: 'button', text: '👀 Free preview for the customer (4 s, watermarked)', onclick: function () { makeVideo(true); } }) : null;
     var styleRow = el('div', { class: 'an-styles' }), bigPrev = el('canvas', { class: 'an-big' }), prevs = [];
     var anSpeed = el('select', null, [['0.5', 'Slow'], ['0.75', 'Calm'], ['1', 'Normal'], ['1.5', 'Quick'], ['2', 'Fast']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
     var anFirst = el('select', null, [['picture', 'Picture first'], ['text', 'Words first']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
@@ -2922,7 +2925,7 @@
       el('div', { class: 'st-bgrow an-ctrl' }, [anFor, anSpeed, anFirst, anGap, anFormat]),
       el('label', { class: 'st-check' }, ['Length (s) ', anLen]), el('label', { class: 'st-check' }, [anLoop, ' Loop the preview']),
       soundRow, o.musicApi ? musicRow() : null,
-      el('div', { class: 'admin-actions' }, [anSave, vidBtn]), vidMsg, vidOut,
+      el('div', { class: 'admin-actions' }, [anSave, vidBtn, prevBtn]), vidMsg, vidOut,
     ]);
     // 🎞 Each part's own animation (new designs): an entrance and a loop per part, "all photos" at once, movement level
     // and a whole-design effect. Phone numbers, prices, dates and addresses only come in, then stay still (🔒).
@@ -3025,39 +3028,50 @@
       for (var i = 0; i < list.length; i++) if (window.MediaRecorder && MediaRecorder.isTypeSupported(list[i])) return list[i];
       return '';
     }
-    function makeVideo() {
+    function watermark(c, W, H) {
+      c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 0.28; c.fillStyle = '#FFFFFF'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = Math.max(1, W / 360);
+      c.font = '800 ' + Math.round(Math.min(W, H) / 11) + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.translate(W / 2, H / 2); c.rotate(-Math.PI / 6);
+      for (var y = -H; y <= H; y += Math.min(W, H) / 3.2) { c.strokeText('PREVIEW · SIRRADDO', 0, y); c.fillText('PREVIEW · SIRRADDO', 0, y); }
+      c.restore();
+      c.save(); c.globalAlpha = 0.85; c.fillStyle = '#0F1B3D'; var bh = Math.round(H * 0.06); c.fillRect(0, H - bh, W, bh);
+      c.fillStyle = '#FFFFFF'; c.font = '700 ' + Math.round(bh * 0.42) + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Preview only · the full video comes without the watermark', W / 2, H - bh / 2); c.restore();
+    }
+    function makeVideo(isPreview) {
       if (state.mode === 'card') { vidMsg.textContent = 'Videos are for posts and flyers, not business cards.'; return; }
       if (!A) { vidMsg.textContent = 'Animation isn\'t loaded yet. Try again in a moment.'; return; }
       if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { vidMsg.textContent = 'Tap 🎬 Animate this on a design first.'; return; }
       var mime = pickMime();
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { vidMsg.textContent = 'This browser can\'t record video. Open admin in Chrome and try again.'; return; }
       var loopIt = curAnim().loop !== false;
-      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = 720 / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = Math.max(5, a.length), FPS = 30;
+      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = (isPreview ? 480 : 720) / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = isPreview ? 4 : Math.max(5, a.length), FPS = 30;
+      if (isPreview) loopIt = false;
       var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
       var c = cv.getContext('2d');
       var rec = new MediaRecorder(cv.captureStream(FPS), { mimeType: mime, videoBitsPerSecond: o.videoApi ? 3500000 : 6000000 }), chunks = [];
       rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
       rec.onstop = function () {
-        cv.remove(); vidBtn.disabled = false;
+        cv.remove(); vidBtn.disabled = false; if (prevBtn) prevBtn.disabled = false;
         var mp4 = /mp4/.test(mime), blob = new Blob(chunks, { type: mp4 ? 'video/mp4' : 'video/webm' }), url = URL.createObjectURL(blob);
-        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + '-' + a.format + '.' + (mp4 ? 'mp4' : 'webm');
+        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + '-' + a.format + (isPreview ? '-preview' : '') + '.' + (mp4 ? 'mp4' : 'webm');
         vidOut.innerHTML = '';
         vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
         vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
         // 🖼 The still picture: the finished moment at full size (1080 on the short side).
-        var still = stillShot();
+        var still = isPreview ? null : stillShot();
         if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
-        if (o.videoApi) o.videoApi(blob, { name: name, anim: a, mime: mime, still: still }, vidMsg, vidOut);
+        if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: still, preview: !!isPreview }, vidMsg, vidOut);
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
-      vidBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
+      vidBtn.disabled = true; if (prevBtn) prevBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
       var MO = state.animEng && state.animEng.motion && state.plan ? Object.assign({}, state.plan, { length: DUR, loop: false }) : null;
       var raw = MO ? function (x, w, h, t) { window.SirMotion.frame(x, w, h, state.animEng.motion, MO, t); } : function (x, w, h, t) { A.frame(x, w, h, layers, a, t); };
       // 🔁 Loop: the last half-second fades into the first frame, so the video joins up when it plays again.
       var first = loopIt ? el('canvas') : null; if (first) { first.width = W; first.height = H; raw(first.getContext('2d'), W, H, 0); }
       var paint = function (t) {
         raw(c, W, H, Math.min(t, DUR));
+        if (isPreview) watermark(c, W, H);
         if (first && t > DUR - 0.5) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = Math.min(1, (t - (DUR - 0.5)) / 0.5); c.drawImage(first, 0, 0); c.restore(); }
       };
       function stillShot() {

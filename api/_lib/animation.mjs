@@ -37,7 +37,7 @@ export async function saveLibrary({ custom, off } = {}) {
 }
 export async function limits() {
   let s = {}; try { s = JSON.parse((await getMeta(["anim_limits"])).anim_limits || "{}") || {}; } catch { s = {}; }
-  return { max_len: n(s.max_len, 5, 30, 15), gif: s.gif !== false, gif_width: n(s.gif_width, 240, 720, 480), job_seconds: n(s.job_seconds, 30, 300, 90), retries: n(s.retries, 0, 3, 2), queue_max: n(s.queue_max, 1, 100, 20), max_mb: n(s.max_mb, 2, 50, 10) };
+  return { max_len: n(s.max_len, 5, 30, 15), gif: s.gif !== false, gif_width: n(s.gif_width, 240, 720, 480), job_seconds: n(s.job_seconds, 30, 300, 90), retries: n(s.retries, 0, 3, 2), queue_max: n(s.queue_max, 1, 100, 20), max_mb: n(s.max_mb, 2, 50, 10), auto_deliver: s.auto_deliver === true };
 }
 export async function saveLimits(x = {}) {
   const cur = await limits(), next = { ...cur };
@@ -46,6 +46,7 @@ export async function saveLimits(x = {}) {
     const v = Number(x[k]); if (!(v >= lo && v <= hi)) throw bad(`${k.replace("_", " ")}: ${lo}–${hi}.`); next[k] = Math.round(v);
   }
   if (x.gif !== undefined) next.gif = Boolean(x.gif);
+  if (x.auto_deliver !== undefined) next.auto_deliver = x.auto_deliver === true;
   await setMeta("anim_limits", JSON.stringify(next));
   return next;
 }

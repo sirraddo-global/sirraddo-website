@@ -77,7 +77,7 @@ export async function setMusic(id, { name, data, rights } = {}, by = "admin") {
 }
 
 // ---------- the queue ----------
-export async function enqueue(id, { data, name, anim = {}, gif, still } = {}, by = "admin") {
+export async function enqueue(id, { data, name, anim = {}, gif, still, preview } = {}, by = "admin") {
   await schema();
   const r = await getRequest(Number(id));
   if (!r) throw bad("Not found", 404);
@@ -94,8 +94,9 @@ export async function enqueue(id, { data, name, anim = {}, gif, still } = {}, by
   // 🖼 The still picture (the finished design at full size) goes with the video.
   let stillKey = null;
   const sm = String(still || "").match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/);
-  if (sm) { const sb = Buffer.from(sm[2], "base64"); if (sb.length > 6 * 1024 * 1024) throw bad("The still picture is too big."); stillKey = await putPrivateFile(`video-in/${r.id}/still.${sm[1] === "png" ? "png" : "jpg"}`, sb, `image/${sm[1]}`); }
-  const settings = { still_key: stillKey, max_mb: lim.max_mb, length: Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
+  if (sm && !preview) { const sb = Buffer.from(sm[2], "base64"); if (sb.length > 6 * 1024 * 1024) throw bad("The still picture is too big."); stillKey = await putPrivateFile(`video-in/${r.id}/still.${sm[1] === "png" ? "png" : "jpg"}`, sb, `image/${sm[1]}`); }
+  // 👀 A preview: 4 s at most, small, no GIF or still; it goes to the designs for approval (never to the final files).
+  const settings = { preview: Boolean(preview), rule_based: anim.ai !== true, still_key: stillKey, max_mb: preview ? 2 : lim.max_mb, length: preview ? Math.min(4, Math.max(2, Number(anim.length) || 4)) : Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: preview ? false : gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
     style: String(anim.style || "").slice(0, 40), format: String(anim.format || "story").slice(0, 10),
     speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "", beat: r.desk?.sound?.beat || "" };
   const base = String(name || `${r.business || r.name || "design"}-${settings.style || "video"}`).replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 60) || "video";
@@ -177,12 +178,12 @@ async function runJob(j, { jobSecondsOverride } = {}) {
       : musicPath ? ["-map", "1:a:0", "-af", fade] : fxPath ? ["-map", "1:a:0"] : null;
     // MP4 that WhatsApp, TikTok and Instagram play: H.264, yuv420p, even size, 30 fps, fast start; music faded out at the end.
     const args = ["-hide_banner", "-y", "-i", inPath, ...(musicPath ? ["-i", musicPath] : []), ...(fxPath ? ["-i", fxPath] : []), "-t", String(len), "-map", "0:v:0", ...(audio ? [...audio, "-c:a", "aac", "-b:a", "128k"] : ["-an"]),
-      "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", "3500k", "-bufsize", "7000k", "-threads", "1", "-movflags", "+faststart", mp4];
+      "-vf", st.preview ? "scale='trunc(min(iw,480*iw/min(iw,ih))/2)*2':-2,fps=30,format=yuv420p" : "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", "3500k", "-bufsize", "7000k", "-threads", "1", "-movflags", "+faststart", mp4];
     await ff(bin, args, { timeoutMs: timeoutMs - (Date.now() - t0), onTime: (s) => setPct((s / len) * 100 * (1 - gifShare)) });
     const outputs = [];
     const { addFile } = await import("./desk-links.mjs");
     const mp4Buf = await readFile(mp4);
-    const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, "final", { name: fname, data: buf }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
+    const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, st.preview ? "design" : "final", { name: st.preview && !/-preview\./.test(fname) ? fname.replace(/\.(\w+)$/, "-preview.$1") : fname, data: buf }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
     // 📦 About 10 MB at most (Settings): too big → made again at the bitrate that fits, sound kept.
     let outBuf = mp4Buf;
     const cap = (Number(st.max_mb) || 10) * 1024 * 1024;
@@ -206,7 +207,14 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     await deletePrivateFile(j.input_key).catch(() => {});
     if (st.still_key) await deletePrivateFile(st.still_key).catch(() => {});
     const { addHistory } = await import("./desk.mjs");
-    await addHistory(j.request_id, { what: "file", by: "Video export", text: `Video ready: ${outputs.filter((o) => o.url).map((o) => o.name).join(", ")} (in final files)` }).catch(() => {});
+    await addHistory(j.request_id, { what: "file", by: "Video export", text: st.preview ? `Preview ready: ${outputs.map((o) => o.name).join(", ")} (in designs for approval)` : `Video ready: ${outputs.filter((o) => o.url).map((o) => o.name).join(", ")} (in final files)` }).catch(() => {});
+    // 🚚 Auto-deliver (Settings, off by default): only a full rule-based video, only after they approved and paid.
+    if (!st.preview && st.rule_based && lim.auto_deliver) {
+      try {
+        const r = await getRequest(j.request_id), D = await import("./desk.mjs"), L = await import("./desk-links.mjs");
+        if (r?.desk?.approval?.answer === "approved" && !D.unpaid(r)) { await L.sendDelivery(j.request_id, "Auto-deliver"); await q(`UPDATE video_jobs SET settings = settings || '{"delivered":true}'::jsonb WHERE id = $1`, [j.id]); }
+      } catch (e) { console.error("auto-deliver failed", e.message); }
+    }
   } catch (e) {
     const last = e.final || j.attempts > lim.retries;
     console.error("video job failed", j.id, e.message);

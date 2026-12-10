@@ -92,3 +92,22 @@ test("collage photos (Photo 1, Photo 2…) are photos; a photo's frame, ring or 
   const els = M.classify([photo(0, "Photo 1"), photo(1, "Photo 2"), { type: "Rect", name: "Photo frame", left: 0, top: 0, width: 500, height: 500 }, { type: "Circle", name: "Photo ring", left: 0, top: 0, radius: 50 }, { type: "Rect", name: "Photo spot", left: 0, top: 0, width: 50, height: 50 }], W, H);
   assert.deepEqual(els.map((e) => e.type), ["photo", "photo", "shape", "shape", "photo"]);
 });
+
+test("Animate for me: presets that suit the brief come first, always three different plans; the rules still hold", () => {
+  const els = M.classify(design(2).objects, W, H);
+  const b = M.suggestPlans(els, "Happy Birthday Ada! Join us to celebrate", M.PRESETS, 3);
+  assert.equal(b.length, 3); assert.equal(b[0].preset, "birthday"); assert.equal(b[0].overlay, "confetti"); assert.match(b[0].why, /birthday/);
+  assert.equal(new Set(b.map((p) => p.preset)).size, 3, "three different plans");
+  const food = M.suggestPlans(M.classify([photo(0, "Photo", { slot: { label: "small chops" } }), T("Small chops for your parties", 700, 100)], W, H), "Kassy Treats small chops and cakes", M.PRESETS);
+  assert.equal(food[0].preset, "food"); assert.equal(food[0].parts[0].loop, "steam", "food photo steams");
+  const sad = M.suggestPlans(els, "In loving memory, burial service", M.PRESETS);
+  assert.equal(sad[0].preset, "remembrance"); assert.ok(!sad.some((p) => p.preset === "lively"), "no lively look for a burial"); assert.ok(sad.every((p) => p.overlay === "none" || p.preset !== "remembrance"));
+  const none = M.suggestPlans(els, "Hello world", M.PRESETS);
+  assert.deepEqual(none.map((p) => p.preset), ["lively", "classic", "calm"]);
+  // A preset can't make protected words move, whatever it says.
+  const bad = M.presetPlan(els, { key: "x", pick: { phone: { enter: "typewriter", loop: "pulse" }, price: { loop: "sway" } } });
+  for (const e of els.filter((x) => x.type === "protected")) { assert.equal(bad.parts[e.i].loop, "none"); assert.notEqual(bad.parts[e.i].enter, "typewriter"); }
+  // Turned-off presets aren't offered; unknown effects are dropped.
+  assert.notEqual(M.suggestPlans(els, "birthday", M.PRESETS.map((p) => (p.key === "birthday" ? { ...p, off: true } : p)))[0].preset, "birthday");
+  assert.deepEqual(M.cleanPreset({ label: "Mine", overlay: "lasers", pick: { headline: { enter: "explode", loop: "shine" } } }).pick, { headline: { loop: "shine" } });
+});

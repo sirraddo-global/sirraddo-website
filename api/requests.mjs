@@ -481,11 +481,12 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🎬 Animation: an order's settings (build); the style library and export limits (owner).
-    if (req.method === "POST" && /^anim_(get|save|lib|lib_save|limits_save)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^anim_(get|save|lib|lib_save|limits_save|presets_save)$/.test(String(b0.action || ""))) {
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
       const AN = await import("./_lib/animation.mjs");
       try {
-        if (b0.action === "anim_lib") return res.status(200).json({ ...(await AN.library()), limits: await AN.limits() });
+        if (b0.action === "anim_lib") return res.status(200).json({ ...(await AN.library()), limits: await AN.limits(), presets: await AN.presets() });
+        if (b0.action === "anim_presets_save") { if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); return res.status(200).json({ presets: await AN.savePresets(b0.presets || []) }); }
         if (b0.action === "anim_lib_save" || b0.action === "anim_limits_save") {
           if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
           if (b0.action === "anim_lib_save") await AN.saveLibrary(b0.library || {}); else await AN.saveLimits(b0.limits || {});

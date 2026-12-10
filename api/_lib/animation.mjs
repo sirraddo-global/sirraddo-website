@@ -2,6 +2,7 @@
 // settings per order (one for all designs, or per design), the customer's choice remembered for repeat orders,
 // and the export limits. The drawing itself is assets/anim.js (same styles everywhere).
 import { getMeta, setMeta, q, getRequest } from "./store.mjs";
+import { createRequire } from "node:module";
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 export const BUILT_IN = ["none", "fade", "slide-left", "slide-right", "slide-bottom", "zoom-in", "bounce", "pop-in", "typewriter", "wipe"];
@@ -78,3 +79,29 @@ export async function saveOrderAnim(id, a, by = "admin") {
 }
 /** What the browser needs to draw: the styles that are on, your own styles, limits. */
 export async function publicLibrary() { const lib = await library(), lim = await limits(), { SOUND_SETS, BEATS } = await import("./sounds.mjs"); return { custom: lib.custom, off: lib.off, max_len: lim.max_len, sounds: SOUND_SETS.map((x) => ({ id: x.id, label: x.label })), beats: BEATS.map((x) => ({ id: x.id, label: x.label })) }; }
+
+// 🎞 Animation presets by occasion and business (Phase 16f). The defaults live in assets/motion.js (the same code the
+// browser runs); your edits are kept here: a changed default, one turned off, or your own new ones.
+const MOTION = createRequire(import.meta.url)("../../assets/motion.js");
+export async function presets() {
+  let saved = []; try { saved = JSON.parse((await getMeta(["motion_presets"])).motion_presets || "[]") || []; } catch { saved = []; }
+  const byKey = new Map(saved.map((p) => [p.key, p]));
+  const list = MOTION.PRESETS.map((d) => ({ ...MOTION.cleanPreset(byKey.get(d.key) || d), builtIn: true, changed: byKey.has(d.key) }));
+  for (const p of saved) if (!MOTION.PRESETS.some((d) => d.key === p.key)) list.push({ ...MOTION.cleanPreset(p), builtIn: false });
+  return list;
+}
+export async function savePresets(list = []) {
+  if (!Array.isArray(list) || list.length > 60) throw Object.assign(new Error("Too many presets (60 at most)."), { status: 400 });
+  const seen = new Set(), out = [];
+  for (const raw of list) {
+    const p = MOTION.cleanPreset(raw);
+    if (seen.has(p.key)) continue; seen.add(p.key);
+    const d = MOTION.PRESETS.find((x) => x.key === p.key);
+    if (d && !raw.reset && JSON.stringify(MOTION.cleanPreset(d)) === JSON.stringify(p)) continue; // unchanged default: not stored
+    if (d && raw.reset) continue;
+    out.push(p);
+  }
+  await setMeta("motion_presets", JSON.stringify(out));
+  return presets();
+}
+

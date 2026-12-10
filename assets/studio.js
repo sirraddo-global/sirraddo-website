@@ -2931,9 +2931,34 @@
     // and a whole-design effect. Phone numbers, prices, dates and addresses only come in, then stay still (🔒).
     function motionOverlay() { var s0 = motionBox.querySelector('.mo-overlay'); return s0 ? s0.value : 'none'; }
     var ICON = { photo: '🖼', logo: '🔤', badge: '🏷', headline: '🅰', text: '📝', protected: '🔒', shape: '◼', qr: '🔳', background: '▭' };
+    // ✨ Animate for me: 2–3 ready plans from the presets that suit this brief (occasion, business), each with a small
+    // live preview; tap one to use it, then change any part below.
+    var presetCache = null, planPrevs = [];
+    var forMe = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Animate for me', onclick: animateForMe });
+    var plansBox = el('div', { class: 'mo-plans' });
+    function briefText() { return [o.title, o.what, o.category, o.words, f.business.value, f.headline.value, f.details.value, f.offer.value].filter(Boolean).join(' '); }
+    function animateForMe() {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
+      forMe.disabled = true;
+      (presetCache ? Promise.resolve(presetCache) : (o.chatApi ? o.chatApi({ action: 'anim_lib' }).then(function (j) { return j.presets; }) : Promise.reject())).catch(function () { return M.PRESETS; }).then(function (list) {
+        presetCache = list; forMe.disabled = false;
+        planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = '';
+        var F = A.FORMATS[curAnim().format];
+        M.suggestPlans(sc.els, briefText(), list, 3).forEach(function (plan, n) {
+          var cv = el('canvas'); cv.width = Math.round(F.w / 8); cv.height = Math.round(F.h / 8);
+          var card = el('button', { class: 'mo-plan' + (n === 0 ? ' is-on' : ''), type: 'button' }, [cv, el('b', { text: plan.label }), el('small', { text: plan.why })]);
+          card.onclick = function () { use(plan); Array.prototype.forEach.call(plansBox.children, function (x) { x.classList.toggle('is-on', x === card); }); };
+          plansBox.appendChild(card); planPrevs.push(M.preview(cv, sc, plan));
+          if (n === 0) use(plan);
+        });
+        if (!plansBox.parentNode) motionBox.insertBefore(plansBox, forMe.nextSibling);
+      });
+      function use(plan) { setAnim({ length: plan.length }); state.plan = JSON.parse(JSON.stringify(plan)); drawMotionBox(); animPreview(); }
+    }
     function drawMotionBox() {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion;
       motionBox.textContent = ''; motionBox.hidden = !sc;
+      if (!sc) { planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = ''; }
       if (!sc) return;
       var P = state.plan;
       function refresh() { state.plan = M.cleanPlan(P, sc.els); P = state.plan; animPreview(); }
@@ -2942,6 +2967,7 @@
       mv.onchange = function () { P.movement = Number(mv.value); refresh(); };
       var ov = sel(Object.keys(M.OVERLAY), P.overlay, M.OVERLAY, function (v) { P.overlay = v; }); ov.classList.add('mo-overlay');
       motionBox.appendChild(el('b', { text: '🎞 Each part moves on its own' }));
+      motionBox.appendChild(forMe); if (plansBox.children.length) motionBox.appendChild(plansBox);
       motionBox.appendChild(el('small', { class: 'admin-hint', text: 'Pick how each part comes in and how it moves after. 🔒 Phone numbers, prices, dates and addresses only come in, then stay still and sharp.' }));
       motionBox.appendChild(el('div', { class: 'st-bgrow' }, [mv, el('label', { class: 'mo-lab' }, ['Whole design: ', ov]), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↺ Suggested', onclick: function () { state.plan = M.makePlan(sc.els, { length: curAnim().length, overlay: P.overlay, movement: P.movement }); drawMotionBox(); animPreview(); } })]));
       var photos = sc.els.filter(function (e) { return e.type === 'photo'; });

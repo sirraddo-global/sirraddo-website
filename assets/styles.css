@@ -1346,3 +1346,4 @@ html.ss-open { overflow: hidden; }
 /* ---------- Readable text boxes everywhere (light and dark) ---------- */
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])::placeholder, textarea::placeholder { color: var(--muted, #5B6478); opacity: 1; }
 :root[data-theme="dark"] select option { background: #111B33; color: #E9EEF8; }
+.chat-wa-btn { background: #1F8A4C !important; color: #fff !important; }

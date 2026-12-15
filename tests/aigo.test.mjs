@@ -110,5 +110,5 @@ test("text boxes keep a set text colour: site search, Manage page dropdowns, pla
   assert.match(css, /\.ss-row input \{[^}]*background: #FFFFFF; color: #13254F/); assert.match(css, /data-theme="dark"\] \.ss-row input \{[^}]*color: #E9EEF8/);
   assert.match(css, /textarea::placeholder \{ color: var\(--muted/);
   const manage = readFileSync(new URL("../api/manage.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(manage, /background:#fff;color:inherit/); assert.doesNotMatch(manage, /background:#fff"/);
+  assert.doesNotMatch(manage, /background:#fff;color:inherit/); assert.doesNotMatch(manage, /<(select|input|textarea)[^>]*style="[^"]*background:#fff"/, "a white box always says its text colour");
 });

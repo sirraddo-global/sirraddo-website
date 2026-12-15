@@ -880,3 +880,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .asst-send-label { font-weight: 800; font-size: .85rem; color: #1B7F3B; }
 .asst-send-text { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
 :root[data-theme="dark"] .asst-send { background: #12301F; color: #E8F5EC; }
+.asst-save { display: grid; gap: 6px; }
+.asst-saved summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
+.asst-saved .asst-send-label { overflow-wrap: anywhere; }

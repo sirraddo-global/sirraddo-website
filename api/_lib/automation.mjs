@@ -250,6 +250,23 @@ function item(r, text, wa) {
   const link = wa ? waUrl(r, wa) : null;
   return `<li style="margin:6px 0"><b>${esc(r.name)}</b> · ${esc(r.interest)} · ${reference(r.id)}<br><span style="color:#4A5568">${text}</span>${link ? `<br><a href="${link}" style="color:#1F8A4C;font-weight:700">Send on WhatsApp ›</a>` : ""}</li>`;
 }
+// 💬 The day's website chats in a few lines: what kind of business, what they asked first, and whether a request was saved.
+export async function chatSummary(now = new Date()) {
+  const { listChats } = await import("./store.mjs");
+  const { ANGLES } = await import("./explain.mjs");
+  const since = now.getTime() - 86400000;
+  const chats = (await listChats(200)).filter((c) => Date.parse(c.updated_at) > since);
+  if (!chats.length) return [];
+  const said = (c) => (Array.isArray(c.messages) ? c.messages : []).filter((m) => m.role === "user").map((m) => String(m.content || "").replace(/\[(photo|file)\] \S+/g, "").trim()).filter(Boolean);
+  const leads = chats.filter((c) => c.lead_saved).length, failed = chats.filter((c) => c.fallbacks > 0).length;
+  const head = `<li style="list-style:none"><b>${chats.length}</b> chat(s) · <b>${leads}</b> saved as a request${failed ? ` · ${failed} where the AI couldn't reply` : ""}. <a href="${SITE}/admin#chats">Read them in Admin → Chats</a></li>`;
+  return [head, ...chats.slice(0, 12).map((c) => {
+    const words = said(c), all = words.join(" ");
+    const trade = ANGLES.find((a) => a.k.test(all))?.who;
+    const first = (words[0] || "(photo only)").slice(0, 140);
+    return `<li>${trade ? `<b>${esc(trade)}</b> · ` : ""}“${esc(first)}”${words.length > 1 ? ` <span style="color:#4A5568">+${words.length - 1} more</span>` : ""}${c.lead_saved ? " · ✅ request saved" : ""}</li>`;
+  })];
+}
 const section = (title, items) => (items.length ? `<h3 style="margin:18px 0 6px;color:#13254F">${esc(title)} (${items.length})</h3><ul style="padding-left:18px;margin:0">${items.join("")}</ul>` : "");
 
 // once: the scheduled run passes this, so customers and you get one set of reminders a day even if it is
@@ -378,6 +395,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   const siteProblems = results.filter((x) => x.status !== "up" || (x.ssl && daysBetween(today, x.ssl) <= 14));
 
   const questions = await listUnansweredSince(24);
+  const chatItems = await chatSummary(now).catch((e) => { console.error("chat summary failed", e); return []; });
 
   // Catch up on website text drafts that didn't get written when the form came in (one per run).
   const needsDraft = all.find((r) => r.brief_submitted_at && !r.has_draft);
@@ -490,7 +508,8 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
     section("Client websites needing attention", siteProblems.map((x) => item(x.r,
       `${esc(x.r.website_url)} · ${esc(x.status)}${x.ssl ? ` · SSL ends ${niceDate(x.ssl)}` : ""}`, null))),
     section("What staff did (last 24 hours)", staffItems),
-    section("Questions the assistant couldn't answer", questions.map((q) => `<li>${esc(q.question)}</li>`)),
+    section("Website chats (last 24 hours)", chatItems),
+    section("Questions the assistant couldn't answer", questions.map((q) => `<li>${esc(q.question)}</li>`).concat(questions.length ? [`<li style="list-style:none;margin-top:4px"><a href="${SITE}/admin#questions">Teach the chat: answer them in Admin → Questions → ➕ Add to FAQ</a> (it uses the answer from then on).</li>`] : [])),
     section("Gone quiet (no update for 2+ weeks)", stale.slice(0, 15).map((r) => item(r, `still ${esc(r.status)}. Follow up once more, or mark lost.`, fill(tpl("tpl_new"), r)))),
   ].filter(Boolean);
 

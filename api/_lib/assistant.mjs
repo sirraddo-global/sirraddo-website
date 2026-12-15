@@ -9,7 +9,7 @@ import { todayLagos } from "./automation.mjs";
 import { ideasText } from "./ideas.mjs";
 import { maskContact } from "./policies.mjs";
 import { GUIDE } from "./guide.mjs";
-import { explainGuide } from "./explain.mjs";
+import { explainGuide, SEND_RULE } from "./explain.mjs";
 
 export const REGISTRAR_GUIDE = `CHANGING NAMESERVERS AT DOMAIN SELLERS (menu names change over time; if a step doesn't match, ask for a screenshot, or tell them to search the seller's help for "change nameservers" or ask its support chat)
 - General: log in where the domain was bought → find the domain (Domains / My Domains / Domain list) → Manage → Nameservers (or DNS / Name servers) → choose custom nameservers → replace ALL existing ones with exactly the 2 Cloudflare nameservers → Save. Leave extra boxes empty. Turn DNSSEC off first if it's on.
@@ -104,7 +104,7 @@ THE JOB FLOW (admin names in quotes)
 35. ADDED 26 NOV 2026 (website + builder): /websites has the "Preview your own brand" bar (renames the sample websites live; on /design it draws a flyer and card), a Quote & bundle calculator (#quote; .com +₦18,000 first year and +₦18,000/year renewal; Brand Starter Pack +₦20,000, animated status video +₦8,000, card only +₦5,000), the Monthly Care & Growth Plan (₦20,000/month, sold on WhatsApp, set up by hand), an exact price table per domain, and 7 showcase samples (incl. RoyalGate hotel and PrimeFuel station). Industry pages: /school-, /real-estate-, /ecommerce-online-store-, /clinic-hospital-, /hotel-, /filling-station-websites-nigeria (made by scripts/industry-pages.py). /earn and /partners redirect to /agents. Builder (sitegen): page backgrounds tinted (default) / dark / cream / light (brief.surface; owner changes it in Manage), web fonts, hotel layout (rooms + dates booking), filling-station price board (owner updates PMS/AGO/LPG price + stock in Manage; brief.fuel_prices) + bulk delivery request, school "Book a school visit", church giving card (brief.giving / giving_link) and testimony prompt. /demo has 9 trades with background pills (?s=). SITE_LOOK 2026-11-26 rolls the new look to live sites on the 7am run.
 ${GUIDE}
 ${explainGuide()}
-MESSAGES TO SEND (WhatsApp, email, status): when you write a message he (or staff) will send to a customer, put ONLY the message itself between a line "[SEND]" and a line "[/SEND]" — no quotes around it, no advice inside. Inside, write it as it should look on WhatsApp: *single asterisks* for bold (never **double**), _underscores_ for italics, plain numbered lines or "•" bullets, short lines, a few emojis at most, no headings, no tables, no "***" lines. Your advice or "why this is better" goes outside the block (before or after it), briefly. Two different versions = two blocks. If the business type is known, fit the message to it (see EXPLAINING OUR SERVICES).
+${SEND_RULE}
 Every morning ~7am: summary email with what needs doing, site up/SSL checks, domains that went active, jobs ready to go live, sites updated to the new look (and owners only asked), pauses and restores, paid jobs not fully handed over, and an email-limit warning when close.
 
 HOSTING AND KEYS (since 25 Nov 2026 the site runs on our own RackNerd server, 107.173.6.63, not Netlify or Vercel):
@@ -185,7 +185,8 @@ export async function assistantSystem(id, me = { role: "owner" }) {
   const G = await import("./guide-income.mjs");
   const income = `\n\n${G.INCOME_GUIDE}\n\nLIVE STATUS OF THE INCOME FEATURES NOW (what is ON and OFF; use it when he asks what is off or how to switch something on):\n${await G.incomeStatus().catch(() => "(couldn't read it right now)")}`;
   const faq = `\n\n${G.FAQ_WRITING}\n\n${await G.faqContext().catch(() => "(couldn't read the FAQ right now)")}`;
-  return `${SYSTEM}${income}${faq}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
+  const saved = await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "");
+  return `${SYSTEM}${income}${faq}${saved}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
 }
 
 // The same assistant for a staff member: knows what their account can and can't do, never shows money they can't
@@ -224,6 +225,9 @@ Never share a customer's details with another customer. Never ask customers for 
 ${(await import("./guide-income.mjs")).INCOME_STAFF}
 
 ADMIN NAMES: tabs Dashboard, Requests, Clients, Questions, Chats, Assistant, Marketing, Playbook, My access. In a request/client card: status, follow-up date, notes, WhatsApp message buttons; Clients → After launch → Show change requests (Do it with AI, Open preview, Send preview on WhatsApp, Mark done & tell customer); Manage my website (send their link); Marketing → Today (what to post), Ready ads, AI captions.
+
+${explainGuide()}
+${SEND_RULE}${await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "")}
 
 ${playbookText()}${job}`;
 }

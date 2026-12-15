@@ -51,7 +51,7 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' }).catch(function () {}); });
   }
   var state = {
-    tab: 'dashboard', requests: [], unanswered: [], settings: {}, statuses: [], stages: [], chats: null,
+    tab: (/^#(questions|chats|assistant)$/.test(location.hash) ? location.hash.slice(1) : 'dashboard'), requests: [], unanswered: [], settings: {}, statuses: [], stages: [], chats: null,
     open: {}, filters: { q: '', status: '', interest: '', due: false }, chatQuery: '', canEmail: false, canPay: false, justPaid: {}
   };
 
@@ -4219,6 +4219,7 @@
       el('p', { class: 'admin-hint', text: 'Ask anything about running a job: what to do next, what went wrong, or how to set something up in Cloudflare, Whogohost, another domain seller or Paystack, and how to use any part of the admin with filled-in examples. It can see the job you pick (never any keys), and pictures, screenshots, PDFs or text files you attach with 📎, but it can\'t press buttons for you. Never paste keys or passwords here.' }),
       field('About', pick)
     ]));
+    view.appendChild(savedMessages(job));
     var log = el('div', { class: 'asst-log', 'aria-live': 'polite' });
     if (!asst.msgs.length) {
       var starters = job
@@ -4231,7 +4232,7 @@
     }
     asst.msgs.forEach(function (m) {
       var b = el('div', { class: 'asst-msg asst-msg--' + m.role });
-      if (m.role === 'assistant') { renderAnswer(b, m.content); b.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy all', onclick: function (e) { copyText(toWhatsApp(m.content), 'Answer', e.currentTarget); } })); }
+      if (m.role === 'assistant') { renderAnswer(b, m.content, job); b.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy all', onclick: function (e) { copyText(toWhatsApp(m.content), 'Answer', e.currentTarget); } })); }
       else {
         b.textContent = m.content;
         if ((m.files || []).length) b.appendChild(el('div', { class: 'asst-att' }, m.files.map(function (f) { return f.thumb ? el('img', { src: f.thumb, alt: f.name }) : el('span', { text: '📄 ' + f.name }); })));
@@ -6057,20 +6058,74 @@
     return out;
   }
   function waHtml(t) { return h(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<i>$2</i>').replace(/\n/g, '<br>'); }
-  function renderAnswer(box, content) {
+  function renderAnswer(box, content, job) {
     var last = 0, m2, any = false; SEND_RE.lastIndex = 0;
     while ((m2 = SEND_RE.exec(content))) {
       any = true;
       var before = content.slice(last, m2.index).trim(); if (before) box.appendChild(htmlDiv(mdToHtml(before)));
       (function (msg) {
-        box.appendChild(el('div', { class: 'asst-send' }, [el('div', { class: 'asst-send-label', text: '📋 Ready to send' }), htmlDiv(waHtml(msg), 'asst-send-text'),
-          el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Copy message', onclick: function (e) { copyText(msg, 'Message', e.currentTarget); } }),
-            el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Open WhatsApp' })])]));
+        box.appendChild(sendCard(msg, job));
       })(toWhatsApp(m2[1]));
       last = SEND_RE.lastIndex;
     }
     var rest = content.slice(last).trim();
     if (!any) box.innerHTML = mdToHtml(content); else if (rest) box.appendChild(htmlDiv(mdToHtml(rest)));
+  }
+  // One ready message: Copy, Send to the customer of the picked job (their WhatsApp), or Open WhatsApp, and ⭐ Save.
+  function sendCard(msg, job, extra) {
+    var num = job && waNumber(job.contact), first = job ? String(job.name || '').split(' ')[0] : '';
+    var card = el('div', { class: 'asst-send' }, [el('div', { class: 'asst-send-label', text: extra && extra.label || '📋 Ready to send' }), htmlDiv(waHtml(msg), 'asst-send-text')]);
+    var saveBox = el('div', { class: 'asst-save', hidden: true });
+    card.appendChild(el('div', { class: 'admin-actions' }, [
+      el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Copy message', onclick: function (e) { copyText(msg, 'Message', e.currentTarget); } }),
+      num ? el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Send to ' + first }) : null,
+      el('a', { class: 'admin-btn admin-btn--small', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: num ? 'Other chat' : 'Open WhatsApp' }),
+      extra && extra.del ? extra.del : el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '⭐ Save', onclick: function () { saveBox.hidden = !saveBox.hidden; if (!saveBox.hidden) drawSave(); } })
+    ]));
+    card.appendChild(saveBox);
+    function drawSave() {
+      saveBox.textContent = '';
+      loadTemplates().then(function () {
+        var guess = (msgTpl.trades || []).filter(function (t) { var hay = (job ? (job.business || '') + ' ' : '') + msg; return t.split(/[^a-z]+/i).some(function (w) { return w.length >= 4 && w !== 'business' && new RegExp('\\b' + w.slice(0, 4), 'i').test(hay); }); })[0] || 'any business';
+        var trade = select((msgTpl.trades || ['any business']).map(function (t) { return [t, t]; }), guess, null);
+        var title = el('input', { type: 'text', maxlength: 80, placeholder: 'Name, e.g. Mini website intro' });
+        saveBox.appendChild(field('Kind of business', trade)); saveBox.appendChild(field('Name (optional)', title));
+        saveBox.appendChild(el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Save message', onclick: function (e) {
+          var b = e.currentTarget; b.disabled = true;
+          api('POST', { action: 'msg_tpl_save', template: { text: msg, trade: trade.value, title: title.value } }).then(function (j) {
+            msgTpl.list = j.templates; msgTpl.trades = j.trades; saveBox.textContent = ''; saveBox.appendChild(el('p', { class: 'admin-hint', text: '⭐ Saved. Find it under Saved messages.' }));
+            var c = document.querySelector('.asst-saved summary'); if (c) c.textContent = '⭐ Saved messages (' + msgTpl.list.length + ')';
+          }).catch(function (er) { b.disabled = false; setError(er.message); });
+        } }));
+      });
+    }
+    return card;
+  }
+  var msgTpl = { list: null, trades: null };
+  function loadTemplates() {
+    if (msgTpl.list) return Promise.resolve(msgTpl);
+    return api('POST', { action: 'msg_tpl_list' }).then(function (j) { msgTpl.list = j.templates || []; msgTpl.trades = j.trades || []; return msgTpl; });
+  }
+  // ⭐ Saved messages, by kind of business: copy, send to the picked customer, or delete.
+  function savedMessages(job) {
+    var box = el('div'), filter = 'all';
+    var d = el('details', { class: 'admin-card asst-saved' }, [el('summary', { text: '⭐ Saved messages' + (msgTpl.list ? ' (' + msgTpl.list.length + ')' : '') }), box]);
+    function draw() {
+      box.textContent = '';
+      if (!msgTpl.list.length) { box.appendChild(el('p', { class: 'admin-hint', text: 'None yet. Tap ⭐ Save under any "Ready to send" message the Assistant writes. The Assistant also copies the style of your saved messages for that kind of business.' })); return; }
+      var used = msgTpl.trades.filter(function (t) { return msgTpl.list.some(function (x) { return x.trade === t; }); });
+      var f = select([['all', 'All kinds of business']].concat(used.map(function (t) { return [t, t]; })), filter, null);
+      f.addEventListener('change', function () { filter = f.value; draw(); });
+      box.appendChild(field('Show', f));
+      msgTpl.list.filter(function (t) { return filter === 'all' || t.trade === filter; }).forEach(function (t) {
+        var mine = isOwner() || (state.me && t.by === state.me.name);
+        box.appendChild(sendCard(t.text, job, { label: '⭐ ' + t.title + ' · ' + t.trade, del: mine ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete', onclick: function () {
+          api('POST', { action: 'msg_tpl_delete', tid: t.id }).then(function (j) { msgTpl.list = j.templates; d.querySelector('summary').textContent = '⭐ Saved messages (' + msgTpl.list.length + ')'; draw(); }).catch(function (e) { setError(e.message); });
+        } }) : el('span') }));
+      });
+    }
+    d.addEventListener('toggle', function () { if (d.open) loadTemplates().then(function () { d.querySelector('summary').textContent = '⭐ Saved messages (' + msgTpl.list.length + ')'; draw(); }).catch(function (e) { setError(e.message); }); });
+    return d;
   }
   function htmlDiv(html, cls) { var d = document.createElement('div'); if (cls) d.className = cls; d.innerHTML = html; return d; }
   function plain(md) { return md.replace(/^#{1,4} /gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[-*] /gm, '• ').trim(); }

@@ -10,7 +10,7 @@
   var COMPANY = {
     name: 'SIRRADDO GLOBAL LIMITED',
     rc: 'RC 9939920', tin: 'TIN 2623092457685',
-    address: 'PLT 106/107 Agbaakin Layout, Iwo Road, Olowotinfiowosanu Area, Ibadan, Oyo State, Nigeria',
+    address: 'Ibadan, Oyo State, Nigeria',
     phone: '+234 816 755 0937', email: 'info@sirraddo.com.ng'
   };
   var PACKAGES = ['Starter website', 'Business website', 'Online Store', 'Custom app', 'Business software', 'ZAPPI PAY', 'Flyer design', 'Social media designs', 'Business card design', 'Logo design', 'Brand kit', 'Invitation design', 'Google Maps listing', 'WhatsApp Business setup', 'CV design', 'CV + cover letter', 'Mini website', 'Domain + business email', 'QR menu / price list', 'Monthly social media posts', 'Other'];
@@ -1574,7 +1574,12 @@
   // delivery areas (fee and extra days), pickup, the fewest working days you allow, and your printer's contacts.
   function printCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🖨 Printing' }),
-      el('p', { class: 'admin-hint', text: 'Customers order on sirraddo.com.ng/print and see the price from this list (never your cost). Only rows with a selling price show. Full payment is needed before printing; the promised date is never fewer working days than you allow.' })]);
+      el('p', { class: 'admin-callout', text: '⛔ Printing is switched off for customers: /print goes to /design and print orders are refused (PRINT_SERVICE in the server settings). Kept here for later.' }), el('p', { class: 'admin-hint', text: 'Customers order on sirraddo.com.ng/print and see the price from this list (never your cost). Only rows with a selling price show. Full payment is needed before printing; the promised date is never fewer working days than you allow.' })]);
+    // Existing print orders (read only): nothing is deleted, refunded or sent from here.
+    var prints = (state.requests || []).filter(function (r) { return r.desk && r.desk.print; });
+    card.appendChild(el('details', { class: 'admin-more', open: prints.length ? true : null }, [el('summary', { text: '🧾 Existing print orders: ' + prints.length }),
+      prints.length ? el('ul', { class: 'admin-mini' }, prints.map(function (r) { var pd = paid(r); return el('li', { text: 'SGL-' + String(r.id).padStart(4, '0') + ' · ' + r.name + ' · ' + String(r.created_at).slice(0, 10) + ' · ' + (r.desk.print.item_label || 'Print') + ' × ' + (r.desk.print.qty || '?') + ' · ' + (pd ? 'paid ' + naira(pd) : 'not paid') + ' · ' + (r.job_stage || r.status) }); }))
+        : el('p', { class: 'admin-meta', text: 'None. No print order or payment has come in.' })]));
     var out = el('div'); card.appendChild(out);
     function draw(P) {
       out.textContent = '';

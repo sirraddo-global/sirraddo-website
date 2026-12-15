@@ -208,7 +208,7 @@ test("invoices: unbroken numbers, company details, lines with add-ons and discou
     assert.equal(page.status, 200);
     nums.push(page.text.match(/SGL-INV-\d{4}-\d{5}/)[0]);
     if (id === a) {
-      assert.match(page.text, /RC 9939920/); assert.match(page.text, /TIN 2623092457685/); assert.match(page.text, /Agbaakin Layout/);
+      assert.match(page.text, /RC 9939920/); assert.match(page.text, /TIN 2623092457685/); assert.match(page.text, /Ibadan, Oyo State, Nigeria/); assert.doesNotMatch(page.text, /Agbaakin|Iwo Road/, "no street address on invoices");
       assert.match(page.text, /Same-day delivery/); assert.match(page.text, /Inv One/); assert.match(page.text, /Not paid yet/);
       assert.ok(!/VAT/.test(page.text), "no VAT line while VAT is off");
     }

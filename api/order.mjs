@@ -6,7 +6,7 @@
 // quote (full payment, deposit_pct 100) and the reply has the payment link; without one we follow up on WhatsApp.
 // Returns { ok, ref, pay?, track? }  (track = the customer's order tracker page)
 // GET /track?t=…  → the tracker page (stages, promised date, pay button while unpaid).
-import { SITE_URL } from "../site.config.mjs";
+import { SITE_URL, printService } from "../site.config.mjs";
 import { saveRequest, emailRequest, reference, getRequest, updateRequest, ensureDocToken } from "./_lib/store.mjs";
 import { acknowledgeLead, applyRules } from "./_lib/automation.mjs";
 import { payLink } from "./_lib/paystack.mjs";
@@ -135,6 +135,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     return trackPage(req, res);
   }
   if (req.method === "GET" && (req.query || {}).bulk) { res.setHeader("Cache-Control", "public, max-age=60"); const B = await import("./_lib/bulk.mjs"); return res.status(200).json(await B.publicBulk()); }
+  if (req.method === "GET" && (req.query || {}).print && !printService()) return res.status(200).json({ on: false, items: [], areas: [] });
   if (req.method === "GET" && (req.query || {}).print) { res.setHeader("Cache-Control", "public, max-age=60"); const P = await import("./_lib/printing.mjs"); return res.status(200).json(await P.publicPrint()); }
   // 🔊 ▶ Listen: built-in sound effects and/or a 🥁 beat on an animation's timing (our own sounds, made on the fly; WAV).
   if (req.method === "GET" && ((req.query || {}).sound || (req.query || {}).beat)) {
@@ -259,6 +260,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   }
   // 🖨 Printing (/print): price and date worked out here; full payment before printing.
   if (body.action === "print_quote" || body.action === "print_order") {
+    if (!printService()) return res.status(410).json({ error: "We don't offer printing. You get print-ready files that any printer can use. Order your design at sirraddo.com.ng/design." });
     const P = await import("./_lib/printing.mjs");
     try {
       if (body.action === "print_quote") { const qd = await P.printQuote(body); return res.status(200).json({ lines: qd.lines, total: qd.total, days: qd.days }); }

@@ -8,7 +8,7 @@ const SERVICES = {
   "Business website": "a full website with several pages (about, services, prices, photos, reviews, contact), your own .com.ng name and business email",
   "Online store": "a website where people see all your products with prices, add to cart and pay online or order on WhatsApp; you get a Manage link to change prices and mark items sold out",
   "QR menu": "your menu or price list on a page people open by scanning a QR code on the table, counter or door",
-  "Flyer": "a designed flyer for WhatsApp status, Instagram or printing, made from your words and photos; you pick from options",
+  "Flyer": "a designed flyer for WhatsApp status, Instagram, or print-ready for any printer, made from your words and photos; you pick from options (we design; we don't print)",
   "Social media pack": "a set of matching designs for your posts and status, in your colours",
   "Logo / brand kit": "a logo in your colours, plus matching business card, letterhead and social designs so everything looks like one brand",
   "Business card": "a card with your details on the front and your logo and a QR code to your WhatsApp on the back",

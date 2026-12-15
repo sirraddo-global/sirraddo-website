@@ -268,6 +268,9 @@ test("free tools: CV and QR poster previews are free; the clean files are made o
 });
 
 test("printing: admin price list and delivery areas, server price and date, full payment before printing, Printing → Ready → Delivered with who did it", async () => {
+  // Printing isn't offered (15 Dec 2026): orders and quotes are refused while PRINT_SERVICE isn't "on".
+  assert.equal((await h.call("POST", "/api/order", { action: "print_quote", item: "flyers" })).status, 410);
+  process.env.PRINT_SERVICE = "on"; // the kept code still works if it's ever switched back on
   // Off with no prices until set.
   assert.equal((await h.call("GET", "/api/order?print=1")).json.on, false);
   const cur = (await h.action({ action: "print_get" })).json.print;
@@ -321,6 +324,7 @@ test("printing: admin price list and delivery areas, server price and date, full
   // The customer's tracker shows the print steps only.
   const tr = await h.call("GET", `/track?t=${r.doc_token}`);
   assert.match(tr.text, /Printing/); assert.ok(!/Options sent/.test(tr.text));
+  delete process.env.PRINT_SERVICE;
 });
 
 test("bulk packages: built in admin from services and add-ons, ordered or quoted, linked jobs with progress, used and left, last piece needs full payment", async () => {

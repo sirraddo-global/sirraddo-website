@@ -17,7 +17,7 @@ const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(
 // Starting list: switched off, with no prices. Put your cost and selling price on each row you offer, then switch on.
 const rows = (sizes, papers, qtys) => sizes.flatMap((size) => papers.flatMap((paper) => qtys.map((qty) => ({ size, paper, qty, cost: 0, price: 0 }))));
 export const DEFAULT_PRINT = {
-  on: false, min_days: 3, pickup: true, pickup_address: "Agbaakin Layout, Iwo Road, Ibadan",
+  on: false, min_days: 3, pickup: true, pickup_address: "",
   printer_whatsapp: "", printer_email: "",
   items: [
     { id: "flyers", label: "Flyers", on: true, days: 0, sizes: ["A6", "A5", "A4"], papers: ["130gsm gloss", "150gsm matt"], rows: rows(["A5", "A4"], ["130gsm gloss"], [50, 100, 250, 500]) },

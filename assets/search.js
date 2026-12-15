@@ -33,7 +33,6 @@
     ['Sample logos', '/design-samples/logos', 'logo samples'],
     ['Sample invitations', '/design-samples/invitations', 'invitation wedding birthday programme'],
     ['Animated status videos', '/design-samples/status-videos', 'animated video status tiktok moving'],
-    ['Printing', '/print', 'print printing flyers cards banners'],
     ['Bulk and package orders', '/bulk', 'bulk package many designs church school company'],
     ['Free tools', '/tools', 'tools free qr code generator'],
     ['Become an agent (earn commission)', '/agents', 'agent earn commission refer money'],

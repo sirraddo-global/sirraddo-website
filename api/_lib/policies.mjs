@@ -194,13 +194,18 @@ export async function docHistory(doc) {
 }
 
 /** A policy page: the built page with the saved text in place of the built-in one, and the "Last updated" date. */
+// We don't publish a street address: text saved in admin before 15 Dec 2026 may still have it.
+export const noStreet = (h) => String(h)
+  .replace(/,? of PLT 106\/107 Agbaakin Layout, Iwo Road, Olowotinfiowosanu Area, Ibadan, Oyo State, Nigeria/g, ", based in Ibadan, Oyo State, Nigeria")
+  .replace(/PLT 106\/107 Agbaakin Layout, Iwo Road,? (Olowotinfiowosanu Area, )?/g, "")
+  .replace(/ or write to us at the address above/g, "").replace(/ or (to )?our Ibadan office/g, "");
 export async function policyPage(doc) {
   const file = await readFile(join(PUBLIC(), DOCS[doc].file), "utf8").catch(() => null);
   if (!file) return null;
   const d = await getDoc(doc).catch(() => null);
   if (!d?.custom) return file;
   const date = new Date(d.saved_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
-  return file.replace(/<!--policy-->[\s\S]*?<!--\/policy-->/, `<!--policy-->\n${toHtml(d.body)}\n<!--/policy-->`)
+  return file.replace(/<!--policy-->[\s\S]*?<!--\/policy-->/, () => `<!--policy-->\n${noStreet(toHtml(d.body))}\n<!--/policy-->`)
     .replace(/(<p>Last updated: )[^<]*(<\/p>)/, `$1${date} (version ${d.version})$2`);
 }
 

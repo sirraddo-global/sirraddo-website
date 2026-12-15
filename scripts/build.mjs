@@ -26,10 +26,13 @@ cpSync(join(root, "admin-sw.js"), join(out, "admin-sw.js")); // the installable 
 const DEMO_BLOCK = /[ \t]*<!-- DEMO_CARDS:START[\s\S]*?<!-- DEMO_CARDS:END -->\n?/g;
 const DEMO_MARKERS = /[ \t]*<!-- DEMO_CARDS:(START|END)[^>]*-->\n?/g;
 
+const FOOTER = readFileSync(join(root, "partials", "footer.html"), "utf8").replace(/^<!--[\s\S]*?-->\n\s*/, "").trim();
 const pages = readdirSync(root).filter((f) => f.endsWith(".html"));
 for (const page of pages) {
   let html = readFileSync(join(root, page), "utf8");
   html = html.replaceAll("{{SITE_URL}}", SITE_URL);
+  // One shared footer on every public page (partials/footer.html).
+  html = html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, () => FOOTER);
   html = SHOW_DEMO_CARDS ? html.replace(DEMO_MARKERS, "") : html.replace(DEMO_BLOCK, "");
   // Add ?v=<content hash> to CSS and JS links, so browsers fetch new files after every change
   // instead of using an old cached copy.

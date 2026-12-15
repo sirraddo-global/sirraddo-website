@@ -4935,7 +4935,25 @@
       window.open(url, '_blank', 'noopener');
       if (r.status === 'new' && canDo('customers')) update(r, { status: 'contacted' }, 'Marked as contacted');
     });
-    return el('div', { class: 'admin-wa' }, [sel, go]);
+    var copy = el('button', { class: 'admin-btn', type: 'button', text: 'Copy', onclick: function (e) { copyText(fill(state.settings[sel.value] || TEMPLATES[sel.value].text, r), 'Message', e.currentTarget); } });
+    // ⭐ One tap: the review request for a live site, to send yourself on WhatsApp.
+    var rv = r.status === 'won' && r.project_stage === 'live' ? el('button', { class: 'admin-btn', type: 'button', text: '⭐ Copy review request', onclick: function (e) { copyText(fill(state.settings.tpl_review || TEMPLATES.tpl_review.text, r), 'Review request', e.currentTarget); } }) : null;
+    // ✍️ Draft reply: the AI writes a draft from their details and our real prices; you edit, copy or open WhatsApp.
+    var out = el('div', { class: 'draft-box', hidden: true });
+    var draftBtn = canDo('customers') ? el('button', { class: 'admin-btn', type: 'button', text: '✍️ Draft reply', onclick: function (e) {
+      var b = e.currentTarget; b.disabled = true; b.textContent = 'Writing…'; out.hidden = false; out.textContent = '';
+      api('POST', { action: 'draft_reply', id: r.id }).then(function (j) {
+        out.textContent = '';
+        if (j.check) out.appendChild(el('p', { class: 'draft-check', text: '⚠️ Check before sending' + (j.flags.length ? ': mentions ' + j.flags.join(', ') : '') + (j.removed && j.removed.length ? '. A price or offer not in our price list was taken out.' : '.') }));
+        var ta = el('textarea', { rows: 7, 'aria-label': 'Draft reply to ' + r.name }); ta.value = j.draft;
+        out.appendChild(ta);
+        out.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Copy', onclick: function (ev) { copyText(ta.value, 'Reply', ev.currentTarget); } }),
+          num ? el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: 'Open in WhatsApp', onclick: function () { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(ta.value), '_blank', 'noopener'); } }) : null,
+          el('p', { class: 'admin-hint', text: 'A draft only: nothing is sent until you send it yourself.' })]));
+      }).catch(function (er) { out.textContent = er.message; }).then(function () { b.disabled = false; b.textContent = '✍️ Draft reply'; });
+    } }) : null;
+    return el('div', null, [el('div', { class: 'admin-wa' }, [sel, go, copy, rv, draftBtn]), out]);
   }
 
   function manageBody(r) {

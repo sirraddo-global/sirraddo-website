@@ -86,3 +86,43 @@ automatically: you send a reminder with a pay link, and the service pauses if it
   too, but quick services aren't named, so customers may not see which rules apply to them.
 - If you saved your own policy text in Admin before 15 Dec 2026, it may still mention printing. The street address is
   now removed from saved text automatically, but printing isn't.
+
+---
+
+# Privacy drafts for the AI and lead features (15 Dec 2026): NOT PUBLISHED
+
+These cover what the smart quote form, the quote emails, the chat's checks and the reply drafter add. /privacy has not
+been changed. Approve them and I'll add them.
+
+## 5. Smart quote form (lead data)
+
+**Gap:** /privacy covers contact and order forms in general, but not the quote form's extra answers (business type,
+needs, budget, timing) or how long a lead is kept.
+
+- Draft: "When you use our quick quote form, we save your name, WhatsApp number, email if you give it, and your
+  four answers (type of business, what you need, rough budget and when), with the package we suggested. We use them
+  only to reply to you about your quote."
+- Draft: "If you don't become a customer, we delete your quote details 12 months after your last contact with us."
+
+## 6. AI service providers
+
+**Gap:** /privacy names an AI provider for the chat only. Quote answers and the reply drafter also go to an AI service.
+
+- Draft: "To suggest a package from your quote answers, and to help our team draft replies to you, we send your
+  answers or message to an AI service (Google Gemini; Anthropic Claude or OpenRouter as backups). They process it
+  only to return the suggestion or draft. A person at SIRRADDO checks every reply before it is sent."
+- Draft: "The AI never sends anything to you by itself."
+
+## 7. Quote emails
+
+**Gap:** the automatic emails list doesn't include the quote summary and reminder, or how to stop them.
+
+- Draft: "If you give your email on the quote form, we send you a summary of your quote, and at most one reminder two
+  days later if you haven't replied. Each email has a link to stop them."
+
+## 8. Telegram alerts (only if you turn them on)
+
+**Gap:** if you add a Telegram bot token, new-lead alerts with the customer's name and number go through Telegram.
+
+- Draft: "Our team may receive an alert about your request through Telegram, containing your name, number and what
+  you asked for."

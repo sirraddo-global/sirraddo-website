@@ -1347,3 +1347,9 @@ html.ss-open { overflow: hidden; }
 input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])::placeholder, textarea::placeholder { color: var(--muted, #5B6478); opacity: 1; }
 :root[data-theme="dark"] select option { background: #111B33; color: #E9EEF8; }
 .chat-wa-btn { background: #1F8A4C !important; color: #fff !important; }
+.sq { border: 2px solid #D4AF37; border-radius: 16px; padding: 18px; margin: 0 0 26px; background: var(--surface, #fff); }
+.sq h3 { margin: 0 0 12px; }
+.sq-form { background: transparent; padding: 0; gap: 12px; }
+.sq-form select, .sq-form input { width: 100%; }
+.sq-err { color: #B42318; margin: 0; } .sq-err:empty { display: none; }
+.sq-pick { font-size: 1.15rem; margin: 0 0 6px; } .sq-note { font-size: .9rem; opacity: .85; }

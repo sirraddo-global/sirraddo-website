@@ -179,7 +179,7 @@ async function formReminder(r) {
   ], { url, label: "Fill in my project details" })];
 }
 
-async function sendOnce(r, key, subject, html) {
+export async function sendOnce(r, key, subject, html) {
   const to = customerEmail(r);
   if (!to || !customerEmailConfigured() || (r.auto_sent || {})[key]) return false;
   await sendCustomerEmail(to, subject, html);
@@ -350,14 +350,30 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
                 (paystackConfigured() ? `<p style="font-family:Arial,sans-serif;font-size:13px"><a href="${docLink(r, "renewal")}">View the renewal invoice</a></p>` : ""))) report.customerEmails++;
           }
         }
-        // review request: once, 7+ days after the site went live and the balance is paid (not for very old sites)
+        // Smart quote: ONE reminder 2+ days after the quote summary while the lead is still "new"; never after unsubscribing.
+        const sent = r.auto_sent || {};
+        if (r.source === "smart-quote" && r.status === "new" && sent.quote && !sent["quote-reminder"] && !sent.unsub && daysBetween(sent.quote.slice(0, 10), today) >= 2) {
+          const Q = await import("./smartquote.mjs");
+          const pkg = Object.values(await Q.packages()).find((p) => p.name === r.interest);
+          if (pkg) {
+            const e = Q.quoteEmail({ ...r, ref: reference(r.id) }, "reminder", { pkg }, SITE);
+            if (await sendOnce(r, "quote-reminder", `Your website quote (${reference(r.id)})`, customerHtml(r, e.lines, e.button) + e.foot)) report.customerEmails++;
+          }
+        }
+        // Review request: when the site is live and fully paid (from the day it goes live), and ONE reminder 7 days later
+        // if they haven't rated us yet; then nothing. Not for very old sites. Only approved reviews are ever shown.
         if (r.status === "won" && r.project_stage === "live" && r.live_on && balance(r) === 0) {
-          const since = daysBetween(r.live_on, today);
-          if (since >= 7 && since <= 60 && await sendOnce(r, "review-ask", "How did we do? A quick review for SIRRADDO",
+          const since = daysBetween(r.live_on, today), asked = (r.auto_sent || {})["review-ask"];
+          if (since >= 0 && since <= 60 && !asked && await sendOnce(r, "review-ask", "How did we do? A quick review for SIRRADDO",
             customerHtml(r, [
-              `It's been a week since your website went live${r.website_url ? ` at <b>${esc(r.website_url)}</b>` : ""}. We hope it's already helping your business.`,
+              `Your website is live${r.website_url ? ` at <b>${esc(r.website_url)}</b>` : ""}. We hope it helps your business grow.`,
               "Would you take a minute to rate us? A few honest words help other business owners choose with confidence. You can add your photo or logo too.",
             ], { url: await clientReviewUrl(r.id), label: "Rate SIRRADDO" }))) report.customerEmails++;
+          else if (asked && !(r.auto_sent || {})["review-reminder"] && daysBetween(asked.slice(0, 10), today) >= 7 && daysBetween(asked.slice(0, 10), today) <= 30) {
+            const rated = (await q(`SELECT 1 FROM site_reviews WHERE request_id = 0 AND client_id = $1 LIMIT 1`, [r.id]).catch(() => [])).length > 0;
+            if (!rated && await sendOnce(r, "review-reminder", "A quick reminder: rate SIRRADDO",
+              customerHtml(r, ["A quick reminder: if you have a minute, we'd love your honest rating. This is the only reminder we'll send."], { url: await clientReviewUrl(r.id), label: "Rate SIRRADDO" }))) report.customerEmails++;
+          }
         }
         // monthly / yearly services: 7 days before, due day, 3 days late
         for (const s of (r.status === "won" && Array.isArray(r.services) ? r.services : [])) {

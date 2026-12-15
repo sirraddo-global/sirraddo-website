@@ -890,3 +890,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .job-tools { border: 2px solid #D4AF37; border-radius: 12px; padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
 .job-tools-title { margin: 0; font-weight: 800; }
 .board-tools summary { font-weight: 800; cursor: pointer; padding: 4px 0; min-height: 36px; display: flex; align-items: center; }
+.draft-box { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid #D4AF37; border-radius: 12px; }
+.draft-box textarea { width: 100%; font: inherit; }
+.draft-check { margin: 0; font-weight: 700; color: #9A3412; }
+:root[data-theme="dark"] .draft-check { color: #FDBA74; }
+.admin-wa { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }

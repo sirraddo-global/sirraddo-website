@@ -362,7 +362,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(desk_move|design|cv_get|cv_save|cv_draft|onepage_brief|review_work|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|onepage_brief|review_work|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -931,6 +931,12 @@ export default async function handler(req, res) {
           const { SYSTEM_PROMPT } = await import("./_lib/knowledge.mjs");
           return res.status(200).json(await T.rephraseTeach(body.item || {}, SYSTEM_PROMPT, FUNCTION_BUDGET_MS() - 3000));
         } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
+      // ✍️ Draft reply for a lead: a draft only, never sent.
+      if (body.action === "draft_reply") {
+        const r0 = await getRequest(Number(body.id)); if (!r0) return res.status(404).json({ error: "Not found" });
+        try { return res.status(200).json(await (await import("./_lib/replydraft.mjs")).draftReply(r0, FUNCTION_BUDGET_MS() - 3000)); }
+        catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
       // ⭐ Saved messages by trade (from the Assistant's "Ready to send" card).
       if (/^msg_tpl_(list|save|delete)$/.test(body.action || "")) {

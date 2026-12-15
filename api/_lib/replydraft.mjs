@@ -29,7 +29,30 @@ async function siteFacts() {
   return `${SYSTEM_PROMPT}\n\nSIDE SERVICES AVAILABLE NOW:\n${side || "(none)"}\n\nFAQ:\n${faq}`;
 }
 
+// What the CUSTOMER wrote (not our own summaries or the check report): their chat messages, and the order or form text
+// unless it was written by our tools.
+export function customerWords(r) {
+  const chat = Array.isArray(r.transcript) ? r.transcript.filter((m) => m.role === "user").map((m) => String(m.content || "")) : [];
+  const own = ["site-check", "smart-quote"].includes(r.source) ? "" : String(r.details || "");
+  return [...chat, own].join("\n");
+}
+const ATTENTION = [
+  [/\b(custom|special|best) (price|quote|rate)|\bhow much (last|final)|\bnegotiat/i, "a custom price"], [/\bdiscount|\breduce|\bcheaper|\bfree of charge/i, "a discount"],
+  [/\brefund|\bmoney back|\breturn my money/i, "a refund"], [/\b(complain|complaint|disappointed|not happy|scam|fraud|useless|nonsense|wicked|bad service|angry)\b/i, "a complaint"],
+  [/\b(deadline|urgent|asap|by (tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|this (week|weekend)|today)\b/i, "a deadline"],
+  [/\b(lawyer|legal|court|police|sue|efcc|consumer protection)\b/i, "a legal matter"], [/\b(paid|payment|transfer|debit(ed)?|charged|receipt)\b/i, "a payment issue"],
+];
+/** Messages that need Ridwan himself: no draft, just a note. */
+export function needsAttention(r) {
+  const t = customerWords(r);
+  return [...new Set(ATTENTION.filter(([re]) => re.test(t)).map(([, k]) => k))];
+}
+
 export async function draftReply(r, budgetMs = 25000) {
+  const P = await import("./autopilot.mjs");
+  if (await P.autoOff()) return { off: true, note: "AI drafts are switched off (Settings → Order desk → Automatic emails and AI drafts)." };
+  const attention = needsAttention(r);
+  if (attention.length) return { attention: true, about: attention, note: `Needs your attention: their message mentions ${attention.join(", ")}. Please reply yourself.` };
   await ensureAiBackup();
   const provider = pickProvider();
   if (!provider) throw new Error("No AI key is set (Admin → Settings → Keys & connections).");
@@ -39,7 +62,7 @@ export async function draftReply(r, budgetMs = 25000) {
 Customer: ${r.name}${r.business ? ` (${r.business})` : ""} · interested in: ${r.interest} · status: ${r.status}
 What they sent us:
 ${String(r.details || "").slice(0, 1500)}
-${chat ? `Their website chat:\n${chat}\n` : ""}${r.notes ? `Our notes: ${String(r.notes).slice(0, 400)}\n` : ""}
+${chat ? `Their website chat:\n${chat}\n` : ""}${r.notes ? `Our notes: ${String(r.notes).slice(0, 400)}\n` : ""}${r.desk?.sitecheck ? `THEIR WEBSITE CHECK (measured by code; mention only these results and these suggested fixes, nothing else about their site):\n${r.desk.sitecheck.result.items.map((x) => `- ${x.label} [${x.state === "pass" ? "passed" : x.state === "work" ? "needs work" : "could not check"}]: ${x.detail}`).join("\n")}\nSuggested fixes: ${(r.desk.sitecheck.fixes || []).map((f) => `${f.name} ${f.price} (${f.notes.join(" ")})`).join("; ") || "none"}\n` : ""}
 Rules: friendly Nigerian English, warm and short (3–6 lines), greet them by first name, answer what they asked, end with one clear next step or question. Use ONLY prices, packages, refund rules and timings written in OUR FACTS below; never invent a price, discount, refund or deadline: if unsure, write that we'll confirm. Never offer printing (we design only). No markdown, no asterisks, at most one emoji.
 Reply with the message text only.
 

@@ -1353,3 +1353,10 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .sq-form select, .sq-form input { width: 100%; }
 .sq-err { color: #B42318; margin: 0; } .sq-err:empty { display: none; }
 .sq-pick { font-size: 1.15rem; margin: 0 0 6px; } .sq-note { font-size: .9rem; opacity: .85; }
+/* 🔎 Free website check */
+.sc-tick { display: flex; gap: 10px; align-items: flex-start; font-size: .95rem; }
+.sc-tick input { width: 22px !important; height: 22px; flex: none; margin-top: 2px; }
+.sc-report h3 { font-size: 1.05rem; }
+.sc-report li { margin: 6px 0; overflow-wrap: anywhere; }
+.sc-cta { border: 2px solid #D4AF37; border-radius: 16px; padding: 16px 18px; margin: 18px 0; }
+.sc-cta p { margin: 0 0 10px; }

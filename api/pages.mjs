@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { esc } from "./_lib/store.mjs";
 import { PUBLIC_DIR } from "./_lib/policies.mjs";
 
-const PAGES = { "/websites": "websites.html", "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html" };
+const PAGES = { "/websites": "websites.html", "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html", "/case-studies": "case-studies.html", "/sitemap.xml": "sitemap.xml" };
 const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
 
 /** Unhides the service cards and blocks that are switched on, with today's price on each card. */
@@ -38,8 +38,20 @@ export default async function handler(req, res) {
   const file = PAGES[path];
   let html = file ? await readFile(join(PUBLIC_DIR(), file), "utf8").catch(() => null) : null;
   if (!html) { res.statusCode = 404; res.setHeader("Content-Type", "text/plain"); return res.end("Not found"); }
+  let type = "text/html; charset=utf-8";
   try {
-    if (path === "/design" || path === "/services") {
+    if (path === "/sitemap.xml") {
+      // The built sitemap, plus /case-studies once 2 or more real case studies are published.
+      type = "application/xml; charset=utf-8";
+      const C = await import("./_lib/casestudies.mjs");
+      if (await C.isPublic().catch(() => false)) { const { SITE_URL } = await import("../site.config.mjs"); html = html.replace("</urlset>", `  <url><loc>${process.env.SITE_URL || SITE_URL}/case-studies</loc></url>\n</urlset>`); }
+    } else if (path === "/case-studies") {
+      const C = await import("./_lib/casestudies.mjs");
+      const list = C.published(await C.getStudies());
+      if (list.length) html = html.replace(/(<div class="container cs-grid" data-cases>)[\s\S]*?(<\/div>\s*<\/section>)/, (m, a, b) => `${a}\n${C.cardsHtml(list)}\n      ${b}`);
+      if (list.length >= C.MIN_PUBLIC) html = html.replace('  <meta name="robots" content="noindex">\n', "");
+      else res.setHeader("X-Robots-Tag", "noindex");
+    } else if (path === "/design" || path === "/services") {
       const [{ visibleKeys, QUICK_SERVICES }, { getSettings }, C] = await Promise.all([import("./_lib/graphics.mjs"), import("./_lib/store.mjs"), import("./_lib/catalog.mjs")]);
       const cat = await C.getCatalog().catch(() => null);
       const on = new Set(visibleKeys(await getSettings().catch(() => ({}))));
@@ -62,7 +74,7 @@ export default async function handler(req, res) {
     }
   } catch (e) { console.error("page fill failed", path, e); }
   res.statusCode = 200;
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Content-Type", type);
   res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
   return res.end(html);
 }

@@ -481,6 +481,7 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
     deadline && `Needed by: ${deadline}`,
     colours && `Colours: ${colours}`,
     style && `Style / ideas: ${style}`,
+    str(body.sampleNote, 300) && `Picked from the design samples: ${str(body.sampleNote, 300)}`,
     str(body.look, 80) && `Look they picked in the preview: ${str(body.look, 80)}`,
     info.length || business ? "" : null,
     business && `Business name: ${business}`,

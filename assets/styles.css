@@ -1291,3 +1291,25 @@ body { overflow-x: clip; }
 .dsx-cats a[aria-current] { border-color: var(--gold); font-weight: 700; }
 .page-hero .dsx-price { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.28); color: #fff; }
 .page-hero .dsx-price b { color: var(--gold); }
+
+/* ---------- Site search (header magnifier) ---------- */
+.header-inner .search-toggle { margin-left: auto; }
+.header-inner .search-toggle + .theme-toggle { margin-left: 0; }
+@media (min-width: 900px) { .header-inner .search-toggle { order: 2; } }
+.ss-wrap { position: fixed; inset: 0; z-index: 1000; background: rgba(8, 14, 32, .55); padding: 12px; display: flex; justify-content: center; align-items: flex-start; }
+.ss-wrap[hidden] { display: none; }
+.ss-panel { width: min(640px, 100%); background: var(--surface, #fff); color: var(--ink, #13254F); border-radius: 14px; padding: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.35); margin-top: 8vh; }
+.ss-row { display: flex; gap: 8px; }
+.ss-row input { flex: 1; font: inherit; font-size: 1.05rem; padding: 12px 14px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: var(--bg, #fff); color: inherit; min-width: 0; }
+.ss-close { width: 48px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: transparent; color: inherit; font-size: 1.1rem; cursor: pointer; }
+.ss-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
+.ss-list a { display: block; padding: 12px; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 600; }
+.ss-list a:hover, .ss-list a:focus { background: rgba(212, 175, 55, .18); }
+.ss-more { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line, #CBD5E1); padding-top: 8px; margin-top: 4px; }
+.ss-more a { font-weight: 500; flex: 1 1 200px; }
+.ss-more button { font: inherit; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line, #CBD5E1); background: transparent; color: inherit; cursor: pointer; }
+html.ss-open { overflow: hidden; }
+.ss-hit { outline: 2px solid var(--gold, #D4AF37); outline-offset: 4px; border-radius: 8px; }
+.chat-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chat-go-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 999px; background: #D4AF37; color: #13254F !important; font-weight: 700; text-decoration: none; }
+.asst-go { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

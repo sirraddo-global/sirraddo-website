@@ -15,6 +15,20 @@ async function template() {
 }
 export default async function handler(req, res) {
   if (!["GET", "HEAD"].includes(req.method)) return res.status(405).json({ error: "Method not allowed" });
+  // /design-samples?photos=fashion → that sample business's photos (JSON), for the showcase sites.
+  const pq = new URL(req.url || "/", "https://x").searchParams.get("photos");
+  if (pq) {
+    const { setPhotos } = await import("./_lib/samples.mjs");
+    const list = await setPhotos(String(pq).replace(/[^a-z]/g, "")).catch(() => []);
+    res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "public, max-age=300");
+    return res.end(JSON.stringify({ photos: list }));
+  }
+  if (new URL(req.url || "/", "https://x").searchParams.get("count")) {
+    const { samplesData } = await import("./_lib/samples.mjs");
+    const n = (await samplesData()).samples.length;
+    res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "public, max-age=300");
+    return res.end(JSON.stringify({ count: n }));
+  }
   const path = String(req.url || "").split("?")[0].replace(/\/+$/, "").replace(/\.html$/, "");
   const slug = path.startsWith("/design-samples/") ? decodeURIComponent(path.slice("/design-samples/".length)) : "";
   try {

@@ -17,6 +17,8 @@
     a.addEventListener('click', function () { $('ds-service').value = a.getAttribute('data-design'); });
   });
   try { var sv = JSON.parse(localStorage.getItem('sirraddo-lead') || '{}'); ['name', 'business', 'contact', 'email'].forEach(function (k) { if (sv[k] && !$('ds-' + k).value) $('ds-' + k).value = sv[k]; }); } catch (_) { /* ignore */ }
+  // The number of sample designs, as the samples page shows it now (it changes as photos are added).
+  if (document.querySelector('.dsx-count')) fetch('/design-samples?count=1').then(function (r) { return r.json(); }).then(function (j) { if (j && j.count) document.querySelectorAll('.dsx-count').forEach(function (x) { x.textContent = j.count; }); }).catch(function () {});
   var sel = $('ds-service');
   var pre = new URLSearchParams(location.search).get('d');
   if (pre) Array.prototype.forEach.call(sel.options, function (o) { if (o.value === pre || o.getAttribute('data-svc') === pre) sel.value = o.value; });
@@ -612,6 +614,7 @@
       from: window.sirraddoFrom ? window.sirraddoFrom() : '', ref: refCode, look: pvBox && !pvBox.hidden ? pickedLook : '',
       consent: window.SirConsent ? window.SirConsent.value(form) : null,
       anim: chosenExtras().indexOf('animated') >= 0 && animChoice ? animChoice : undefined,
+      sample: fromSample.sample || undefined,
     };
     if (!body.service) { $('ds-service').focus(); return say('Please choose a service.', true); }
     btn.disabled = true; say('Sending your order…');

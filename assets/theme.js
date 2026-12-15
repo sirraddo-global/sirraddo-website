@@ -39,6 +39,8 @@
       var before = host.classList.contains('admin-bar-inner') ? host.lastElementChild : host.querySelector('.menu-toggle') || host.querySelector('.site-nav');
       if (before) host.insertBefore(btn, before); else host.appendChild(btn);
     }
+    // 🔍 The site search button (public pages only).
+    if (host && host.classList.contains('header-inner') && !window.SirSearch && !document.querySelector('script[src="/assets/search.js"]')) { var sc = document.createElement('script'); sc.src = '/assets/search.js'; sc.defer = true; document.head.appendChild(sc); }
     paint();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount); else mount();

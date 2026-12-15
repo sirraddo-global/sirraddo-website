@@ -883,3 +883,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .asst-save { display: grid; gap: 6px; }
 .asst-saved summary { font-weight: 800; cursor: pointer; padding: 4px 0; }
 .asst-saved .asst-send-label { overflow-wrap: anywhere; }
+.qr-maker { display: grid; gap: 8px; margin: 8px 0; }
+.qr-card { width: 100%; max-width: 360px; height: auto; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }

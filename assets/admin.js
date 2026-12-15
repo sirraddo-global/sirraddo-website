@@ -4220,6 +4220,7 @@
       field('About', pick)
     ]));
     view.appendChild(savedMessages(job));
+    if (isOwner()) view.appendChild(teachCard());
     var log = el('div', { class: 'asst-log', 'aria-live': 'polite' });
     if (!asst.msgs.length) {
       var starters = job
@@ -4270,6 +4271,49 @@
     ]);
     view.appendChild(form);
     var l = view.querySelector('.asst-log'); if (l) l.scrollTop = l.scrollHeight;
+  }
+
+  // 🔳 QR card: the QR code with words that make people scan ("Scan to visit our website"), the business name and the
+  // address, in the website's colours (or navy & gold, or black & white). Drawn here, downloaded or shared as a PNG.
+  var QR_WORDS = ['Scan to visit our website', 'Scan to see our menu & prices', 'Scan to see our products', 'Scan to view our designs', 'Scan to see our styles', 'Scan to book or order on WhatsApp'];
+  function qrPoster(into, j, fileName) {
+    var guess = /menu|price list|restaurant|food|kitchen/i.test(j.interest + ' ' + j.name) ? 1 : /store|shop/i.test(j.interest) ? 2 : /fashion|tailor|stitch|boutique/i.test(j.name) ? 4 : /design|print/i.test(j.name) ? 3 : 0;
+    var words = select(QR_WORDS.map(function (w) { return [w, w]; }).concat([['custom', 'My own words…']]), QR_WORDS[guess], null);
+    var own = el('input', { type: 'text', maxlength: 40, placeholder: 'e.g. Scan for 10% off today', hidden: true });
+    var COL = { site: ['Website colours', j.primary, j.accent], navy: ['Navy & gold', '#13254F', '#D4AF37'], black: ['Black & white', '#111111', '#FFFFFF'], green: ['WhatsApp green', '#075E54', '#25D366'] };
+    var col = select(Object.keys(COL).map(function (k) { return [k, COL[k][0]]; }), 'site', null);
+    var cv = el('canvas', { width: 1080, height: 1350, class: 'qr-card' });
+    var qrImg = new Image();
+    function lum(hex) { var m = String(hex).replace('#', ''); if (m.length === 3) m = m.replace(/./g, '$&$&'); var n = parseInt(m.slice(0, 6), 16); if (isNaN(n)) return 0; var c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; }
+    function fitText(ctx, t, max, size, weight) { do { ctx.font = weight + ' ' + size + 'px Inter, "Segoe UI", Arial, sans-serif'; size -= 2; } while (ctx.measureText(t).width > max && size > 20); }
+    function draw() {
+      var c = COL[col.value], bg = c[1] || '#13254F', ac = c[2] || '#D4AF37', ctx = cv.getContext('2d'), W = 1080, H = 1350;
+      var ink = lum(bg) > .45 ? '#111111' : '#FFFFFF', acInk = Math.abs(lum(ac) - lum(bg)) < .25 ? ink : ac;
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = acInk; ctx.fillRect(0, 0, W, 18); ctx.fillRect(0, H - 18, W, 18);
+      var t = words.value === 'custom' ? (own.value.trim() || 'Scan me') : words.value;
+      ctx.textAlign = 'center'; ctx.fillStyle = ink; fitText(ctx, t, W - 140, 78, '900'); ctx.fillText(t, W / 2, 170);
+      ctx.fillStyle = acInk; ctx.beginPath(); ctx.moveTo(W / 2 - 34, 212); ctx.lineTo(W / 2 + 34, 212); ctx.lineTo(W / 2, 252); ctx.closePath(); ctx.fill();
+      // White card with the QR code (scanners need dark on light).
+      var s = 720, x = (W - s) / 2, y = 290;
+      ctx.fillStyle = '#FFFFFF'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - 30, y - 30, s + 60, s + 60, 36); else ctx.rect(x - 30, y - 30, s + 60, s + 60); ctx.fill();
+      ctx.strokeStyle = acInk; ctx.lineWidth = 8; ctx.stroke();
+      if (qrImg.complete && qrImg.naturalWidth) ctx.drawImage(qrImg, x, y, s, s);
+      ctx.fillStyle = ink; fitText(ctx, j.name || '', W - 120, 64, '800'); ctx.fillText(j.name || '', W / 2, 1150);
+      ctx.fillStyle = acInk; fitText(ctx, j.url.replace(/^https?:\/\//, '').replace(/\/$/, ''), W - 120, 44, '700'); ctx.fillText(j.url.replace(/^https?:\/\//, '').replace(/\/$/, ''), W / 2, 1230);
+    }
+    qrImg.onload = draw; qrImg.src = j.png;
+    words.addEventListener('change', function () { own.hidden = words.value !== 'custom'; draw(); });
+    own.addEventListener('input', draw); col.addEventListener('change', draw);
+    var card = fileName.replace(/qr-code\.png$/, 'scan-card.png');
+    function blob(cb) { cv.toBlob(function (b) { cb(b); }, 'image/png'); }
+    into.appendChild(el('div', { class: 'qr-maker' }, [
+      field('Words above the code', words), own, field('Colours', col), cv,
+      el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '⬇ Download card', onclick: function () { blob(function (b) { var a = el('a', { href: URL.createObjectURL(b), download: card }); document.body.appendChild(a); a.click(); a.remove(); }); } }),
+        navigator.canShare ? el('button', { class: 'admin-btn admin-btn--small admin-btn--wa', type: 'button', text: '📲 Share card', onclick: function () { blob(function (b) { var f = new File([b], card, { type: 'image/png' }); if (navigator.canShare({ files: [f] })) navigator.share({ files: [f], text: (words.value === 'custom' ? own.value : words.value) + ': ' + j.url }).catch(function () {}); else flash('Download it, then share from your gallery'); }); } }) : null
+      ])
+    ]));
   }
 
   // ---------- Dashboard ----------
@@ -6048,7 +6092,7 @@
   // "Copy message" (just the message, in WhatsApp's own formatting) and "Open WhatsApp"; the advice stays outside.
   var SEND_RE = /\[SEND\][ \t]*\n?([\s\S]*?)\n?[ \t]*\[\/SEND\]/g;
   function toWhatsApp(t) {
-    var out = String(t || '').replace(/^[ \t]*\[\/?SEND\][ \t]*$/gm, '').replace(/\[\/?SEND\]/g, '')
+    var out = String(t || '').replace(GO_RE, '').replace(/^[ \t]*\[\/?SEND\][ \t]*$/gm, '').replace(/\[\/?SEND\]/g, '')
       .replace(/^\s*(\*{3,}|-{3,}|_{3,}|\*)\s*$/gm, '')
       .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
       .replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/__(.+?)__/g, '_$1_')
@@ -6058,7 +6102,31 @@
     return out;
   }
   function waHtml(t) { return h(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<i>$2</i>').replace(/\n/g, '<br>'); }
+  // ➡ "Take me there": GO lines from the assistant become buttons that open that place in the admin (or our website).
+  var GO_RE = /^[ \t]*(?:➡️?\s*)?GO:\s*([^|\n]+?)\s*(?:\|\s*([^\n]+?))?\s*$/gm;
+  var GO_SUB = { settings: 'settingsTab', marketing: 'mkTab', packages: 'pkgTab' };
+  function goTo(target, job) {
+    target = String(target || '').trim();
+    if (target.charAt(0) === '/') { window.open(target, '_blank', 'noopener'); return; }
+    var parts = target.toLowerCase().split('/'), tab = parts[0], sub = parts[1];
+    if (tab === 'job') { if (!job) return flash('Pick the customer in "About" first'); state.filters.q = 'sgl-' + String(job.id).padStart(4, '0'); tab = 'requests'; }
+    if (!tabAllowed(tab)) return flash('Your account can\'t open that. Ask Ridwan.');
+    if (sub && GO_SUB[tab]) state[GO_SUB[tab]] = sub;
+    setTab(tab);
+  }
+  function goButtons(list, job) {
+    return el('div', { class: 'asst-go' }, list.map(function (g) {
+      return el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '➡ ' + (g[1] || g[0]), onclick: function () { goTo(g[0], job); } });
+    }));
+  }
   function renderAnswer(box, content, job) {
+    var gos = [], gm; GO_RE.lastIndex = 0;
+    while ((gm = GO_RE.exec(content))) gos.push([gm[1], gm[2] || '']);
+    content = content.replace(GO_RE, '').replace(/\n{3,}/g, '\n\n').trim();
+    renderAnswer0(box, content, job);
+    if (gos.length) box.appendChild(goButtons(gos.slice(0, 4), job));
+  }
+  function renderAnswer0(box, content, job) {
     var last = 0, m2, any = false; SEND_RE.lastIndex = 0;
     while ((m2 = SEND_RE.exec(content))) {
       any = true;
@@ -6100,6 +6168,47 @@
       });
     }
     return card;
+  }
+  // 📝 Teach the website chat: your own explanation of a topic. ✨ rewrites it simply and checks it against what we
+  // really offer; saved ones are used by the website chat (and the assistants) when a customer doesn't understand.
+  function teachCard() {
+    var box = el('div'), items = null, editing = null;
+    var d = el('details', { class: 'admin-card asst-saved' }, [el('summary', { text: '📝 Teach the website chat (your own explanations)' }), box]);
+    function draw() {
+      box.textContent = '';
+      box.appendChild(el('p', { class: 'admin-hint', text: 'Write how YOU explain something (e.g. Mini website). ✨ makes it simpler and tells you if anything doesn\'t match what we offer. Saved ones are used by the website chat when a customer asks about it or doesn\'t understand.' }));
+      var topic = el('input', { type: 'text', maxlength: 80, placeholder: 'Topic, e.g. Mini website', value: editing ? editing.topic : '' });
+      var text = el('textarea', { rows: 5, maxlength: 1200, placeholder: 'Your explanation, in your own words' }); text.value = editing ? editing.text : '';
+      var out = el('div');
+      box.appendChild(field('Topic', topic)); box.appendChild(field('Your explanation', text));
+      box.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Make it simpler & check', onclick: function (e) {
+          var b = e.currentTarget; b.disabled = true; out.textContent = 'Checking…';
+          api('POST', { action: 'teach_rephrase', item: { topic: topic.value, text: text.value } }).then(function (j) {
+            out.textContent = '';
+            var card = el('div', { class: 'asst-send' }, [el('div', { class: 'asst-send-label', text: '✨ Simpler version' }), el('div', { class: 'asst-send-text', text: j.simple })]);
+            (j.issues || []).forEach(function (x) { card.appendChild(el('p', { class: 'admin-hint', text: '⚠ ' + x })); });
+            if (!(j.issues || []).length) card.appendChild(el('p', { class: 'admin-hint', text: '✅ It matches what we offer.' }));
+            card.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Use this version', onclick: function () { text.value = j.simple; out.textContent = ''; } })]));
+            out.appendChild(card);
+          }).catch(function (er) { out.textContent = ''; setError(er.message); }).then(function () { b.disabled = false; });
+        } }),
+        el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: editing ? 'Save changes' : 'Save', onclick: function (e) {
+          var b = e.currentTarget; b.disabled = true;
+          api('POST', { action: 'teach_save', item: { id: editing && editing.id, topic: topic.value, text: text.value } }).then(function (j) { items = j.items; editing = null; draw(); flash('Saved. The website chat uses it now.'); }).catch(function (er) { b.disabled = false; setError(er.message); });
+        } }),
+        editing ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Cancel', onclick: function () { editing = null; draw(); } }) : null
+      ]));
+      box.appendChild(out);
+      (items || []).forEach(function (t) {
+        box.appendChild(el('div', { class: 'asst-send' }, [el('div', { class: 'asst-send-label', text: '📝 ' + t.topic }), el('div', { class: 'asst-send-text', text: t.text }),
+          el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Edit', onclick: function () { editing = t; draw(); d.scrollIntoView({ block: 'start' }); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Delete', onclick: function () { api('POST', { action: 'teach_delete', tid: t.id }).then(function (j) { items = j.items; draw(); }).catch(function (er) { setError(er.message); }); } })])]));
+      });
+    }
+    d.addEventListener('toggle', function () { if (d.open && !items) api('POST', { action: 'teach_list' }).then(function (j) { items = j.items || []; draw(); }).catch(function (e) { setError(e.message); }); });
+    return d;
   }
   var msgTpl = { list: null, trades: null };
   function loadTemplates() {
@@ -6335,8 +6444,10 @@
         api('POST', { action: 'site_qr', id: r.id }).then(function (j) {
           b.disabled = false; qrOut.textContent = '';
           var name = j.url.replace(/^https?:\/\//, '').replace(/[^a-z0-9.-]+/gi, '-').replace(/-+$/, '') + '-qr-code.png';
-          qrOut.appendChild(el('img', { src: j.png, alt: 'QR code for ' + j.url, width: '180', height: '180', class: 'qr-img' }));
-          var acts = el('div', { class: 'admin-actions' }, [el('a', { class: 'admin-btn admin-btn--small', href: j.png, download: name, text: '⬇ Download' })]);
+          qrPoster(qrOut, j, name);
+          qrOut.appendChild(el('p', { class: 'admin-hint', text: 'Plain QR code (no words):' }));
+          qrOut.appendChild(el('img', { src: j.png, alt: 'QR code for ' + j.url, width: '120', height: '120', class: 'qr-img' }));
+          var acts = el('div', { class: 'admin-actions' }, [el('a', { class: 'admin-btn admin-btn--small', href: j.png, download: name, text: '⬇ Download plain QR' })]);
           if (navigator.canShare) acts.appendChild(el('button', { class: 'admin-btn admin-btn--small admin-btn--wa', type: 'button', text: '📲 Share', onclick: function () {
             fetch(j.png).then(function (x) { return x.blob(); }).then(function (bl) { var f = new File([bl], name, { type: 'image/png' }); if (navigator.canShare({ files: [f] })) return navigator.share({ files: [f], text: 'Scan to open ' + j.url }); flash('Download it, then share from your gallery'); }).catch(function () {});
           } }));

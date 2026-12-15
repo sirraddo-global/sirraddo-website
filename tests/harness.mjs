@@ -146,6 +146,7 @@ export async function startHarness() {
       globalThis.__LAST_AI_PARTS__ = parts0;
       if (p.includes("short vertical video ad")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"hook":{"title":"Your shop never close","sub":"Sell online any time"},"scenes":[{"type":"points","title":"Your own store","points":["Photos and prices","Pay online","Orders on WhatsApp","x","y"]},{"type":"price","label":"Online Store","price":"from ₦150,000","points":["Live in 7 days"]},{"type":"bogus"}],"end":"Start today","tag":"Shop Never Close!","caption":"Sell any time 🛒 #Ibadan"}\n```' }]); }
       if (p.includes("PRODUCT LISTING FROM A PHOTO")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"name":"Red Ankara Gown","category":"Fashion","details":"A flowing red Ankara gown with a fitted waist. Lovely for weddings and Sunday service."}\n```' }]); }
+      if (p.includes("TEACH: EXPLANATION CHECK")) return reply([{ text: '```json\n{"simple":"A mini website is one page with your **photos** and prices.","issues":["It costs ₦10,000, not ₦5,000."]}\n```' }]);
       if (p.includes("DESIGN COMPARE")) {
         globalThis.__CMP_CALLS__ = (globalThis.__CMP_CALLS__ || 0) + 1; globalThis.__LAST_CMP_PARTS__ = parts0;
         return reply([{ text: JSON.stringify({ best: [{ n: 3, why: "Bold and clear" }, { n: 1, why: "Warm colours" }, { n: 3, why: "dup" }, { n: 99, why: "x" }, { n: 2, why: "Calm" }] }) }]);

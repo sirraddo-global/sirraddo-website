@@ -32,7 +32,7 @@ h1{font:700 clamp(40px,5.4vw,72px)/1.02 "Playfair Display",Georgia,serif;margin:
 .order{font:800 13px Montserrat,sans-serif;letter-spacing:.1em;text-transform:uppercase;background:#25D366;color:#fff;border:0;padding:14px;min-height:48px;cursor:pointer}
 .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#111;color:#fff;border-radius:12px;padding:12px 16px;max-width:92vw;font-size:14px;white-space:pre-line;z-index:9}.toast[hidden]{display:none}
 footer{background:var(--ch);color:#D4D4D8;padding:24px 5vw;font-size:13px;letter-spacing:.04em}
-</style></head><body>
+</style></head><body data-set="fashion" data-photo-slots=".look,.piece .art">
 <p class="demo">Sample website made by SIRRADDO · the business and prices are examples</p>
 <header><div class="logo">Zainab Luxe<small>ATELIER</small></div><nav><a href="#c">Ready-to-wear</a><a href="#c">Bridal</a><a href="#c">Wigs</a></nav></header>
 <section class="hero"><div class="txt"><span class="eyebrow">The new collection · Lagos</span><h1>Made to fit <i>you</i>, and only you</h1><p>Couture, ready-to-wear and luxury wigs, finished by hand in Lagos and delivered nationwide.</p><a class="cta" href="#c">View the lookbook</a></div>
@@ -50,4 +50,5 @@ document.querySelector('.asym').addEventListener('click',e=>{const p=e.target.cl
 const o=e.target.closest('.order');if(!o)return;const size=o.parentNode.querySelector('.pills .on').textContent;
 toast.textContent='Sample website: on the real site this opens WhatsApp with:\n\nHello Zainab Luxe, I\'d like a custom fit: '+o.dataset.n+', size/length '+size+'. Can we book a fitting?';toast.hidden=false;clearTimeout(window.tt);window.tt=setTimeout(()=>toast.hidden=true,5000)});
 }
-</script></body></html>
+</script><script src="/assets/showcase/photos.js" defer></script>
+</body></html>

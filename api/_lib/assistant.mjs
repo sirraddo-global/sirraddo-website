@@ -9,7 +9,7 @@ import { todayLagos } from "./automation.mjs";
 import { ideasText } from "./ideas.mjs";
 import { maskContact } from "./policies.mjs";
 import { GUIDE } from "./guide.mjs";
-import { explainGuide, SEND_RULE } from "./explain.mjs";
+import { explainGuide, SEND_RULE, GO_RULE_ADMIN } from "./explain.mjs";
 
 export const REGISTRAR_GUIDE = `CHANGING NAMESERVERS AT DOMAIN SELLERS (menu names change over time; if a step doesn't match, ask for a screenshot, or tell them to search the seller's help for "change nameservers" or ask its support chat)
 - General: log in where the domain was bought → find the domain (Domains / My Domains / Domain list) → Manage → Nameservers (or DNS / Name servers) → choose custom nameservers → replace ALL existing ones with exactly the 2 Cloudflare nameservers → Save. Leave extra boxes empty. Turn DNSSEC off first if it's on.
@@ -105,6 +105,7 @@ THE JOB FLOW (admin names in quotes)
 ${GUIDE}
 ${explainGuide()}
 ${SEND_RULE}
+${GO_RULE_ADMIN}
 Every morning ~7am: summary email with what needs doing, site up/SSL checks, domains that went active, jobs ready to go live, sites updated to the new look (and owners only asked), pauses and restores, paid jobs not fully handed over, and an email-limit warning when close.
 
 HOSTING AND KEYS (since 25 Nov 2026 the site runs on our own RackNerd server, 107.173.6.63, not Netlify or Vercel):
@@ -186,7 +187,8 @@ export async function assistantSystem(id, me = { role: "owner" }) {
   const income = `\n\n${G.INCOME_GUIDE}\n\nLIVE STATUS OF THE INCOME FEATURES NOW (what is ON and OFF; use it when he asks what is off or how to switch something on):\n${await G.incomeStatus().catch(() => "(couldn't read it right now)")}`;
   const faq = `\n\n${G.FAQ_WRITING}\n\n${await G.faqContext().catch(() => "(couldn't read the FAQ right now)")}`;
   const saved = await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "");
-  return `${SYSTEM}${income}${faq}${saved}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
+  const taught = await import("./teach.mjs").then((m) => m.teachForAi()).catch(() => "");
+  return `${SYSTEM}${income}${faq}${saved}${taught}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
 }
 
 // The same assistant for a staff member: knows what their account can and can't do, never shows money they can't
@@ -227,7 +229,8 @@ ${(await import("./guide-income.mjs")).INCOME_STAFF}
 ADMIN NAMES: tabs Dashboard, Requests, Clients, Questions, Chats, Assistant, Marketing, Playbook, My access. In a request/client card: status, follow-up date, notes, WhatsApp message buttons; Clients → After launch → Show change requests (Do it with AI, Open preview, Send preview on WhatsApp, Mark done & tell customer); Manage my website (send their link); Marketing → Today (what to post), Ready ads, AI captions.
 
 ${explainGuide()}
-${SEND_RULE}${await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "")}
+${SEND_RULE}
+${GO_RULE_ADMIN}${await import("./teach.mjs").then((m) => m.teachForAi()).catch(() => "")}${await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "")}
 
 ${playbookText()}${job}`;
 }

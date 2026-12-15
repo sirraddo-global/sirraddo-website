@@ -21,6 +21,17 @@ export default async function handler(req, res) {
   const surface = SURFACES[req.query?.s] ? req.query.s : "tinted";
   const key = parts[0], row = demoRow(key, { surface });
   if (!row) return res.status(404).send(listPage(keep, getOne));
+  // Your sample-business photos for this trade (Admin → Design samples) replace the drawings when there are some.
+  const DEMO_SET = { salon: "salon", restaurant: "restaurant", church: "church", school: "school", realestate: "realestate", clinic: "pharmacy", fuel: "fuel", shop: "fashion" };
+  const own = await import("./_lib/samples.mjs").then((m) => m.setPhotos(DEMO_SET[key])).catch(() => []);
+  if (own.length) {
+    const f = (u, i) => ({ url: u, name: `photo-${i + 1}.jpg`, type: "image/jpeg" });
+    row.brief_files = { ...row.brief_files, photos: own.slice(0, 4).map(f) };
+    if (key === "shop") {
+      row.brief_files.product_photos = own.slice(0, 8).map(f);
+      row.brief = { ...row.brief, products: (row.brief.products || []).map((p, i) => ({ ...p, photo: own[i % own.length] })) };
+    }
+  }
   const site = buildSiteModel(row);
   const slug = parts[1] || "index";
   const qs = (sv) => { const p = new URLSearchParams(); if (code) p.set("a", code); if (sv !== "tinted") p.set("s", sv); const t = p.toString(); return t ? "?" + t : ""; };

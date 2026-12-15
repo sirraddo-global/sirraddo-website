@@ -388,7 +388,7 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🖼 Inspiration library (owner only): private references, style notes, looks made from notes, the rights record.
-    if (req.method === "POST" && /^insp_(list|add|update|delete|analyse|make_look|image|settings_save|stale|rights)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^insp_(list|add|update|delete|analyse|make_look|image|settings_save|stale|rights|dupes|dedupe)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
       if (me.mustChange) return res.status(403).json({ error: CHANGE_FIRST, must_change: true });
       const I = await import("./_lib/engine/inspiration.mjs");
@@ -401,10 +401,12 @@ export default async function handler(req, res) {
         if (a === "insp_add") extra.item = await I.addInspiration({ ...b0, image: b0.image || null, source: String(b0.source || "upload"), by: me.name || "Owner" });
         if (a === "insp_update") extra.item = await I.updateInspiration(b0.id, b0);
         if (a === "insp_delete") await I.deleteInspiration(b0.id);
+        if (a === "insp_dedupe") extra.removed = (await I.removeDuplicates()).removed;
         if (a === "insp_analyse") extra = await I.analyseInspiration(b0.id, FUNCTION_BUDGET_MS() - 3000);
         if (a === "insp_make_look") extra = await I.makeLook(b0.id, { confirmLicence: Boolean(b0.confirm) });
         if (a === "insp_settings_save") await I.saveInspSettings(b0.settings || {});
         if (a !== "insp_list") await (await import("./_lib/security.mjs")).activity(me, "settings", "Inspiration library: " + a.slice(5).replace("_", " "), { ip }).catch(() => {});
+        extra.dupes = (await I.findDuplicates().catch(() => ({ extra: [] }))).extra.length;
         return res.status(200).json({ ...extra, items: await I.listInspirations({ status: String(b0.status || "") }), settings: await I.inspSettings(), usage: await I.aiUsage(), categories: I.CATEGORIES, licences: I.LICENCES });
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }

@@ -57,6 +57,9 @@ export async function addInspiration({ image, title, category, tags, my_notes, l
     const buf = Buffer.isBuffer(image) ? image : Buffer.from(String(image).replace(/^data:[^,]*,/, ""), "base64");
     checkPhoto(buf); // a real JPG/PNG/WebP, not too big, not too small
     image_hash = createHash("sha1").update(buf).digest("hex");
+    // The same picture again (tapped twice, or sent twice): keep the one we have.
+    const same = (await q(`SELECT * FROM inspirations WHERE image_hash = $1 AND request_id IS NOT DISTINCT FROM $2 LIMIT 1`, [image_hash, requestId]))[0];
+    if (same) return { ...view(same), duplicate: true };
     const c = await makeCopies(buf); // ≤1400 px WebP, no hidden data
     image_key = await putPrivateFile(`inspiration/${requestId ? "order-" + requestId : "library"}/large`, c.large.buf, "image/webp");
     thumb_key = await putPrivateFile(`inspiration/${requestId ? "order-" + requestId : "library"}/thumb`, c.thumb.buf, "image/webp");
@@ -66,6 +69,11 @@ export async function addInspiration({ image, title, category, tags, my_notes, l
   if (ln && !/^https?:\/\/[^\s]+$/i.test(ln)) throw bad("A link must start with http:// or https://");
   if (!image && !ln) throw bad("Add a picture (screenshot) or a link.");
   const lic = LICENCES[licence] ? licence : "style";
+  // Nearly the same picture (resized or re-saved): also a duplicate.
+  if (fp) {
+    const near = (await q(`SELECT * FROM inspirations WHERE fp IS NOT NULL AND request_id IS NOT DISTINCT FROM $1`, [requestId])).find((r) => similarity(fp, r.fp) >= DUP_SCORE);
+    if (near) { for (const k of [image_key, thumb_key]) if (k) await deletePrivateFile(k).catch(() => {}); return { ...view(near), duplicate: true }; }
+  }
   const rows = await q(`INSERT INTO inspirations (request_id, title, category, tags, my_notes, link, licence, licence_terms, image_key, thumb_key, image_hash, fp, status, source, by_name)
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15) RETURNING *`,
     [requestId, clip(title, 120), CATEGORIES.includes(category) ? category : "", clip(tags, 200), clipText(my_notes, 2000), ln, lic, clipText(licence_terms, 1000), image_key, thumb_key, image_hash, fp ? JSON.stringify(fp) : null,
@@ -88,6 +96,23 @@ export async function updateInspiration(id, input = {}) {
     [r.id, title, category, "tags" in input ? clip(input.tags, 200) : r.tags, "my_notes" in input ? clipText(input.my_notes, 2000) : r.my_notes, LICENCES[input.licence] ? input.licence : r.licence,
       "licence_terms" in input ? clipText(input.licence_terms, 1000) : r.licence_terms, notes ? JSON.stringify(notes) : null, status]);
   return view(rows[0]);
+}
+const DUP_SCORE = 0.97;
+/** 🧹 The library's duplicates: groups of the same (or nearly the same) picture; the oldest of each is kept. */
+export async function findDuplicates() {
+  await schema();
+  const rows = await q(`SELECT id, title, image_hash, fp, created_at FROM inspirations WHERE request_id IS NULL AND (image_hash IS NOT NULL OR fp IS NOT NULL) ORDER BY created_at, id`, []);
+  const keep = [], extra = [];
+  for (const r of rows) {
+    const twin = keep.find((k) => (r.image_hash && k.image_hash === r.image_hash) || (r.fp && k.fp && similarity(r.fp, k.fp) >= DUP_SCORE));
+    if (twin) extra.push({ id: r.id, keep: twin.id }); else keep.push(r);
+  }
+  return { extra, groups: new Set(extra.map((x) => x.keep)).size };
+}
+export async function removeDuplicates() {
+  const { extra } = await findDuplicates();
+  for (const x of extra) await deleteInspiration(x.id).catch(() => {});
+  return { removed: extra.length };
 }
 export async function deleteInspiration(id) {
   const r = await one(id);

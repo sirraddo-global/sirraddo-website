@@ -59,4 +59,7 @@ EXPLAINING OUR SERVICES IN SIMPLE WORDS (fit it to THEIR business)
 - Any other business: name 2–3 things THEIR customers do today (ask, call, visit) and show how the service makes that easier.
 `;
 }
+/** How the admin and staff assistants write a message to send ([SEND] blocks, WhatsApp formatting). */
+export const SEND_RULE = `MESSAGES TO SEND (WhatsApp, email, status): when you write a message he (or staff) will send to a customer, put ONLY the message itself between a line "[SEND]" and a line "[/SEND]" — no quotes around it, no advice inside. Inside, write it as it should look on WhatsApp: *single asterisks* for bold (never **double**), _underscores_ for italics, plain numbered lines or "•" bullets, short lines, a few emojis at most, no headings, no tables, no "***" lines. Your advice or "why this is better" goes outside the block (before or after it), briefly. Two different versions = two blocks. If the business type is known, fit the message to it (see EXPLAINING OUR SERVICES). If the customer wrote in Pidgin, Yoruba, Hausa or Igbo (or he asks for it), write the message in that language, simple and natural, keeping prices, links and names exactly as they are.`;
+
 export { SERVICES, ANGLES };

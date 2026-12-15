@@ -918,6 +918,15 @@ export default async function handler(req, res) {
         } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
         throw new Bad("Unknown action");
       }
+      // ⭐ Saved messages by trade (from the Assistant's "Ready to send" card).
+      if (/^msg_tpl_(list|save|delete)$/.test(body.action || "")) {
+        const MT = await import("./_lib/msgtemplates.mjs");
+        try {
+          if (body.action === "msg_tpl_save") { const list = await MT.saveTemplate(body.template || {}, me.role === "staff" ? me.name : "Owner"); await logStaff(me, "Saved a message"); return res.status(200).json({ templates: list, trades: MT.TRADES }); }
+          if (body.action === "msg_tpl_delete") return res.status(200).json({ templates: await MT.deleteTemplate(String(body.tid || ""), me), trades: MT.TRADES });
+          return res.status(200).json({ templates: await MT.listTemplates(), trades: MT.TRADES });
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // 🔳 A customer's website QR code (PNG) to download or share from admin.
       if (body.action === "site_qr") {
         const SQ = await import("./_lib/siteqr.mjs"), r = await getRequest(Number(body.id));

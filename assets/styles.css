@@ -462,6 +462,7 @@ p { margin: 0 0 1em; }
   border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 1rem; color: var(--text);
 }
 .chat-input:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: var(--gold); }
+.chat-input::placeholder { color: var(--muted); opacity: 1; }
 .chat-send {
   display: inline-flex; align-items: center; justify-content: center; flex: none;
   width: 44px; height: 44px; border: 0; border-radius: 10px;
@@ -1183,6 +1184,8 @@ body { overflow-x: clip; }
 .ds-phone iframe { width: 390px; height: 750px; border: 0; transform: scale(.641); transform-origin: 0 0; pointer-events: auto; }
 .ds-code { display: flex; gap: 8px; margin-top: 12px; min-width: 0; max-width: 100%; }
 .ds-code input { flex: 1; min-width: 0; width: 100%; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line, #C8D0DC); text-transform: uppercase; }
+.ds-code input::placeholder { color: #5B6478; opacity: 1; text-transform: none; }
+:root[data-theme="dark"] .ds-code input::placeholder { color: #A3AEC2; }
 .ds-code-msg { display: block; margin-top: 4px; }
 
 /* 🛍 Template shop (/templates) */
@@ -1300,7 +1303,10 @@ body { overflow-x: clip; }
 .ss-wrap[hidden] { display: none; }
 .ss-panel { width: min(640px, 100%); background: var(--surface, #fff); color: var(--ink, #13254F); border-radius: 14px; padding: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.35); margin-top: 8vh; }
 .ss-row { display: flex; gap: 8px; }
-.ss-row input { flex: 1; font: inherit; font-size: 1.05rem; padding: 12px 14px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: var(--bg, #fff); color: inherit; min-width: 0; }
+.ss-row input { flex: 1; font: inherit; font-size: 1.05rem; padding: 12px 14px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: #FFFFFF; color: #13254F; caret-color: #13254F; min-width: 0; }
+.ss-row input::placeholder { color: #5B6478; opacity: 1; }
+:root[data-theme="dark"] .ss-row input { background: #0A1226; color: #E9EEF8; caret-color: #E9EEF8; border-color: #3A4766; }
+:root[data-theme="dark"] .ss-row input::placeholder { color: #A3AEC2; }
 .ss-close { width: 48px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: transparent; color: inherit; font-size: 1.1rem; cursor: pointer; }
 .ss-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
 .ss-list a { display: block; padding: 12px; border-radius: 10px; color: inherit; text-decoration: none; font-weight: 600; }
@@ -1336,3 +1342,7 @@ html.ss-open { overflow: hidden; }
 .ds-cross { margin: 14px 0 0; font-size: .98rem; }
 .ind-note { font-weight: 600; margin-top: 10px; }
 .ind-note a { color: #F2C94C; text-decoration: underline; }
+
+/* ---------- Readable text boxes everywhere (light and dark) ---------- */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file])::placeholder, textarea::placeholder { color: var(--muted, #5B6478); opacity: 1; }
+:root[data-theme="dark"] select option { background: #111B33; color: #E9EEF8; }

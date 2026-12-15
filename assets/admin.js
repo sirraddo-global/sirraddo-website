@@ -4231,7 +4231,7 @@
     }
     asst.msgs.forEach(function (m) {
       var b = el('div', { class: 'asst-msg asst-msg--' + m.role });
-      if (m.role === 'assistant') { b.innerHTML = mdToHtml(m.content); b.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy', onclick: function (e) { copyText(m.content, 'Answer', e.currentTarget); } })); }
+      if (m.role === 'assistant') { renderAnswer(b, m.content); b.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Copy all', onclick: function (e) { copyText(toWhatsApp(m.content), 'Answer', e.currentTarget); } })); }
       else {
         b.textContent = m.content;
         if ((m.files || []).length) b.appendChild(el('div', { class: 'asst-att' }, m.files.map(function (f) { return f.thumb ? el('img', { src: f.thumb, alt: f.name }) : el('span', { text: '📄 ' + f.name }); })));
@@ -6043,6 +6043,36 @@
     closeList();
     return out.join('');
   }
+  // 📋 Messages to send: the assistant puts each ready message between [SEND] and [/SEND]. They show as a card with
+  // "Copy message" (just the message, in WhatsApp's own formatting) and "Open WhatsApp"; the advice stays outside.
+  var SEND_RE = /\[SEND\][ \t]*\n?([\s\S]*?)\n?[ \t]*\[\/SEND\]/g;
+  function toWhatsApp(t) {
+    var out = String(t || '').replace(/^[ \t]*\[\/?SEND\][ \t]*$/gm, '').replace(/\[\/?SEND\]/g, '')
+      .replace(/^\s*(\*{3,}|-{3,}|_{3,}|\*)\s*$/gm, '')
+      .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
+      .replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/__(.+?)__/g, '_$1_')
+      .replace(/^(\s*)[-*]\s+/gm, '$1• ')
+      .replace(/\n{3,}/g, '\n\n').trim();
+    var q = out.match(/^["“]([\s\S]*)["”]$/); if (q && q[1].indexOf('"') < 0) out = q[1].trim();
+    return out;
+  }
+  function waHtml(t) { return h(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_(?=\s|$|[.,!?])/g, '$1<i>$2</i>').replace(/\n/g, '<br>'); }
+  function renderAnswer(box, content) {
+    var last = 0, m2, any = false; SEND_RE.lastIndex = 0;
+    while ((m2 = SEND_RE.exec(content))) {
+      any = true;
+      var before = content.slice(last, m2.index).trim(); if (before) box.appendChild(htmlDiv(mdToHtml(before)));
+      (function (msg) {
+        box.appendChild(el('div', { class: 'asst-send' }, [el('div', { class: 'asst-send-label', text: '📋 Ready to send' }), htmlDiv(waHtml(msg), 'asst-send-text'),
+          el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Copy message', onclick: function (e) { copyText(msg, 'Message', e.currentTarget); } }),
+            el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', href: 'https://wa.me/?text=' + encodeURIComponent(msg), target: '_blank', rel: 'noopener', text: 'Open WhatsApp' })])]));
+      })(toWhatsApp(m2[1]));
+      last = SEND_RE.lastIndex;
+    }
+    var rest = content.slice(last).trim();
+    if (!any) box.innerHTML = mdToHtml(content); else if (rest) box.appendChild(htmlDiv(mdToHtml(rest)));
+  }
+  function htmlDiv(html, cls) { var d = document.createElement('div'); if (cls) d.className = cls; d.innerHTML = html; return d; }
   function plain(md) { return md.replace(/^#{1,4} /gm, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/^\s*[-*] /gm, '• ').trim(); }
   function copyText(t, label, btn) {
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {

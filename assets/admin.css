@@ -876,3 +876,7 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-settings { grid-template-columns: minmax(0, 1fr); }
 .admin-card .admin-btn { max-width: 100%; white-space: normal; text-align: center; }
 .qr-img { display: block; border: 1px solid #E1E6EF; border-radius: 10px; background: #fff; margin: 6px 0; }
+.asst-send { border: 2px solid #25D366; background: #F1FBF4; color: #13254F; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
+.asst-send-label { font-weight: 800; font-size: .85rem; color: #1B7F3B; }
+.asst-send-text { white-space: normal; line-height: 1.45; overflow-wrap: anywhere; }
+:root[data-theme="dark"] .asst-send { background: #12301F; color: #E8F5EC; }

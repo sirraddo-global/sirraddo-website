@@ -1315,3 +1315,24 @@ html.ss-open { overflow: hidden; }
 .asst-go { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .help-sections { margin-top: 28px; } .help-sections h2 { margin-top: 26px; }
 .contact-hours { margin: 16px 0 8px; font-weight: 600; line-height: 1.6; }
+
+/* ---------- Home: hero link, trust bar, Websites & Design strip, seasonal card ---------- */
+.hero-link { align-self: center; color: inherit; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; padding: 10px 4px; }
+.trust-bar { margin: 18px 0 0; font-size: .92rem; font-weight: 600; opacity: .9; }
+@media (max-width: 560px) { .hero--home .btn-row { flex-direction: column; align-items: stretch; } .hero--home .btn-row .btn { width: 100%; text-align: center; } .hero-link { align-self: flex-start; } }
+.wd-strip { padding: 22px 0; background: var(--surface, #fff); border-bottom: 1px solid var(--line, #E1E6EF); }
+.wd-title { font-size: 1.2rem; margin: 0 0 12px; }
+.wd-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: stretch; }
+.wd-item { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--line, #E1E6EF); border-radius: 12px; text-decoration: none; color: inherit; }
+.wd-item span { color: #B8860B; font-weight: 700; }
+.wd-shots { display: flex; gap: 6px; align-items: center; justify-content: center; }
+.wd-shots img { width: 30%; max-width: 90px; height: auto; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.wd-more { margin: 12px 0 0; font-size: .95rem; }
+.season-wrap { padding: 16px 0; }
+.season-card { display: grid; gap: 4px; padding: 18px; border-radius: 14px; background: linear-gradient(135deg, #13254F, #1E3A75); color: #fff; text-decoration: none; }
+.season-card b { font-size: 1.15rem; } .season-price { color: #F2C94C; font-weight: 800; }
+.pkg-mini { margin: 16px 0 0; font-size: .98rem; }
+.support-hours { font-weight: 600; opacity: .95; }
+.ds-cross { margin: 14px 0 0; font-size: .98rem; }
+.ind-note { font-weight: 600; margin-top: 10px; }
+.ind-note a { color: #F2C94C; text-decoration: underline; }

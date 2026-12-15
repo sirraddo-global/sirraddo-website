@@ -67,3 +67,20 @@ test("no street address and no printing in the built site; /print goes to /desig
   assert.doesNotMatch(sm, /\/print</);
   const help = await h.call("GET", "/help"); assert.match(help.text, /Template shop/); assert.doesNotMatch(help.text, /printing, payments/);
 });
+
+test("pages work without JavaScript: switched-on services, templates and bulk packages are in the HTML", async () => {
+  const S = await h.call("GET", "/services");
+  assert.equal(S.status, 200);
+  const { visibleKeys } = await import("../api/_lib/graphics.mjs");
+  const { getSettings } = await import("../api/_lib/store.mjs");
+  const on = visibleKeys(await getSettings());
+  for (const k of on.filter((k) => S.text.includes(`data-svc="${k}"`))) assert.doesNotMatch(S.text, new RegExp(`data-svc="${k}"[^>]*hidden>`), k);
+  const { showServices } = await import("../api/pages.mjs");
+  const html = '<article class="card" data-svc="cv" hidden><p class="price">₦3,000</p></article><section data-svc-block="cv" hidden></section><article data-svc="ads" hidden></article>';
+  const out = showServices(html, new Set(["cv"]), { cv: 4000 });
+  assert.match(out, /<article class="card" data-svc="cv"><p class="price">₦4,000/); assert.match(out, /data-svc-block="cv">/); assert.match(out, /data-svc="ads" hidden>/);
+  const T = await h.call("GET", "/templates"); assert.doesNotMatch(T.text, /Loading templates…/);
+  const B = await h.call("GET", "/bulk"); assert.doesNotMatch(B.text, /Loading packages…/);
+  const D = await h.call("GET", "/design"); assert.match(D.text, /Full Brand Starter Pack/); assert.match(D.text, /"@type":"Service"/);
+  const season = await h.call("GET", "/design-samples?season=1"); assert.equal(season.status, 200); assert.ok(season.json.title);
+});

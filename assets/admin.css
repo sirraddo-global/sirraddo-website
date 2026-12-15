@@ -903,3 +903,25 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-tpl .admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .ed-tpl .admin-btn { max-width: 100%; white-space: normal; text-align: center; }
 .ed-tpl.is-rec { outline-offset: 0; }
+/* Design studio on phones: nothing may be wider than the screen (tabs scroll sideways inside their row instead). */
+@media (max-width: 860px) { .st-body { grid-template-columns: minmax(0, 1fr); } }
+.st-left, .st-panel { min-width: 0; }
+.st-left > * { max-width: 100%; min-width: 0; }
+.st-left > .st-eng { width: 100%; }
+.st-eng, .st-engsec, .st-enghost, .st-tabs, .ed-inline, .ed-inline-box, .ed-ai--inline { min-width: 0; max-width: 100%; }
+.st-eng, .st-left, .st-panel, .st-engsec { grid-template-columns: minmax(0, 1fr); }
+.st-eng > *, .st-engsec > * { min-width: 0; max-width: 100%; }
+.st-briefwords { white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-body :is(div, details, section, form, label, p, fieldset, ul) { min-width: 0; max-width: 100%; }
+.st-body :is(b, p, small, span, summary, label) { overflow-wrap: anywhere; }
+/* Dark mode: boxes that had a fixed light background (and so inherited light text on light) get a dark tint instead.
+   Pictures, QR codes, logo and design previews stay white on purpose. */
+:root[data-theme="dark"] :is(.asst-chip, .ed-check-fix, .ed-short-pre, .insp-drop.is-over, .insp-tile, .insp-detail, .st-lock, .mo-all, .mo-plan, .mf-sheet, .mo-chat, .mo-issue) { background: #1B2A4A; color: #E6EBF3; border-color: #34466B; }
+:root[data-theme="dark"] :is(.admin-usage-strip.admin-usage--warn, .tk-msg.is-us, .insp-stale, .mf-row.is-on, .admin-btn.is-on) { background: #3A2E0E; color: #F3D58A; border-color: #6B5418; }
+:root[data-theme="dark"] :is(.admin-share-note.is-ok, .st-chose, .st-sent) { background: #12382A; color: #8FE0B0; border-color: #23664A; }
+:root[data-theme="dark"] .admin-usage-strip.admin-usage--danger { background: #45191A; color: #FFB3AC; border-color: #7A2E2C; }
+/* Studio buttons wrap instead of running off the screen. */
+.st-body .admin-actions, .st-body .st-bgrow { flex-wrap: wrap; }
+.st-body .admin-btn { max-width: 100%; white-space: normal; }
+:root[data-theme="dark"] :is(.mo-plan small, .mo-row.is-locked .mo-name) { color: #AEB8CA; }
+:root[data-theme="dark"] .insp-drop { color: #AEB8CA; }

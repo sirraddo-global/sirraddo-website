@@ -9,7 +9,9 @@
     return s;
   }
   fetch('/api/site?reviews=sirraddo').then(function (r) { return r.json(); }).then(function (j) {
-    if (!j || !j.count) { document.getElementById('rv-write').open = true; return; }
+    // No approved reviews yet: no heading, just the compact "Rate SIRRADDO" button.
+    if (!j || !j.count) return;
+    ['rv-eyebrow', 'reviews-title'].forEach(function (id) { var x = document.getElementById(id); if (x) x.hidden = false; });
     sum.hidden = false; sum.textContent = '';
     sum.appendChild(stars(Math.round(j.average)));
     var b = document.createElement('b'); b.textContent = ' ' + j.average.toFixed(1); sum.appendChild(b);

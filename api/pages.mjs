@@ -1,0 +1,60 @@
+// GET /design, /services, /templates, /bulk: the built page with what JavaScript would fill in already in the HTML,
+// so search engines and slow phones see it too: the service cards switched on in admin (with today's prices), the
+// template shop list and the bulk packages. The page's own script still runs and takes over as before.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { esc } from "./_lib/store.mjs";
+import { PUBLIC_DIR } from "./_lib/policies.mjs";
+
+const PAGES = { "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html" };
+const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
+
+/** Unhides the service cards and blocks that are switched on, with today's price on each card. */
+export function showServices(html, on, prices = {}) {
+  let any = false;
+  html = html.replace(/<article([^>]*?)data-svc="([a-z0-9-]+)"([^>]*?)\shidden>([\s\S]*?)<\/article>/g, (m, a, key, b, inner) => {
+    if (!on.has(key)) return m;
+    any = true;
+    const body = prices[key] != null ? inner.replace(/(<p class="price">)₦[\d,]+/, `$1${naira(prices[key])}`) : inner;
+    return `<article${a}data-svc="${key}"${b}>${body}</article>`;
+  });
+  html = html.replace(/(<[a-z]+[^>]*?data-svc-block="([a-z0-9-]+)"[^>]*?)\shidden>/g, (m, open, key) => (on.has(key) ? `${open}>` : m));
+  html = html.replace(/(<[a-z]+[^>]*?data-svc-any="([a-z0-9,-]+)"[^>]*?)\shidden>/g, (m, open, keys) => (keys.split(",").some((k) => on.has(k)) ? `${open}>` : m));
+  if (!any) html = html.replace(/(<p class="ds-none" id="ds-none")\shidden>/, "$1>");
+  return html;
+}
+const WA = `<a href="https://wa.me/2348167550937" target="_blank" rel="noopener">WhatsApp us</a>`;
+export function templatesList(list) {
+  if (!list.length) return `<p class="lead">New templates are coming soon. Want a design now? <a href="/design">Order one</a> or ${WA}.</p>`;
+  return `<ul class="tpl-static">${list.map((t) => `<li><b>${esc(t.title)}</b>${t.cat ? ` · ${esc(t.cat)}` : ""} · ${naira(t.price)}${t.note ? `<br><small>${esc(t.note)}</small>` : ""}</li>`).join("")}</ul>`;
+}
+export function bulkList(list) {
+  if (!list.length) return `<p class="lead">Packages are coming soon. Tell us what you need below and we'll quote, or ${WA}.</p>`;
+  return `<ul class="tpl-static">${list.map((p) => `<li><b>${esc(p.name)}</b> · ${naira(p.price)}${p.audience ? ` · ${esc(p.audience)}` : ""}<br><small>${(p.lines || []).map((l) => `${l.qty} × ${esc(l.label)}`).join(", ")}${p.valid_days ? ` · use within ${p.valid_days} days` : ""}</small></li>`).join("")}</ul>`;
+}
+
+export default async function handler(req, res) {
+  const path = String(req.url || "/").split("?")[0].replace(/\.html$/, "").replace(/\/$/, "");
+  const file = PAGES[path];
+  let html = file ? await readFile(join(PUBLIC_DIR(), file), "utf8").catch(() => null) : null;
+  if (!html) { res.statusCode = 404; res.setHeader("Content-Type", "text/plain"); return res.end("Not found"); }
+  try {
+    if (path === "/design" || path === "/services") {
+      const [{ visibleKeys, QUICK_SERVICES }, { getSettings }, C] = await Promise.all([import("./_lib/graphics.mjs"), import("./_lib/store.mjs"), import("./_lib/catalog.mjs")]);
+      const cat = await C.getCatalog().catch(() => null);
+      const on = new Set(visibleKeys(await getSettings().catch(() => ({}))));
+      const prices = Object.fromEntries(QUICK_SERVICES.map((s) => [s.key, C.priceOf(s, cat)]));
+      html = showServices(html, on, prices);
+    } else if (path === "/templates") {
+      const list = await (await import("./_lib/downloads.mjs")).shopList().catch(() => null);
+      if (list) html = html.replace(/<p class="lead">Loading templates…<\/p>/, () => templatesList(list));
+    } else if (path === "/bulk") {
+      const b = await (await import("./_lib/bulk.mjs")).publicBulk().catch(() => null);
+      if (b) html = html.replace(/<p class="lead">Loading packages…<\/p>/, () => bulkList(b.packages || []));
+    }
+  } catch (e) { console.error("page fill failed", path, e); }
+  res.statusCode = 200;
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "public, max-age=0, must-revalidate");
+  return res.end(html);
+}

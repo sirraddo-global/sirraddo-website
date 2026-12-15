@@ -23,6 +23,13 @@ export default async function handler(req, res) {
     res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "public, max-age=300");
     return res.end(JSON.stringify({ photos: list }));
   }
+  // /design-samples?season=1 → the nearest seasonal pack, for the card on the home page.
+  if (new URL(req.url || "/", "https://x").searchParams.get("season")) {
+    const { samplesData } = await import("./_lib/samples.mjs");
+    const p = (await samplesData()).packs[0];
+    res.setHeader("Content-Type", "application/json"); res.setHeader("Cache-Control", "public, max-age=600");
+    return res.end(JSON.stringify(p ? { title: p.title, price: p.price ?? null, link: `/design?d=${encodeURIComponent(p.service)}#order`, text: `Festive designs for your business, ready to post.` } : {}));
+  }
   if (new URL(req.url || "/", "https://x").searchParams.get("count")) {
     const { samplesData } = await import("./_lib/samples.mjs");
     const n = (await samplesData()).samples.length;

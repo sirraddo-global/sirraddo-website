@@ -1360,3 +1360,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .sc-report li { margin: 6px 0; overflow-wrap: anywhere; }
 .sc-cta { border: 2px solid #D4AF37; border-radius: 16px; padding: 16px 18px; margin: 18px 0; }
 .sc-cta p { margin: 0 0 10px; }
+/* 📁 Case studies */
+.cs-grid { display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.cs-card { border: 1px solid var(--line, #E2E8F0); border-radius: 16px; overflow: hidden; background: var(--surface, #fff); }
+.cs-card img { width: 100%; height: auto; display: block; }
+.cs-body { padding: 16px 18px; }
+.cs-body h2 { font-size: 1.2rem; margin: 0 0 10px; }
+.cs-body dl { margin: 0 0 12px; } .cs-body dl div { margin: 0 0 8px; }
+.cs-body dt { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; opacity: .8; }
+.cs-body dd { margin: 2px 0 0; }

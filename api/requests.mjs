@@ -952,6 +952,13 @@ export default async function handler(req, res) {
         if (r0.status === "new") await updateRequest(r0.id, { status: "contacted" }).catch(() => {});
         return res.status(200).json({ ok: true, to: to.replace(/^(.).*(@.*)$/, "$1***$2") });
       }
+      // 📁 Case studies (owner): real projects for /case-studies.
+      if (body.action === "case_studies") {
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const C = await import("./_lib/casestudies.mjs");
+        try { return res.status(200).json({ list: Array.isArray(body.list) ? await C.saveStudies(body.list) : await C.getStudies() }); }
+        catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // ⏸ Kill switch for automatic follow-up emails and AI drafts (owner).
       if (body.action === "autopilot") {
         const P = await import("./_lib/autopilot.mjs");

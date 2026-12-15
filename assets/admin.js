@@ -3275,9 +3275,9 @@
   // Tabs: Today (what to post), Ready ads, Showcase, Review cards, Festive, Offer, Referrals, Ad spend.
   // Pictures for Showcase / Review cards / Festive / Offer are drawn here in the browser (canvas), with a tagged QR.
   var MKC = { navy: '#13244F', deep: '#0C1733', gold: '#D9A21B', soft: '#C9D1E6', dim: '#AEB8D3' };
-  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['templates', 'Templates'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['spend', 'Ad spend']];
+  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['templates', 'Templates'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['cases', 'Case studies'], ['spend', 'Ad spend']];
   var LINKS_URL = 'https://www.sirraddo.com.ng/links';
-  var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', templates: 'owner', spend: 'money' };
+  var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', templates: 'owner', cases: 'owner', spend: 'money' };
   function renderMarketing(view) {
     var tabs = MK_TABS.filter(function (t) { return !MK_PERM[t[0]] || (MK_PERM[t[0]] === 'owner' ? isOwner() : canDo(MK_PERM[t[0]])); });
     var tab = state.mkTab || 'today';
@@ -3285,7 +3285,41 @@
     view.appendChild(el('div', { class: 'admin-tabs admin-subtabs', role: 'group', 'aria-label': 'Marketing' }, tabs.map(function (t) {
       return el('button', { type: 'button', 'aria-pressed': t[0] === tab ? 'true' : 'false', text: t[1], onclick: function () { state.mkTab = t[0]; render(); } });
     })));
-    ({ today: mkToday, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, templates: mkTemplates, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
+    ({ today: mkToday, cases: mkCases, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, templates: mkTemplates, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
+  }
+
+  // ---------- 📁 Case studies: real projects only (no results lines, no numbers). Shown on /case-studies once 2+ are on. ----------
+  function mkCases(view) {
+    var card = el('section', { class: 'admin-card' }, [el('h3', { text: '📁 Case studies' }),
+      el('p', { class: 'admin-hint', text: 'Real projects only. Each card shows: project name, client type, services, the problem, what we built, and a link or screenshot. With fewer than 2 switched on, /case-studies stays hidden from Google, the menu and the sitemap.' })]);
+    var body = el('div'); card.appendChild(body); view.appendChild(card);
+    var list = [];
+    function fieldsFor(c) {
+      var f = {};
+      [['name', 'Project name', 80], ['client', 'Client type (e.g. school, restaurant)', 80], ['services', 'Services used', 160], ['problem', 'The problem (short)', 240], ['built', 'What we built', 300], ['link', 'Link (https://…)', 300], ['shot', 'Screenshot (/assets/work/… or https://….jpg)', 300]].forEach(function (d) {
+        var inp = el(d[2] > 160 && d[0] !== 'link' && d[0] !== 'shot' ? 'textarea' : 'input', { maxlength: d[2], 'aria-label': d[1], rows: 2 }); inp.value = c[d[0]] || ''; f[d[0]] = [d[1], inp];
+      });
+      var on = el('input', { type: 'checkbox' }); on.checked = c.on !== false; f.on = ['Show on the website', on];
+      return f;
+    }
+    function draw() {
+      body.textContent = '';
+      body.appendChild(el('p', { class: 'admin-meta', text: list.filter(function (c) { return c.on !== false; }).length + ' switched on · page ' + (list.filter(function (c) { return c.on !== false; }).length >= 2 ? 'LIVE at /case-studies' : 'hidden (needs 2)') }));
+      var forms = list.map(function (c, i) {
+        var f = fieldsFor(c);
+        var box = el('details', { class: 'admin-more', open: !c.name ? true : null }, [el('summary', { text: (c.name || 'New case study') + (c.on === false ? ' (off)' : '') })]);
+        Object.keys(f).forEach(function (k) { box.appendChild(k === 'on' ? el('label', { class: 'admin-check' }, [f.on[1], ' ' + f.on[0]]) : field(f[k][0], f[k][1])); });
+        box.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Delete', onclick: function () { if (window.confirm('Delete ' + (c.name || 'this case study') + '?')) { list.splice(i, 1); save(); } } }));
+        return { c: c, f: f, box: box };
+      });
+      forms.forEach(function (x) { body.appendChild(x.box); });
+      body.appendChild(el('div', { class: 'admin-actions' }, [
+        el('button', { class: 'admin-btn', type: 'button', text: '+ Add a case study', onclick: function () { collect(); list.push({ on: true }); draw(); } }),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () { collect(); save(); } })]));
+      function collect() { forms.forEach(function (x) { Object.keys(x.f).forEach(function (k) { x.c[k] = k === 'on' ? x.f.on[1].checked : x.f[k][1].value; }); }); }
+    }
+    function save() { api('POST', { action: 'case_studies', list: list }).then(function (j) { list = j.list; flash('Saved'); draw(); }).catch(fail); }
+    api('POST', { action: 'case_studies' }).then(function (j) { list = j.list; draw(); }).catch(function (e) { body.textContent = e.message; });
   }
 
   // ---------- Ready ads (pictures, videos, flyers) ----------

@@ -5515,16 +5515,19 @@
     var sh = r.shop || {};
     var store = r.interest === 'Online Store';
     var title = store ? 'Manage my store' : 'Manage my website';
-      var out = el('p', { class: 'admin-hint', text: sh.manage ? 'They have a link (made ' + new Date(sh.manage.created).toLocaleDateString('en-NG') + '). It\'s also in the handover pack.' : '' });
+      var out = el('p', { class: 'admin-hint', text: sh.manage && sh.manage.token ? 'They have a link (made ' + new Date(sh.manage.created).toLocaleDateString('en-NG') + '). It\'s also in the handover pack.' : sh.manage && sh.manage.revoked ? 'Link switched off on ' + new Date(sh.manage.revoked).toLocaleDateString('en-NG') + '.' : '' });
+      var mlog = sh.manage && sh.manage.log && sh.manage.log.length ? el('details', { class: 'admin-more' }, [el('summary', { text: 'Link history (' + sh.manage.log.length + ')' }), el('ul', null, sh.manage.log.slice().reverse().map(function (x) { return el('li', { text: new Date(x.at).toLocaleString('en-NG') + ' · ' + x.what + (x.by ? ' · ' + x.by : '') + (x.why ? ' (' + x.why + ')' : '') }); }))]) : null;
       var get = function (renew, then) { api('POST', { action: 'manage_link', id: r.id, renew: renew }).then(function (j) { if (j.row) replaceRequest(j.row); then(j.url); }).catch(fail); };
       var msg = function (url) { return 'Hello ' + String(r.name).split(' ')[0] + ', here is your private link to manage your ' + (store ? 'store: change prices, mark items sold out, ' : 'website: ') + 'update your opening hours and numbers, change your slogan, add a short notice, and choose which customer reviews show. Your website updates within a minute:\n' + url + '\nPlease keep it private. For new products, photos or text, use your "Request a change" link.'; };
       var acts = el('div', { class: 'admin-actions' });
       if (waNumber(r.contact)) acts.appendChild(el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: 'Send "' + title + '" link', onclick: function () { var win = window.open('', '_blank'); get(false, function (url) { var u = 'https://wa.me/' + waNumber(r.contact) + '?text=' + encodeURIComponent(msg(url)); if (win) win.location = u; else window.location = u; }); } }));
       acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Copy link', onclick: function () { get(false, function (url) { if (navigator.clipboard) navigator.clipboard.writeText(msg(url)).then(function () { flash('Message with the link copied'); }); }); } }));
+      if (sh.manage && sh.manage.token) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Switch link off', onclick: function () { if (window.confirm('Switch their Manage link off now? It stops working until you make a new one.')) api('POST', { action: 'manage_link', id: r.id, revoke: true }).then(function (j) { if (j.row) replaceRequest(j.row); flash('Link switched off'); render(); }).catch(fail); } }));
       if (sh.manage) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'New link (old stops)', onclick: function () { if (window.confirm('Make a new link? The old one stops working.')) get(true, function () { flash('New link made: send it to them'); render(); }); } }));
       box.appendChild(el('p', { class: 'admin-meta' }, [el('b', { text: title + ': ' }), 'a private link where they change ' + (store ? 'prices, sold out, ' : '') + 'opening hours, phone/WhatsApp, slogan, a short notice and which customer reviews show, themselves. Their live site updates within a minute and you get an email of what changed.']));
       box.appendChild(acts);
       box.appendChild(out);
+      if (mlog) box.appendChild(mlog);
       // Their website's customer reviews: show, hide or delete (e.g. someone asked us to remove theirs).
       var rvBox = el('div', { class: 'admin-orders' });
       var drawRv = function (j) {

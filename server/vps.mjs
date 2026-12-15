@@ -130,7 +130,7 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { ...headers, "content-type": file.type });
     res.end(req.method === "HEAD" ? undefined : await readFile(file.full));
   } catch (err) {
-    console.error("request failed", req.method, req.url, err);
+    console.error("request failed", req.method, String(req.url || "").split("?")[0], err); // never log query strings: they can hold private links
     if (!res.headersSent) res.writeHead(err.status || 500, { "content-type": "application/json" });
     res.end(JSON.stringify({ error: err.status === 413 ? "That's too big." : "Something went wrong" }));
   }

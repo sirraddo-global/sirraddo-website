@@ -195,7 +195,7 @@ export async function startHarness() {
 
   const handlers = {};
   for (const [path, file] of Object.entries({
-    "/websites": "pages", "/design": "pages", "/services": "pages", "/templates": "pages", "/bulk": "pages", "/case-studies": "pages", "/sitemap.xml": "pages", "/api/chat": "chat", "/api/requests": "requests", "/api/cron-daily": "cron-daily", "/api/lead": "lead", "/api/brief": "brief",
+    "/websites": "pages", "/design": "pages", "/services": "pages", "/templates": "pages", "/bulk": "pages", "/case-studies": "pages", "/my": "portal", "/my/go": "portal", "/api/portal": "portal", "/sitemap.xml": "pages", "/api/chat": "chat", "/api/requests": "requests", "/api/cron-daily": "cron-daily", "/api/lead": "lead", "/api/brief": "brief",
     "/api/brief-upload": "brief-upload", "/doc": "doc", "/preview": "preview", "/api/preview": "preview", "/change": "site", "/api/site": "site",
     "/pay": "pay", "/api/pay": "pay", "/agree": "pay", "/api/paystack-webhook": "paystack-webhook", "/api/shop": "shop", "/connect": "connect", "/manage": "manage", "/api/mystore": "mystore", "/api/chat-upload": "chat-upload", "/api/agent": "agent", "/demo": "demo", "/api/design": "order", "/api/order": "order", "/track": "order", "/approve": "order", "/get": "order", "/stop": "order", "/dl": "order", "/admin-share": "order", "/animate": "order", "/privacy": "policy", "/privacy.html": "policy", "/terms": "policy", "/terms.html": "policy", "/refunds": "policy", "/refunds.html": "policy", "/help": "policy", "/help.html": "policy", "/api/policy": "policy", "/dpa": "policy", "/design-samples": "samples", "/design-samples.html": "samples",
   })) handlers[path] = (await import(join(ROOT, "api", file + ".mjs"))).default;
@@ -230,7 +230,7 @@ export async function startHarness() {
     const r = await realFetch(base + path, { method, headers: { ...(body !== undefined && !isBuf ? { "content-type": "application/json" } : {}), ...headers }, body: body === undefined ? undefined : isBuf ? body : JSON.stringify(body), redirect: "manual" });
     const text = await r.text();
     let json = null; try { json = JSON.parse(text); } catch {}
-    return { status: r.status, json, text };
+    return { status: r.status, json, text, headers: r.headers };
   }
   const auth = { authorization: "Bearer " + ADMIN };
   const admin = async (method, path, body) => (await call(method, path, body, auth));

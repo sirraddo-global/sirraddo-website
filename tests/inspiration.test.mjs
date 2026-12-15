@@ -50,8 +50,8 @@ test("style notes: words and numbers only (quoted text stripped), cached per pic
   const n = a.json.item.notes;
   assert.deepEqual(n.palette.map((p) => p.hex), ["#0B3D2E", "#F2C14E", "#FFF8E7"]); assert.equal(n.fonts.headline, "Playfair Display");
   assert.doesNotMatch(JSON.stringify(n), /MAMA PUT SPECIAL/, "no text from the picture is kept");
-  const dup = (await h.action({ action: "insp_add", image: dataUrl(pic("mandelbrot")), title: "Same again", category: "Flyer" })).json.item.id;
-  assert.equal((await h.action({ action: "insp_analyse", id: dup })).json.cached, true); assert.equal(globalThis.__STYLE_CALLS__, 1, "the same picture is never analysed twice");
+  const again = (await h.action({ action: "insp_add", image: dataUrl(pic("mandelbrot")), title: "Same again", category: "Flyer" })).json.item;
+  assert.equal(again.duplicate, true); assert.equal(again.id, id, "the same picture isn't added twice"); assert.equal(globalThis.__STYLE_CALLS__, 1, "the same picture is never analysed twice");
   const look = await h.action({ action: "insp_make_look", id });
   assert.equal(look.status, 200, look.text);
   assert.equal(look.json.look.status, "draft"); assert.equal(look.json.look.from, `inspiration #${id}`);
@@ -66,6 +66,7 @@ test("style notes: words and numbers only (quoted text stripped), cached per pic
   await h.action({ action: "insp_settings_save", settings: { aiDaily: 1 } });
   const id3 = (await h.action({ action: "insp_add", image: dataUrl(pic("smptebars")), title: "x", category: "Flyer" })).json.item.id;
   assert.equal((await h.action({ action: "insp_analyse", id: id3 })).status, 429, "the daily limit");
+  await h.action({ action: "insp_delete", id: id3 });
   await h.action({ action: "insp_settings_save", settings: { aiDaily: 30 } });
 });
 

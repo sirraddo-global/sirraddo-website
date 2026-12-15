@@ -1140,15 +1140,25 @@
     var title = el('input', { maxlength: '120', placeholder: 'Title, e.g. Gold Christmas cake promo' }), cat = el('select', { 'aria-label': 'Category' }), tags = el('input', { maxlength: '200', placeholder: 'Tags, e.g. luxury, bakery, gold' });
     var notes = el('textarea', { rows: 2, maxlength: '2000', placeholder: 'Your notes: what you like about it' });
     var lic = el('select', { 'aria-label': 'Licence' }), terms = el('textarea', { rows: 2, maxlength: '1000', placeholder: 'Licence terms (for purchased or free templates)' });
+    // Uploads one by one with a clear count, then shows where they went (Inbox when there's no title/category yet).
+    var uploading = false;
     function addMany(dataUrls) {
-      var n = 0; status.textContent = 'Saving…';
+      var n = 0, dup = 0, bad = []; uploading = true; card.classList.add('insp-busy');
       (function next(i) {
-        if (i >= dataUrls.length) { status.textContent = n + ' added' + (title.value && cat.value ? '' : ' to the Inbox (add details there)') + '.'; title.value = ''; tags.value = ''; notes.value = ''; link.value = ''; return call({ action: 'insp_list' }); }
+        if (i >= dataUrls.length) {
+          uploading = false; card.classList.remove('insp-busy');
+          var toInbox = !(title.value && cat.value);
+          var msg = (n ? '✅ ' + n + ' picture' + (n > 1 ? 's' : '') + ' added' + (toInbox ? ' to the Inbox' : ' to the Library') : 'Nothing new added') + (dup ? ' · ' + dup + ' already there (not added again)' : '') + (bad.length ? ' · ' + bad.length + ' failed: ' + bad[0] : '') + '.';
+          title.value = ''; tags.value = ''; notes.value = ''; link.value = '';
+          if (n) { st.tab = toInbox ? 'inbox' : 'library'; state.inspTab = st.tab; }
+          return call({ action: 'insp_list' }).then(function () { status.textContent = msg; flash(msg); status.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+        }
+        status.textContent = '⏳ Uploading ' + (i + 1) + ' of ' + dataUrls.length + '… please wait';
         api('POST', { action: 'insp_add', image: dataUrls[i], link: link.value, title: title.value, category: cat.value, tags: tags.value, my_notes: notes.value, licence: lic.value, licence_terms: terms.value, source: 'upload' })
-          .then(function () { n++; }).catch(function (e) { status.textContent = e.message; }).then(function () { next(i + 1); });
+          .then(function (j) { if (j.item && j.item.duplicate) dup++; else n++; }).catch(function (e) { bad.push(e.message); }).then(function () { next(i + 1); });
       })(0);
     }
-    function fromFiles(list) { Promise.all([].slice.call(list).slice(0, 20).map(function (f) { return shrinkForUpload(f, 2000).catch(function (e) { status.textContent = e.message; return null; }); })).then(function (urls) { urls = urls.filter(Boolean); if (urls.length) addMany(urls); }); }
+    function fromFiles(list) { if (uploading) { flash('Still uploading the last pictures, please wait'); return; } if (list && list.length) status.textContent = '⏳ Getting ' + list.length + ' picture' + (list.length > 1 ? 's' : '') + ' ready…'; Promise.all([].slice.call(list).slice(0, 20).map(function (f) { return shrinkForUpload(f, 2000).catch(function (e) { status.textContent = e.message; return null; }); })).then(function (urls) { urls = urls.filter(Boolean); if (urls.length) addMany(urls); }); }
     files.onchange = function () { fromFiles(files.files); files.value = ''; };
     var drop = el('div', { class: 'insp-drop', text: 'Drop pictures here (computer)' });
     drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('is-over'); });
@@ -1173,6 +1183,11 @@
     function draw() {
       var j = st.data; out.textContent = '';
       if (!cat.options.length) { cat.appendChild(el('option', { value: '', text: 'Category…' })); j.categories.forEach(function (c) { cat.appendChild(el('option', { value: c, text: c })); }); Object.keys(j.licences).forEach(function (k) { lic.appendChild(el('option', { value: k, text: j.licences[k] })); }); }
+      if (j.dupes) out.appendChild(el('div', { class: 'insp-dupes' }, [el('p', { class: 'admin-hint', text: '🧹 ' + j.dupes + ' duplicate picture' + (j.dupes > 1 ? 's' : '') + ' (the same picture added more than once). The first one of each is kept with its notes.' }),
+        el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🧹 Remove ' + j.dupes + ' duplicate' + (j.dupes > 1 ? 's' : ''), onclick: function (e) {
+          if (!window.confirm('Remove ' + j.dupes + ' duplicate picture(s)? The first of each stays.')) return;
+          e.currentTarget.disabled = true; call({ action: 'insp_dedupe' }).then(function (r) { flash('🧹 Removed ' + (r.removed || 0) + ' duplicate(s)'); }).catch(function (er) { setError(er.message); });
+        } })]));
       out.appendChild(el('p', { class: 'admin-meta', text: 'Style analysis today: ' + j.usage.used + ' of ' + j.usage.limit + ' · similarity threshold ' + Math.round(j.settings.threshold * 100) + '%' }));
       // Inbox clean-up: items waiting longer than the setting are listed here; you approve the delete.
       var oldOnes = st.tab === 'inbox' ? j.items.filter(function (x) { return x.created_at && (Date.now() - new Date(x.created_at).getTime()) > (j.settings.inboxDays || 30) * 86400000; }) : [];

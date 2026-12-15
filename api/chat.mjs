@@ -4,8 +4,18 @@
 import { FUNCTION_BUDGET_MS, readImageForAi } from "./_lib/platform.mjs";
 import { SYSTEM_PROMPT as BASE_PROMPT, SAVE_TOOL, QUESTION_TOOL } from "./_lib/knowledge.mjs";
 // The FAQ published on our website (the one edited in Admin → Settings → FAQ), word for word, so the chat agrees with it.
-const chatPrompt = async () => `${BASE_PROMPT}\n\nOUR WEBSITE FAQ (published on www.sirraddo.com.ng/help; answers must agree with it):\n${await (await import("./_lib/support.mjs")).faqText()}`;
+const chatPrompt = async () => `${BASE_PROMPT}${await refundsText()}\n\nOUR WEBSITE FAQ (published on www.sirraddo.com.ng/help; answers must agree with it):\n${await (await import("./_lib/support.mjs")).faqText()}`;
 import { currentNotices } from "./_lib/notices.mjs";
+// The refunds policy as published on /refunds (your saved text if you edited it), so the chat never disagrees with it.
+async function refundsText() {
+  try {
+    const { policyPage } = await import("./_lib/policies.mjs");
+    const html = await policyPage("refunds");
+    const body = (html.match(/<!--policy-->([\s\S]*?)<!--\/policy-->/) || [])[1] || "";
+    const t = body.replace(/<li>/g, "\n- ").replace(/<h2[^>]*>/g, "\n\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+    return t ? `\n\nOUR REFUNDS POLICY (as published on www.sirraddo.com.ng/refunds; your answers about refunds and cancelling must agree with it, word for word where it matters):\n${t.slice(0, 6000)}` : "";
+  } catch { return ""; }
+}
 import { saveRequest, emailRequest, logChat, addUnanswered, reference } from "./_lib/store.mjs";
 import { chatProviders, CHAT_MODELS, ensureAiBackup } from "./_lib/providers.mjs";
 import { acknowledgeLead } from "./_lib/automation.mjs";

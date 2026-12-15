@@ -1,4 +1,4 @@
-// GET /design, /services, /templates, /bulk: the built page with what JavaScript would fill in already in the HTML,
+// GET /websites, /design, /services, /templates, /bulk: the built page with what JavaScript would fill in already in the HTML,
 // so search engines and slow phones see it too: the service cards switched on in admin (with today's prices), the
 // template shop list and the bulk packages. The page's own script still runs and takes over as before.
 import { readFile } from "node:fs/promises";
@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { esc } from "./_lib/store.mjs";
 import { PUBLIC_DIR } from "./_lib/policies.mjs";
 
-const PAGES = { "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html" };
+const PAGES = { "/websites": "websites.html", "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html" };
 const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
 
 /** Unhides the service cards and blocks that are switched on, with today's price on each card. */
@@ -45,6 +45,14 @@ export default async function handler(req, res) {
       const on = new Set(visibleKeys(await getSettings().catch(() => ({}))));
       const prices = Object.fromEntries(QUICK_SERVICES.map((s) => [s.key, C.priceOf(s, cat)]));
       html = showServices(html, on, prices);
+    } else if (path === "/websites") {
+      // One FAQ: the list you edit in Admin → Settings → FAQ is also /help's and the chat's.
+      const S = await import("./_lib/support.mjs");
+      const f = await S.getFaq().catch(() => null);
+      if (f?.custom) {
+        const items = await S.faqHtml();
+        html = html.replace(/(<div class="faq" data-faq-all>)[\s\S]*?(<\/div>\s*<\/div>\s*<\/section>)/, (m, a, b) => `${a}\n${items}\n        ${b}`);
+      }
     } else if (path === "/templates") {
       const list = await (await import("./_lib/downloads.mjs")).shopList().catch(() => null);
       if (list) html = html.replace(/<p class="lead">Loading templates…<\/p>/, () => templatesList(list));

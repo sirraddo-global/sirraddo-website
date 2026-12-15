@@ -45,7 +45,7 @@ const APPROVE = /\bapprove[sd]?\b[^.!?]*\b(off|discount)\b/i;
 const NO_PRINT = /\b(don't|do not|doesn't|never)\s+(offer\s+)?print/i;
 
 /** Returns the reply with anything not backed by the site's data taken out, and what was changed. */
-export function guardReply(reply, allowed) {
+export function guardReply(reply, allowed, { notes = true } = {}) {
   let text = String(reply || ""), flags = [];
   const lines = sentences(text);
   const keep = lines.filter((s) => {
@@ -63,6 +63,7 @@ export function guardReply(reply, allowed) {
   });
   if (!flags.length) return { reply: text, flags };
   text = keep.join(" ").replace(/\s{2,}/g, " ").trim();
+  if (!notes) return { reply: text, flags };
   if (flags.some((f) => f === "printing")) text += `${text ? "\n\n" : ""}We don't print: we design, and you get print-ready files that any printer can use.`;
   if (flags.includes("discount")) text += `${text ? "\n\n" : ""}Discounts are discussed by our team: please ask on WhatsApp: ${WA}`;
   if (flags.some((f) => f.startsWith("price") || f.startsWith("percent"))) text += `${text ? "\n\n" : ""}Please confirm the exact price on WhatsApp: ${WA}`;

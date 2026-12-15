@@ -33,6 +33,14 @@ export function validContact(c) {
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  // Unsubscribe from the quote emails (link at the bottom of them).
+  if (req.method === "GET" && (req.query || {}).unsub) {
+    const Q = await import("./_lib/smartquote.mjs");
+    const id = Q.unsubId(String(req.query.unsub));
+    if (id) await (await import("./_lib/store.mjs")).markSent(id, "unsub").catch(() => {});
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.status(200).end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Unsubscribed · SIRRADDO</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#13254F"><h1 style="font-size:1.3rem">${id ? "Done: no more quote emails" : "This link isn't valid"}</h1><p>${id ? "We won't email you about this quote again. Receipts for anything you pay for still come as usual." : "Please message us on WhatsApp and we'll stop the emails."}</p><p><a href="/">Back to sirraddo.com.ng</a></p></body>`);
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });
@@ -48,6 +56,7 @@ export default async function handler(req, res) {
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (rateLimited(ip)) return res.status(429).json({ error: "Too many requests. Please message us on WhatsApp." });
 
+  if (body.action === "smart_quote") return smartQuote(body, res);
   const source = SOURCES.includes(body.source) ? body.source : "form";
   const name = str(body.name, 120);
   const contact = str(body.contact, 120);
@@ -110,4 +119,42 @@ export default async function handler(req, res) {
     } catch (e) { console.error("picker start failed", e); }
   }
   return res.status(200).json({ ok: true, ref: r.ref });
+}
+
+// 🧮 The 4-question smart quote on /websites#quote (see api/_lib/smartquote.mjs).
+async function smartQuote(body, res) {
+  const Q = await import("./_lib/smartquote.mjs");
+  const pick = (v, list) => (list.includes(v) ? v : "");
+  const a = { type: pick(body.type, Q.TYPES), what: str(body.what, 120), need: pick(body.need, Q.NEEDS), budget: pick(body.budget, Q.BUDGETS), when: pick(body.when, Q.WHEN) };
+  if (!a.type || !a.need || !a.budget || !a.when) return res.status(400).json({ error: "Please answer the 4 questions." });
+  const name = str(body.name, 120), contact = str(body.contact, 120);
+  if (name.length < 2) return res.status(400).json({ error: "Please enter your name." });
+  if (!validContact(contact) || /@/.test(contact)) return res.status(400).json({ error: "Please enter your WhatsApp number." });
+  const email = str(body.email, 200).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Please check your email address." });
+  const sug = await Q.suggest(a);
+  const pk = (await Q.packages())[sug.key];
+  const r = {
+    sessionId: `quote-${contact.replace(/\D/g, "")}-${new Date().toISOString().slice(0, 10)}`, source: "smart-quote", name, contact, email: email || null,
+    business: a.what || a.type, interest: pk.name, page: "/websites#quote", transcript: [], cameFrom: str(body.from, 80),
+    details: [`SMART QUOTE (4 questions)`, `Business: ${a.type}${a.what ? ` (${a.what})` : ""}`, `Needs: ${a.need}`, `Budget: ${a.budget}`, `When: ${a.when}`, `Suggested: ${pk.name} ${Q.priceText(pk)} (${sug.by === "ai" ? "AI" : "rules"}): ${sug.reason}`].join("\n"),
+  };
+  let saved = null;
+  try {
+    saved = await saveRequest(r);
+    if (saved) { r.ref = reference(saved.id); r.id = saved.id; await (await import("./_lib/policies.mjs")).recordConsent({ form: "lead:smart-quote", requestId: saved.id, contact, consent: body.consent }); }
+  } catch (e) { console.error("smart quote save failed", e); }
+  let mailed = null;
+  try { mailed = await emailRequest(r, saved?.inserted !== false); } catch (e) { console.error("smart quote email failed", e); }
+  if (!saved && !mailed) return res.status(503).json({ error: "Couldn't save right now. Please message us on WhatsApp." });
+  await Q.telegram(`New smart quote ${r.ref || ""}: ${name} (${contact}) · ${a.type} · ${a.need} · ${a.budget} · ${a.when} → ${pk.name} ${Q.priceText(pk)}`);
+  if (saved?.inserted && email) {
+    try {
+      const A = await import("./_lib/automation.mjs");
+      const e = Q.quoteEmail(r, "summary", { ...sug, pkg: pk }, A.SITE);
+      await A.sendOnce({ ...r, auto_sent: {} }, "quote", `Your website quote (${r.ref})`, A.customerHtml(r, e.lines, e.button) + e.foot);
+    } catch (e) { console.error("quote summary email failed", e); }
+  }
+  const wa = `Hi SIRRADDO, I'd like the ${pk.name} (${Q.priceText(pk)}). I'm a ${a.what || a.type.toLowerCase()}${a.when ? `, ${a.when.toLowerCase()}` : ""}.${r.ref ? ` My reference is ${r.ref}.` : ""}`;
+  return res.status(200).json({ ok: true, ref: r.ref, package: pk.name, price: Q.priceText(pk), link: pk.link, reason: sug.reason, wa });
 }

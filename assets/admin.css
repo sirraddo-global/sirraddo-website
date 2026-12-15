@@ -895,3 +895,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .draft-check { margin: 0; font-weight: 700; color: #9A3412; }
 :root[data-theme="dark"] .draft-check { color: #FDBA74; }
 .admin-wa { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Design cards (brand kit, flyers, studio): stay inside their column on phones. */
+.ed-tpls > * { min-width: 0; }
+.ed-tpl { min-width: 0; overflow: hidden; }
+.ed-tpl .ed-rec { justify-self: stretch; display: block; max-width: 100%; border-radius: 8px; padding: 4px 8px; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.ed-tpl b, .ed-tpl small { overflow-wrap: anywhere; }
+.ed-tpl .admin-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-tpl .admin-btn { max-width: 100%; white-space: normal; text-align: center; }
+.ed-tpl.is-rec { outline-offset: 0; }

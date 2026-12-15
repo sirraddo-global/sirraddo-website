@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Free website check · SIRRADDO GLOBAL LIMITED</title>
+  <meta name="description" content="Free automatic check of your business website: https, speed, phone view, title, description, WhatsApp link, sitemap and more. Results in under a minute.">
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+  <script src="/assets/greeting.js" defer></script>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SIRRADDO GLOBAL LIMITED">
+  <meta property="og:title" content="Free website check · SIRRADDO GLOBAL LIMITED">
+  <meta property="og:description" content="Free automatic check of your business website in under a minute.">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og-image.png">
+  <meta property="og:url" content="{{SITE_URL}}/website-check">
+  <link rel="canonical" href="{{SITE_URL}}/website-check">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/chat.js" defer></script>
+  <script src="/assets/sitecheck.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#products">Products</a></li>
+          <li><a href="/websites">Websites</a></li>
+          <li><a href="/design">Designs</a></li>
+          <li data-svc-page="services" hidden><a href="/services">Services</a></li>
+          <li><a href="/#compliance">Compliance</a></li>
+          <li><a class="btn btn--navy" href="/#contact">Contact us</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1>Free website check</h1>
+        <p>Type your website address. In under a minute we check the basics that customers and Google notice, and show you what passed and what needs work.</p>
+      </div>
+    </section>
+    <section class="section">
+      <div class="container" style="max-width:720px">
+        <div class="sq" id="site-check">
+          <h2 style="margin-top:0;font-size:1.3rem">Check my website</h2>
+          <form class="form sq-form" id="sc-form" novalidate>
+            <div class="field"><label for="sc-site">Website address</label><input id="sc-site" type="url" inputmode="url" autocomplete="url" maxlength="300" placeholder="e.g. yourbusiness.com.ng" required></div>
+            <div class="field"><label for="sc-name">Your name</label><input id="sc-name" autocomplete="name" maxlength="120" required></div>
+            <div class="field"><label for="sc-wa">WhatsApp number</label><input id="sc-wa" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="e.g. 0803 123 4567" required></div>
+            <div class="field"><label for="sc-email">Email (optional)</label><input id="sc-email" type="email" autocomplete="email" maxlength="200"></div>
+            <label class="sc-tick"><input type="checkbox" id="sc-ok"> <span>Email me my report and one follow-up. See our <a href="/privacy">privacy notice</a>.</span></label>
+            <input type="text" id="sc-hp" name="website" tabindex="-1" autocomplete="off" class="rv-hp" aria-hidden="true">
+            <div data-consent></div>
+            <button class="btn btn--gold btn--block" type="submit" id="sc-go">Check my website</button>
+            <p class="sq-err" id="sc-err" role="alert"></p>
+          </form>
+          <div class="sc-result" id="sc-result" hidden aria-live="polite"></div>
+        </div>
+        <h2 style="font-size:1.2rem">What we check</h2>
+        <ul>
+          <li>Does it open, and does it use https (the padlock)?</li>
+          <li>How fast the page starts arriving, and how heavy the page is.</li>
+          <li>Does it fit phone screens?</li>
+          <li>Page title, description and main heading (what Google shows).</li>
+          <li>Picture descriptions, a tap-to-call or WhatsApp link, sitemap.xml and robots.txt.</li>
+        </ul>
+        <p class="sq-note">An automatic check, not a full review. Some websites block automatic checks; we'll tell you if yours did.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo logo--light" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+      <nav aria-label="Footer">
+        <div class="footer-cols">
+          <div><h4>Services</h4><ul class="footer-links">
+            <li><a href="/websites">Websites</a></li>
+            <li><a href="/design">Flyers &amp; graphics</a></li>
+            <li><a href="/design-samples">Design samples</a></li>
+            <li><a href="/templates">Template shop</a></li>
+            <li><a href="/tools">Free CV &amp; QR tools</a></li>
+            <li><a href="/bulk">Bulk packages</a></li>
+            <li><a href="/services">Quick services</a></li>
+            <li><a href="/agents">Earn as an agent</a></li>
+          </ul></div>
+          <div><h4>Website templates</h4><ul class="footer-links">
+            <li><a href="/school-websites-nigeria">School websites</a></li>
+            <li><a href="/real-estate-websites-nigeria">Real estate websites</a></li>
+            <li><a href="/ecommerce-online-store-nigeria">Online stores</a></li>
+            <li><a href="/clinic-hospital-websites-nigeria">Clinic &amp; pharmacy websites</a></li>
+            <li><a href="/hotel-websites-nigeria">Hotel &amp; short-let websites</a></li>
+            <li><a href="/filling-station-websites-nigeria">Filling station &amp; gas plant websites</a></li>
+            <li><a href="/demo">Live demo websites</a></li>
+          </ul></div>
+          <div><h4>Company &amp; legal</h4><ul class="footer-links">
+            <li><a href="https://zappipay.com.ng" target="_blank" rel="noopener">ZAPPI PAY<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+            <li><a href="/#about">About us</a></li>
+            <li><a href="/#compliance">Compliance</a></li>
+            <li><a href="/#contact">Contact</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms</a></li>
+            <li><a href="/help">Help</a></li>
+            <li><a href="/refunds">Refunds</a></li>
+            <li><a href="/my-data">Your data</a></li>
+          </ul></div>
+        </div>
+      </nav>
+      <p class="footer-legal">© 2026 SIRRADDO GLOBAL LIMITED · RC 9939920 · TIN 2623092457685 · SCUML SC 311502618</p>
+    </div>
+  </footer>
+</body>
+</html>

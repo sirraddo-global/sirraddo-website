@@ -57,6 +57,7 @@ export default async function handler(req, res) {
   if (rateLimited(ip)) return res.status(429).json({ error: "Too many requests. Please message us on WhatsApp." });
 
   if (body.action === "smart_quote") return smartQuote(body, res);
+  if (body.action === "site_check") return siteCheck(body, req, res);
   const source = SOURCES.includes(body.source) ? body.source : "form";
   const name = str(body.name, 120);
   const contact = str(body.contact, 120);
@@ -148,7 +149,7 @@ async function smartQuote(body, res) {
   try { mailed = await emailRequest(r, saved?.inserted !== false); } catch (e) { console.error("smart quote email failed", e); }
   if (!saved && !mailed) return res.status(503).json({ error: "Couldn't save right now. Please message us on WhatsApp." });
   await Q.telegram(`New smart quote ${r.ref || ""}: ${name} (${contact}) · ${a.type} · ${a.need} · ${a.budget} · ${a.when} → ${pk.name} ${Q.priceText(pk)}`);
-  if (saved?.inserted && email) {
+  if (saved?.inserted && email && await (await import("./_lib/autopilot.mjs")).mayEmail()) {
     try {
       const A = await import("./_lib/automation.mjs");
       const e = Q.quoteEmail(r, "summary", { ...sug, pkg: pk }, A.SITE);
@@ -157,4 +158,63 @@ async function smartQuote(body, res) {
   }
   const wa = `Hi SIRRADDO, I'd like the ${pk.name} (${Q.priceText(pk)}). I'm a ${a.what || a.type.toLowerCase()}${a.when ? `, ${a.when.toLowerCase()}` : ""}.${r.ref ? ` My reference is ${r.ref}.` : ""}`;
   return res.status(200).json({ ok: true, ref: r.ref, package: pk.name, price: Q.priceText(pk), link: pk.link, reason: sug.reason, wa });
+}
+
+// 🔎 Free website check (/website-check): measured report on screen; with email + consent, the report by email and
+// ONE follow-up 2 days later (see api/_lib/sitecheck.mjs). Saved as a lead; you get the usual alert.
+async function siteCheck(body, req, res) {
+  const S = await import("./_lib/sitecheck.mjs"), Q = await import("./_lib/smartquote.mjs");
+  const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+  if (S.tooMany(ip)) return res.status(429).json({ error: "You've run a few checks already. Please try again in an hour, or WhatsApp us." });
+  const name = str(body.name, 120), contact = str(body.contact, 120), site = str(body.site, 300);
+  if (name.length < 2) return res.status(400).json({ error: "Please enter your name." });
+  if (!validContact(contact) || /@/.test(contact)) return res.status(400).json({ error: "Please enter your WhatsApp number." });
+  const email = str(body.email, 200).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Please check your email address." });
+  try { S.cleanUrl(site); } catch (e) { return res.status(400).json({ error: e.message }); }
+  if (S.overDaily()) return res.status(429).json({ error: "We've run a lot of checks today. Please try again tomorrow, or WhatsApp us." });
+  let result;
+  try { result = await S.checkSite(site); } catch (e) { return res.status(e.status || 400).json({ error: e.status ? e.message : "We couldn't check that website right now. Please try again later." }); }
+  const fixes = await S.suggestedFixes(result);
+  const emailOk = Boolean(email && body.emailOk === true);
+  const lines = (st) => result.items.filter((x) => x.state === st).map((x) => `- ${x.label}: ${x.detail}`);
+  const r = {
+    sessionId: `check-${contact.replace(/\D/g, "")}-${new Date().toISOString().slice(0, 10)}`, source: "site-check", name, contact, email: email || null,
+    business: new URL(result.finalUrl || result.url).hostname, interest: fixes[0]?.name || "Other", page: "/website-check", transcript: [], cameFrom: str(body.from, 80),
+    details: [`WEBSITE CHECK: ${result.finalUrl || result.url}`, `Email report and one follow-up: ${emailOk ? "yes (ticked)" : "no"}`, "", "Needs work:", ...lines("work"), "", "Could not check:", ...lines("unknown"), "", "Passed:", ...lines("pass"), "", "Suggested fixes (from the solution map):", ...fixes.map((f) => `- ${f.name} ${f.price}: ${f.fixes.join(", ")}`)].join("\n").slice(0, 3800),
+  };
+  let saved = null;
+  try {
+    saved = await saveRequest(r);
+    if (saved) {
+      r.ref = reference(saved.id); r.id = saved.id;
+      await (await import("./_lib/desk.mjs")).setDesk(saved.id, { sitecheck: { result, fixes, emailOk } });
+      await (await import("./_lib/policies.mjs")).recordConsent({ form: "lead:site-check", requestId: saved.id, contact, consent: body.consent });
+    }
+  } catch (e) { console.error("site check save failed", e.message); }
+  try { await emailRequest(r, saved?.inserted !== false); } catch (e) { console.error("site check alert failed", e.message); }
+  await Q.telegram(`New website check ${r.ref || ""}: ${name} (${contact}) · ${result.finalUrl || result.url} · ${result.items.filter((x) => x.state === "work").length} to fix`);
+  const wa = S.waText(name, result);
+  let emailed = false;
+  if (saved && emailOk) {
+    try {
+      const A = await import("./_lib/automation.mjs"), P = await import("./_lib/autopilot.mjs");
+      if (await P.mayEmail()) emailed = await A.sendOnce({ ...r, auto_sent: {} }, "check1", `Your website check: ${new URL(result.finalUrl || result.url).hostname}`, checkEmail(r, result, fixes, wa, "first", A, { reportHtml: S.reportHtml, unsubToken: Q.unsubToken }));
+    } catch (e) { console.error("check email failed", e.message); }
+  }
+  const { esc } = await import("./_lib/store.mjs");
+  return res.status(200).json({ ok: true, ref: r.ref, report: S.reportHtml(result, fixes, { esc }), items: result.items, fixes, wa, emailed });
+}
+
+/** The two fixed-wording emails: the report + suggested fixes, and one short follow-up. H = { reportHtml, unsubToken }. */
+export function checkEmail(r, result, fixes, wa, kind, A, H) {
+  const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const waUrl = `https://wa.me/2348167550937?text=${encodeURIComponent(wa)}`;
+  const work = result.items.filter((x) => x.state === "work");
+  const body = kind === "first"
+    ? [`Here is the automatic check of <b>${esc(result.finalUrl || result.url)}</b> you asked for. It's an automatic check, not a full review.`, H.reportHtml(result, fixes, { esc })]
+    : [`A short follow-up on your website check of <b>${esc(result.finalUrl || result.url)}</b>: ${work.length ? `${work.length} item${work.length === 1 ? "" : "s"} needed work.` : "it passed the checks we ran."}`,
+       fixes.length ? `Suggested fixes: ${fixes.map((f) => `${esc(f.name)} (${esc(f.price)})`).join(", ")}. A suggested fix, not a promise; the final price is on your written quote.` : "", "This is the only follow-up we'll send."].filter(Boolean);
+  return A.customerHtml(r, body, { url: waUrl, label: "Continue on WhatsApp" })
+    + `<p style="color:#4A5568;font-size:12px">You got this because you ticked "Email me my report and one follow-up" on sirraddo.com.ng. <a href="${A.SITE}/api/lead?unsub=${H.unsubToken(r.id)}">Stop these emails</a>.</p>`;
 }

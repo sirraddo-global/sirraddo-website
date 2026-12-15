@@ -4944,16 +4944,54 @@
       var b = e.currentTarget; b.disabled = true; b.textContent = 'Writing…'; out.hidden = false; out.textContent = '';
       api('POST', { action: 'draft_reply', id: r.id }).then(function (j) {
         out.textContent = '';
+        if (j.off || j.attention) { out.appendChild(el('p', { class: 'draft-check', text: (j.attention ? '🙋 ' : '⏸ ') + j.note })); return; }
         if (j.check) out.appendChild(el('p', { class: 'draft-check', text: '⚠️ Check before sending' + (j.flags.length ? ': mentions ' + j.flags.join(', ') : '') + (j.removed && j.removed.length ? '. A price or offer not in our price list was taken out.' : '.') }));
         var ta = el('textarea', { rows: 7, 'aria-label': 'Draft reply to ' + r.name }); ta.value = j.draft;
         out.appendChild(ta);
         out.appendChild(el('div', { class: 'admin-actions' }, [
           el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Copy', onclick: function (ev) { copyText(ta.value, 'Reply', ev.currentTarget); } }),
+          email || r.email ? el('button', { class: 'admin-btn', type: 'button', text: 'Approve and send by email', onclick: function (ev) {
+            var sb = ev.currentTarget; if (!window.confirm('Send this reply by email to ' + r.name + '?')) return;
+            sb.disabled = true; api('POST', { action: 'draft_send', id: r.id, text: ta.value }).then(function (k) { flash('Sent to ' + k.to); sb.textContent = 'Sent ✓'; }).catch(function (er) { flash(er.message); sb.disabled = false; });
+          } }) : null,
           num ? el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: 'Open in WhatsApp', onclick: function () { window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(ta.value), '_blank', 'noopener'); } }) : null,
           el('p', { class: 'admin-hint', text: 'A draft only: nothing is sent until you send it yourself.' })]));
       }).catch(function (er) { out.textContent = er.message; }).then(function () { b.disabled = false; b.textContent = '✍️ Draft reply'; });
     } }) : null;
     return el('div', null, [el('div', { class: 'admin-wa' }, [sel, go, copy, rv, draftBtn]), out]);
+  }
+
+  // ⏸ One switch for the automatic follow-up emails (website check, quote, review) and AI drafts. Receipts still go.
+  function autopilotCard() {
+    var card = el('section', { class: 'admin-card' }, [el('h3', { text: '⏸ Automatic emails and AI drafts' })]);
+    var body = el('div'); card.appendChild(body);
+    function draw(j) {
+      body.textContent = '';
+      body.appendChild(el('p', { class: 'admin-hint', text: (j.off ? '⏸ OFF: no automatic follow-up emails and no AI drafts.' : '▶️ ON.') + ' Today: ' + j.sentToday + ' of ' + j.cap + ' automatic emails (the daily cap). Covers website-check, quote and review emails and the AI "Draft reply". Receipts and invoices are not affected.' }));
+      if (isOwner()) body.appendChild(el('button', { class: 'admin-btn' + (j.off ? ' admin-btn--primary' : ''), type: 'button', text: j.off ? 'Switch back on' : 'Switch off now', onclick: function (e) { e.currentTarget.disabled = true; api('POST', { action: 'autopilot', set: j.off ? 'on' : 'off' }).then(function (k) { flash(k.off ? 'Switched off' : 'Switched on'); draw(k); }).catch(fail); } }));
+    }
+    api('POST', { action: 'autopilot' }).then(draw).catch(function (e) { body.textContent = e.message; });
+    return card;
+  }
+  // 🗺 Website check → suggested fix: which real service (with its real price) each finding points to.
+  function checkMapCard() {
+    var card = el('section', { class: 'admin-card' }, [el('h3', { text: '🗺 Website check: suggested fixes' }), el('p', { class: 'admin-hint', text: 'For each finding the free website check can flag, pick the service it suggests and the short note shown with it. Prices come from your price list.' })]);
+    var body = el('div'); card.appendChild(body);
+    api('POST', { action: 'sitecheck_map' }).then(function (j) {
+      var rows = {};
+      Object.keys(j.map).forEach(function (k) {
+        var sel = select(Object.keys(j.services).filter(function (s) { return j.prices[s]; }).map(function (s) { return [s, j.services[s] + ' (' + (j.prices[s].from ? 'from ' : '') + '₦' + Number(j.prices[s].price).toLocaleString() + ')']; }), j.map[k].svc, { 'aria-label': 'Service for ' + j.labels[k] });
+        var note = el('input', { type: 'text', maxlength: 160, value: j.map[k].note, 'aria-label': 'Note for ' + j.labels[k] });
+        if (!isOwner()) { sel.disabled = true; note.disabled = true; }
+        rows[k] = { sel: sel, note: note };
+        body.appendChild(el('div', { class: 'admin-grid' }, [field(j.labels[k], sel), field('Note', note)]));
+      });
+      if (isOwner()) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function (e) {
+        var m = {}; Object.keys(rows).forEach(function (k) { m[k] = { svc: rows[k].sel.value, note: rows[k].note.value }; });
+        api('POST', { action: 'sitecheck_map', map: m }).then(function () { flash('Saved'); }).catch(fail);
+      } }));
+    }).catch(function (e) { body.textContent = e.message; });
+    return card;
   }
 
   function manageBody(r) {
@@ -7085,6 +7123,8 @@
     if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
+      view.appendChild(autopilotCard());
+      view.appendChild(checkMapCard());
       if (isOwner()) view.appendChild(picSettingsCard());
       if (isOwner()) view.appendChild(animLibCard());
       if (isOwner()) view.appendChild(aiMotionCard());

@@ -938,6 +938,32 @@ export default async function handler(req, res) {
         try { return res.status(200).json(await (await import("./_lib/replydraft.mjs")).draftReply(r0, FUNCTION_BUDGET_MS() - 3000)); }
         catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // ✉️ Approve and send a reply draft by email: only when you press it, only to the email on file.
+      if (body.action === "draft_send") {
+        const r0 = await getRequest(Number(body.id)); if (!r0) return res.status(404).json({ error: "Not found" });
+        const { customerEmail, sendCustomerEmail, customerEmailConfigured, esc, reference } = await import("./_lib/store.mjs");
+        const to = customerEmail(r0); const text = String(body.text || "").trim().slice(0, 4000);
+        if (!to) return res.status(400).json({ error: "No email on file for this customer: copy it or open WhatsApp instead." });
+        if (!customerEmailConfigured()) return res.status(400).json({ error: "Customer email isn't set up (Settings → Keys & connections)." });
+        if (text.length < 5) return res.status(400).json({ error: "The reply is empty." });
+        const A = await import("./_lib/automation.mjs");
+        await sendCustomerEmail(to, `Re: your ${r0.interest} enquiry (${reference(r0.id)})`, A.customerHtml(r0, text.split(/\n{2,}/).map((p) => esc(p).replace(/\n/g, "<br>")).filter(Boolean)));
+        await (await import("./_lib/desk.mjs")).addHistory(r0.id, { what: "reply-email", by: me?.name || "Owner", text: text.slice(0, 300) }).catch(() => {});
+        if (r0.status === "new") await updateRequest(r0.id, { status: "contacted" }).catch(() => {});
+        return res.status(200).json({ ok: true, to: to.replace(/^(.).*(@.*)$/, "$1***$2") });
+      }
+      // ⏸ Kill switch for automatic follow-up emails and AI drafts (owner).
+      if (body.action === "autopilot") {
+        const P = await import("./_lib/autopilot.mjs");
+        if (body.set !== undefined) { if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); await P.setAutoOff(body.set === "off"); }
+        return res.status(200).json(await P.status());
+      }
+      // 🗺 Website check solution map (owner edits; staff can read).
+      if (body.action === "sitecheck_map") {
+        const S = await import("./_lib/sitecheck.mjs");
+        if (body.map) { if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED }); await S.saveMap(body.map); }
+        return res.status(200).json({ map: await S.getMap(), services: S.SERVICES, prices: await S.servicePrices(), labels: { reachable: "Website opens", https: "Secure address (https)", speed: "First response time", size: "Page size", viewport: "Fits phone screens", title: "Page title", description: "Page description", h1: "Main heading (H1)", alt: "Picture descriptions", contact: "Tap-to-call / WhatsApp link", sitemap: "sitemap.xml", robots: "robots.txt", pagespeed: "Mobile speed score" } });
+      }
       // ⭐ Saved messages by trade (from the Assistant's "Ready to send" card).
       if (/^msg_tpl_(list|save|delete)$/.test(body.action || "")) {
         const MT = await import("./_lib/msgtemplates.mjs");

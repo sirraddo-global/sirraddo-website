@@ -126,3 +126,18 @@ needs, budget, timing) or how long a lead is kept.
 
 - Draft: "Our team may receive an alert about your request through Telegram, containing your name, number and what
   you asked for."
+
+## 9. Free website check (DRAFT, not published)
+Status: draft for your approval. The form currently shows only the consent tick and a link to /privacy.
+
+Suggested privacy-notice paragraph:
+> **Free website check.** When you use our free website check, we collect your name, WhatsApp number, the website address you give us and, if you choose, your email. Our server visits that public website once, the way a browser would, and records basic technical results (for example whether it uses https, how fast it answers, and whether it has a page title). We keep your details and the results as an enquiry for up to 12 months so we can reply to you, then delete them. You can ask us to delete them sooner at /my-data. If you tick "Email me my report and one follow-up", we send you the report by email and one follow-up email 2 days later, and nothing more about the check. Every email has a link to stop them.
+
+Suggested wording beside the tick (current wording in brackets):
+> Email me my report and one follow-up. See our privacy notice. (current, same)
+
+Note on the check itself (shown on the page now, not legal wording): "An automatic check, not a full review."
+
+## 10. Leads and automatic emails (DRAFT, not published)
+> We may send you automatic emails only about a request you made: your website-check report and one follow-up, your quote summary and one reminder, and a review request when your website goes live and one reminder. We never send more than that about one request, and each email has a link to stop them. Receipts and invoices for something you paid for are always sent.
+

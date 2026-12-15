@@ -33,15 +33,26 @@ export function lookStatus(r) {
 // Show the "My Google profile is verified" box: business websites and stores, until it's ticked.
 export const gbpAsk = (r) => kindFor(r?.interest) !== "starter" && !r?.handover?.gbp_done;
 export const manageTitle = (r) => (r?.interest === "Online Store" ? "Manage my store" : "Manage my website");
-export async function manageLink(id, { renew = false } = {}) {
+export async function manageLink(id, { renew = false, by = "", why = "" } = {}) {
   const r = await getRequest(id);
   if (!r) return null;
-  let token = r.shop?.manage?.token;
+  const m = r.shop?.manage || {};
+  let token = m.token;
   if (!token || renew) {
     token = randomBytes(18).toString("base64url");
-    await updateRequestShop(id, { manage: { token, created: new Date().toISOString() } });
+    // The log never holds a token: only when, what and who.
+    const log = [...(m.log || []), { at: new Date().toISOString(), what: m.token ? "renewed" : m.revoked ? "made after revoke" : "made", by: String(by || "").slice(0, 60), why: String(why || "").slice(0, 60) }].slice(-20);
+    await updateRequestShop(id, { manage: { token, created: new Date().toISOString(), log } });
   }
   return { url: `${SITE_URL}/manage?t=${token}` };
+}
+/** Switches the Manage link off at once (no new link until one is made). */
+export async function revokeManage(id, by = "") {
+  const r = await getRequest(id);
+  if (!r) return null;
+  const m = r.shop?.manage || {};
+  const log = [...(m.log || []), { at: new Date().toISOString(), what: "revoked", by: String(by || "").slice(0, 60) }].slice(-20);
+  return updateRequestShop(id, { manage: { revoked: new Date().toISOString(), log } });
 }
 
 export async function findManageRequest(token) {

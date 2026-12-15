@@ -141,3 +141,7 @@ Note on the check itself (shown on the page now, not legal wording): "An automat
 ## 10. Leads and automatic emails (DRAFT, not published)
 > We may send you automatic emails only about a request you made: your website-check report and one follow-up, your quote summary and one reminder, and a review request when your website goes live and one reminder. We never send more than that about one request, and each email has a link to stop them. Receipts and invoices for something you paid for are always sent.
 
+
+## 11. My SIRRADDO client area (DRAFT, not published)
+> **My SIRRADDO.** If you are a client, you can see your orders at sirraddo.com.ng/my. To sign in, type the email on your order and we email you a link that works once, for 30 minutes; we don't say on screen whether an email has orders. Signing in sets one small cookie that keeps you signed in for 7 days on that device; it is needed for the area to work and isn't used for anything else. Your private "Manage my website" link is never shown in the page. If you ask for a new one, we email it only to the email on your order and the old link stops working straight away.
+

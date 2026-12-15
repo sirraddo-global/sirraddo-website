@@ -1369,3 +1369,14 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .cs-body dl { margin: 0 0 12px; } .cs-body dl div { margin: 0 0 8px; }
 .cs-body dt { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; opacity: .8; }
 .cs-body dd { margin: 2px 0 0; }
+/* 👤 My SIRRADDO */
+.my-msg { background: #FFF8E1; border: 1px solid #D4AF37; color: #13254F; border-radius: 12px; padding: 12px 14px; }
+.my-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.my-top p { margin: 0; overflow-wrap: anywhere; }
+.my-card { border: 1px solid var(--line, #E2E8F0); border-radius: 16px; padding: 16px 18px; margin: 0 0 18px; background: var(--surface, #fff); }
+.my-card h2 { font-size: 1.15rem; margin: 0 0 4px; }
+.my-ref { margin: 0 0 10px; font-weight: 600; }
+.my-card dl div { margin: 0 0 8px; } .my-card dt { font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; opacity: .8; font-weight: 700; } .my-card dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.my-card .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 6px; }
+.my-link { background: none; border: 0; padding: 10px 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 44px; }
+.my-changes li { margin: 4px 0; overflow-wrap: anywhere; }

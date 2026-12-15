@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My SIRRADDO · your orders</title>
+  <meta name="description" content="Sign in to see your SIRRADDO orders, invoices and website links.">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+  <script src="/assets/greeting.js" defer></script>
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="SIRRADDO GLOBAL LIMITED">
+  <meta property="og:title" content="My SIRRADDO · your orders">
+  <meta property="og:description" content="Your SIRRADDO orders in one place.">
+  <meta property="og:image" content="{{SITE_URL}}/assets/og-image.png">
+  <meta property="og:url" content="{{SITE_URL}}/my">
+  <link rel="canonical" href="{{SITE_URL}}/my">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="/assets/site.js" defer></script>
+  <script src="/assets/chat.js" defer></script>
+  <script src="/assets/my.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="logo" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <svg class="icon-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="/#about">About</a></li>
+          <li><a href="/#products">Products</a></li>
+          <li><a href="/websites">Websites</a></li>
+          <li><a href="/design">Designs</a></li>
+          <li data-svc-page="services" hidden><a href="/services">Services</a></li>
+          <li><a href="/#compliance">Compliance</a></li>
+          <li><a href="/my">My SIRRADDO</a></li>
+          <li><a class="btn btn--navy" href="/#contact">Contact us</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="page-hero">
+      <div class="container">
+        <h1>My SIRRADDO</h1>
+        <p>Your orders, invoices and website links in one place.</p>
+      </div>
+    </section>
+    <section class="section">
+      <div class="container" style="max-width:760px">
+        <p class="my-msg" id="my-msg" role="status" hidden></p>
+        <div class="sq" id="my-signin" hidden>
+          <h2 style="margin-top:0;font-size:1.25rem">Sign in with your email</h2>
+          <p>Type the email on your order. We'll email you a sign-in link (no password needed).</p>
+          <form class="form sq-form" id="my-form" novalidate>
+            <div class="field"><label for="my-email">Email on your order</label><input id="my-email" type="email" autocomplete="email" maxlength="200" required></div>
+            <input type="text" id="my-hp" name="website" tabindex="-1" autocomplete="off" class="rv-hp" aria-hidden="true">
+            <button class="btn btn--gold btn--block" type="submit" id="my-go">Email me a sign-in link</button>
+            <p class="sq-err" id="my-err" role="alert"></p>
+          </form>
+          <p class="sq-note">No email on your order? <a href="https://wa.me/2348167550937?text=Hello%20SIRRADDO%2C%20I%27d%20like%20to%20add%20my%20email%20to%20my%20order." target="_blank" rel="noopener">WhatsApp us</a> to add it.</p>
+        </div>
+        <div id="my-orders" hidden></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <a class="logo logo--light" href="/" aria-label="SIRRADDO GLOBAL LIMITED, home">
+        <svg viewBox="0 0 208 60" aria-hidden="true" focusable="false">
+          <text x="0" y="33" textLength="206" lengthAdjust="spacing" font-family="Inter, 'Arial Black', Arial, sans-serif" font-weight="900" font-size="40" letter-spacing="-1"><tspan class="l-main">SI</tspan><tspan class="l-gold">RR</tspan><tspan class="l-main">A</tspan><tspan class="l-gold">DD</tspan><tspan class="l-main">O</tspan></text>
+          <rect class="l-main" x="1" y="40" width="168" height="3"/>
+          <rect class="l-gold" x="169" y="40" width="37" height="3"/>
+          <text class="l-main" x="1" y="57" textLength="205" lengthAdjust="spacing" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="10.5">GLOBAL LIMITED</text>
+        </svg>
+      </a>
+      <nav aria-label="Footer">
+        <div class="footer-cols">
+          <div><h4>Services</h4><ul class="footer-links">
+            <li><a href="/websites">Websites</a></li>
+            <li><a href="/design">Flyers &amp; graphics</a></li>
+            <li><a href="/design-samples">Design samples</a></li>
+            <li><a href="/templates">Template shop</a></li>
+            <li><a href="/tools">Free CV &amp; QR tools</a></li>
+            <li><a href="/bulk">Bulk packages</a></li>
+            <li><a href="/services">Quick services</a></li>
+            <li><a href="/agents">Earn as an agent</a></li>
+          </ul></div>
+          <div><h4>Website templates</h4><ul class="footer-links">
+            <li><a href="/school-websites-nigeria">School websites</a></li>
+            <li><a href="/real-estate-websites-nigeria">Real estate websites</a></li>
+            <li><a href="/ecommerce-online-store-nigeria">Online stores</a></li>
+            <li><a href="/clinic-hospital-websites-nigeria">Clinic &amp; pharmacy websites</a></li>
+            <li><a href="/hotel-websites-nigeria">Hotel &amp; short-let websites</a></li>
+            <li><a href="/filling-station-websites-nigeria">Filling station &amp; gas plant websites</a></li>
+            <li><a href="/demo">Live demo websites</a></li>
+          </ul></div>
+          <div><h4>Company &amp; legal</h4><ul class="footer-links">
+            <li><a href="https://zappipay.com.ng" target="_blank" rel="noopener">ZAPPI PAY<span class="visually-hidden"> (opens in a new tab)</span></a></li>
+            <li><a href="/#about">About us</a></li>
+            <li><a href="/#compliance">Compliance</a></li>
+            <li><a href="/#contact">Contact</a></li>
+            <li><a href="/privacy">Privacy Policy</a></li>
+            <li><a href="/terms">Terms</a></li>
+            <li><a href="/help">Help</a></li>
+            <li><a href="/refunds">Refunds</a></li>
+            <li><a href="/my-data">Your data</a></li>
+          </ul></div>
+        </div>
+      </nav>
+      <p class="footer-legal">© 2026 SIRRADDO GLOBAL LIMITED · RC 9939920 · TIN 2623092457685 · SCUML SC 311502618</p>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1306,8 +1306,9 @@ export default async function handler(req, res) {
       if (body.action === "manage_link") {
         const id = Number(body.id);
         if (!Number.isInteger(id)) throw new Bad("Missing id");
-        const { manageLink } = await import("./_lib/manage.mjs");
-        const link = await manageLink(id, { renew: body.renew === true });
+        const { manageLink, revokeManage } = await import("./_lib/manage.mjs");
+        if (body.revoke === true) { const row = await revokeManage(id, me?.name || "Owner"); return row ? res.status(200).json({ ok: true, row: await getRequest(id) }) : res.status(404).json({ error: "Not found" }); }
+        const link = await manageLink(id, { renew: body.renew === true, by: me?.name || "Owner" });
         return link ? res.status(200).json({ ...link, row: await getRequest(id) }) : res.status(404).json({ error: "Not found" });
       }
       if (body.action === "paystack_link") {

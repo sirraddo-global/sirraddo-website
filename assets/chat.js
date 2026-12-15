@@ -303,7 +303,15 @@
         state.messages.push({ role: 'assistant', content: reply });
         save();
         typing.remove();
-        addBubble('assistant', reply);
+        var bub = addBubble('assistant', reply);
+        // "Continue on WhatsApp": when they talk about buying or prices (or after a couple of messages), one tap opens
+        // WhatsApp with a short message made from what they typed. Nothing is sent until they press send there.
+        var users = state.messages.filter(function (m) { return m.role === 'user'; }).length;
+        var buying = /₦|price|cost|how much|order|buy|start|pay|quote|whatsapp|book|interested/i.test(reply + ' ' + (state.messages[state.messages.length - 2] || {}).content);
+        if (data && data.wa && (buying || users >= 3)) {
+          var wa = el('a', 'chat-go-btn chat-wa-btn', '💬 Continue on WhatsApp'); wa.href = WHATSAPP + '?text=' + encodeURIComponent(data.wa); wa.target = '_blank'; wa.rel = 'noopener';
+          var row = el('div', 'chat-go'); row.appendChild(wa); bub.appendChild(row);
+        }
         if (!data || data.error || !data.reply) offerDetailsForm();
       })
       .catch(function () {

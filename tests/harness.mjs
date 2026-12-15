@@ -185,6 +185,7 @@ export async function startHarness() {
     const last = body.contents[body.contents.length - 1];
     if (last.parts[0].functionResponse) return reply([{ text: "Done, the team will reach out." }]);
     const t = last.parts[0].text.toLowerCase();
+    if (typeof globalThis.__CHAT_REPLY__ === "function") return reply([{ text: globalThis.__CHAT_REPLY__(t) }]);
     if (t.includes("fail")) return new Response("busy", { status: 503 });
     if (t.includes("save")) return reply([{ functionCall: { name: "save_customer_request", args: { name: "Bola Ade", contact: "08031234567", business: "Bola Bakery", interest: "Business website", details: "Bakery site with Google Maps", recommended: "Business: wants Google Maps", ideas: { business_name: "Bola Bakery", what_they_do: "Fresh bread", location: "Bodija, Ibadan", junk: "x" } } } }]);
     return reply([{ text: "The Starter package is ₦50,000." }]);

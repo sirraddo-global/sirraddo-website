@@ -188,6 +188,12 @@ export default async function handler(req, res) {
   // Language the visitor picked in the chat ("Chat in: Pidgin" etc.).
   const LANGS = { pcm: "Nigerian Pidgin", yo: "Yoruba", ha: "Hausa", ig: "Igbo" };
   if (LANGS[body?.lang]) system += `\n\nLANGUAGE: the visitor chose to chat in ${LANGS[body.lang]}. Reply in simple, natural ${LANGS[body.lang]} (mix in English words people commonly use, e.g. website, domain, deposit). Keep prices, package names, references and links exactly as they are. If they write in English, you may answer in English.`;
+  // Daily cap on AI calls: past it, a polite note and WhatsApp (nothing is sent to the AI).
+  const G = await import("./_lib/chatguard.mjs");
+  const wa = G.waSummary(messages);
+  if (G.overDailyCap()) return res.status(200).json({ reply: "Our chat is very busy right now. Please message our team on WhatsApp and we'll reply quickly: https://wa.me/2348167550937", saved: false, wa });
+  const allowed = G.allowedFrom(system);
+  const finish = (text) => { const g = G.guardReply(text, allowed); if (g.flags.length) console.log("chat guard:", g.flags.join(", ")); return g.reply; };
   let saved = false;
   let lastErr = null;
   // Cheapest first; if it fails, the next one answers (saving is safe to repeat: same chat, same request).
@@ -200,8 +206,9 @@ export default async function handler(req, res) {
         if (left < 5000) throw Object.assign(new Error("Out of time"), { code: "timeout" });
         const out = await provider.call(convo, system, [SAVE_TOOL, QUESTION_TOOL], Math.min(25000, left), opts);
         if (out.toolCalls.length === 0) {
-          await record(ctx, out.text || FALLBACK, !out.text, saved);
-          return res.status(200).json({ reply: out.text || FALLBACK, saved });
+          const reply = out.text ? finish(out.text) : FALLBACK;
+          await record(ctx, reply, !out.text, saved);
+          return res.status(200).json({ reply, saved, wa });
         }
         const results = [];
         for (const t of out.toolCalls) {
@@ -215,7 +222,7 @@ export default async function handler(req, res) {
         provider.addToolResults(convo, out.raw, results);
       }
       await record(ctx, FALLBACK, true, saved);
-      return res.status(200).json({ reply: FALLBACK, saved });
+      return res.status(200).json({ reply: FALLBACK, saved, wa });
     } catch (err) {
       console.error(`chat failed (${provider.name})`, err.code || "", err.message);
       lastErr = err;
@@ -224,5 +231,5 @@ export default async function handler(req, res) {
   }
   await record(ctx, FALLBACK, true, saved);
   // A short code (e.g. "gemini_429", "timeout") helps diagnose problems; it holds no secrets.
-  return res.status(200).json({ reply: FALLBACK, saved, error: lastErr?.code || "error" });
+  return res.status(200).json({ reply: FALLBACK, saved, wa, error: lastErr?.code || "error" });
 }

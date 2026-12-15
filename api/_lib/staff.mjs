@@ -24,7 +24,7 @@ const OWNER_ONLY = "owner";
 
 // Which permission an action needs ("view" = any logged-in person, "owner" = only you).
 const ACTIONS = {
-  session: "view", assistant: "view", msg_tpl_list: "view", draft_reply: "customers", draft_send: "customers", autopilot: "view", sitecheck_map: "view", case_studies: "marketing", teach_list: "view", teach_save: "view", teach_delete: "view", teach_rephrase: "view", msg_tpl_save: "view", msg_tpl_delete: "view", mk_playbook: "view", my_password: "view",
+  session: "view", assistant: "view", msg_tpl_list: "view", draft_reply: "customers", draft_send: "customers", autopilot: "view", sitecheck_map: "view", case_studies: "marketing", my_intro: "owner", teach_list: "view", teach_save: "view", teach_delete: "view", teach_rephrase: "view", msg_tpl_save: "view", msg_tpl_delete: "view", mk_playbook: "view", my_password: "view",
   create: "customers", question: "customers", review_set: "customers", site_review_set: "customers", site_reviews: "customers", mk_demand: "customers", brief_link: "customers",
   changes: "changes", change_mark: "changes", change_add: "changes", change_ai_plan: "changes", change_ai_apply: "changes", change_ai_undo: "changes",
   change_ai_send: "changes", change_ai_sent: "changes", manage_link: "changes", site_stats: "changes", report_toggle: "changes", report_send: "changes",

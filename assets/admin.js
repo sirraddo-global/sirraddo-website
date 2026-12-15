@@ -4995,6 +4995,23 @@
     return el('div', null, [el('div', { class: 'admin-wa' }, [sel, go, copy, rv, draftBtn]), out]);
   }
 
+  // 👤 One email to clients who went live before My SIRRADDO, telling them about /my. Only when you press.
+  function myIntroCard() {
+    var card = el('section', { class: 'admin-card' }, [el('h3', { text: '👤 Tell existing clients about My SIRRADDO' }),
+      el('p', { class: 'admin-hint', text: 'New handover packs already include the My SIRRADDO line. This sends ONE short email to live clients from before today (with an email on file): up to 40 per press, within the daily email cap.' })]);
+    var body = el('div'); card.appendChild(body);
+    function draw(j) {
+      body.textContent = '';
+      body.appendChild(el('p', { class: 'admin-meta', text: j.left ? j.left + ' client' + (j.left === 1 ? '' : 's') + ' not told yet' + (j.names && j.names.length ? ': ' + j.names.join(', ') : '') : 'Everyone has been told ✓' }));
+      if (j.left) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Email them now', onclick: function (e) {
+        if (!window.confirm('Email ' + Math.min(40, j.left) + ' client(s) about My SIRRADDO?')) return;
+        e.currentTarget.disabled = true;
+        api('POST', { action: 'my_intro', send: true }).then(function (k) { flash(k.sent + ' sent' + (k.capped ? ' (daily cap reached, press again tomorrow)' : '') + (k.error ? ': ' + k.error : '')); return api('POST', { action: 'my_intro' }); }).then(draw).catch(fail);
+      } }));
+    }
+    api('POST', { action: 'my_intro' }).then(draw).catch(function (e) { body.textContent = e.message; });
+    return card;
+  }
   // ⏸ One switch for the automatic follow-up emails (website check, quote, review) and AI drafts. Receipts still go.
   function autopilotCard() {
     var card = el('section', { class: 'admin-card' }, [el('h3', { text: '⏸ Automatic emails and AI drafts' })]);
@@ -7192,6 +7209,7 @@
         f.appendChild(d);
       });
     }));
+    if (pick === 'handover' && isOwner()) view.appendChild(myIntroCard());
     if (pick === 'handover') view.appendChild(settingsForm('Handover pack', null, function (f, text) {
       f.appendChild(text('default_registrar', 'Domains I buy for customers are registered with (fills every handover pack)', 'e.g. Whogohost'));
       f.appendChild(text('handover_terms', 'Changes and support policy (shown in every handover pack)', DEFAULT_HANDOVER_TERMS, true));

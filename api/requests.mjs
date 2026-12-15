@@ -952,6 +952,14 @@ export default async function handler(req, res) {
         if (r0.status === "new") await updateRequest(r0.id, { status: "contacted" }).catch(() => {});
         return res.status(200).json({ ok: true, to: to.replace(/^(.).*(@.*)$/, "$1***$2") });
       }
+      // 👤 Tell existing live clients about My SIRRADDO (owner presses; one email each).
+      if (body.action === "my_intro") {
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const M = await import("./_lib/myintro.mjs");
+        if (body.send === true) return res.status(200).json(await M.sendBatch(40));
+        const list = await M.dueList();
+        return res.status(200).json({ left: list.length, names: list.slice(0, 50).map((r) => r.business || r.name) });
+      }
       // 📁 Case studies (owner): real projects for /case-studies.
       if (body.action === "case_studies") {
         if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });

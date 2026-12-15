@@ -126,7 +126,7 @@ ${["Free .com.ng domain", "Hosting & SSL", "Business email", "Works on every pho
 ${await qrBox("flyer-a5", 360)}
 <div><div style="font-size:68px;font-weight:800;line-height:1.1">Scan to see prices and real websites</div><div class="gold" style="font-size:62px;font-weight:800;margin-top:28px">sirraddo.com.ng</div><div style="font-size:52px;font-weight:700;margin-top:18px">WhatsApp ${WA}</div></div>
 </div>
-<div class="small" style="font-size:30px;margin-top:36px;text-align:center">SIRRADDO GLOBAL LIMITED · RC 9939920 · Agbaakin Layout, Iwo Road, Ibadan</div>
+<div class="small" style="font-size:30px;margin-top:36px;text-align:center">SIRRADDO GLOBAL LIMITED · RC 9939920 · Ibadan, Oyo State</div>
 </div>`,
     },
     {

@@ -4,6 +4,7 @@
 //   - the built pages in public/ with pretty URLs (/design → design.html), 404.html, and the headers from netlify.toml
 //   - /health for the VPS monitor
 // Start: npm start  (builds public/ first, reads settings from .env). Uploaded files go to FILES_DIR.
+import { printService } from "../site.config.mjs";
 import http from "node:http";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, extname, normalize } from "node:path";
@@ -115,7 +116,7 @@ const server = http.createServer(async (req, res) => {
 
     if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405, { allow: "GET, HEAD" }); return res.end(); }
     // Short addresses for pages that live under another name.
-    const moved = { "/earn": "/agents", "/partners": "/agents", "/samples": "/design-samples", "/demos": "/demo", "/about": "/#about", "/compliance": "/#compliance", "/contact": "/#contact" }[url.pathname.replace(/\/$/, "")];
+    const moved = { ...(printService() ? {} : { "/print": "/design", "/print.html": "/design" }), "/earn": "/agents", "/partners": "/agents", "/samples": "/design-samples", "/demos": "/demo", "/about": "/#about", "/compliance": "/#compliance", "/contact": "/#contact" }[url.pathname.replace(/\/$/, "")];
     if (moved) { res.writeHead(301, { location: moved + url.search, "cache-control": "public, max-age=3600" }); return res.end(); }
     const file = await staticFile(url.pathname);
     const headers = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };

@@ -1313,3 +1313,5 @@ html.ss-open { overflow: hidden; }
 .chat-go { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .chat-go-btn { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 14px; border-radius: 999px; background: #D4AF37; color: #13254F !important; font-weight: 700; text-decoration: none; }
 .asst-go { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.help-sections { margin-top: 28px; } .help-sections h2 { margin-top: 26px; }
+.contact-hours { margin: 16px 0 8px; font-weight: 600; line-height: 1.6; }

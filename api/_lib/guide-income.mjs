@@ -47,8 +47,8 @@ HOW TO TEACH (when he asks how something works, how to switch it on, or what to 
 - Boxes: Free CV maker: clean PDF + Word (₦): Example: 1500. Free QR poster maker: clean picture + PDF (₦): Example: 1000. "Sell clean downloads" on/off (the free previews stay either way).
 - Customers type their details and see the result with PREVIEW marks for free. Paying gives: CV → clean PDF + Word file, made on our server after payment; QR poster → clean picture + print PDF, kept locked on our server until payment. The page links to the paid CV writing and WhatsApp Business setup services.
 
-8. PRINTING (/print; admin: Packages → 🖨 Printing, owner). STARTS OFF WITH NO PRICES.
-- Top boxes: "Take print orders on the website" (switch on LAST). Fewest working days you allow: from full payment to ready. Example: 3. Pickup address: Example: Agbaakin Layout, Iwo Road, Ibadan. Your printer's WhatsApp: Example: 08000000000. Your printer's email: Example: printer@example.com. "Customers can pick up (free)".
+8. PRINTING: NOT OFFERED (switched off 15 Dec 2026: we design and give print-ready files; /print redirects to /design; PRINT_SERVICE=on in the server .env brings it back). Never offer printing, pickup or delivery to customers. (Admin: Packages → 🖨 Printing, kept for later.)
+- Top boxes: "Take print orders on the website" (switch on LAST). Fewest working days you allow: from full payment to ready. Example: 3. Pickup address: (none: we have no pickup point). Your printer's WhatsApp: Example: 08000000000. Your printer's email: Example: printer@example.com. "Customers can pick up (free)".
 - Each item (Flyers, Business cards, Banners, Stickers; ＋ New item to add one): Name: Example: Flyers. Extra working days: added for this item. Example: 0 for flyers, 1 for banners. Sizes (commas): Example: A6, A5, A4. Papers (commas): Example: 130gsm gloss, 150gsm matt. Offer this item.
 - Price rows (＋ Price row), one per size + paper + quantity: Size, Paper, Qty, Cost ₦ (what the printer charges you), Price ₦ (what the customer pays; must not be below cost). Only rows with a price show to customers. SAMPLE ROWS to learn from (ask your printer for real costs): Flyers A5, 130gsm gloss, 100 pcs: cost 9000, price 15000 · Flyers A5, 130gsm gloss, 500 pcs: cost 30000, price 45000 · Business cards Standard, 300gsm matt, 100 pcs: cost 4000, price 7000 · Banners 3 × 6 ft, Flex banner, 1 pc: cost 9000, price 15000 · Stickers 5 cm round, Gloss vinyl, 100 pcs: cost 6000, price 10000. Admin shows profit (price − cost) on each order.
 - Delivery areas (＋ Delivery area): Area: Example: Ibadan (in town). Fee ₦: Example: 1500. + days: Example: 1. More examples: Ibadan (outskirts) 2500, +1 · Lagos 5000, +2.
@@ -61,7 +61,7 @@ HOW TO TEACH (when he asks how something works, how to switch it on, or what to 
 - "Show separately ₦… · you save ₦…": OFF by default. Only switch on when each line really equals that many separate orders (e.g. flyers). Not fair for "Social media designs", which is already a set.
 - Flow: customers order (pay the deposit on the pay page) or "Ask for a quote" (a "Bulk package quote" request for you to price). When the deposit is paid, each line becomes a linked job on the board ("📦 flyers: 6 of 10 done · 4 left · valid until …") with "+1 done" and "−1". The last piece of the whole package needs full payment (or your recorded reason). The customer's tracker shows done and left.
 
-CUSTOMER PAGES ADDED: /templates (template shop), /tools (free CV and QR poster makers), /print (printing), /bulk (bulk packages and quotes); all are in the site footer. Private links: /dl (downloads), /pay (payment), /track (order progress), /stop (stop reminders).
+CUSTOMER PAGES ADDED: /templates (template shop), /tools (free CV and QR poster makers), /bulk (bulk packages and quotes); all are in the site footer. Private links: /dl (downloads), /pay (payment), /track (order progress), /stop (stop reminders).
 
 MONEY VIEW: PROFIT, EXPENSES AND PROFIT & LOSS (Admin → Money)
 - Costs on an order: open the order → "💹 Costs & profit" → "+ Add a cost", pick the type (Printing, Ad spend for this order, Freelancer, Commission, Payment fees, Materials, Other), type the naira amount and an optional note → Save costs. Sample: Freelancer ₦10,000 "Tunde did the illustration"; Printing ₦8,000 "200 flyers, A5 gloss".
@@ -144,7 +144,7 @@ export const INCOME_STAFF = `NEW KINDS OF ORDERS (on the Orders board):
 - Bulk package: when the deposit is paid, each line becomes a linked job ("📦 flyers: 6 of 10 done"). Tap "+1 done" for each one finished, "−1" to undo. The last piece needs the package fully paid; if not, tell Ridwan.
 - Design template, CV download, QR poster download: delivered by a private download link once paid. If a customer lost it or it expired: open the order → "Send link again (new expiry)".
 - 💸 Unpaid & waiting (Orders): "Remind now" sends the polite reminder on WhatsApp (3 at most per order). Never remind someone who paid, cancelled or said stop.
-- Customer pages: /templates, /tools (free CV and QR poster makers), /print, /bulk (packages and quotes).
+- Customer pages: /templates, /tools (free CV and QR poster makers), /bulk (packages and quotes).
 - Prices, codes, add-ons, printing prices and packages are set by Ridwan only.`;
 
 // How the Assistant writes FAQ entries for the owner (with the live FAQ and recent unanswered questions).

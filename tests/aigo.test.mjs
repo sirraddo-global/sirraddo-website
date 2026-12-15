@@ -50,3 +50,20 @@ test("sample photos by trade, the sample count, and the sample a customer ordere
   const row = (await h.sql("SELECT details FROM customer_requests ORDER BY id DESC LIMIT 1"))[0];
   assert.match(row.details, new RegExp(`Picked from the design samples: design ${s.n} \\(`)); assert.match(row.details, new RegExp(`design-samples#s${s.n}`));
 });
+
+test("no street address and no printing in the built site; /print goes to /design; one footer everywhere", async () => {
+  const { readdirSync, readFileSync } = await import("node:fs");
+  const pub = new URL("../public/", import.meta.url);
+  for (const f of readdirSync(pub).filter((x) => x.endsWith(".html"))) {
+    const t = readFileSync(new URL(f, pub), "utf8").replace(/<div class="map">[\s\S]*?<\/p>/, ""); // the Google Map stays as it is
+    assert.doesNotMatch(t, /Agbaakin|Olowotinfiowosanu|PLT 106/, f);
+    assert.doesNotMatch(t, /href="\/print"/, f);
+    if (/class="site-footer"/.test(t)) assert.match(t, /<a href="\/terms">Terms<\/a>[\s\S]*<a href="\/my-data">Your data<\/a>/, f);
+  }
+  const vps = readFileSync(new URL("../server/vps.mjs", import.meta.url), "utf8");
+  assert.match(vps, /printService\(\) \? \{\} : \{ "\/print": "\/design"/, "/print → /design (301) while printing is off");
+  const sm = readFileSync(new URL("sitemap.xml", pub), "utf8");
+  for (const u of ["/templates", "/tools", "/bulk", "/help", "/refunds", "/my-data"]) assert.match(sm, new RegExp(`sirraddo\\.com\\.ng${u}<`), u);
+  assert.doesNotMatch(sm, /\/print</);
+  const help = await h.call("GET", "/help"); assert.match(help.text, /Template shop/); assert.doesNotMatch(help.text, /printing, payments/);
+});

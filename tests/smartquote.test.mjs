@@ -62,3 +62,11 @@ test("review request on the day the site goes live, one reminder 7 days later if
   n = h.sent.length; await runDaily(new Date(Date.now() + 16 * 86400000), { once: false });
   assert.equal(h.sent.slice(n).filter((m) => /rate SIRRADDO|How did we do/.test(m.subject) && String(m.to).includes("kemi")).length, 0, "then nothing");
 });
+
+test("the price calculator starts on the suggested package", async () => {
+  const { readFileSync } = await import("node:fs");
+  const js = readFileSync(new URL("../assets/smartquote.js", import.meta.url), "utf8");
+  assert.match(js, /input\[name=qc-pkg\]/); assert.match(js, /dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\)/);
+  const html = readFileSync(new URL("../websites.html", import.meta.url), "utf8");
+  for (const p of ["Starter website", "Business website", "Online Store"]) assert.match(html, new RegExp(`name="qc-pkg"[^>]*data-label="${p}`), p);
+});

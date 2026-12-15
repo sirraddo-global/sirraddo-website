@@ -412,6 +412,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
 
   const questions = await listUnansweredSince(24);
   const chatItems = await chatSummary(now).catch((e) => { console.error("chat summary failed", e); return []; });
+  // 📋 What the chat's check took out (prices not in our data, discounts, printing): a sign the facts or FAQ need a line.
+  const guardItems = await import("./chatguard.mjs").then((m) => m.removedSince(24, now.getTime())).then((list) => list.slice(-15).map((x) =>
+    `<li><b>${esc(x.flags.join(", "))}</b> · asked: “${esc(x.q)}”<br><span style="color:#4A5568">removed: ${esc(x.removed.join(" / "))}</span></li>`)).catch(() => []);
 
   // Catch up on website text drafts that didn't get written when the form came in (one per run).
   const needsDraft = all.find((r) => r.brief_submitted_at && !r.has_draft);
@@ -525,6 +528,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
       `${esc(x.r.website_url)} · ${esc(x.status)}${x.ssl ? ` · SSL ends ${niceDate(x.ssl)}` : ""}`, null))),
     section("What staff did (last 24 hours)", staffItems),
     section("Website chats (last 24 hours)", chatItems),
+    section("Chat check: what it took out (last 24 hours)", guardItems.length ? [...guardItems, `<li style="list-style:none;margin-top:4px">If the chat keeps getting something wrong, add the right answer in <a href="${SITE}/admin#questions">Admin → Settings → FAQ</a> or 📝 Teach the website chat.</li>`] : []),
     section("Questions the assistant couldn't answer", questions.map((q) => `<li>${esc(q.question)}</li>`).concat(questions.length ? [`<li style="list-style:none;margin-top:4px"><a href="${SITE}/admin#questions">Teach the chat: answer them in Admin → Questions → ➕ Add to FAQ</a> (it uses the answer from then on).</li>`] : [])),
     section("Gone quiet (no update for 2+ weeks)", stale.slice(0, 15).map((r) => item(r, `still ${esc(r.status)}. Follow up once more, or mark lost.`, fill(tpl("tpl_new"), r)))),
   ].filter(Boolean);

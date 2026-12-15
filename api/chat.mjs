@@ -193,7 +193,8 @@ export default async function handler(req, res) {
   const wa = G.waSummary(messages);
   if (G.overDailyCap()) return res.status(200).json({ reply: "Our chat is very busy right now. Please message our team on WhatsApp and we'll reply quickly: https://wa.me/2348167550937", saved: false, wa });
   const allowed = G.allowedFrom(system);
-  const finish = (text) => { const g = G.guardReply(text, allowed); if (g.flags.length) console.log("chat guard:", g.flags.join(", ")); return g.reply; };
+  const lastQ = messages[messages.length - 1]?.content || "";
+  const finish = async (text) => { const g = G.guardReply(text, allowed); if (g.flags.length) await G.logRemoved(lastQ, g); return g.reply; };
   let saved = false;
   let lastErr = null;
   // Cheapest first; if it fails, the next one answers (saving is safe to repeat: same chat, same request).
@@ -206,7 +207,7 @@ export default async function handler(req, res) {
         if (left < 5000) throw Object.assign(new Error("Out of time"), { code: "timeout" });
         const out = await provider.call(convo, system, [SAVE_TOOL, QUESTION_TOOL], Math.min(25000, left), opts);
         if (out.toolCalls.length === 0) {
-          const reply = out.text ? finish(out.text) : FALLBACK;
+          const reply = out.text ? await finish(out.text) : FALLBACK;
           await record(ctx, reply, !out.text, saved);
           return res.status(200).json({ reply, saved, wa });
         }

@@ -649,6 +649,42 @@
   }
   function todayNg() { return new Date(Date.now() + 3600000).toISOString().slice(0, 10); }
   // On a quick-service request: where the job is, the promised date, the tracking link, previous orders, the guide.
+  // 🛠 The tools that make a side-service job: CV maker, QR poster, design studio + editor, one-page website builder.
+  function hasJobTools(q) { return Boolean(q && (q.key === 'cv' || q.key === 'cvcover' || q.key === 'minisite' || q.key === 'qrmenu' || q.key === 'whatsapp' || q.key === 'posts' || q.design)); }
+  function jobTools(r, q, box) {
+      if (q.key === 'minisite' || q.key === 'qrmenu') {
+      var opMsg = el('p', { class: 'admin-hint', text: r.has_draft ? 'The page is written. Open it in Clients to preview, add its address and go live.' : 'Builds the one-page website from what they wrote on the order: the AI fills the project form (their logo and photos too), then writes the page.' });
+      var opBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: r.has_draft ? '🌐 Rebuild the page from this order' : '🌐 Build the page from this order', onclick: function () {
+        if (r.has_draft && !confirm('Write the page again from the order? Changes made to the text since will be replaced.')) return;
+        opBtn.disabled = true; opMsg.textContent = '1/2 Reading the order…';
+        api('POST', { action: 'onepage_brief', id: r.id }).then(function (j) {
+          opMsg.textContent = '2/2 Writing the page (' + j.brief.services.length + ' items, ' + j.files.photos + ' photos' + (j.files.logo ? ', logo' : '') + ')… up to a minute';
+          return api('POST', { action: 'write_draft', id: r.id });
+        }).then(function (row) {
+          replaceRequest(row); opMsg.textContent = '✅ Page written. Next: Clients → this customer → Preview, then Go live with a free address (name.sirraddo.com.ng).';
+          opBtn.disabled = false;
+        }).catch(function (e) { opBtn.disabled = false; opMsg.textContent = e.message || String(e); });
+      } });
+      box.appendChild(el('div', { class: 'admin-actions' }, [opBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Open in Clients', onclick: function () { state.open[r.id] = true; setTab('clients'); } })]));
+      box.appendChild(opMsg);
+    }
+    if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () {
+        var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
+        var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
+        window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: waNumber(orderField(det, 'Phone on design') || r.contact) || '', business: orderField(det, 'Business name') || r.business || '', files: files, main: hex[0], accent: hex[1] });
+      } })]));
+    }
+    if ((q.key === 'cv' || q.key === 'cvcover') && window.SirCV) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📄 CV maker: AI draft, 2 layouts, PDF + Word', onclick: function () {
+        window.SirCV.open({ request: r, phone: waNumber(r.contact) || '', api: function (body) { return api('POST', body); } });
+      } })]));
+    }
+    if ((q.design || q.key === 'qrmenu' || q.key === 'posts') && window.SirStudio) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: /Logo|Brand kit|Launch pack/.test(q.interest) ? '✨ Logo ideas + designs' : '🎨 Instant draft: designs from their photos', onclick: function () { openStudio(r); } }),
+        canDo('build') ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (build it your way)', onclick: function () { openEditor(r); } }) : null]));
+    }
+  }
   function quickPanel(r, q) {
     var box = el('div', { class: 'admin-hint qs-panel' });
     function draw() {
@@ -657,6 +693,8 @@
       var stage = r.job_stage || ((r.payments || []).length ? 'paid' : 'received');
       var late = r.deliver_by && stage !== 'done' && todayNg() > r.deliver_by;
       box.appendChild(el('b', { text: 'Side service: ' + nN(q.price) + quickPeriod(q) + ' · ' + q.days }));
+      // 🛠 The tools to make this job, at the top so they're easy to find on a phone (also on the Orders board card).
+      if (canDo('build') && hasJobTools(q)) { var top = el('div', { class: 'job-tools' }, [el('p', { class: 'job-tools-title', text: '🛠 Make it' })]); jobTools(r, q, top); box.appendChild(top); }
       if (extras.length) box.appendChild(el('p', { class: 'admin-meta', text: '➕ Extras: ' + extras.map(function (k) { return state.quickExtras[k].label; }).join(', ') }));
       if (r.deliver_by) box.appendChild(el('p', { class: 'admin-meta' }, [badge(late ? 'LATE: promised ' + niceDay(r.deliver_by) : 'Deliver by ' + niceDay(r.deliver_by), late ? 'is-due' : 'is-won')]));
       if (late) box.appendChild(el('p', { class: 'admin-meta', text: 'On-time promise: when you mark it Delivered, a note is added that they get 20% off their next order.' }));
@@ -754,38 +792,6 @@
         var owed = past.some(function (x) { return /owes 20% off their next order/.test(x.notes || ''); });
         box.appendChild(el('p', { class: 'admin-meta', text: '🗂️ Returning customer: ' + past.length + ' earlier request(s): ' + past.slice(0, 4).map(function (x) { return 'SGL-' + String(x.id).padStart(4, '0') + ' ' + x.interest; }).join(', ') + '. Reuse their logo and colours from those orders.' }));
         if (owed) box.appendChild(el('p', { class: 'admin-meta' }, [badge('Owed 20% off this order (we were late last time)', 'is-due')]));
-      }
-      if (q.key === 'minisite' || q.key === 'qrmenu') {
-        var opMsg = el('p', { class: 'admin-hint', text: r.has_draft ? 'The page is written. Open it in Clients to preview, add its address and go live.' : 'Builds the one-page website from what they wrote on the order: the AI fills the project form (their logo and photos too), then writes the page.' });
-        var opBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: r.has_draft ? '🌐 Rebuild the page from this order' : '🌐 Build the page from this order', onclick: function () {
-          if (r.has_draft && !confirm('Write the page again from the order? Changes made to the text since will be replaced.')) return;
-          opBtn.disabled = true; opMsg.textContent = '1/2 Reading the order…';
-          api('POST', { action: 'onepage_brief', id: r.id }).then(function (j) {
-            opMsg.textContent = '2/2 Writing the page (' + j.brief.services.length + ' items, ' + j.files.photos + ' photos' + (j.files.logo ? ', logo' : '') + ')… up to a minute';
-            return api('POST', { action: 'write_draft', id: r.id });
-          }).then(function (row) {
-            replaceRequest(row); opMsg.textContent = '✅ Page written. Next: Clients → this customer → Preview, then Go live with a free address (name.sirraddo.com.ng).';
-            opBtn.disabled = false;
-          }).catch(function (e) { opBtn.disabled = false; opMsg.textContent = e.message || String(e); });
-        } });
-        box.appendChild(el('div', { class: 'admin-actions' }, [opBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Open in Clients', onclick: function () { state.open[r.id] = true; setTab('clients'); } })]));
-        box.appendChild(opMsg);
-      }
-      if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
-        box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () {
-          var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
-          var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
-          window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: waNumber(orderField(det, 'Phone on design') || r.contact) || '', business: orderField(det, 'Business name') || r.business || '', files: files, main: hex[0], accent: hex[1] });
-        } })]));
-      }
-      if ((q.key === 'cv' || q.key === 'cvcover') && window.SirCV) {
-        box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📄 CV maker: AI draft, 2 layouts, PDF + Word', onclick: function () {
-          window.SirCV.open({ request: r, phone: waNumber(r.contact) || '', api: function (body) { return api('POST', body); } });
-        } })]));
-      }
-      if ((q.design || q.key === 'qrmenu' || q.key === 'posts') && window.SirStudio) {
-        box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: /Logo|Brand kit|Launch pack/.test(q.interest) ? '✨ Logo ideas + designs' : '🎨 Instant draft: designs from their photos', onclick: function () { openStudio(r); } }),
-          canDo('build') ? el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (build it your way)', onclick: function () { openEditor(r); } }) : null]));
       }
       if (canDo('build')) box.appendChild(deskBlock(r));
       box.appendChild(quickGuide(q, extras.length ? extras : []));
@@ -4706,7 +4712,7 @@
       (r.missing || []).length ? el('p', { class: 'admin-meta board-missing', text: '🧩 Missing: ' + r.missing.map(function (m) { return m.label.replace(/^(Your|The) /, '').toLowerCase(); }).join(', ') }) : null,
       col === 'delivered' && !(r.desk || {}).review_asked ? el('p', { class: 'admin-meta', text: '⭐ Review not asked yet (customers with an email are asked automatically)' }) : null,
     ]);
-    if (col !== 'delivered' || !(r.desk || {}).review_asked) card.appendChild(quickReplyRow(r, col === 'delivered' ? 'review' : isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : col === 'approval' ? 'ready' : isPrintRow(r) ? '' : 'logo'));
+    if (col !== 'delivered' || !(r.desk || {}).review_asked) card.appendChild(quickReplyRow(r, col === 'delivered' ? 'review' : isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : col === 'approval' ? 'ready' : isPrintRow(r) ? '' : (((state.quick || []).filter(function (x) { return x.interest === r.interest; })[0] || {}).design ? 'logo' : 'paid')));
     var sel = el('select', { 'aria-label': 'Move ' + r.name + ' to' }, FL.map(function (b) { var o = el('option', { value: b[0], text: b[1] }); if (b[0] === col) o.selected = true; return o; }));
     sel.addEventListener('change', function () { if (sel.value !== col) moveOrder(r, sel.value, null); });
     var num = waNumber(r.contact);
@@ -4719,6 +4725,13 @@
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num, target: '_blank', rel: 'noopener', text: 'WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Open', onclick: function () { openOrder(r); } }),
       el('button', { class: 'admin-btn', type: 'button', text: '🗂 History', onclick: function (e) { var b = e.currentTarget; var h = customerHistory(r); b.replaceWith(h); h.open = true; } })]));
+    // 🛠 Make it: the job's tools right here on the board (CV maker, studio, editor, QR poster, page builder).
+    var bq = (state.quick || []).filter(function (x) { return x.interest === r.interest; })[0];
+    if (bq && canDo('build') && hasJobTools(bq)) {
+      var tools = el('details', { class: 'job-tools board-tools' }, [el('summary', { text: '🛠 Make it' })]);
+      tools.addEventListener('toggle', function () { if (tools.open && tools.children.length === 1) jobTools(r, bq, tools); }, { once: false });
+      card.appendChild(tools);
+    }
     return card;
   }
   // Every order from the same customer (same phone number or email), newest first.
@@ -5041,6 +5054,8 @@
     if (r.brief_submitted_at) actions.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Open form to edit', onclick: function () { window.open(briefUrl(r), '_blank', 'noopener'); } }));
     box.appendChild(actions);
     if (r.brief_submitted_at) box.appendChild(draftRow(r));
+    else box.appendChild(el('p', { class: 'admin-hint', text: '✍️ The AI draft of the website text (and the preview) appears here as soon as they send this form. Not filling it? Tap "Open form to fill it yourself" with them on a call.' }, []));
+    if (!r.brief_submitted_at && canDo('build')) actions.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Open form to fill it yourself', onclick: function () { window.open(briefUrl(r), '_blank', 'noopener'); } }));
     return box;
   }
 

@@ -60,3 +60,14 @@ test("WhatsApp summary is built from what the visitor typed; daily cap gives a p
   const { SYSTEM_PROMPT } = await import("../api/_lib/knowledge.mjs");
   assert.match(SYSTEM_PROMPT, /We don't print and have no pickup point/); assert.match(SYSTEM_PROMPT, /Answer ONLY from the facts/);
 });
+
+test("what the check took out is listed in the 7am email (question, reason, removed words)", async () => {
+  const G = await import("../api/_lib/chatguard.mjs");
+  const list = await G.removedSince(24);
+  assert.ok(list.length >= 8, `${list.length} logged`);
+  assert.ok(list.some((x) => x.flags.includes("printing") && /print/i.test(x.removed.join(" "))));
+  const { runDaily } = await import("../api/_lib/automation.mjs");
+  const n = h.sent.length; await runDaily(new Date(), { once: false });
+  const mail = h.sent.slice(n).find((m) => /Chat check: what it took out/.test(m.html || ""));
+  assert.ok(mail, "in the daily email"); assert.match(mail.html, /Starter is ₦45,000/); assert.match(mail.html, /Teach the website chat/);
+});

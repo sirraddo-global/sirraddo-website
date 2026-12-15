@@ -29,6 +29,14 @@
         var wa = document.createElement('a'); wa.className = 'btn btn--gold'; wa.target = '_blank'; wa.rel = 'noopener'; wa.textContent = '💬 Continue on WhatsApp'; wa.href = WA + '?text=' + encodeURIComponent(j.wa);
         var see = document.createElement('a'); see.className = 'btn btn--outline'; see.href = j.link; see.textContent = 'See what’s included';
         row.appendChild(wa); row.appendChild(see);
+        // The price calculator below starts on the suggested package (Starter, Business or Online Store).
+        var radio = [].slice.call(document.querySelectorAll('input[name=qc-pkg]')).filter(function (x) { return (x.getAttribute('data-label') || '').indexOf(j.package) === 0; })[0];
+        if (radio) {
+          radio.checked = true; radio.dispatchEvent(new Event('change', { bubbles: true }));
+          var calc = document.createElement('a'); calc.className = 'btn btn--outline'; calc.href = '#qc-start'; calc.textContent = 'Add extras in the calculator ↓';
+          calc.addEventListener('click', function (ev) { ev.preventDefault(); var q = document.querySelector('.qc'); if (q) q.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+          row.appendChild(calc);
+        }
         [h, why, note, row].forEach(function (x) { box.appendChild(x); });
         form.hidden = true; box.hidden = false; box.scrollIntoView({ block: 'center', behavior: 'smooth' });
       })

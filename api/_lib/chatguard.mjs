@@ -47,8 +47,9 @@ const NO_PRINT = /\b(don't|do not|doesn't|never)\s+(offer\s+)?print/i;
 /** Returns the reply with anything not backed by the site's data taken out, and what was changed. */
 export function guardReply(reply, allowed, { notes = true } = {}) {
   let text = String(reply || ""), flags = [];
-  const lines = sentences(text);
-  const keep = lines.filter((s) => {
+  const lines = sentences(text), removed = [];
+  const keep = lines.filter((s) => { const ok = check(s); if (!ok) removed.push(s.trim()); return ok; });
+  function check(s) {
     if (GRANT.test(s) || APPROVE.test(s)) { flags.push("discount"); return false; }
     const ks = itemsIn(s), own = ks.length === 1 ? allowed.byItem?.get(ks[0]) : null;
     for (const m of s.matchAll(MONEY)) {
@@ -60,14 +61,30 @@ export function guardReply(reply, allowed, { notes = true } = {}) {
     for (const m of s.matchAll(PCT)) { const n = Number(m[1]); if (disc ? !allowed.discountPct?.has(n) : !allowed.pct.has(n)) { flags.push(`percent ${m[0]}`); return false; } }
     if (PRINT_OFFER.test(s) && !NO_PRINT.test(s)) { flags.push("printing"); return false; }
     return true;
-  });
-  if (!flags.length) return { reply: text, flags };
+  }
+  if (!flags.length) return { reply: text, flags, removed };
   text = keep.join(" ").replace(/\s{2,}/g, " ").trim();
-  if (!notes) return { reply: text, flags };
+  if (!notes) return { reply: text, flags, removed };
   if (flags.some((f) => f === "printing")) text += `${text ? "\n\n" : ""}We don't print: we design, and you get print-ready files that any printer can use.`;
   if (flags.includes("discount")) text += `${text ? "\n\n" : ""}Discounts are discussed by our team: please ask on WhatsApp: ${WA}`;
   if (flags.some((f) => f.startsWith("price") || f.startsWith("percent"))) text += `${text ? "\n\n" : ""}Please confirm the exact price on WhatsApp: ${WA}`;
-  return { reply: text, flags };
+  return { reply: text, flags, removed };
+}
+
+// 📋 What the check took out, kept for the 7am email (last 7 days, at most 200; the visitor's question is cut short).
+export async function logRemoved(question, g) {
+  if (!g.flags.length) return;
+  try {
+    const { getMeta, setMeta } = await import("./store.mjs");
+    let list = []; try { list = JSON.parse((await getMeta(["chat_guard_log"])).chat_guard_log || "[]"); } catch { list = []; }
+    const week = Date.now() - 7 * 86400000;
+    list = list.filter((x) => Date.parse(x.at) > week);
+    list.push({ at: new Date().toISOString(), q: String(question || "").replace(/\[(photo|file)\] \S+/g, "").slice(0, 160), flags: [...new Set(g.flags)], removed: g.removed.map((x) => x.slice(0, 200)).slice(0, 3) });
+    await setMeta("chat_guard_log", JSON.stringify(list.slice(-200)));
+  } catch (e) { console.error("chat guard log failed", e.message); }
+}
+export async function removedSince(hours = 24, now = Date.now()) {
+  try { const { getMeta } = await import("./store.mjs"); const list = JSON.parse((await getMeta(["chat_guard_log"])).chat_guard_log || "[]"); return list.filter((x) => Date.parse(x.at) > now - hours * 3600000); } catch { return []; }
 }
 
 // Daily cap on AI calls for the website chat (CHAT_DAILY_CAP in the server settings; default 800 a day).

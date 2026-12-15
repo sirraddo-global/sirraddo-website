@@ -96,3 +96,21 @@ test("limits and honeypot on sign-in; sign out clears the cookie", async () => {
   assert.equal((await h.call("POST", "/api/portal", { action: "signin", email: "z@example.com" }, ip(50))).status, 429);
   const so = await h.call("POST", "/api/portal", { action: "signout" }); assert.match(String(so.headers.get("set-cookie")), /Max-Age=0/);
 });
+
+test("handover pack has the My SIRRADDO line; existing live clients get ONE intro email when you press, new handovers are skipped", async () => {
+  const D = await import("../api/_lib/docs.mjs");
+  const M = await import("../api/_lib/myintro.mjs");
+  await h.sql(`UPDATE customer_requests SET auto_sent = auto_sent || '{"handover":"2026-12-20T10:00:00Z"}'::jsonb WHERE id = $1`, [other]); // went live after launch: already has the line
+  const before = await h.admin("POST", "/api/requests", { action: "my_intro" });
+  assert.equal(before.json.left, 1); assert.deepEqual(before.json.names, ["Tola Ade"]);
+  const n = h.sent.length;
+  const s = await h.admin("POST", "/api/requests", { action: "my_intro", send: true });
+  assert.equal(s.json.sent, 1); assert.equal(s.json.left, 0);
+  const m = h.sent.slice(n); assert.equal(m.length, 1); assert.equal(String(m[0].to), "tola@example.com"); assert.match(m[0].html, /\/my/); assert.doesNotMatch(m[0].html, /manage\?t=/);
+  assert.equal((await h.admin("POST", "/api/requests", { action: "my_intro", send: true })).json.sent, 0, "never twice");
+  assert.equal((await M.dueList()).length, 0);
+  const row = await h.row(id);
+  const doc = D.buildDoc({ ...row, payments: [{ amount: 100000, at: "2026-12-01" }], doc_token: "x" }, "handover", {});
+  const html = doc.html;
+  assert.match(html, /My SIRRADDO/); assert.match(html, /\/my</);
+});

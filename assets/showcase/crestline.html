@@ -30,7 +30,7 @@ main{padding:30px 5vw 50px}.head{display:flex;justify-content:space-between;alig
 .none{padding:30px;text-align:center;color:#4B6358}.none[hidden]{display:none}
 .toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:#111;color:#fff;border-radius:14px;padding:12px 16px;max-width:92vw;font-size:14px;white-space:pre-line;z-index:9}.toast[hidden]{display:none}
 footer{background:var(--g);color:#CFE3D9;padding:22px 5vw;font-size:14px}
-</style></head><body>
+</style></head><body data-set="realestate" data-photo-slots=".pic">
 <p class="demo">Sample website made by SIRRADDO · the business and listings are examples</p>
 <header><div class="logo">CRESTLINE <span>HOMES</span></div><nav><a href="#l">Buy</a><a href="#l">Rent</a><a href="#l">Land</a><a href="#l">Contact</a></nav></header>
 <section class="hero"><svg viewBox="0 0 760 300" aria-hidden="true"><g fill="none" stroke="#D4AF37" stroke-width="2" opacity=".85"><path d="M40 300V170l90-60 90 60v130"/><path d="M230 300V90h150v210"/><path d="M400 300V140l110-70 110 70v160"/><path d="M640 300V120h90v180"/></g><g fill="#D4AF37" opacity=".25"><rect x="255" y="120" width="30" height="30"/><rect x="315" y="120" width="30" height="30"/><rect x="255" y="180" width="30" height="30"/><rect x="315" y="180" width="30" height="30"/><rect x="460" y="170" width="36" height="40"/><rect x="530" y="170" width="36" height="40"/><rect x="660" y="150" width="20" height="24"/><rect x="695" y="150" width="20" height="24"/></g></svg>
@@ -55,4 +55,5 @@ function go(){const l=q('loc').value,b=+q('bud').value,t=q('typ').value;let n=0;
 const toast=document.querySelector('.toast');
 document.querySelector('.grid').addEventListener('click',e=>{const b=e.target.closest('.wa');if(!b)return;toast.textContent='Sample website: on the real site this opens WhatsApp with:\n\nHello Crestline Homes, I\'d like to book a physical inspection of: '+b.dataset.n+'. When is a good day?';toast.hidden=false;clearTimeout(go.t);go.t=setTimeout(()=>toast.hidden=true,5000)});
 }
-</script></body></html>
+</script><script src="/assets/showcase/photos.js" defer></script>
+</body></html>

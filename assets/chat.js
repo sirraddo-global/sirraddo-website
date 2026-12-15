@@ -227,8 +227,23 @@
       else a.textContent = '📄 ' + decodeURIComponent(m[2].split('/').pop()).replace(/-[0-9a-f]{16}(?=\.)/, '');
       b.appendChild(a);
     });
+    // "GO: /design#order | Order a design" lines from the assistant: a button that opens that page.
+    var gos = [];
+    if (role !== 'user') words = words.filter(function (w) { var g = w.match(/^\s*GO:\s*(\/[^\s|]*)\s*(?:\|\s*(.+))?$/); if (g) { gos.push([g[1], g[2]]); return false; } return true; });
     var rest = el('div'); richText(rest, words.join('\n').trim());
     if (rest.textContent) b.appendChild(rest);
+    if (gos.length) {
+      var row = el('div', 'chat-go');
+      gos.slice(0, 2).forEach(function (g) {
+        var a = el('a', 'chat-go-btn', (g[1] || 'Open this page') + ' →'); a.href = g[0];
+        a.addEventListener('click', function (e) {
+          var u = new URL(g[0], location.href);
+          if (u.pathname === location.pathname && u.hash && document.querySelector(u.hash)) { e.preventDefault(); if (window.innerWidth < 700) setOpen(false); document.querySelector(u.hash).scrollIntoView({ behavior: 'smooth', block: 'start' }); history.replaceState(null, '', u.hash); }
+        });
+        row.appendChild(a);
+      });
+      b.appendChild(row);
+    }
     log.appendChild(b);
     log.scrollTop = log.scrollHeight;
     return b;

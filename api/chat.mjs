@@ -157,7 +157,9 @@ export default async function handler(req, res) {
   // Service notices showing now (planned upgrade, service problem, holiday): the assistant can mention them.
   const notices = await currentNotices().catch(() => []);
   const SYSTEM_PROMPT = await chatPrompt();
+  const taught = await import("./_lib/teach.mjs").then((m) => m.teachForAi()).catch(() => "");
   let system = notices.length ? `${SYSTEM_PROMPT}\n\nSERVICE NOTICES SHOWING ON THE WEBSITE NOW (mention them when relevant, e.g. if someone asks about delays, payments or availability):\n${notices.map((n) => `- ${n.title}: ${n.message}`).join("\n")}` : SYSTEM_PROMPT;
+  system += taught;
   // Side services switched on in admin (Packages → Side services): only these may be offered.
   try {
     const g = await import("./_lib/graphics.mjs");

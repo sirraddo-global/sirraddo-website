@@ -918,6 +918,18 @@ export default async function handler(req, res) {
         } catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
         throw new Bad("Unknown action");
       }
+      // 📝 Your own explanations for the website chat (owner edits; staff can read).
+      if (/^teach_(list|save|delete|rephrase)$/.test(body.action || "")) {
+        const T = await import("./_lib/teach.mjs");
+        try {
+          if (body.action === "teach_list") return res.status(200).json({ items: await T.listTeach() });
+          if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+          if (body.action === "teach_save") return res.status(200).json({ items: await T.saveTeach(body.item || {}) });
+          if (body.action === "teach_delete") return res.status(200).json({ items: await T.deleteTeach(String(body.tid || "")) });
+          const { SYSTEM_PROMPT } = await import("./_lib/knowledge.mjs");
+          return res.status(200).json(await T.rephraseTeach(body.item || {}, SYSTEM_PROMPT, FUNCTION_BUDGET_MS() - 3000));
+        } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+      }
       // ⭐ Saved messages by trade (from the Assistant's "Ready to send" card).
       if (/^msg_tpl_(list|save|delete)$/.test(body.action || "")) {
         const MT = await import("./_lib/msgtemplates.mjs");
@@ -931,7 +943,8 @@ export default async function handler(req, res) {
       if (body.action === "site_qr") {
         const SQ = await import("./_lib/siteqr.mjs"), r = await getRequest(Number(body.id));
         const url = r && SQ.siteUrl(r); if (!url) return res.status(400).json({ error: "Add their website address first." });
-        return res.status(200).json({ url, png: "data:image/png;base64," + (await SQ.siteQrPng(url)).toString("base64") });
+        let theme = null; try { const { buildSiteModel } = await import("./_lib/sitegen.mjs"); theme = buildSiteModel(r).theme; } catch { /* default colours */ }
+        return res.status(200).json({ url, name: r.business || r.name || "", interest: r.interest, primary: theme?.primary || "#13254F", accent: theme?.accent || "#D4AF37", png: "data:image/png;base64," + (await SQ.siteQrPng(url)).toString("base64") });
       }
       if (body.action === "motion_chat") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animChat({ text: body.text, summary: body.summary })); }
       if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief })); }

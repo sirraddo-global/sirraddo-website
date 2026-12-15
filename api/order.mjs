@@ -6,6 +6,7 @@
 // quote (full payment, deposit_pct 100) and the reply has the payment link; without one we follow up on WhatsApp.
 // Returns { ok, ref, pay?, track? }  (track = the customer's order tracker page)
 // GET /track?t=…  → the tracker page (stages, promised date, pay button while unpaid).
+import { SITE_URL } from "../site.config.mjs";
 import { saveRequest, emailRequest, reference, getRequest, updateRequest, ensureDocToken } from "./_lib/store.mjs";
 import { acknowledgeLead, applyRules } from "./_lib/automation.mjs";
 import { payLink } from "./_lib/paystack.mjs";
@@ -223,7 +224,9 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (list.length >= 60) return res.status(429).json({ error: "Too many previews for now." });
     list.push(now); PREVIEWS.set(ip, list);
     const { onePagePreview } = await import("./_lib/onepage-preview.mjs");
-    const html = onePagePreview({ words: str(body.words, 2000), business: str(body.business, 80), contact: str(body.contact, 30), kind: body.kind === "qrmenu" ? "qrmenu" : "minisite" });
+    const SM = await import("./_lib/samples.mjs");
+    const photos = await SM.setPhotos(SM.setFor(`${str(body.business, 80)} ${str(body.words, 2000)}`)).catch(() => []);
+    const html = onePagePreview({ words: str(body.words, 2000), business: str(body.business, 80), contact: str(body.contact, 30), kind: body.kind === "qrmenu" ? "qrmenu" : "minisite", photos });
     return res.status(200).json({ html });
   }
   if (body.action === "ideas") {
@@ -287,6 +290,14 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   let email = str(body.email, 200).toLowerCase();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: "Please check your email address." });
   let order;
+  // "Order this look" on /design-samples: which sample they picked (number, type, business) and a link to see it.
+  if (str(body.sample, 40)) {
+    try {
+      const SM = await import("./_lib/samples.mjs");
+      const x = (await SM.samplesData()).samples.find((s) => s.id === str(body.sample, 40));
+      if (x) body = { ...body, sampleNote: `design ${x.n} (${x.kind === "logo" ? "Logo" : x.layout || x.kind}${x.look ? " · " + x.look : ""}, made for ${x.business}) · see it: ${SITE_URL}/design-samples#s${x.n}` };
+    } catch { /* the order still goes in */ }
+  }
   try { const { getCatalog } = await import("./_lib/catalog.mjs"); order = cleanOrder(body, visible, await getCatalog()); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
 
   // A discount or referral code: checked and worked out here, shown on the order, invoice and receipt.

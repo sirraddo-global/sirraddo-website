@@ -4,7 +4,7 @@
 //   item = { key, label, done, auto, fix, steps: [what YOU do], tell: "message for the CUSTOMER" }
 import { handoverAuto, balance, naira, COMPANY, GBP_SETUP, GBP_MONTHLY, GBP_NEVER } from "./docs.mjs";
 export { GBP_SETUP, GBP_MONTHLY, GBP_NEVER };
-import { kindFor, emailAllowance } from "./brief-schema.mjs";
+import { kindFor, emailAllowance, ONE_PAGE } from "./brief-schema.mjs";
 import { googleSearchConfigured } from "./google-search.mjs";
 export { emailAllowance };
 
@@ -48,7 +48,9 @@ export function handoverChecklist(r, settings = {}) {
   });
 
   const ns = host.nameservers || [];
-  add("live", "Website live on their own domain", host.attached && r.website_url, {
+  // Mini website / QR menu on our free address (theirname.sirraddo.com.ng): no domain details and no email to set up.
+  const free = Boolean(host.sub);
+  add("live", free ? "Website live on its free .sirraddo.com.ng address" : "Website live on their own domain", host.attached && r.website_url, {
     fix: !host.zoneId ? "Add their domain in Go live." : host.zoneStatus !== "active" ? "Waiting for the nameservers to be changed at their domain seller." : !host.project ? "Domain is ready: publish the website." : "Connecting: tap Check now (up to ~15 minutes for the padlock).",
     steps: [
       "Clients → this customer → Go live → type their domain (e.g. theirbusiness.com.ng) → Add domain to Cloudflare.",
@@ -59,20 +61,22 @@ export function handoverChecklist(r, settings = {}) {
     tell: domain && ns.length ? `Hello ${first}, to connect your website to ${domain}, please:\n1. Log in where you bought the domain (e.g. Whogohost → My domains → ${domain} → Manage).\n2. Open Nameservers and choose "custom nameservers".\n3. Delete the old ones and put exactly these two:\n${ns.join("\n")}\n4. Save.\nIt can take a few hours to work. If it's easier, send me a screenshot of that page and I'll guide you.` : "",
   });
 
-  add("domain", "Domain details (registrar and expiry date)", h.domain && h.registrar && h.domain_expires, {
+  if (!free) add("domain", "Domain details (registrar and expiry date)", h.domain && h.registrar && h.domain_expires, {
     auto: true,
     fix: !h.domain ? "Fills in by itself after Go live." : "Fills in by itself from Settings → Handover (your usual registrar) and the go-live date.",
     steps: ["Once: Admin → Settings → Handover → 'Domains I buy for customers are registered with' (e.g. Whogohost) → Save. Every job fills it in from then on.", "Their own domain? In the handover pack choose 'Their own domain' and type the seller and expiry date."],
   });
 
-  const allow = emailAllowance(r.interest);
+  // Mini website / QR menu: email only when they bought their own domain (Domain + business email): 1 address.
+  const onePage = ONE_PAGE.includes(r.interest);
+  const allow = onePage ? (free || !domain ? 0 : 1) : emailAllowance(r.interest);
   const have = mail.locals || [];
   const want = wantedEmails(r);
   const missing = want.filter((x) => !have.includes(x));
   const room = Math.max(0, allow - have.length);
   const names = (have.length ? have.concat(missing.slice(0, room)) : (want.length ? want : ["info"]).slice(0, allow));
   const addrs = names.map((x) => `${x}@${domain || "theirdomain"}`).join(", ");
-  add("email", `Business email: ${have.length} of ${allow} set up${want.length ? `; they asked for ${want.map((x) => x + "@").join(", ")}` : ""}`,
+  if (allow > 0) add("email", `Business email: ${have.length} of ${allow} set up${want.length ? `; they asked for ${want.map((x) => x + "@").join(", ")}` : ""}`,
     have.length && (!missing.length || !room) && mail.status === "active", {
     fix: !domain || host.zoneStatus !== "active" ? "Needs their domain active first (Go live)." : !have.length ? "Set up forwarding to their Gmail." : mail.status !== "active" ? "Waiting for them to tap Cloudflare's confirmation email." : `Add ${missing.slice(0, room).map((x) => x + "@").join(", ")}.`,
     steps: [

@@ -1,0 +1,52 @@
+// ➡ Take me there, 📝 teach the chat, mini-website handover, sample photos and the sample a customer picked.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { startHarness } from "./harness.mjs";
+let h;
+before(async () => { h = await startHarness(); });
+after(async () => { await h?.close(); });
+
+test("GO lines in the admin/staff assistants and the website chat", async () => {
+  const { assistantSystem } = await import("../api/_lib/assistant.mjs");
+  assert.match(await assistantSystem(null, { role: "owner" }), /GO: settings\/staff \| Settings → Staff/);
+  assert.match(await assistantSystem(null, { role: "staff", name: "Ada", perms: ["customers"] }), /TAKE ME THERE/);
+  const { SYSTEM_PROMPT } = await import("../api/_lib/knowledge.mjs");
+  assert.match(SYSTEM_PROMPT, /GO: \/design#order \| Order a design/); assert.match(SYSTEM_PROMPT, /don't understand/);
+});
+
+test("teach the website chat: rephrase and check, save, used by the chat; owner only", async () => {
+  const r1 = await h.action({ action: "teach_rephrase", item: { topic: "Mini website", text: "A mini website is a small site for ₦5,000." } });
+  assert.equal(r1.status, 200, r1.text); assert.doesNotMatch(r1.json.simple, /\*\*/); assert.match(r1.json.issues[0], /10,000/);
+  const r2 = await h.action({ action: "teach_save", item: { topic: "Mini website", text: r1.json.simple } });
+  assert.equal(r2.json.items.length, 1);
+  const { teachForAi } = await import("../api/_lib/teach.mjs");
+  assert.match(await teachForAi(), /OWNER'S OWN EXPLANATIONS[\s\S]*Mini website: A mini website is one page/);
+  await h.call("POST", "/api/chat", { sessionId: "t-teach", messages: [{ role: "user", content: "what is a mini website?" }] });
+  assert.match(globalThis.__LAST_AI_SYSTEM__ || "", /OWNER'S OWN EXPLANATIONS/);
+  assert.equal((await h.action({ action: "teach_delete", tid: r2.json.items[0].id })).json.items.length, 0);
+});
+
+test("mini website on our free address: no domain or email steps, so it can be fully handed over", async () => {
+  const { handoverChecklist } = await import("../api/_lib/handover-check.mjs");
+  const base = { interest: "Mini website", status: "won", quote_amount: 10000, payments: [{ amount: 10000, date: "2026-12-01" }], website_url: "https://kassy.sirraddo.com.ng" };
+  const free = handoverChecklist({ ...base, hosting: { sub: true, attached: true, domain: "kassy.sirraddo.com.ng" } }).map((i) => i.key);
+  assert.ok(!free.includes("email") && !free.includes("domain"), free.join());
+  const own = handoverChecklist({ ...base, website_url: "https://kassytreats.com.ng", hosting: { attached: true, domain: "kassytreats.com.ng" } });
+  assert.match(own.find((i) => i.key === "email").label, /0 of 1/);
+});
+
+test("sample photos by trade, the sample count, and the sample a customer ordered from", async () => {
+  const SM = await import("../api/_lib/samples.mjs");
+  assert.equal(SM.setFor("Emily Stitches"), "fashion"); assert.equal(SM.setFor("Bola Cakes"), "bakery");
+  await SM.saveSamplesSettings({ photos: { fashion: ["/files/samples/f1.jpg", "/files/samples/f2.jpg"] } });
+  const ph = await h.call("GET", "/design-samples?photos=fashion"); assert.deepEqual(ph.json.photos.slice(0, 2), ["/files/samples/f1.jpg", "/files/samples/f2.jpg"]);
+  const n = (await h.call("GET", "/design-samples?count=1")).json.count; assert.equal(n, (await SM.samplesData()).samples.length);
+  const pv = await h.call("POST", "/api/order", { action: "site_preview", words: "Bridal gowns ₦350,000", business: "Emily Stitches", contact: "08000000000" });
+  assert.match(pv.text, /\/files\/samples\/f1\.jpg/);
+  const demo = await h.call("GET", "/demo/shop"); assert.match(demo.text, /\/files\/samples\/f1\.jpg/);
+  const s = (await SM.samplesData()).samples.find((x) => x.kind === "flyer");
+  const o = await h.call("POST", "/api/order", { service: "Flyer design", words: "Sale on all cakes this week", name: "Ada", contact: "08000000000", business: "Ada Cakes", sample: s.id, consent: { terms: true, privacy: true } });
+  assert.equal(o.status, 200, o.text);
+  const row = (await h.sql("SELECT details FROM customer_requests ORDER BY id DESC LIMIT 1"))[0];
+  assert.match(row.details, new RegExp(`Picked from the design samples: design ${s.n} \\(`)); assert.match(row.details, new RegExp(`design-samples#s${s.n}`));
+});

@@ -45,6 +45,31 @@ export async function saveSamplesSettings(input = {}) {
   return samplesSettings();
 }
 
+// 📸 The photos you made for a sample business, reused wherever we show that trade (website previews, demos,
+// showcase sites) instead of drawings. Matched by words in the business name or text.
+export const TRADE_SETS = [
+  [/cake|chip|snack|chops|bak|pastr|bread|treat|parfait|zobo/i, "bakery"],
+  [/fashion|cloth|wears?\b|boutique|tailor|stitch|fabric|atelier|couture|ankara|adire/i, "fashion"],
+  [/salon|hair|beauty|spa|nail|lash|make ?up|barb|wig/i, "salon"],
+  [/kitchen|food|grill|suya|cater|restaurant|eatery|buka|amala|jollof|menu/i, "restaurant"],
+  [/church|ministr|assembly|chapel|parish/i, "church"],
+  [/school|academy|college|nursery|montessori|tutor/i, "school"],
+  [/home|propert|realt|estate|land|apartment|crestline/i, "realestate"],
+  [/pharm|clinic|hospital|health|medic|lab\b|dental/i, "pharmacy"],
+  [/gas|fuel|petrol|filling/i, "fuel"],
+  [/phone|gadget|electronic|laptop/i, "phones"],
+  [/event|dj\b|party|decor/i, "events"],
+  [/law|legal|solicitor|consult/i, "law"],
+];
+export function setFor(text) { return (TRADE_SETS.find(([re]) => re.test(String(text || ""))) || [])[1] || ""; }
+/** Your photos for one sample business (newest first), or [] when there are none or it is hidden. */
+export async function setPhotos(id) {
+  if (!id) return [];
+  const cfg = await samplesSettings().catch(() => ({ photos: {}, hidden: {} }));
+  const built = SETS.find((x) => x.id === id)?.photos || [];
+  return [...(cfg.photos?.[id] || []), ...built].map((u) => (typeof u === "string" ? u : u?.url)).filter(Boolean).slice(0, 12);
+}
+
 // ---------- the data for the page ----------
 const svcOf = (key) => QUICK_SERVICES.find((s) => s.key === key);
 const SERVICE_FOR = { flyer: "flyer", menu: "flyer", social: "social", invite: "invite", card: "card", logo: "logo", label: "custom", banner: "custom", letterhead: "custom", status: "flyer" };

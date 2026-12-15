@@ -16,7 +16,7 @@ const TRADE_PICS = [
   [/fashion|cloth|wears?\b|boutique|tailor|fabric/i, ["fashion"]],
 ];
 
-export function onePagePreview({ words, business, contact, kind }) {
+export function onePagePreview({ words, business, contact, kind, photos = [] }) {
   const menu = kind === "qrmenu";
   const text = clip(words, 2000);
   const lines = text.split(/\n|;/).map((l) => l.trim()).filter(Boolean);
@@ -41,7 +41,7 @@ export function onePagePreview({ words, business, contact, kind }) {
     ? `### Hero\n**Headline:** Our menu\n**Subheadline:** ${desc ? clip(desc, 140) : "See our prices and order on WhatsApp."}\n**Button text:** Order on WhatsApp\n`
     : `### Hero\n**Headline:** ${name}\n**Subheadline:** ${desc ? clip(desc, 160) : "Call or chat with us on WhatsApp."}\n**Button text:** Chat on WhatsApp\n`;
   const row = { id: 0, name, business: name, interest: menu ? "QR menu / price list" : "Mini website", status: "won", brief,
-    brief_files: { photos: pics.map((p) => ({ url: `/assets/demo/${p}.svg`, name: `${p}.svg`, type: "image/svg+xml" })) },
+    brief_files: { photos: photos.length ? photos.slice(0, 6).map((u, i) => ({ url: u, name: `photo-${i + 1}.jpg`, type: "image/jpeg" })) : pics.map((p) => ({ url: `/assets/demo/${p}.svg`, name: `${p}.svg`, type: "image/svg+xml" })) },
     draft_md: `# Website text: ${name}\n\n## Page: Home\n**SEO title:** ${name}\n**Meta description:** ${name}\n${hero}` };
   const site = buildSiteModel(row);
   return renderPage(site, "index", { mode: "preview", link: () => "#", top: "Live preview · your page will use your own photos and wording, made by SIRRADDO", panel: "" });

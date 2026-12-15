@@ -84,3 +84,22 @@ test("pages work without JavaScript: switched-on services, templates and bulk pa
   const D = await h.call("GET", "/design"); assert.match(D.text, /Full Brand Starter Pack/); assert.match(D.text, /"@type":"Service"/);
   const season = await h.call("GET", "/design-samples?season=1"); assert.equal(season.status, 200); assert.ok(season.json.title);
 });
+
+test("the chat agrees with the pages: package prices, the published refunds policy; /websites shows the one FAQ", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { SYSTEM_PROMPT } = await import("../api/_lib/knowledge.mjs");
+  const web = readFileSync(new URL("../websites.html", import.meta.url), "utf8");
+  for (const [id, name] of [["pkg-starter", "Starter"], ["pkg-business", "Business"], ["pkg-online-store", "Online Store"]]) {
+    const price = web.slice(web.indexOf(`id="${id}"`)).match(/₦[\d,]+/)[0];
+    assert.match(SYSTEM_PROMPT, new RegExp(`${name}, (from )?${price}`), `${name} ${price} in the chat`);
+  }
+  await h.call("POST", "/api/chat", { sessionId: "t-refunds", messages: [{ role: "user", content: "can I get a refund for a bulk package?" }] });
+  const sys = globalThis.__LAST_AI_SYSTEM__ || "";
+  assert.match(sys, /OUR REFUNDS POLICY/); assert.match(sys, /Designs not ordered by the end of the package expire/);
+  const { saveFaq } = await import("../api/_lib/support.mjs");
+  await saveFaq([{ q: "Do you build websites for churches?", a: "Yes, with service times and giving details.", on: true }]);
+  const W = await h.call("GET", "/websites");
+  assert.match(W.text, /Do you build websites for churches\?/);
+  const T = await h.call("GET", "/terms"); assert.match(T.text, /you may not resell it/i);
+  const P = await h.call("GET", "/privacy"); assert.match(P.text, /We don't share your CV with employers/);
+});

@@ -1,4 +1,4 @@
-# Legal drafts: NOT PUBLISHED (for Ridwan's approval)
+# Legal drafts: APPROVED and published 15 Dec 2026 (Refunds, Terms, Privacy)
 
 Written 15 Dec 2026 from a read of /refunds, /terms, /privacy and /my-data as they are in the code. Nothing here is live.
 If you approve a point, it goes into the page (or into Admin → Settings → Policies & notices if you've saved your own

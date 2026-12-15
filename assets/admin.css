@@ -887,3 +887,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .qr-card { width: 100%; max-width: 360px; height: auto; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 .insp-dupes { border: 2px solid #D4AF37; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
 .insp-busy .insp-add .admin-btn { opacity: .6; pointer-events: none; }
+.job-tools { border: 2px solid #D4AF37; border-radius: 12px; padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
+.job-tools-title { margin: 0; font-weight: 800; }
+.board-tools summary { font-weight: 800; cursor: pointer; padding: 4px 0; min-height: 36px; display: flex; align-items: center; }

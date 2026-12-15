@@ -103,3 +103,12 @@ test("the chat agrees with the pages: package prices, the published refunds poli
   const T = await h.call("GET", "/terms"); assert.match(T.text, /you may not resell it/i);
   const P = await h.call("GET", "/privacy"); assert.match(P.text, /We don't share your CV with employers/);
 });
+
+test("text boxes keep a set text colour: site search, Manage page dropdowns, placeholders", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../assets/styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.ss-row input \{[^}]*background: #FFFFFF; color: #13254F/); assert.match(css, /data-theme="dark"\] \.ss-row input \{[^}]*color: #E9EEF8/);
+  assert.match(css, /textarea::placeholder \{ color: var\(--muted/);
+  const manage = readFileSync(new URL("../api/manage.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(manage, /background:#fff;color:inherit/); assert.doesNotMatch(manage, /background:#fff"/);
+});

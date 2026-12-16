@@ -29,7 +29,9 @@
       'royalgate-hotel': ['RoyalGate Hotel & Suites', 'RoyalGate'],
       'primefuel-station': ['PrimeFuel Energy & Gas Plant', 'PrimeFuel'],
     };
-    var CITY_RE = /Ibadan & Lagos|Ibadan|Lagos/gi;
+    // The sample's town, with any "& nationwide" after it: if the visitor's area already says nationwide, the whole
+    // phrase is replaced (so "Lagos & nationwide" never becomes "Ibadan. Nationwide & nationwide").
+    var CITY_RE = /(Ibadan & Lagos|Ibadan|Lagos)(\s*(?:&|and)\s*nationwide)?/gi;
     var sc = $('showcase');
     function slug(s) { return s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '').slice(0, 24); }
     function applyFrame(ifr) {
@@ -52,7 +54,7 @@
         if (n.__orig == null) n.__orig = n.nodeValue;
         var t = n.__orig;
         if (v.name) names.forEach(function (nm) { t = t.split(nm).join('\u0000'); }), t = t.split('\u0000').join(v.name);
-        if (v.city) t = t.replace(CITY_RE, v.city);
+        if (v.city) t = t.replace(CITY_RE, function (m, town, tail) { return /nationwide/i.test(v.city) ? v.city : v.city + (tail || ''); });
         if (t !== n.nodeValue) n.nodeValue = t;
       }
       var strip = doc.getElementById('bp-strip');

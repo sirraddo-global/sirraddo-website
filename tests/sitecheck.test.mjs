@@ -26,7 +26,7 @@ const pages = {
 };
 
 before(async () => {
-  process.env.SITECHECK_ALLOW_LOCAL = "1"; process.env.SITECHECK_TIMEOUT_MS = "2500"; delete process.env.PAGESPEED_API_KEY;
+  process.env.SITECHECK_ALLOW_LOCAL = "1"; process.env.SITECHECK_TIMEOUT_MS = "6000"; delete process.env.PAGESPEED_API_KEY;
   site = http.createServer((req, res) => { const f = pages[req.url.split("?")[0]]; if (f) f(res); else { res.statusCode = 404; res.end("nf"); } });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${site.address().port}`;

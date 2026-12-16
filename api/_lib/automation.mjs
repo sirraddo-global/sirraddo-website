@@ -577,6 +577,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   }
   // Agents: an email when a business came through their link or a client they brought paid.
   await import("./agents.mjs").then((m) => m.dailyAgentNews(report)).catch((e) => console.error("agent news failed", e));
+  // SIRRADDO Invoices: Monday summary and "Pro ends in 3 days" to business owners (our customers only).
+  if (customerEmailConfigured()) await import("./invoices.mjs").then((m) => m.ownerEmails(now, { site: SITE, send: (to, subject, html) => sendCustomerEmail(to, subject, html, undefined, "SIRRADDO Invoices") }))
+    .then((r) => { report.invoiceEmails = r; }).catch((e) => console.error("invoice owner emails failed", e));
   report.removed = await cleanup(90);
   // "Save my files for future work": ONE email 30 days before saved files fall due (per saving period), with a
   // "Keep my files 24 more months" button. Within the kill switch and the daily automatic-email cap.

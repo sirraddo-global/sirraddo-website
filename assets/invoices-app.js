@@ -232,6 +232,7 @@
       '<h3 style="margin-top:16px">Where customers pay you</h3><div class="inv-row2"><div><label for="s-bank">Bank</label><input id="s-bank" maxlength="60" value="' + esc(k.bank || '') + '"></div><div><label for="s-acct">Account number</label><input id="s-acct" inputmode="numeric" maxlength="10" value="' + esc(k.number || '') + '"></div></div>' +
       '<label for="s-aname">Account name</label><input id="s-aname" maxlength="80" value="' + esc(k.name || '') + '">' +
       '<div class="inv-row2"><div><label for="s-vat">Default VAT %</label><input id="s-vat" inputmode="decimal" value="' + (b.vat_pct || '') + '" placeholder="0"></div><div><label for="s-email">Your email (optional)</label><input id="s-email" type="email" value="' + esc(b.email) + '"></div></div>' +
+      '<label class="inv-check" style="display:flex;gap:8px;align-items:center;margin:6px 0 12px"><input type="checkbox" id="s-weekly"' + (b.weekly_email !== false ? ' checked' : '') + '> Weekly email: money received and who owes me (needs your email)</label>' +
       '<label for="s-terms">Terms on every document (optional)</label><textarea id="s-terms" rows="3" placeholder="e.g. 70% deposit to confirm, balance on delivery">' + esc(b.terms) + '</textarea>' +
       '<p id="serr" class="admin-error"></p><p id="sok" class="admin-status"></p><button class="btn btn--navy" type="submit" style="width:100%">Save</button></form>' +
       '<form id="psf" class="inv-card"><h3>Online payments (optional)</h3><p class="inv-muted">Connect <b>your own</b> Paystack account so customers can pay by card, transfer or USSD from the invoice link. The money goes straight to you. Paste your <b>secret key</b> from Paystack → Settings → API Keys &amp; Webhooks.</p>' +
@@ -240,7 +241,7 @@
       '<button class="btn btn--outline" id="logout" style="width:100%">Log out</button><p class="inv-muted" style="text-align:center;margin-top:16px">SIRRADDO Invoices by SIRRADDO GLOBAL LIMITED · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p>';
     document.getElementById('prof').onsubmit = function (e) {
       e.preventDefault(); var err = document.getElementById('serr'), ok = document.getElementById('sok'); errBox(err); ok.textContent = '';
-      api('profile', { name: v('s-name'), letterhead: v('s-lh'), footer: v('s-ft'), email: v('s-email'), vat_pct: v('s-vat') || 0, terms: v('s-terms'), bank: { bank: v('s-bank'), number: v('s-acct'), name: v('s-aname') } })
+      api('profile', { name: v('s-name'), letterhead: v('s-lh'), footer: v('s-ft'), email: v('s-email'), vat_pct: v('s-vat') || 0, weekly_email: document.getElementById('s-weekly').checked, terms: v('s-terms'), bank: { bank: v('s-bank'), number: v('s-acct'), name: v('s-aname') } })
         .then(function (j) { state.me.business = j.business; document.getElementById('biz-name').textContent = j.business.name; ok.textContent = 'Saved ✓'; }).catch(function (x) { errBox(err, x); });
     };
     document.getElementById('logo').onchange = function (e) {

@@ -183,3 +183,39 @@ test("admin: list, free days, pause, password reset, service switch", async () =
   await h.action({ action: "inv_switch", on: true });
   assert.doesNotMatch((await h.call("GET", "/invoices")).text, /aren't open/);
 });
+
+test("owner emails: Monday summary (can be turned off) and Pro ends in 3 days", async () => {
+  const { ownerEmails } = await import("../api/_lib/invoices.mjs");
+  const { q } = await import("../api/_lib/store.mjs");
+  const b = await business({ email: "owner@example.com" });
+  await b.call("doc_save", { doc: { kind: "invoice", customer: { name: "Mr Ojo" }, items: [{ desc: "Cake", qty: 1, price: "25,000" }] } });
+  const quiet = await business({ email: "quiet@example.com" }); // nothing to report
+  const sent = [];
+  const send = async (to, subject, html) => { sent.push({ to, subject, html }); return true; };
+  // Monday 21 Dec 2026, 07:00 Lagos.
+  const monday = new Date("2026-12-21T06:00:00Z");
+  await q(`UPDATE inv_businesses SET weekly_sent_on = NULL`);
+  const r1 = await ownerEmails(monday, { send, site: "https://x.test" });
+  const mine = sent.filter((m) => m.to === "owner@example.com");
+  assert.equal(mine.length, 1);
+  assert.match(mine[0].subject, /₦25,000 owed/);
+  assert.match(mine[0].html, /Mr Ojo/);
+  assert.equal(sent.filter((m) => m.to === "quiet@example.com").length, 0);
+  assert.ok(r1.weekly >= 1);
+  // Not twice the same day; not on other days.
+  sent.length = 0;
+  await ownerEmails(monday, { send, site: "https://x.test" });
+  await ownerEmails(new Date("2026-12-22T06:00:00Z"), { send, site: "https://x.test" });
+  assert.equal(sent.filter((m) => /week/i.test(m.subject)).length, 0);
+  // Turned off in settings.
+  const p = (await b.call("profile", { weekly_email: false })).json.business;
+  assert.equal(p.weekly_email, false);
+  await ownerEmails(new Date("2026-12-28T06:00:00Z"), { send, site: "https://x.test" });
+  assert.equal(sent.filter((m) => m.to === "owner@example.com").length, 0);
+  // Pro ending: one heads-up 3 days before.
+  await q(`UPDATE inv_businesses SET pro_until = '2027-01-02' WHERE id = $1`, [quiet.id]);
+  const d = new Date("2026-12-30T06:00:00Z");
+  await ownerEmails(d, { send, site: "https://x.test" });
+  await ownerEmails(d, { send, site: "https://x.test" });
+  assert.equal(sent.filter((m) => m.to === "quiet@example.com" && /Pro ends/.test(m.subject)).length, 1);
+});

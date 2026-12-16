@@ -105,7 +105,7 @@ export async function setTicketStatus(id, status, by = "SIRRADDO") {
 // ---------- FAQ (editable) ----------
 function defaultFaq(siteFaq) {
   return siteFaq.split(/\n\n(?=Q: )/).map((blk) => { const m = blk.match(/^Q: ([\s\S]*?)\nA: ([\s\S]*)$/); return m ? { q: m[1].trim(), a: m[2].trim() } : null; })
-    .filter((x) => x && !/^Agents:/.test(x.q)).map((x, i) => ({ ...x, on: true, common: i < 4 || /paid online but|change my mind/i.test(x.q) }));
+    .filter((x) => x && !/^(Agents:|SIRRADDO Invoices \(\/invoices\):)/.test(x.q)).map((x, i) => ({ ...x, on: true, common: i < 4 || /paid online but|change my mind/i.test(x.q) }));
 }
 export async function getFaq() {
   const m = await getMeta(["faq_list"]).catch(() => ({}));
@@ -135,7 +135,8 @@ export async function faqText() {
   const f = await getFaq().catch(() => null);
   let text = SITE_FAQ;
   if (f?.custom) {
-    const agents = SITE_FAQ.split(/\n\n(?=Q: )/).filter((b) => /^Q: Agents:/.test(b));
+    // Agents' and SIRRADDO Invoices' questions come from their own pages and always reach the chat.
+    const agents = SITE_FAQ.split(/\n\n(?=Q: )/).filter((b) => /^Q: (Agents:|SIRRADDO Invoices \(\/invoices\):)/.test(b));
     text = [...f.list.filter((x) => x.on).map((x) => `Q: ${x.q}\nA: ${x.a}`), ...agents].join("\n\n");
   }
   cache = { at: Date.now(), text };

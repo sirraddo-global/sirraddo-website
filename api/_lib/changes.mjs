@@ -4,7 +4,7 @@ import { q, ensureSchema, getRequest, ensureLinkToken, sendEmail, emailConfigure
 import { customerHtml, SITE } from "./automation.mjs";
 
 export const FREE_CHANGE_DAYS = 30;
-export const MAX_CHANGE_FILES = 3;
+export const MAX_CHANGE_FILES = 10;
 
 export function freeUntil(r) {
   if (!r.live_on) return null;

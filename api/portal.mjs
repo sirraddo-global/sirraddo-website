@@ -64,19 +64,21 @@ export async function ordersFor(email) {
 async function viewOf(r) {
   const D = await import("./_lib/docs.mjs"), C = await import("./_lib/changes.mjs"), { isQuick } = await import("./_lib/graphics.mjs").catch(() => ({ isQuick: () => false }));
   const quick = (() => { try { return isQuick(r.interest); } catch { return false; } })();
+  // A quick service that became a web page (Mini website, QR menu…) is a website here: change requests, link, renewal.
+  const site = !quick || Boolean(r.website_url || r.live_on);
   const paid = D.projectPaid(r), bal = D.balance(r);
-  const changes = quick ? [] : (await C.listChanges(r.id, 10).catch(() => [])).map((c) => ({ text: String(c.body || "").slice(0, 140), status: c.status === "done" ? "Done" : c.status === "open" ? "Open" : String(c.status || ""), at: c.created_at }));
+  const changes = !site ? [] : (await C.listChanges(r.id, 10).catch(() => [])).map((c) => ({ text: String(c.body || "").slice(0, 140), status: c.status === "done" ? "Done" : c.status === "open" ? "Open" : String(c.status || ""), at: c.created_at }));
   const m = r.shop?.manage || {};
-  const live = r.project_stage === "live";
+  const live = r.project_stage === "live" || (quick && Boolean(r.live_on));
   const rated = await q(`SELECT 1 FROM site_reviews WHERE client_id = $1 LIMIT 1`, [r.id]).then((x) => x.length > 0).catch(() => false);
   return {
     id: r.id, ref: reference(r.id), what: r.interest, business: r.business || "",
-    stage: quick ? (r.job_stage || "In progress") : STAGE[r.project_stage] || "Getting started", live,
+    stage: quick ? (live ? "Live" : r.job_stage || "In progress") : STAGE[r.project_stage] || "Getting started", live,
     website: live ? (r.website_url || (r.hosting?.domain ? `https://${r.hosting.domain}` : "")) : "",
     total: r.quote_amount != null ? naira(r.quote_amount) : null, paid: naira(paid), balance: bal != null ? naira(bal) : null, paidUp: bal === 0,
-    renewal: !quick && r.renewal_due ? r.renewal_due : null, renewalAmount: !quick && r.renewal_amount ? naira(r.renewal_amount) : null,
-    can: { manage: !quick && live && !(m.revoked && !m.token) && r.shop?.manageOff !== true, change: !quick && Boolean(r.live_on || live || r.preview_token), preview: !quick && Boolean(r.preview_token) && !live,
-      invoice: r.quote_amount != null, review: live && !rated, track: quick && Boolean(r.doc_token), newManage: !quick && live && Boolean(m.token) },
+    renewal: site && r.renewal_due ? r.renewal_due : null, renewalAmount: site && r.renewal_amount ? naira(r.renewal_amount) : null,
+    can: { manage: !quick && live && !(m.revoked && !m.token) && r.shop?.manageOff !== true, change: site && Boolean(r.live_on || live || r.preview_token), preview: !quick && Boolean(r.preview_token) && !live,
+      invoice: r.quote_amount != null, review: live && !rated, track: quick && !live && Boolean(r.doc_token), newManage: !quick && live && Boolean(m.token) },
     revoked: Boolean(m.revoked && !m.token), changes,
     wa: `https://wa.me/2348167550937?text=${encodeURIComponent(`Hello SIRRADDO, about my order ${reference(r.id)} (${r.interest}).`)}`,
   };

@@ -29,7 +29,7 @@ export const COMPANY = {
   rc: "RC 9939920",
   tin: "TIN 2623092457685",
   // CAMA 2020 s.304: business letters show the directors' names (CAC enforcing from 1 Aug 2026).
-  directors: "Ridwan Olalekan ADEYEMO",
+  directors: "Ridwan ADEYEMO",
   address: "Ibadan, Oyo State, Nigeria",
   phone: "+234 816 755 0937",
   email: "info@sirraddo.com.ng",

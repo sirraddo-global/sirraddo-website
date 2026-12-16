@@ -399,6 +399,8 @@ export function buildSiteModel(row) {
     socialLinks: parseSocials(Array.isArray(b.social_list) && (b.social_list.length || b.social_set) ? b.social_list : socials), // the Manage link's list wins once saved (even empty)
     logo: (files.logo || []).find(isImage) || null,
     photos: (files.photos || []).filter(isImage),
+    // "At the top" strip (one-page sites): up to 3 photos the owner pinned, or else the newest ones added since launch.
+    topPhotos: topPhotosOf((files.photos || []).filter(isImage)),
     // Photos on a product card that has no name yet wait for that product (never shown on another one).
     productPhotos: (files.product_photos || []).filter(isImage).filter((f) => !(b.products || []).some((p) => !String(p?.name || "").trim() && (p?.photo === f.url || (Array.isArray(p?.photos) && p.photos.includes(f.url))))),
     services: menuItems(formPhotos(b.services, files.service_photos), b.show_prices !== false), // Phase 13: price text, sold out, "Ask for price"
@@ -512,7 +514,7 @@ details.faq p{margin:0 0 12px}li.qa{list-style:none}
 .cards.products .card img{aspect-ratio:1/1}.cat-nav a span{opacity:.6;font-weight:400}.cat{scroll-margin-top:64px;margin-top:28px}
 .card .price{font-weight:800;color:${t.primary};margin:0}
 .card img{border-radius:calc(${t.radius} - 4px);margin:-6px -6px 12px;width:calc(100% + 12px);aspect-ratio:4/3;object-fit:cover}
-.gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.gal-more{margin-top:14px}.gal-more>summary{list-style:none;display:inline-block;cursor:pointer}.gal-more>summary::-webkit-details-marker{display:none}.gal-more[open]>summary{display:none}.gal-more .gallery{margin-top:0}@media(max-width:560px){.gallery{grid-template-columns:1fr 1fr}}
+.gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.gal-more{margin-top:14px}.top-pics{padding:22px 0 6px}.top-pics h2{margin:0 0 12px}.tp-grid{display:grid;gap:10px;grid-template-columns:1fr 1fr}.tp-grid a{position:relative;display:block;border-radius:14px;overflow:hidden;aspect-ratio:1}.tp-grid img{width:100%;height:100%;object-fit:cover;display:block}.tp-1 a,.tp-3 a:first-child{grid-column:1/-1;aspect-ratio:16/10}.tp-new{position:absolute;top:8px;left:8px;background:var(--accent,#D9A21B);color:#fff;font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:999px}@media(min-width:760px){.tp-3{grid-template-columns:2fr 1fr 1fr}.tp-3 a:first-child{grid-column:auto;aspect-ratio:1}}.gal-more>summary{list-style:none;display:inline-block;cursor:pointer}.gal-more>summary::-webkit-details-marker{display:none}.gal-more[open]>summary{display:none}.gal-more .gallery{margin-top:0}@media(max-width:560px){.gallery{grid-template-columns:1fr 1fr}}
 .hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hero .hero-grid img{aspect-ratio:1;max-height:none;box-shadow:0 10px 24px rgba(0,0,0,.25)}@media(max-width:819px){.hero-grid{grid-template-columns:repeat(4,1fr);gap:8px}}
 .trust{border-bottom:1px solid rgba(127,127,127,.2)}.trust .wrap{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:14px;padding-bottom:14px;font-weight:600;font-size:.95rem}.trust span{white-space:nowrap}
 main a,footer a,.card{overflow-wrap:anywhere}
@@ -1147,6 +1149,14 @@ var cb=document.getElementById('cb');if(cb)cb.addEventListener('click',function(
 box.addEventListener('click',function(e){var b=e.target.closest('.cp');if(b&&navigator.clipboard){navigator.clipboard.writeText(b.getAttribute('data-c'));b.textContent='Copied'}});
 function load(){fetch(A+'/api/shop?json=1&ref='+encodeURIComponent(ref)).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Order not found');return j})}).then(draw).catch(function(){box.innerHTML='<h1>Order not found</h1><p>Please check the link the store sent you, or contact the store.</p>'})}load();})();</script>`;
 }
+export function topPhotosOf(photos) {
+  const rest = photos.slice(1); // the first photo is already the big one at the top
+  const pinned = rest.filter((p) => p.top).slice(0, 3);
+  if (pinned.length) return { list: pinned, pinned: true };
+  const fresh = rest.filter((p) => p.added).sort((a, b) => String(b.added).localeCompare(String(a.added))).slice(0, 3);
+  return { list: fresh, pinned: false };
+}
+const topStrip = (t, img) => `<section class="top-pics"><div class="wrap"><h2>${t.pinned ? "Featured" : "Just added"}</h2><div class="tp-grid tp-${t.list.length}">${t.list.map((p, i) => `<a href="${img(p.url)}"><img src="${img(p.url)}" alt="${esc(p.name || "Photo")}"${i ? ' loading="lazy"' : ""} decoding="async">${t.pinned ? "" : '<span class="tp-new">New</span>'}</a>`).join("")}</div></div></section>`;
 const gallery = (photos, img) => `<div class="gallery">${photos.map((p) => `<a href="${img(p.url)}"><img src="${img(p.url)}" alt="${esc(p.name || "Photo")}" loading="lazy" decoding="async"></a>`).join("")}</div>`;
 
 function sectionHtml(sec, mode) {
@@ -1254,6 +1264,8 @@ function pageBody(site, page, mode, link, img) {
     const where = [city && city.length <= 30 ? city.replace(/\s+nigeria$/i, "") : "", site.delivery ? (/nationwide|all states|across nigeria|anywhere in nigeria/i.test(site.delivery) ? "Delivery nationwide" : "") : ""].filter(Boolean).join(" \u00b7 ");
     const whereHtml = where && !(sub || "").toLowerCase().includes(where.split(" ")[0].toLowerCase()) ? `<p class="where">\ud83d\udccd ${esc(where)}</p>` : "";
     out.push(`<section class="hero"><div class="wrap"><div><h1>${inline(headline, mode)}</h1>${sub ? `<p>${inline(sub, mode)}</p>` : ""}${whereHtml}<a class="btn" href="${href}">${inline(btn, mode)}</a>${openBadge(site)}</div>${site.photos[0] ? `<img src="${img(site.photos[0].url)}" alt="${esc(site.name)}" fetchpriority="high" decoding="async">` : site.productPhotos.length >= 4 ? `<div class="hero-grid">${site.productPhotos.slice(0, 4).map((p, k) => `<img src="${img(p.url)}" alt=""${k ? ' loading="lazy"' : ' fetchpriority="high"'} decoding="async">`).join("")}</div>` : ""}</div></section>`);
+    // One-page sites: the owner's top photos (or the newest ones) right under the big photo, what visitors see first.
+    if (!site.pages.some((p) => p.kind === "gallery") && site.topPhotos?.list.length) out.push(topStrip(site.topPhotos, img));
     const trust = trustPoints(site);
     if (trust.length) out.push(`<div class="trust"><div class="wrap">${trust.map((t) => `<span>\u2713 ${esc(t)}</span>`).join("")}</div></div>`);
     if (site.fuel) out.push(fuelBoardHtml(site));
@@ -1318,9 +1330,11 @@ function pageBody(site, page, mode, link, img) {
       const gp = find("gallery");
       // With a Gallery page: a few here and a button. Without one (one-page sites like the Mini website): every
       // photo stays on this page, the first 6 shown and the rest behind "See all photos", so the page stays light.
-      const rest = site.photos.slice(7);
-      extra(gp ? "Our work" : "", gallery(site.photos.slice(1, gp ? 5 : 7), img) + more(gp, "See the gallery")
-        + (!gp && rest.length ? `<details class="gal-more"><summary class="btn">See all ${site.photos.length - 1} photos</summary>${gallery(rest, img)}</details>` : ""));
+      const onTop = new Set(gp ? [] : (site.topPhotos?.list || []).map((p) => p.url));
+      const below = site.photos.slice(1).filter((p) => !onTop.has(p.url));
+      const rest = below.slice(6);
+      if (below.length) extra(gp ? "Our work" : "", gallery(below.slice(0, gp ? 4 : 6), img) + more(gp, "See the gallery")
+        + (!gp && rest.length ? `<details class="gal-more"><summary class="btn">See all ${below.length} photos</summary>${gallery(rest, img)}</details>` : ""));
     }
   }
   if (page.kind === "services" || page.kind === "prices") extra("", industryBlock(site, img) || serviceCards(site, true, img));

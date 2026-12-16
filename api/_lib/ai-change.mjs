@@ -87,7 +87,7 @@ function context(row) {
   }
   const photos = (files.photos || []).filter(isImg);
   lines.push("", "WEBSITE PHOTOS (the first one is the big photo at the top of the home page)");
-  photos.forEach((f, i) => lines.push(`G${i + 1}. ${f.name}`));
+  photos.forEach((f, i) => lines.push(`G${i + 1}. ${f.name}${f.top ? " (pinned at the top)" : ""}`));
   if (!photos.length) lines.push("(none)");
   lines.push("", "WEBSITE TEXT (pages, in order)", String(row.draft_md || "").replace(FOOTER_RE, "").slice(0, 40000));
   return lines.join("\n");
@@ -112,6 +112,7 @@ Edits you can use (use only these; numbers refer to the lists below):
 {"op":"remove_page","page":"<page name>"}
 {"op":"add_photo","photo":"A2","first":false}   (adds to the website photos; first:true makes it the big top photo)
 {"op":"remove_photo","photo":"G3"}
+{"op":"top_photo","photo":"G4 or A1","on":true}   (pins a photo in the "Featured" row at the top of a one-page website, at most 3; on:false unpins; an A photo is added first)
 {"op":"set_logo","photo":"A1"}
 
 Rules:
@@ -133,7 +134,7 @@ function parseJson(text) {
   return JSON.parse(s.slice(a, z + 1));
 }
 
-const OPS = ["add_product", "update_product", "remove_product", "add_service", "update_service", "remove_service", "set_info", "replace_text", "add_page", "remove_page", "add_photo", "remove_photo", "set_logo", "restyle"];
+const OPS = ["add_product", "update_product", "remove_product", "add_service", "update_service", "remove_service", "set_info", "replace_text", "add_page", "remove_page", "add_photo", "remove_photo", "top_photo", "set_logo", "restyle"];
 
 // Plain-words line for one edit (shown before applying).
 export function describeOp(o, row) {
@@ -154,6 +155,7 @@ export function describeOp(o, row) {
     case "add_page": return `Add page: ${o.name}`;
     case "remove_page": return `Remove page: ${o.page}`;
     case "add_photo": return `Add photo ${o.photo} to the website${o.first ? " (as the big top photo)" : ""}`;
+    case "top_photo": return `${o.on === false ? "Unpin" : "Pin"} photo ${o.photo} ${o.on === false ? "from" : "at"} the top`;
     case "remove_photo": return `Remove website photo ${o.photo} (${(row.brief_files?.photos || []).filter(isImg)[Number(String(o.photo).slice(1)) - 1]?.name || "?"})`;
     case "set_logo": return `New logo: photo ${o.photo}`;
     case "restyle": return `🎨 New look: ${o.describe || "restyled"}`;
@@ -243,6 +245,7 @@ export function applyOps(row, ops, attachments) {
   };
   const addFile = (field, f, first) => {
     const list = (files[field] = (files[field] || []).filter((x) => x.url !== f.url));
+    if (field === "photos" && !f.added) f = { ...f, added: new Date().toISOString() }; // newest photos show in "Just added"
     if (first) list.unshift(f); else list.push(f);
   };
   const site0 = buildSiteModel(row);
@@ -353,6 +356,17 @@ export function applyOps(row, ops, attachments) {
         const f = att(o.photo);
         if (!f) { skip("photo not found"); continue; }
         if (o.op === "set_logo") files.logo = [f]; else addFile("photos", f, Boolean(o.first));
+        ok();
+      } else if (o.op === "top_photo") {
+        const ref = String(o.photo || "");
+        let f = /^A/i.test(ref) ? att(ref) : (files.photos || []).filter(isImg)[Number(ref.replace(/^G/i, "")) - 1];
+        if (!f) { skip("photo not found"); continue; }
+        if (/^A/i.test(ref) && !(files.photos || []).some((x) => x.url === f.url)) addFile("photos", f, false);
+        files.photos = (files.photos || []).map((x) => (x.url === f.url ? { ...x, top: o.on !== false, pinned_at: o.on !== false ? new Date().toISOString() : undefined } : x));
+        // At most 3 pinned: the oldest pin drops off.
+        const pins = files.photos.filter((x) => x.top).sort((a, b) => String(b.pinned_at || "").localeCompare(String(a.pinned_at || "")));
+        const keep = new Set(pins.slice(0, 3).map((x) => x.url));
+        files.photos = files.photos.map((x) => (x.top && !keep.has(x.url) ? { ...x, top: false } : x));
         ok();
       } else if (o.op === "remove_photo") {
         const list = (files.photos || []).filter(isImg);

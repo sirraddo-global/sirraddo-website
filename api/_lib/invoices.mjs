@@ -95,6 +95,10 @@ export async function schema() {
   await q(`CREATE TABLE IF NOT EXISTS inv_subs (
     id SERIAL PRIMARY KEY, business_id INTEGER NOT NULL REFERENCES inv_businesses(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     ref TEXT NOT NULL UNIQUE, period TEXT NOT NULL, amount BIGINT NOT NULL, paid_at TIMESTAMPTZ, until DATE, by_admin BOOLEAN NOT NULL DEFAULT false)`);
+  // Owner emails: weekly summary (can be turned off) and "Pro ends soon".
+  await q(`ALTER TABLE inv_businesses ADD COLUMN IF NOT EXISTS weekly_email BOOLEAN NOT NULL DEFAULT true`);
+  await q(`ALTER TABLE inv_businesses ADD COLUMN IF NOT EXISTS weekly_sent_on DATE`);
+  await q(`ALTER TABLE inv_businesses ADD COLUMN IF NOT EXISTS pro_warned_for DATE`);
   // "I've paid by transfer" messages from customers, for the business to confirm.
   await q(`CREATE TABLE IF NOT EXISTS inv_claims (
     id SERIAL PRIMARY KEY, doc_id INTEGER NOT NULL REFERENCES inv_docs(id) ON DELETE CASCADE, created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -118,7 +122,7 @@ export async function planOf(b) {
 export const pubBusiness = (b) => b && {
   id: b.id, name: b.name, phone: b.phone, email: b.email || "", letterhead: b.letterhead || "", footer: b.footer || "", logo_url: b.logo_url || "",
   bank: b.bank || {}, paystack: { connected: Boolean(b.ps_key), end: b.ps_end || "", mode: b.ps_mode || null }, terms: b.terms || "", vat_pct: Number(b.vat_pct || 0),
-  created_at: b.created_at, active: b.active,
+  created_at: b.created_at, active: b.active, weekly_email: b.weekly_email !== false,
 };
 async function byId(id) { const [b] = await q(`SELECT * FROM inv_businesses WHERE id = $1`, [Number(id)]); return b || null; }
 
@@ -184,8 +188,9 @@ export async function saveProfile(b, input) {
   const cleanBank = { bank: text(bank.bank, 60), number: acct, name: text(bank.name, 80) };
   const vat = Number(input.vat_pct ?? b.vat_pct ?? 0);
   if (!(vat >= 0 && vat <= 25)) bad("VAT must be between 0 and 25%");
-  const [row] = await q(`UPDATE inv_businesses SET name = $1, email = $2, letterhead = $3, footer = $4, bank = $5, terms = $6, vat_pct = $7 WHERE id = $8 RETURNING *`,
-    [name, em || null, lines(input.letterhead ?? b.letterhead, 5, 70), lines(input.footer ?? b.footer, 2, 100), JSON.stringify(cleanBank), lines(input.terms ?? b.terms, 8, 200), vat, b.id]);
+  const weekly = input.weekly_email === undefined ? b.weekly_email !== false : Boolean(input.weekly_email);
+  const [row] = await q(`UPDATE inv_businesses SET name = $1, email = $2, letterhead = $3, footer = $4, bank = $5, terms = $6, vat_pct = $7, weekly_email = $9 WHERE id = $8 RETURNING *`,
+    [name, em || null, lines(input.letterhead ?? b.letterhead, 5, 70), lines(input.footer ?? b.footer, 2, 100), JSON.stringify(cleanBank), lines(input.terms ?? b.terms, 8, 200), vat, b.id, weekly]);
   return { business: pubBusiness(row) };
 }
 
@@ -591,4 +596,59 @@ export async function adminResetPassword(id) {
   const [row] = await q(`UPDATE inv_businesses SET pass_hash = $1, pass_changed_at = now() WHERE id = $2 RETURNING id, phone, name`, [hashPass(pw), Number(id)]);
   if (!row) bad("Not found", 404);
   return { password: pw, phone: row.phone, name: row.name };
+}
+
+// ---------- emails to business owners (SIRRADDO's own customers; never to their customers) ----------
+const nairaK = (k) => "₦" + (Number(k) / 100).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const escH = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function ownerMail(title, body, site) {
+  return `<div style="font-family:Arial,Helvetica,sans-serif;color:#1B2433;font-size:14px;line-height:1.5;max-width:560px">
+    <h2 style="margin:0 0 8px;color:#13254F">${title}</h2>${body}
+    <p style="margin:18px 0"><a href="${site}/invoices-app" style="background:#13254F;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none;display:inline-block">Open SIRRADDO Invoices</a></p>
+    <p style="color:#6B7280;font-size:12px">SIRRADDO Invoices by SIRRADDO GLOBAL LIMITED. You get this because you have an account. Turn the weekly email off in the app: Settings → Weekly email.</p></div>`;
+}
+
+// Runs from the daily job. Monday: weekly summary to owners with an email and something to report.
+// Every day: a heads-up 3 days before Pro ends. At most `max` emails a run.
+export async function ownerEmails(now = new Date(), { send, site, max = 60 } = {}) {
+  await schema();
+  const today = new Date(now.getTime() + 3600e3).toISOString().slice(0, 10);
+  const out = { weekly: 0, proEnding: 0 };
+  if (!send) return out;
+  let left = max;
+  const inThree = new Date(Date.parse(today + "T12:00:00Z") + 3 * 864e5).toISOString().slice(0, 10);
+  const ending = await q(`SELECT * FROM inv_businesses WHERE active AND email IS NOT NULL AND pro_until = $1 AND (pro_warned_for IS NULL OR pro_warned_for <> $1) ORDER BY id LIMIT $2`, [inThree, left]);
+  for (const b of ending) {
+    try {
+      await send(b.email, "Your SIRRADDO Invoices Pro ends in 3 days", ownerMail("Pro ends in 3 days",
+        `<p>Hi ${escH(b.name)}, your Pro plan ends on <b>${inThree}</b>. After that you're back on the free plan (${FREE_INVOICES_PER_MONTH} invoices a month, with the "Made with" line).</p><p>To keep unlimited invoices, open the app and tap <b>Go Pro</b>: ${nairaK(PRO_PRICES.month)} a month or ${nairaK(PRO_PRICES.year)} a year. The new time adds on from your current end date.</p>`, site));
+      await q(`UPDATE inv_businesses SET pro_warned_for = $1 WHERE id = $2`, [inThree, b.id]);
+      out.proEnding++; left--;
+    } catch (e) { console.error("invoices pro-ending email failed", b.id, e.message); }
+  }
+  const monday = new Date(today + "T12:00:00Z").getUTCDay() === 1;
+  if (!monday || left <= 0) return out;
+  const rows = await q(`SELECT * FROM inv_businesses WHERE active AND weekly_email AND email IS NOT NULL AND (weekly_sent_on IS NULL OR weekly_sent_on < $1) ORDER BY id LIMIT $2`, [today, left * 3]);
+  const weekAgo = new Date(Date.parse(today + "T12:00:00Z") - 7 * 864e5).toISOString().slice(0, 10);
+  for (const b of rows) {
+    if (left <= 0) break;
+    try {
+      const s = await summary(b);
+      const [w] = await q(`SELECT COALESCE(sum(amount), 0)::bigint AS s, count(*)::int AS n FROM inv_payments WHERE business_id = $1 AND deleted_at IS NULL AND paid_on > $2 AND paid_on <= $3`, [b.id, weekAgo, today]);
+      const got = Number(w.s);
+      await q(`UPDATE inv_businesses SET weekly_sent_on = $1 WHERE id = $2`, [today, b.id]);
+      if (!s.owed && !got && !s.claims.length && !s.openQuotes) continue; // nothing to say
+      const top = s.owing.slice(0, 8).map((d) => `<li>${escH(d.customer || "Customer")} · ${escH(d.number)} · <b>${nairaK(d.balance)}</b>${d.state === "overdue" ? ' <span style="color:#B42318">overdue</span>' : d.due_on ? ` · due ${escH(ds(d.due_on))}` : ""}</li>`).join("");
+      const body = `<p>Hi ${escH(b.name)}, here's your week.</p>
+        <table style="border-collapse:collapse;margin:8px 0 12px">
+          <tr><td style="padding:4px 14px 4px 0">Received (last 7 days)</td><td><b>${nairaK(got)}</b>${w.n ? ` from ${w.n} payment(s)` : ""}</td></tr>
+          <tr><td style="padding:4px 14px 4px 0">Owed to you</td><td><b>${nairaK(s.owed)}</b>${s.overdue ? ` (<span style="color:#B42318">${nairaK(s.overdue)} overdue</span>)` : ""}</td></tr>
+          ${s.openQuotes ? `<tr><td style="padding:4px 14px 4px 0">Quotes waiting</td><td><b>${s.openQuotes}</b></td></tr>` : ""}
+          ${s.claims.length ? `<tr><td style="padding:4px 14px 4px 0">"I've paid" to confirm</td><td><b>${s.claims.length}</b></td></tr>` : ""}
+        </table>${top ? `<p style="margin:0 0 4px"><b>Who owes you</b></p><ul style="margin:0;padding-left:18px">${top}</ul><p style="color:#4A5568">Tap a name in the app to send a WhatsApp reminder.</p>` : ""}`;
+      await send(b.email, `Your week: ${nairaK(got)} received, ${nairaK(s.owed)} owed`, ownerMail("Your SIRRADDO Invoices week", body, site));
+      out.weekly++; left--;
+    } catch (e) { console.error("invoices weekly email failed", b.id, e.message); }
+  }
+  return out;
 }

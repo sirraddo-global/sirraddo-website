@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>SIRRADDO Invoices</title>
+  <meta name="theme-color" content="#13254F">
+  <script src="/assets/theme.js"></script>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Invoices">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/admin.css">
+  <link rel="stylesheet" href="/assets/invoices-app.css">
+  <script src="/assets/invoices-app.js" defer></script>
+</head>
+<body class="admin inv">
+  <header class="admin-bar">
+    <div class="container admin-bar-inner">
+      <strong id="biz-name">SIRRADDO Invoices</strong>
+      <button class="admin-link" id="go-settings" type="button" hidden>⚙ Settings</button>
+    </div>
+  </header>
+
+  <main class="container admin-main">
+    <section id="auth" class="admin-login" hidden>
+      <div class="inv-seg" role="tablist">
+        <button type="button" id="tab-signup" aria-pressed="true">Create account</button>
+        <button type="button" id="tab-login" aria-pressed="false">Log in</button>
+      </div>
+      <form id="auth-form">
+        <label for="a-name" class="for-signup">Business name</label>
+        <input id="a-name" class="for-signup" autocomplete="organization" maxlength="80">
+        <label for="a-phone">Phone number</label>
+        <input id="a-phone" type="tel" inputmode="tel" autocomplete="tel" required placeholder="0803 123 4567">
+        <label for="a-pass">Password</label>
+        <input id="a-pass" type="password" autocomplete="current-password" required minlength="8">
+        <label class="admin-check"><input id="a-show" type="checkbox"> Show password</label>
+        <button class="btn btn--navy" type="submit" id="a-go">Create my free account</button>
+        <p id="a-err" class="admin-error" role="alert"></p>
+        <p class="admin-hint for-signup">Free: 5 invoices a month, unlimited quotes. Your customers pay you directly; SIRRADDO never holds your money.</p>
+        <p class="admin-hint for-login" hidden>Forgot your password? Message SIRRADDO on <a href="https://wa.me/2348167550937?text=Hello%2C%20I%20forgot%20my%20SIRRADDO%20Invoices%20password" target="_blank" rel="noopener">WhatsApp</a> for a new one.</p>
+      </form>
+    </section>
+
+    <section id="app" hidden></section>
+  </main>
+</body>
+</html>

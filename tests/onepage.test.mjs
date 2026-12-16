@@ -121,3 +121,29 @@ test("Mini website top photos: new ones show as Just added; the owner can pin up
   assert.doesNotMatch(after, /m2\.jpg/, "a top photo isn't repeated in the gallery");
   delete globalThis.__AI_CHANGE_REPLY__;
 });
+
+test("New badge lasts 30 days; the live page is published again when it ends", async () => {
+  const { topPhotosOf, newBadgeEnded } = await import("../api/_lib/sitegen.mjs");
+  const now = Date.parse("2026-12-16T12:00:00Z"), day = 86400000;
+  const P = (n, x = {}) => ({ url: `https://files.example.com/n${n}.jpg`, name: `n${n}.jpg`, ...x });
+  const old = new Date(now - 31 * day).toISOString(), recent = new Date(now - 5 * day).toISOString();
+  assert.deepEqual(topPhotosOf([P(0), P(1, { added: old })], now).list, [], "after 30 days: no Just added row");
+  assert.deepEqual(topPhotosOf([P(0), P(1, { added: old }), P(2, { added: recent })], now).list.map((p) => p.name), ["n2.jpg"]);
+  assert.equal(topPhotosOf([P(0), P(1, { added: old, top: true })], now).pinned, true, "pinned photos stay");
+  assert.equal(newBadgeEnded([P(1, { added: new Date(now - 31 * day).toISOString() })], new Date(now - 2 * day).toISOString(), now), true);
+  assert.equal(newBadgeEnded([P(1, { added: recent })], new Date(now - 2 * day).toISOString(), now), false, "still new");
+  assert.equal(newBadgeEnded([P(1, { added: old })], new Date(now - 0.5 * day).toISOString(), now), false, "already gone when last published");
+
+  // Daily check: this live Mini website gets published again once its newest photo is 30 days old.
+  const { getRequest } = await import("../api/_lib/store.mjs");
+  const { dailyHosting } = await import("../api/_lib/golive.mjs");
+  const bf = (await h.sql(`SELECT brief_files FROM customer_requests WHERE id = $1`, [id]))[0].brief_files;
+  const t0 = Date.now();
+  const photos = (bf.photos || []).map((p) => ({ ...p, top: false, added: p.added ? new Date(t0 - 29 * day).toISOString() : undefined }));
+  await h.sql(`UPDATE customer_requests SET brief_files = jsonb_set(brief_files, '{photos}', $2::jsonb), hosting = jsonb_set(hosting, '{publishedAt}', to_jsonb($3::text)) WHERE id = $1`, [id, JSON.stringify(photos), new Date(t0 + 60000).toISOString()]);
+  let out = await dailyHosting([await getRequest(id)], new Date(t0));
+  const tried = (o) => o.refreshed.some((x) => x.id === id) || o.errors.some((e) => e.r.id === id); // (test photos aren't real files, so the upload itself may fail)
+  assert.ok(!tried(out), "day 29: nothing to do");
+  out = await dailyHosting([await getRequest(id)], new Date(t0 + 2 * day));
+  assert.ok(tried(out), "day 31: published again so New goes");
+});

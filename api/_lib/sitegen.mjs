@@ -1149,11 +1149,18 @@ var cb=document.getElementById('cb');if(cb)cb.addEventListener('click',function(
 box.addEventListener('click',function(e){var b=e.target.closest('.cp');if(b&&navigator.clipboard){navigator.clipboard.writeText(b.getAttribute('data-c'));b.textContent='Copied'}});
 function load(){fetch(A+'/api/shop?json=1&ref='+encodeURIComponent(ref)).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Order not found');return j})}).then(draw).catch(function(){box.innerHTML='<h1>Order not found</h1><p>Please check the link the store sent you, or contact the store.</p>'})}load();})();</script>`;
 }
-export function topPhotosOf(photos) {
+/** True when a photo stopped being "new" since the site was last published (so the live page needs refreshing). */
+export function newBadgeEnded(photos, publishedAt, now = Date.now()) {
+  const pub = Date.parse(publishedAt || 0);
+  return (photos || []).some((p) => !p.top && p.added && Date.parse(p.added) + NEW_MS > pub && Date.parse(p.added) + NEW_MS <= now);
+}
+export const NEW_PHOTO_DAYS = 30; // "Just added" / New badge: photos added in the last 30 days; after that, just the gallery
+const NEW_MS = NEW_PHOTO_DAYS * 86400000;
+export function topPhotosOf(photos, now = Date.now()) {
   const rest = photos.slice(1); // the first photo is already the big one at the top
   const pinned = rest.filter((p) => p.top).slice(0, 3);
   if (pinned.length) return { list: pinned, pinned: true };
-  const fresh = rest.filter((p) => p.added).sort((a, b) => String(b.added).localeCompare(String(a.added))).slice(0, 3);
+  const fresh = rest.filter((p) => p.added && Date.parse(p.added) + NEW_MS > now).sort((a, b) => String(b.added).localeCompare(String(a.added))).slice(0, 3);
   return { list: fresh, pinned: false };
 }
 const topStrip = (t, img) => `<section class="top-pics"><div class="wrap"><h2>${t.pinned ? "Featured" : "Just added"}</h2><div class="tp-grid tp-${t.list.length}">${t.list.map((p, i) => `<a href="${img(p.url)}"><img src="${img(p.url)}" alt="${esc(p.name || "Photo")}"${i ? ' loading="lazy"' : ""} decoding="async">${t.pinned ? "" : '<span class="tp-new">New</span>'}</a>`).join("")}</div></div></section>`;

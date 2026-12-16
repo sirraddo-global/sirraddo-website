@@ -1,6 +1,6 @@
 // POST /api/chat-upload?s=SESSION&name=photo.jpg&type=image/jpeg — a picture or PDF sent in the website chat.
 // Body: the file itself (photos are shrunk in the browser first). Returns { url, name, type }.
-// Limits: 4 MB, photos (JPG/PNG/WebP) or PDF, 5 per chat, 10 per hour per visitor.
+// Limits: 4 MB, photos (JPG/PNG/WebP) or PDF; chat 9 per chat and 12 per hour per visitor; design order forms 24 and 30.
 import { putFile, filesEnabled } from "./_lib/platform.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -27,7 +27,9 @@ export default async function handler(req, res) {
   if (!session) return res.status(400).json({ error: "Missing chat" });
   if (!TYPES.includes(type)) return res.status(415).json({ error: "Please send a photo (JPG or PNG) or a PDF." });
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-  if (limited(byIp, ip, 12, 60 * 60 * 1000) || limited(bySession, session, 9, 24 * 60 * 60 * 1000)) {
+  // Design order forms (session "design-…") can take up to 20 photos (Mini website); chat stays as it was.
+  const design = session.startsWith("design-");
+  if (limited(byIp, ip, design ? 30 : 12, 60 * 60 * 1000) || limited(bySession, session, design ? 24 : 9, 24 * 60 * 60 * 1000)) {
     return res.status(429).json({ error: "That's the most files for now. Please send more on WhatsApp: https://wa.me/2348167550937" });
   }
   try {

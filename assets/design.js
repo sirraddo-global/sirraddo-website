@@ -10,7 +10,7 @@
   var session = 'design-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   var files = []; // [{ url, name }]
   var uploading = 0;
-  var MAX = 6;
+  var MAX = 6; // 20 for a Mini website (set when the service changes; the server checks the same)
 
   // "Order …" buttons on the price cards pick that design in the form.
   document.querySelectorAll('[data-design]').forEach(function (a) {
@@ -28,6 +28,7 @@
 
   // The question and file hint follow the chosen service.
   var wordsLabel = $('ds-words-label'), filesLabel = $('ds-files-label');
+  if (filesLabel) filesLabel.setAttribute('data-base', filesLabel.textContent.replace(/,\s*up to \d+(?=\))/, '').replace(/\s*\(up to \d+\)/, '').trim());
   var firstAsk = wordsLabel ? wordsLabel.textContent : '', firstPh = $('ds-words').placeholder;
   function fit() {
     var o = sel.options[sel.selectedIndex];
@@ -46,7 +47,9 @@
       else { szField.hidden = false; if (key === 'social' && /Not sure|Business card/.test(sz.value)) sz.value = 'WhatsApp / Instagram post (square)'; if (sz.value === 'Business card') sz.value = 'Not sure: please advise'; }
       sz.dispatchEvent(new Event('change'));
     }
-    if (filesLabel && fl) filesLabel.textContent = /up to 6/.test(fl) ? fl : /\)$/.test(fl) ? fl.replace(/\)$/, ', up to 6)') : fl + ' (up to 6)';
+    MAX = key === 'minisite' ? 20 : 6;
+    if (files.length > MAX) { files = files.slice(0, MAX); showFiles(); }
+    if (filesLabel) { var base = (fl || filesLabel.getAttribute('data-base') || filesLabel.textContent).replace(/,\s*up to \d+(?=\))/, '').replace(/\s*\(up to \d+\)/, '').trim(); filesLabel.textContent = /\)$/.test(base) ? base.replace(/\)$/, ', up to ' + MAX + ')') : base + ' (up to ' + MAX + ')'; }
     drawExtras();
   }
 

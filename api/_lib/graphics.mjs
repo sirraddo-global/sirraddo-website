@@ -456,7 +456,7 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
   const colours = svc.design ? str(body.colours, 200) : "";
   const style = svc.design ? str(body.style, 300) : "";
   const deadline = ISO.test(String(body.deadline || "")) ? body.deadline : "";
-  const files = (Array.isArray(body.files) ? body.files : []).slice(0, 6)
+  const files = (Array.isArray(body.files) ? body.files : []).slice(0, maxFilesFor(svc.key))
     .map((f) => ({ url: str(f?.url, 400), name: str(f?.name, 60) || "file" }))
     .filter((f) => /^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)/.test(f.url));
   let chosen, total, extraLabels, base = svc.price, priceLines = null, rushDays = null, extraRevisions = 0;
@@ -499,3 +499,6 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
 export const cleanDesignOrder = (body) => cleanOrder(body);
 // Filled in by catalog.mjs (it imports this file, so it can't be imported back here).
 export const CATALOG = {};
+
+/** How many logo/photo files each design order can send: a Mini website needs more (a gallery); others 6. */
+export const maxFilesFor = (key) => (key === "minisite" ? 20 : 6);

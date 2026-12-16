@@ -158,3 +158,14 @@ test("tracker: order again, referral ₦1,000 off, reviews need approval before 
   const pub = (await h.call("GET", "/api/order")).json.reviews;
   assert.equal(pub.length, 1); assert.equal(pub[0].name, "Bola"); assert.doesNotMatch(pub[0].text, /</); assert.equal(pub[0].req, undefined, "no internal ids");
 });
+
+test("Mini website order keeps up to 20 photos; other designs 6", async () => {
+  await h.action({ action: "settings", settings: { svc_visible: "flyer,minisite" } });
+  const files = Array.from({ length: 25 }, (_, i) => ({ url: `https://files.example.com/p${i}.jpg`, name: `p${i}.jpg` }));
+  const J = { "x-forwarded-for": "198.51.100.91" };
+  const m = await h.call("POST", "/api/order", { service: "Mini website", words: "Mama Put Kitchen, rice and stew, Bodija", name: "Mini Photos", contact: "08000000911", files }, J);
+  const f = await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas sale this weekend", name: "Flyer Photos", contact: "08000000912", files }, J);
+  assert.equal(m.status, 200, m.text); assert.equal(f.status, 200, f.text);
+  const rm = await h.row(Number(m.json.ref.replace(/\D/g, ""))), rf = await h.row(Number(f.json.ref.replace(/\D/g, "")));
+  assert.match(rm.details, /Files \(20\):/); assert.match(rf.details, /Files \(6\):/);
+});

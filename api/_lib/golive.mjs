@@ -406,6 +406,13 @@ export async function dailyHosting(all, now = new Date()) {
           out.refreshed.push(r);
         }
       }
+      // One-page sites: a "New" photo passed 30 days since the last publish: publish again so the badge goes.
+      else if (h.project && !h.pausedAt && h.publishedAt && ["Mini website", "QR menu / price list"].includes(r.interest) && out.refreshed.length < 15) {
+        const { q } = await import("./store.mjs");
+        const ph = (await q(`SELECT brief_files->'photos' AS photos FROM customer_requests WHERE id = $1`, [r.id]))[0]?.photos;
+        const { newBadgeEnded } = await import("./sitegen.mjs");
+        if (newBadgeEnded(Array.isArray(ph) ? ph : [], h.publishedAt, now.getTime())) { await publish(r.id, { force: true }); out.refreshed.push(r); }
+      }
       if (!h.project && r.preview_status === "approved" && r.quote_amount != null && balance(r) === 0) out.ready.push(r);
     } catch (e) {
       console.error("hosting check failed", r.id, e);

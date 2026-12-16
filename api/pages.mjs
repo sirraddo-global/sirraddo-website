@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { esc } from "./_lib/store.mjs";
 import { PUBLIC_DIR } from "./_lib/policies.mjs";
 
-const PAGES = { "/websites": "websites.html", "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html", "/case-studies": "case-studies.html", "/sitemap.xml": "sitemap.xml" };
+const PAGES = { "/websites": "websites.html", "/design": "design.html", "/services": "services.html", "/templates": "templates.html", "/bulk": "bulk.html", "/case-studies": "case-studies.html", "/invoices": "invoices.html", "/sitemap.xml": "sitemap.xml" };
 const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
 
 /** Unhides the service cards and blocks that are switched on, with today's price on each card. */
@@ -64,6 +64,12 @@ export default async function handler(req, res) {
       if (f?.custom) {
         const items = await S.faqHtml();
         html = html.replace(/(<div class="faq" data-faq-all>)[\s\S]*?(<\/div>\s*<\/div>\s*<\/section>)/, (m, a, b) => `${a}\n${items}\n        ${b}`);
+      }
+    } else if (path === "/invoices") {
+      // Switched off in admin: say so, and keep the page out of search; existing users can still log in.
+      if (!(await (await import("./_lib/invoices.mjs")).serviceOn())) {
+        html = html.replace(/(<p class="lead">)[\s\S]*?(<\/p>)/, `$1New accounts aren't open right now. Please check back soon. Already have an account? <a href="/invoices-app?login=1" style="color:inherit">Log in</a>.$2`)
+          .replace(/<a class="btn btn--gold" href="\/invoices-app">Start free<\/a>/g, "").replace("<head>", '<head>\n  <meta name="robots" content="noindex">');
       }
     } else if (path === "/templates") {
       const list = await (await import("./_lib/downloads.mjs")).shopList().catch(() => null);

@@ -1787,6 +1787,17 @@ export default async function handler(req, res) {
         if (body.type === "handover") await markSent(id, "handover");
         return res.status(200).json({ ok: true, to, row: body.type === "handover" ? await getRequest(id) : undefined });
       }
+      // Admin → Marketing → Invoices app (SIRRADDO Invoices): businesses, free days, pause, password reset, on/off. Owner only.
+      if (/^inv_/.test(String(body.action || ""))) {
+        if (!can(me, "owner")) return res.status(403).json({ error: NOT_ALLOWED });
+        const I = await import("./_lib/invoices.mjs");
+        try {
+          if (body.action === "inv_reset") return res.status(200).json(await I.adminResetPassword(body.id));
+          if (body.action === "inv_switch") await I.setServiceOn(Boolean(body.on));
+          if (body.action === "inv_update") { const one = await I.adminUpdate(body.id, body); return res.status(200).json({ business: one }); }
+          return res.status(200).json({ ...(await I.adminList()), on: await I.serviceOn() });
+        } catch (e) { return res.status(e.status || 500).json({ error: e.message }); }
+      }
       // Admin → Marketing → Agents: applications, commission, payouts (list for marketing staff; the rest owner only).
       if (/^agents?_/.test(String(body.action || ""))) {
         const ag = await import("./_lib/agents.mjs");

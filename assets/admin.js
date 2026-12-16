@@ -3275,7 +3275,7 @@
   // Tabs: Today (what to post), Ready ads, Showcase, Review cards, Festive, Offer, Referrals, Ad spend.
   // Pictures for Showcase / Review cards / Festive / Offer are drawn here in the browser (canvas), with a tagged QR.
   var MKC = { navy: '#13244F', deep: '#0C1733', gold: '#D9A21B', soft: '#C9D1E6', dim: '#AEB8D3' };
-  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['templates', 'Templates'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['cases', 'Case studies'], ['spend', 'Ad spend']];
+  var MK_TABS = [['today', 'Today'], ['ads', 'Ready ads'], ['video', 'Video maker'], ['showcase', 'Showcase'], ['reviews', 'Review cards'], ['festive', 'Festive'], ['offer', 'Offer'], ['codes', 'Codes'], ['templates', 'Templates'], ['referrals', 'Referrals'], ['agents', 'Agents'], ['invoices', 'Invoices app'], ['cases', 'Case studies'], ['spend', 'Ad spend']];
   var LINKS_URL = 'https://www.sirraddo.com.ng/links';
   var MK_PERM = { festive: 'owner', offer: 'owner', codes: 'owner', templates: 'owner', cases: 'owner', spend: 'money' };
   function renderMarketing(view) {
@@ -3285,7 +3285,7 @@
     view.appendChild(el('div', { class: 'admin-tabs admin-subtabs', role: 'group', 'aria-label': 'Marketing' }, tabs.map(function (t) {
       return el('button', { type: 'button', 'aria-pressed': t[0] === tab ? 'true' : 'false', text: t[1], onclick: function () { state.mkTab = t[0]; render(); } });
     })));
-    ({ today: mkToday, cases: mkCases, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, templates: mkTemplates, referrals: mkReferrals, agents: mkAgents, spend: mkSpend })[tab](view);
+    ({ today: mkToday, cases: mkCases, ads: mkReadyAds, video: mkVideoMaker, showcase: mkShowcase, reviews: mkReviewCards, festive: mkFestive, offer: mkOffer, codes: mkCodes, templates: mkTemplates, referrals: mkReferrals, agents: mkAgents, invoices: mkInvoices, spend: mkSpend })[tab](view);
   }
 
   // ---------- 📁 Case studies: real projects only (no results lines, no numbers). Shown on /case-studies once 2+ are on. ----------
@@ -3879,6 +3879,46 @@
         return el('li', null, [el('b', { text: t.business || t.name }), ' · code ' + t.ref_code + ' · ' + t.sent + ' sent · ' + t.paid + ' paid']);
       })) : el('p', { class: 'admin-empty', text: 'No referrals yet. Remind happy customers about their link (it’s on their Manage page).' }));
     }).catch(fail);
+  }
+
+  // ---------- Marketing → Invoices app: businesses using SIRRADDO Invoices (sirraddo.com.ng/invoices) ----------
+  function mkInvoices(view) {
+    var box = el('div'); view.appendChild(box);
+    box.appendChild(el('p', { class: 'admin-hint', text: 'Loading…' }));
+    function naira(n) { return '₦' + Math.round(Number(n || 0) / 100).toLocaleString('en-NG'); }
+    function draw(j) {
+      box.textContent = '';
+      var sw = el('input', { type: 'checkbox' }); sw.checked = j.on;
+      sw.onchange = function () { api('POST', { action: 'inv_switch', on: sw.checked }).then(function (x) { flash(x.on ? 'Sign-ups are open' : 'Sign-ups are closed'); draw(x); }).catch(fail); };
+      box.appendChild(el('div', { class: 'admin-card' }, [el('h2', { text: 'SIRRADDO Invoices' }),
+        el('p', { class: 'admin-hint' }, ['Businesses make quotes, invoices and receipts at ', el('a', { href: '/invoices', target: '_blank', rel: 'noopener', text: 'sirraddo.com.ng/invoices' }),
+          '. Their customers pay them directly (bank transfer or their own Paystack); only Pro fees (₦2,000 a month / ₦20,000 a year) come to SIRRADDO. Agents get 10% of a business\'s first Pro payment.']),
+        el('label', { class: 'admin-check' }, [sw, ' Open for new sign-ups (off: the page says it isn\'t open; existing businesses keep working)']),
+        el('div', { class: 'admin-tiles' }, [
+          el('div', { class: 'admin-tile' }, [el('span', { class: 'admin-tile-label', text: 'Businesses' }), el('strong', { text: String(j.totals.businesses) })]),
+          el('div', { class: 'admin-tile' }, [el('span', { class: 'admin-tile-label', text: 'On Pro now' }), el('strong', { text: String(j.totals.pro) })]),
+          el('div', { class: 'admin-tile' }, [el('span', { class: 'admin-tile-label', text: 'Pro income (all time)' }), el('strong', { text: naira(j.totals.income) })])])]));
+      var list = el('div', { class: 'admin-card' }, [el('h2', { text: 'Businesses' })]);
+      if (!j.businesses.length) list.appendChild(el('p', { class: 'admin-empty', text: 'No businesses yet. Share sirraddo.com.ng/invoices.' }));
+      j.businesses.forEach(function (b) {
+        var line = b.phone + ' · ' + b.invoices + ' invoices, ' + b.quotes + ' quotes · ' + (b.pro ? 'Pro until ' + b.pro_until : 'Free') + (b.paid_us ? ' · paid us ' + naira(b.paid_us) : '') + (b.paystack ? ' · Paystack on' : '') + (b.came_from ? ' · from ' + b.came_from : '') + (b.active ? '' : ' · PAUSED');
+        list.appendChild(el('div', { class: 'admin-more' }, [el('b', { text: b.name }), el('p', { class: 'admin-hint', text: line }),
+          el('div', { class: 'admin-row' }, [
+            el('button', { class: 'admin-btn', type: 'button', text: '+30 days Pro', onclick: function () { api('POST', { action: 'inv_update', id: b.id, give_days: 30 }).then(function () { flash('Added 30 days'); load(); }).catch(fail); } }),
+            el('button', { class: 'admin-btn', type: 'button', text: 'New password', onclick: function () {
+              if (!window.confirm('Give ' + b.name + ' a new temporary password? Their old one stops working.')) return;
+              api('POST', { action: 'inv_reset', id: b.id }).then(function (x) {
+                var msg = 'Hello, your new SIRRADDO Invoices password is ' + x.password + '\nLog in at https://www.sirraddo.com.ng/invoices-app?login=1 with your phone number, then change it in Settings.';
+                window.open('https://wa.me/234' + String(x.phone).replace(/^0/, '') + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+                flash('New password: ' + x.password);
+              }).catch(fail);
+            } }),
+            el('button', { class: 'admin-btn', type: 'button', text: b.active ? 'Pause' : 'Unpause', onclick: function () { api('POST', { action: 'inv_update', id: b.id, active: !b.active }).then(load).catch(fail); } })])]));
+      });
+      box.appendChild(list);
+    }
+    function load() { api('POST', { action: 'inv_list' }).then(draw).catch(fail); }
+    load();
   }
 
   // ---------- Marketing → Agents: people who bring clients for a commission ----------

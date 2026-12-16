@@ -100,7 +100,7 @@ test("quote → customer accepts → invoice; payments, balance, receipts with C
 test("free plan: 5 invoices a month; customer accepting a quote still works; Pro removes the limit; agent gets 10% once", async () => {
   await h.sql(`CREATE TABLE IF NOT EXISTS agents (id SERIAL PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), name TEXT NOT NULL, phone TEXT NOT NULL, email TEXT, city TEXT, pitch TEXT, code TEXT UNIQUE, status TEXT NOT NULL DEFAULT 'pending', pass_hash TEXT, must_change BOOLEAN NOT NULL DEFAULT false, bank JSONB, rate NUMERIC, note TEXT, payout_requested_at TIMESTAMPTZ, last_login_at TIMESTAMPTZ, notified JSONB NOT NULL DEFAULT '{}'::jsonb)`);
   await h.sql(`CREATE TABLE IF NOT EXISTS agent_bonuses (id SERIAL PRIMARY KEY, agent_id INTEGER NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), amount INTEGER NOT NULL, note TEXT)`);
-  const [ag] = await h.sql(`INSERT INTO agents (name, phone, code, status) VALUES ('Tola', '08099999999', 'TOLA1', 'approved') RETURNING id`);
+  const [ag] = await h.sql(`INSERT INTO agents (name, phone, code, status) VALUES ('Tola', '08099999999', 'TOLA1', 'active') RETURNING id`);
   const b = await business({ came_from: "agent:tola1" });
   const make = (kind = "invoice") => b.call("doc_save", { doc: { kind, customer: { name: "Customer" }, items: [{ desc: "Work", qty: 1, price: "1000" }] } });
   for (let i = 0; i < 5; i++) assert.equal((await make()).status, 200);
@@ -161,4 +161,25 @@ test("pay online goes to the business's OWN Paystack key, never SIRRADDO's", asy
   assert.equal(d.payments[0].online, true);
   await h.call("GET", `/i/${inv.token}?ref=${encodeURIComponent(ref)}`); // coming back twice doesn't pay twice
   assert.equal((await b.call("doc", { id: inv.id })).json.doc.payments.length, 1);
+});
+
+test("admin: list, free days, pause, password reset, service switch", async () => {
+  const b = await business();
+  const list = (await h.action({ action: "inv_list" })).json;
+  assert.ok(list.businesses.some((x) => x.id === b.id));
+  assert.equal(list.on, true);
+  const up = (await h.action({ action: "inv_update", id: b.id, give_days: 30 })).json.business;
+  assert.equal(up.pro, true);
+  const r = (await h.action({ action: "inv_reset", id: b.id })).json;
+  assert.match(r.password, /^inv-/);
+  assert.equal((await b.call("me")).status, 401); // the old login no longer works
+  assert.equal((await app()("login", { phone: r.phone, password: r.password })).status, 200);
+  await h.action({ action: "inv_update", id: b.id, active: false });
+  assert.equal((await app()("login", { phone: r.phone, password: r.password })).status, 403);
+  await h.action({ action: "inv_switch", on: false });
+  assert.equal((await app()("signup", { name: "New One", phone: "08077777777", password: "newone1234" })).status, 503);
+  assert.equal((await h.call("GET", "/invoices")).status, 200);
+  assert.match((await h.call("GET", "/invoices")).text, /aren't open/);
+  await h.action({ action: "inv_switch", on: true });
+  assert.doesNotMatch((await h.call("GET", "/invoices")).text, /aren't open/);
 });

@@ -134,14 +134,19 @@ p { margin: 0 0 1em; }
 .site-nav .btn { margin-top: 16px; width: 100%; }
 
 @media (min-width: 820px) {
+  .logo svg { width: 170px; }
+}
+/* The full menu (8 links) shows on wide screens only; below that the ☰ menu button is used, so links never wrap. */
+@media (min-width: 1360px) {
   .menu-toggle { display: none; }
   .site-nav, .site-nav.is-open {
     display: block; position: static; padding: 0; box-shadow: none; border: 0; background: none;
   }
-  .site-nav ul { display: flex; align-items: center; gap: 28px; }
+  .site-nav ul { display: flex; align-items: center; gap: 16px; }
+  .site-nav li { white-space: nowrap; }
+  .site-header .logo, .logo { flex-shrink: 0; }
   .site-nav li a:not(.btn) { border: 0; padding: 8px 0; }
   .site-nav .btn { margin: 0; width: auto; }
-  .logo svg { width: 170px; }
 }
 
 /* ---------- Hero ---------- */

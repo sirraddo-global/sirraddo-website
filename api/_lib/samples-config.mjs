@@ -24,7 +24,7 @@ export const SETS = [
     prompts: ["a Nigerian woman with neat knotless braids, smiling, salon background", "a manicurist painting gel nails in a clean salon"] },
   { id: "fashion", title: "Fashion and tailoring", business: "Zainab Stitches", place: "Ring Road, Ibadan", colours: "#8E1F4E, #F1D3A1, #FFF1F5", fonts: { head: "Cormorant Garamond", body: "Montserrat" },
     prompts: ["a Nigerian woman in an elegant ankara gown, studio portrait", "a tailor measuring fabric on a cutting table with colourful ankara fabrics"] },
-  { id: "fuel", title: "Filling station and gas plant", business: "PrimeFuel Station & Gas", place: "Iwo Road, Ibadan", colours: "#0E5A3A, #F4C430, #EEF7F0", fonts: { head: "Oswald", body: "Montserrat" },
+  { id: "fuel", title: "Filling station and gas plant", business: "PrimeFuel Station & Gas", place: "Ring Road, Ibadan", colours: "#0E5A3A, #F4C430, #EEF7F0", fonts: { head: "Oswald", body: "Montserrat" },
     prompts: ["a clean modern filling station forecourt with pumps at dusk, no brand names, no text", "a row of LPG gas cylinders at a gas plant, clean and safe, no text"] },
   { id: "phones", title: "Phones and electronics", business: "Gadget Corner Ibadan", place: "Dugbe, Ibadan", colours: "#1E2229, #B8E04A, #F2F4F0", fonts: { head: "Bebas Neue", body: "Oswald" },
     prompts: ["a modern smartphone and wireless earbuds on a dark surface, no logos, no text", "a neat phone accessories shop counter with chargers and cases, no brand names"] },

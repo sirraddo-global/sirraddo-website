@@ -84,6 +84,13 @@ export function safeGet(url, { maxBytes = MAX_BYTES, hops = 0 } = {}) {
 // ---------- the measurements ----------
 const strip = (h) => String(h || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ");
 const tag = (h, re) => (strip(h).match(re) || [])[1];
+/** Shortens long text at a word boundary (never mid-word or mid-number), with "…". */
+export function clipWords(s, max) {
+  const t = String(s || "").trim();
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max + 1), sp = cut.lastIndexOf(" ");
+  return (sp > max * 0.5 ? cut.slice(0, sp) : t.slice(0, max)).replace(/[\s,;:.\-·]+$/, "") + "…";
+}
 const text = (s) => String(s || "").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 /** Runs every check. Returns { url, finalUrl, items: [{ key, label, state: pass|work|unknown, detail }] }. */
@@ -113,9 +120,9 @@ export async function checkSite(input) {
   const vp = /<meta[^>]+name=["']viewport["'][^>]*>/i.test(strip(h));
   add("viewport", "Fits phone screens (viewport tag)", vp ? "pass" : "work", vp ? "It has the viewport tag phones need." : "It has no viewport tag, so phones may show it tiny or zoomed out.");
   const title = text(tag(h, /<title[^>]*>([\s\S]*?)<\/title>/i));
-  add("title", "Page title", title ? "pass" : "work", title ? `Title: "${title.slice(0, 80)}"` : "The page has no title (the text shown in browser tabs and search results).");
+  add("title", "Page title", title ? "pass" : "work", title ? `"${clipWords(title, 120)}" (${title.length} characters)` : "The page has no title (the text shown in browser tabs and search results).");
   const desc = (strip(h).match(/<meta[^>]+name=["']description["'][^>]*content=["']([^"']*)["']/i) || strip(h).match(/<meta[^>]+content=["']([^"']*)["'][^>]*name=["']description["']/i) || [])[1];
-  add("description", "Page description", desc && desc.trim() ? "pass" : "work", desc && desc.trim() ? `Description: "${text(desc).slice(0, 100)}"` : "The page has no meta description (the short summary search results can show).");
+  add("description", "Page description", desc && desc.trim() ? "pass" : "work", desc && desc.trim() ? `"${clipWords(text(desc), 200)}" (${text(desc).length} characters)` : "The page has no meta description (the short summary search results can show).");
   const h1 = (strip(h).match(/<h1[\s>]/gi) || []).length;
   add("h1", "Main heading (H1)", h1 === 1 ? "pass" : "work", h1 === 1 ? "It has one main heading." : h1 === 0 ? "The page has no main heading (H1)." : `The page has ${h1} main headings (H1); one is usual.`);
   const imgs = strip(h).match(/<img\b[^>]*>/gi) || [];
@@ -130,23 +137,29 @@ export async function checkSite(input) {
   if (rb.error) add("robots", "robots.txt", "unknown", "We couldn't open /robots.txt.");
   else add("robots", "robots.txt", rb.status === 200 && !/<html/i.test(rb.body) ? "pass" : "work", rb.status === 200 && !/<html/i.test(rb.body) ? "It has a robots.txt." : "No robots.txt found.");
   const ps = await pageSpeed(page.url);
-  if (ps == null) add("pagespeed", "Mobile speed score (Google PageSpeed)", "unknown", "Speed score unavailable.");
-  else add("pagespeed", "Mobile speed score (Google PageSpeed)", ps >= 50 ? "pass" : "work", `Google's mobile speed score: ${ps} out of 100.`);
+  if (ps.score == null) add("pagespeed", "Mobile speed score (Google PageSpeed)", "unknown", "Google's speed tool did not respond. Please try again later.");
+  else add("pagespeed", "Mobile speed score (Google PageSpeed)", ps.score >= 50 ? "pass" : "work", `Google's mobile speed score: ${ps.score} out of 100.`);
   return { url, finalUrl: page.url, items, at: new Date().toISOString() };
 }
 
-/** Google PageSpeed Insights (mobile), only when PAGESPEED_API_KEY is set on the server. null = unavailable. */
+/** Google PageSpeed Insights (mobile). Uses PAGESPEED_API_KEY from the server's .env when set (recommended: without a
+ *  key Google allows only a few anonymous checks and often answers "quota exceeded"). Tries twice.
+ *  Returns { score } or { error: "no-key-quota" | "no-response" }. */
 async function pageSpeed(url) {
   const key = process.env.PAGESPEED_API_KEY;
-  if (!key) return null;
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 25000);
-    const r = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance&key=${encodeURIComponent(key)}`, { signal: ctl.signal });
-    clearTimeout(t);
-    if (!r.ok) return null;
-    const j = await r.json(); const s = j?.lighthouseResult?.categories?.performance?.score;
-    return typeof s === "number" ? Math.round(s * 100) : null;
-  } catch { return null; }
+  if (process.env.SITECHECK_NO_PAGESPEED === "1") return { error: "off" };
+  let last = "no-response";
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), attempt ? 15000 : 22000);
+      const r = await fetch(`https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(url)}&strategy=mobile&category=performance${key ? `&key=${encodeURIComponent(key)}` : ""}`, { signal: ctl.signal });
+      clearTimeout(t);
+      if (r.ok) { const j = await r.json(); const sc = j?.lighthouseResult?.categories?.performance?.score; if (typeof sc === "number") return { score: Math.round(sc * 100) }; }
+      else { last = r.status === 429 && !key ? "no-key-quota" : "no-response"; if (r.status !== 429 && r.status < 500) { console.error("pagespeed", r.status); break; } }
+    } catch { last = "no-response"; }
+    if (!attempt) await new Promise((res) => setTimeout(res, 1500));
+  }
+  return { error: last };
 }
 
 // ---------- the solution map (admin-editable): finding → a real service, price from our price data ----------
@@ -212,10 +225,14 @@ export function waText(name, result) {
 /** The plain report (HTML), used on screen and in the emails: only measured results and map-based suggestions. */
 export function reportHtml(result, fixes, { esc }) {
   const group = (state, title) => { const l = result.items.filter((x) => x.state === state); return l.length ? `<h3 style="margin:16px 0 6px;font-size:16px">${title} (${l.length})</h3><ul style="padding-left:18px;margin:0">${l.map((x) => `<li><b>${esc(x.label)}</b>: ${esc(x.detail)}</li>`).join("")}</ul>` : ""; };
-  return `<p style="font-size:13px;color:#4A5568">Automatic check, not a full review. Checked ${esc(result.finalUrl || result.url)} on ${esc(new Date(result.at).toLocaleString("en-GB", { timeZone: "Africa/Lagos" }))}.</p>`
+  const anyWork = result.items.some((x) => x.state === "work");
+  return `<p style="font-size:13px;color:#4A5568">Automatic check, not a full review. Checked ${esc(result.finalUrl || result.url)} on ${esc(checkedAt(result.at))}.</p>`
     + group("work", "Needs work") + group("pass", "Passed") + group("unknown", "Could not check")
-    + (fixes.length ? `<h3 style="margin:16px 0 6px;font-size:16px">Suggested fixes</h3><ul style="padding-left:18px;margin:0">${fixes.map((f) => `<li><b>${esc(f.name)}</b> (${esc(f.price)}): ${esc(f.notes.join(" "))}</li>`).join("")}</ul><p style="font-size:13px;color:#4A5568">A suggested fix, not a promise. The final price is confirmed on your written quote.</p>` : "");
+    + (fixes.length ? `<h3 style="margin:16px 0 6px;font-size:16px">Suggested fixes</h3><ul style="padding-left:18px;margin:0">${fixes.map((f) => `<li><b>${esc(f.name)}</b> (${esc(f.price)}): ${esc(f.notes.join(" "))}</li>`).join("")}</ul><p style="font-size:13px;color:#4A5568">A suggested fix, not a promise. The final price is confirmed on your written quote.</p>`
+      : !anyWork ? (result.items.some((x) => x.state === "pass") ? `<h3 style="margin:16px 0 6px;font-size:16px">No fixes needed</h3><p style="margin:0">Everything we could check passed.</p>` : `<p style="margin:16px 0 0">We couldn't check the website, so there are no suggestions yet. You can try again later or message us on WhatsApp.</p>`) : "");
 }
+/** "16 Dec 2026, 19:05 WAT" */
+export const checkedAt = (at) => new Date(at).toLocaleString("en-GB", { timeZone: "Africa/Lagos", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) + " WAT";
 
 // ---------- limits and the kill switch ----------
 const perIp = new Map();

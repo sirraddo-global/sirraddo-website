@@ -44,7 +44,7 @@ footer{background:var(--slate);color:#94A3B8;padding:22px 5vw;font-size:13px}foo
 </style></head><body>
 <p class="demo">Sample website made by SIRRADDO · the station, prices and zones are examples</p>
 <header><div class="logo"><i>⛽</i><div>PRIMEFUEL<small>ENERGY &amp; GAS PLANT</small></div></div><button class="hbtn" type="button" id="call">Call the station</button></header>
-<section class="hero"><div><div class="kick">Iwo Road · Oluyole · Ibadan</div><h1>Fuel, diesel &amp; cooking gas. Fair meters, honest prices.</h1><p>Today's pump prices below. Order bulk diesel for your business or estate, or gas delivered to your home.</p></div>
+<section class="hero"><div><div class="kick">Ring Road · Oluyole · Ibadan</div><h1>Fuel, diesel &amp; cooking gas. Fair meters, honest prices.</h1><p>Today's pump prices below. Order bulk diesel for your business or estate, or gas delivered to your home.</p></div>
 <div class="board" aria-label="Today's pump prices"><div class="bhead"><span>TODAY'S PRICES</span><span class="live">Live</span></div>
 <div class="row"><b>PMS · Petrol</b><div class="led">₦980<small>/L</small></div><span class="tag">● Available</span></div>
 <div class="row"><b>AGO · Diesel</b><div class="led">₦1,150<small>/L</small></div><span class="tag">● In stock</span></div>
@@ -56,12 +56,12 @@ footer{background:var(--slate);color:#94A3B8;padding:22px 5vw;font-size:13px}foo
 <div class="seg" role="radiogroup" aria-label="Product"><label><input type="radio" name="p" value="ago" checked> Diesel (AGO)</label><label><input type="radio" name="p" value="lpg"> Cooking gas (LPG)</label></div>
 <label><span id="qlabel">Litres needed (minimum 200)</span><input type="number" name="q" min="1" value="500" inputmode="numeric"></label>
 <div class="quick" id="quick"></div>
-<label>Delivery zone<select name="z"><option value="0">Pick up at the station · free</option><option value="5000" selected>Ibadan: Iwo Road, Bodija, Agodi · ₦5,000</option><option value="7000">Ibadan: Oluyole, Ring Road, Challenge · ₦7,000</option><option value="12000">Ibadan outskirts: Moniya, Akobo, Apata · ₦12,000</option><option value="45000">Lagos (diesel 1,000 L and above) · ₦45,000</option></select></label>
+<label>Delivery zone<select name="z"><option value="0">Pick up at the station · free</option><option value="5000" selected>Ibadan: Ring Road, Bodija, Agodi · ₦5,000</option><option value="7000">Ibadan: Oluyole, Ring Road, Challenge · ₦7,000</option><option value="12000">Ibadan outskirts: Moniya, Akobo, Apata · ₦12,000</option><option value="45000">Lagos (diesel 1,000 L and above) · ₦45,000</option></select></label>
 <label>Business, estate or name<input type="text" name="n" placeholder="e.g. Greenview Estate, Bodija"></label></form>
 <aside class="sum" aria-live="polite"><dl><div><dt id="sline">Diesel × 500 L</dt><dd id="sprod"></dd></div><div><dt>Delivery</dt><dd id="sdel"></dd></div><div class="tot"><dt>Estimated total</dt><dd id="stot"></dd></div></dl>
 <p id="snote">Final price is confirmed on WhatsApp at today's price. Pay by transfer or POS on delivery.</p><button type="button" id="send">Request Bulk Delivery on WhatsApp</button></aside></div></section>
 <div class="fleet"><div><h3>Corporate fleet &amp; generator accounts</h3><p>Fuel cards for your drivers, one monthly invoice, and scheduled diesel top-ups for offices, hotels, schools and estates.</p></div><button type="button" id="fleet">Open a fleet account</button></div>
-<p class="toast" hidden></p><footer><b>PrimeFuel Energy &amp; Gas Plant</b> · Iwo Road &amp; Oluyole, Ibadan · Sample website by SIRRADDO</footer>
+<p class="toast" hidden></p><footer><b>PrimeFuel Energy &amp; Gas Plant</b> · Ring Road &amp; Oluyole, Ibadan · Sample website by SIRRADDO</footer>
 <script>
 {
 const P={ago:{name:'Diesel',unit:'L',price:1150,min:200,quick:[200,500,1000,2000]},lpg:{name:'Cooking gas',unit:'kg',price:1200,min:3,quick:[6,12.5,25,50]}};

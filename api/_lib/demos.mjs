@@ -177,7 +177,7 @@ Some properties allow it. Ask us about the one you like.
   clinic: {
     label: "Clinic & pharmacy", icon: "🩺", interest: "Business website",
     brief: { ...base, business_name: "OliveCare Specialist Clinic", tagline: "Care you can trust", style: "Clean and modern",
-      description: "Specialist clinic and laboratory in Iwo Road, Ibadan. Most HMO plans accepted.", address: "Iwo Road, Ibadan", hours: "Mon–Sat 8am–8pm · Emergencies 24/7",
+      description: "Specialist clinic and laboratory on Ring Road, Ibadan. Most HMO plans accepted.", address: "Ring Road, Ibadan", hours: "Mon–Sat 8am–8pm · Emergencies 24/7",
       pages_10: ["Home", "Services", "About us", "FAQ", "Contact"],
       services: [{ name: "General consultation", details: "Doctor on duty every day", price: "10000" }, { name: "Children's clinic", details: "Paediatrician Monday to Friday", price: "15000" },
         { name: "Women's health", details: "Antenatal care and scans", price: "18000" }, { name: "Laboratory tests", details: "Full blood count, malaria, sugar; most results in 24 hours", price: "3000" }] },
@@ -185,7 +185,7 @@ Some properties allow it. Ask us about the one you like.
     md: `## Page: Home
 ### Hero
 **Headline:** See a specialist the same day
-**Subheadline:** Consultations and lab tests in Iwo Road, Ibadan, with clear prices before you come.
+**Subheadline:** Consultations and lab tests on Ring Road, Ibadan, with clear prices before you come.
 **Button text:** Book an appointment
 ### HMO patients welcome
 **Text:** We accept most HMO plans. Bring your HMO card and ID.
@@ -238,7 +238,7 @@ Most results are ready in 24 hours and can be sent to you on WhatsApp.
   fuel: {
     label: "Filling station & gas plant", icon: "⛽", interest: "Business website",
     brief: { ...base, business_name: "PrimeFuel Energy & Gas Plant", tagline: "Fair meters, honest prices", style: "Bold and colourful",
-      description: "Filling station and cooking gas (LPG) plant on Iwo Road and Oluyole, Ibadan. Bulk diesel delivery and fleet accounts.", address: "Iwo Road, Ibadan", hours: "Open daily 6am–10pm",
+      description: "Filling station and cooking gas (LPG) plant on Ring Road and Oluyole, Ibadan. Bulk diesel delivery and fleet accounts.", address: "Ring Road, Ibadan", hours: "Open daily 6am–10pm",
       pages_10: ["Home", "Services", "About us", "Contact"],
       fuel_prices: { pms: { price: "980", status: "available" }, ago: { price: "1150", status: "available" }, lpg: { price: "1200", status: "low" }, updated: "2026-11-26T06:30:00Z" },
       services: [{ name: "Bulk diesel delivery", details: "For businesses, estates, hotels and schools; from 200 litres" }, { name: "Cooking gas refill & delivery", details: "Any cylinder size, home delivery in Ibadan" },
@@ -259,7 +259,7 @@ Most results are ready in 24 hours and can be sent to you on WhatsApp.
 **Text:** A licensed filling station and gas plant serving Ibadan since 2016.
 ## Page: Contact
 ### Find the station
-**Text:** Iwo Road and Oluyole, Ibadan. Call or WhatsApp for deliveries.`,
+**Text:** Ring Road and Oluyole, Ibadan. Call or WhatsApp for deliveries.`,
   },
   shop: {
     label: "Online store", icon: "🛍️", interest: "Online Store",

@@ -26,7 +26,7 @@ const pages = {
 };
 
 before(async () => {
-  process.env.SITECHECK_ALLOW_LOCAL = "1"; process.env.SITECHECK_TIMEOUT_MS = "6000"; delete process.env.PAGESPEED_API_KEY;
+  process.env.SITECHECK_ALLOW_LOCAL = "1"; process.env.SITECHECK_TIMEOUT_MS = "6000"; delete process.env.PAGESPEED_API_KEY; process.env.SITECHECK_NO_PAGESPEED = "1";
   site = http.createServer((req, res) => { const f = pages[req.url.split("?")[0]]; if (f) f(res); else { res.statusCode = 404; res.end("nf"); } });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
   base = `http://127.0.0.1:${site.address().port}`;
@@ -35,6 +35,7 @@ before(async () => {
 after(async () => { await h?.close(); site?.close(); delete process.env.SITECHECK_ALLOW_LOCAL; });
 
 const S = () => import("../api/_lib/sitecheck.mjs");
+const S_ = S;
 const state = (r, key) => r.items.find((x) => x.key === key)?.state;
 
 test("10 sites: real measurements, grouped; bot-blocking, broken, slow, heavy, hanging and redirect loops handled", async () => {
@@ -42,7 +43,8 @@ test("10 sites: real measurements, grouped; bot-blocking, broken, slow, heavy, h
   const good = await checkSite(base + "/good");
   for (const k of ["reachable", "viewport", "title", "description", "h1", "alt", "contact", "sitemap", "robots"]) assert.equal(state(good, k), "pass", k);
   assert.equal(state(good, "https"), "work", "http only"); assert.equal(state(good, "pagespeed"), "unknown");
-  assert.match(good.items.find((x) => x.key === "pagespeed").detail, /Speed score unavailable/);
+  assert.match(good.items.find((x) => x.key === "pagespeed").detail, /Google's speed tool did not respond\. Please try again later\./);
+  assert.equal(good.items.find((x) => x.key === "title").detail, '"Mama Put Kitchen" (16 characters)'); assert.doesNotMatch(JSON.stringify(good.items), /Title: |Description: /);
   const bare = await checkSite(base + "/bare");
   for (const k of ["viewport", "title", "description", "h1", "alt", "contact"]) assert.equal(state(bare, k), "work", k);
   assert.match(bare.items.find((x) => x.key === "h1").detail, /2 main headings/); assert.match(bare.items.find((x) => x.key === "alt").detail, /1 of 2/);
@@ -161,4 +163,32 @@ test("kill switch stops automatic emails and AI drafts; receipts unaffected; dai
   const s = await h.admin("POST", "/api/requests", { action: "draft_send", id: row.id, text: "Hello Sample Lead 40,\n\nThanks for running the check." });
   assert.equal(s.status, 200, s.text); assert.equal(s.json.to, "k***@example.com");
   assert.ok(h.sent.at(-1).to.toString() === "k@example.com" && /Thanks for running the check/.test(h.sent.at(-1).html));
+});
+
+
+test("long title/description cut at a word, never mid-number; perfect site says No fixes needed; WAT time", async () => {
+  const S = await S_();
+  const long = "Websites, flyers and designs for Nigerian businesses from ₦50,000 with hosting, a free domain for a year and WhatsApp buttons on every page so customers can reach you";
+  assert.equal(S.clipWords(long, 200), long);
+  const cut = S.clipWords(long, 60); assert.match(cut, /…$/); assert.doesNotMatch(cut, /₦50,0…|₦50…/); assert.ok(cut.length <= 61);
+  const r = { url: "https://x.test/", finalUrl: "https://x.test/", at: "2026-12-16T18:05:00Z", items: [{ key: "https", label: "Secure address (https)", state: "pass", detail: "ok" }] };
+  const html = S.reportHtml(r, [], { esc: (x) => String(x) });
+  assert.match(html, /No fixes needed/); assert.doesNotMatch(html, /Suggested fixes/); assert.match(html, /16 Dec 2026, 19:05 WAT/);
+});
+
+test("admin alert: own subject and heading, one fact per line, link to the lead; kill switch stops the follow-up too", async () => {
+  const { _reset } = await S_(); _reset();
+  const n = h.sent.length;
+  const r = await post(lead(60, { email: "alert@example.com", emailOk: true }));
+  assert.equal(r.status, 200);
+  const alert = h.sent.slice(n).find((m) => /New website check lead \(SGL-\d{4}\)/.test(m.subject));
+  assert.ok(alert, h.sent.slice(n).map((m) => m.subject).join(" | "));
+  assert.match(alert.html, /<h2[^>]*>Website check lead<\/h2>/); assert.doesNotMatch(alert.html + alert.subject, /customer request|AI chat/i);
+  for (const re of [/<b>Name:<\/b> Sample Lead 60/, /<b>WhatsApp:<\/b>/, /<b>Email:<\/b> alert@example\.com/, /<b>Website:<\/b>/, /<b>Passed:<\/b> \d+ of \d+/, /Needs work \(\d+\)/, /Could not check \(\d+\)/, /Suggested fixes/, /<b>Consent[^<]*<\/b> yes/, /Follow-up email:<\/b> due/, /admin\.html#req=SGL-\d{4}/]) assert.match(alert.html, re);
+  // Switched off: the follow-up doesn't go either.
+  await h.admin("POST", "/api/requests", { action: "autopilot", set: "off" });
+  const { runDaily } = await import("../api/_lib/automation.mjs");
+  const m = h.sent.length; await runDaily(new Date(Date.now() + 3 * 86400000), { once: false });
+  assert.equal(h.sent.slice(m).filter((x) => /short follow-up/.test(x.subject) && String(x.to) === "alert@example.com").length, 0);
+  await h.admin("POST", "/api/requests", { action: "autopilot", set: "on" });
 });

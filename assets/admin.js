@@ -51,8 +51,8 @@
     window.addEventListener('load', function () { navigator.serviceWorker.register('/admin-sw.js', { scope: '/admin' }).catch(function () {}); });
   }
   var state = {
-    tab: (/^#(questions|chats|assistant)$/.test(location.hash) ? location.hash.slice(1) : 'dashboard'), requests: [], unanswered: [], settings: {}, statuses: [], stages: [], chats: null,
-    open: {}, filters: { q: '', status: '', interest: '', due: false }, chatQuery: '', canEmail: false, canPay: false, justPaid: {}
+    tab: (/^#(questions|chats|assistant)$/.test(location.hash) ? location.hash.slice(1) : /^#req=SGL-\d+$/i.test(location.hash) ? 'requests' : 'dashboard'), requests: [], unanswered: [], settings: {}, statuses: [], stages: [], chats: null,
+    open: {}, filters: { q: (location.hash.match(/^#req=(SGL-\d+)$/i) || [])[1] || '', status: '', interest: '', due: false }, chatQuery: '', canEmail: false, canPay: false, justPaid: {}
   };
 
   // ---------- Small helpers ----------
@@ -4946,6 +4946,7 @@
           text: 'Send invoice on WhatsApp (' + naira(r.quote_amount) + ')', onclick: function () { docAction(r, 'invoice', 'whatsapp'); } })]));
       }
     }
+    if (r.source === 'site-check') card.appendChild(el('p', { class: 'admin-hint', text: checkMailStatus(r) }));
     card.appendChild(whatsAppRow(r));
     card.appendChild(el('button', { class: 'admin-btn admin-btn--small admin-ask', type: 'button', text: 'Ask assistant about this job', onclick: function () { askAbout(r, 'What should I do next for this job, and is anything wrong?'); } }));
 
@@ -4993,6 +4994,19 @@
       return paid(r, 'project') ? 'tpl_payment' : 'tpl_won';
     }
     return r.status === 'quoted' ? 'tpl_quoted' : 'tpl_new';
+  }
+  // 🔎 Website check leads: where their emails stand (report, the one follow-up, or why none).
+  function checkMailStatus(r) {
+    var sent = r.auto_sent || {}, sc = (r.desk || {}).sitecheck || {};
+    var d = function (x) { return new Date(x).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short' }); };
+    if (!sc.emailOk) return '📧 No emails: they didn\'t give an email or didn\'t tick the box.';
+    if (!sent.check1) return '📧 Report email not sent (email not set up, switched off, or the daily cap was reached).';
+    var first = '📧 Report emailed ' + d(sent.check1) + '. ';
+    if (sent.check2) return first + 'Follow-up sent ' + d(sent.check2) + '. No more emails.';
+    if (sent.unsub) return first + 'They unsubscribed: no follow-up.';
+    if (r.status !== 'new') return first + 'No follow-up: the lead is no longer "new".';
+    var due = new Date(Date.parse(String(sent.check1).slice(0, 10) + 'T06:00:00Z') + 2 * 86400000);
+    return first + 'Follow-up due ' + d(due) + ', about 7am, if still "new" (stops if you switch automatic emails off).';
   }
   function whatsAppRow(r) {
     var num = waNumber(r.contact);

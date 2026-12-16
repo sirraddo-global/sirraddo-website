@@ -207,7 +207,7 @@ async function siteCheck(body, req, res) {
       await (await import("./_lib/policies.mjs")).recordConsent({ form: "lead:site-check", requestId: saved.id, contact, consent: body.consent });
     }
   } catch (e) { console.error("site check save failed", e.message); }
-  try { await emailRequest(r, saved?.inserted !== false); } catch (e) { console.error("site check alert failed", e.message); }
+  try { await checkAlert(r, result, fixes, emailOk); } catch (e) { console.error("site check alert failed", e.message); }
   await Q.telegram(`New website check ${r.ref || ""}: ${name} (${contact}) · ${result.finalUrl || result.url} · ${result.items.filter((x) => x.state === "work").length} to fix`);
   const wa = S.waText(name, result);
   let emailed = false;
@@ -229,7 +229,25 @@ export function checkEmail(r, result, fixes, wa, kind, A, H) {
   const body = kind === "first"
     ? [`Here is the automatic check of <b>${esc(result.finalUrl || result.url)}</b> you asked for. It's an automatic check, not a full review.`, H.reportHtml(result, fixes, { esc })]
     : [`A short follow-up on your website check of <b>${esc(result.finalUrl || result.url)}</b>: ${work.length ? `${work.length} item${work.length === 1 ? "" : "s"} needed work.` : "it passed the checks we ran."}`,
-       fixes.length ? `Suggested fixes: ${fixes.map((f) => `${esc(f.name)} (${esc(f.price)})`).join(", ")}. A suggested fix, not a promise; the final price is on your written quote.` : "", "This is the only follow-up we'll send."].filter(Boolean);
+       fixes.length ? `Suggested fixes: ${fixes.map((f) => `${esc(f.name)} (${esc(f.price)})`).join(", ")}. A suggested fix, not a promise; the final price is on your written quote.` : work.length ? "" : result.items.some((x) => x.state === "pass") ? "No fixes needed." : "", "This is the only follow-up we'll send."].filter(Boolean);
   return A.customerHtml(r, body, { url: waUrl, label: "Continue on WhatsApp" })
     + `<p style="color:#4A5568;font-size:12px">You got this because you ticked "Email me my report and one follow-up" on sirraddo.com.ng. <a href="${A.SITE}/api/lead?unsub=${H.unsubToken(r.id)}">Stop these emails</a>.</p>`;
+}
+
+/** Your alert for a website check lead: its own subject and layout, one fact per line, and a link to the lead. */
+async function checkAlert(r, result, fixes, emailOk) {
+  const { sendEmail, esc, emailConfigured } = await import("./_lib/store.mjs");
+  if (!emailConfigured()) return null;
+  const A = await import("./_lib/automation.mjs"), S = await import("./_lib/sitecheck.mjs");
+  const by = (st) => result.items.filter((x) => x.state === st);
+  const list = (l) => (l.length ? `<ul style="margin:4px 0 10px;padding-left:18px">${l.map((x) => `<li><b>${esc(x.label)}</b>: ${esc(x.detail)}</li>`).join("")}</ul>` : "<p style=\"margin:4px 0 10px\">None</p>");
+  const due = emailOk ? new Date(Date.now() + 2 * 86400000).toLocaleDateString("en-GB", { timeZone: "Africa/Lagos", weekday: "short", day: "numeric", month: "short", year: "numeric" }) : null;
+  const html = `<h2 style="margin:0 0 8px">Website check lead</h2>
+    <p style="margin:0 0 12px;color:#4A5568">${esc(r.ref || "")} · ${esc(S.checkedAt(result.at))}</p>
+    <p style="margin:0;line-height:1.7"><b>Name:</b> ${esc(r.name)}<br><b>WhatsApp:</b> ${esc(r.contact)}<br><b>Email:</b> ${esc(r.email || "none")}<br><b>Website:</b> ${esc(result.finalUrl || result.url)}<br><b>Passed:</b> ${by("pass").length} of ${result.items.length}<br><b>Consent to email report + one follow-up:</b> ${emailOk ? "yes" : "no"}${due ? `<br><b>Follow-up email:</b> due ${esc(due)}, about 7am WAT, if the lead is still "new"` : ""}</p>
+    <h3 style="margin:14px 0 0;font-size:15px">Needs work (${by("work").length})</h3>${list(by("work"))}
+    <h3 style="margin:6px 0 0;font-size:15px">Could not check (${by("unknown").length})</h3>${list(by("unknown"))}
+    <h3 style="margin:6px 0 0;font-size:15px">Suggested fixes</h3>${fixes.length ? `<ul style="margin:4px 0 10px;padding-left:18px">${fixes.map((f) => `<li><b>${esc(f.name)}</b> (${esc(f.price)}): ${esc(f.fixes.join(", "))}</li>`).join("")}</ul>` : `<p style="margin:4px 0 10px">${by("work").length ? "None from the solution map" : by("pass").length ? "No fixes needed" : "None: the website couldn't be checked"}</p>`}
+    <p><a href="${A.SITE}/admin.html#req=${esc(r.ref || "")}" style="display:inline-block;background:#13254F;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none">Open the lead in admin</a></p>`;
+  return sendEmail(`New website check lead (${r.ref || "new"})`, html);
 }

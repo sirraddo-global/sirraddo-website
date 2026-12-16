@@ -332,7 +332,9 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     cameFrom: str(body.from, 80), interest: order.service, details: order.details, page: order.svc.page === "design" ? "/design" : "/services", transcript: [],
   };
   let saved = null, isNew = true;
-  try { saved = await saveRequest(r); if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); await noteConsent(r.ref, "order"); } } catch (e) { console.error("design save failed", e); }
+  try { saved = await saveRequest(r); if (saved) { isNew = saved.inserted; r.ref = reference(saved.id); await noteConsent(r.ref, "order");
+    if (body.keep_files === true && saved.inserted) { const at = new Date().toISOString(); await (await import("./_lib/desk.mjs")).setDesk(saved.id, { keep_files: { on: true, at, renewed: at } });
+      await (await import("./_lib/policies.mjs")).recordConsent({ form: "order:keep-files", requestId: saved.id, contact: body.contact, consent: { keep_files: true, at } }).catch(() => {}); } } } catch (e) { console.error("design save failed", e); }
   let mailed = null;
   // The new-order email is an alert you can switch off (Settings → Order desk); it is always sent if saving failed.
   let wantMail = true;

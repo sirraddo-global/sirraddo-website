@@ -5,7 +5,7 @@ import { quickByInterest, addWorkdays, isQuick } from "./graphics.mjs";
 import { servicesOf, addPeriod } from "./services.mjs";
 import { randomBytes } from "node:crypto";
 import {
-  listRequests, updateRequest, ensureDocToken, getSettings, markSent, setSiteCheck, listUnansweredSince,
+  listRequests, getRequest, updateRequest, ensureDocToken, getSettings, markSent, setSiteCheck, listUnansweredSince,
   sendEmail, emailConfigured, sendCustomerEmail, customerEmailConfigured, customerEmail, esc, waLink, cleanup, reference, setMeta, claimMeta , emailUsage, countRefused, cleanupRefused, q } from "./store.mjs";
 import { paystackConfigured, payLink, amountDue, depositOf, depositPct } from "./paystack.mjs";
 import { dailyHosting, hostingRef } from "./golive.mjs";
@@ -578,6 +578,24 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   // Agents: an email when a business came through their link or a client they brought paid.
   await import("./agents.mjs").then((m) => m.dailyAgentNews(report)).catch((e) => console.error("agent news failed", e));
   report.removed = await cleanup(90);
+  // "Save my files for future work": ONE email 30 days before saved files fall due (per saving period), with a
+  // "Keep my files 24 more months" button. Within the kill switch and the daily automatic-email cap.
+  report.keepFilesReminders = 0;
+  try {
+    const D = await import("./dataprotect.mjs"), P = await import("./autopilot.mjs");
+    for (const x of await D.keepFilesDueSoon(now)) {
+      const r = await getRequest(x.id); if (!r || !customerEmail(r)) continue;
+      const key = "files-reminder-" + (x.renewed || "first").slice(0, 10);
+      if (r.auto_sent?.[key] || !(await P.mayEmail(now))) continue;
+      const date = x.due.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+      const wa = `https://wa.me/2348167550937?text=${encodeURIComponent(`Hello SIRRADDO, about my saved files for order ${reference(r.id)} (${r.interest}).`)}`;
+      if (await sendOnce(r, key, `Your saved files: kept until ${date}`, customerHtml(r, [
+        `You asked us to save your files for future work (${esc(r.interest)}). They're due to be deleted on <b>${date}</b>.`,
+        "Want us to keep them for another 24 months, so future edits, reprints or new projects are easy? Tap the button below.",
+        `Need an update or a new design now? <a href="${wa}">Message us on WhatsApp</a>. Don't need the files? Do nothing: they'll be deleted on that date. You can also ask us to delete them sooner on <a href="${SITE}/my-data">Your data</a>.`,
+      ], { url: `${SITE}/api/lead?keepfiles=${D.keepToken(r.id)}`, label: "Keep my files 24 more months" }))) report.keepFilesReminders++;
+    }
+  } catch (e) { console.error("keep-files reminders failed", e.message); }
   report.chatFilesRemoved = await deleteOldChatFiles(90, now).catch((e) => { console.error("chat files clean-up failed", e); return 0; });
   // Customers' reference designs (style notes for their order) are deleted after the retention period.
   // 🎬 Retention: watermarked previews go after 7 days; leftovers of finished videos straight away.

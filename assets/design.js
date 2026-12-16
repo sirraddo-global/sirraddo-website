@@ -613,6 +613,7 @@
       info: (function () { var i = {}; ['sell', 'person', 'title', 'phone', 'bizmail', 'web', 'address', 'socials'].forEach(function (k) { var x = $('ds-' + k); if (x && !x.closest('[hidden]') && x.value.trim()) i[k] = x.value.trim(); }); return i; })(),
       from: window.sirraddoFrom ? window.sirraddoFrom() : '', ref: refCode, look: pvBox && !pvBox.hidden ? pickedLook : '',
       consent: window.SirConsent ? window.SirConsent.value(form) : null,
+      keep_files: Boolean($('ds-keep') && $('ds-keep').checked),
       anim: chosenExtras().indexOf('animated') >= 0 && animChoice ? animChoice : undefined,
       sample: fromSample.sample || undefined,
     };

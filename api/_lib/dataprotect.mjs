@@ -28,7 +28,7 @@ async function schema() {
 // ---------- Settings: response time, retention, compliance details ----------
 export const DEFAULT_DP = {
   response_days: 30,
-  retention: { lead_months: 12, unpaid_months: 6, files_months: 24, delivered_months: 72 },
+  retention: { lead_months: 12, unpaid_months: 6, files_months: 24, files_short_months: 6, delivered_months: 72 },
   compliance: {
     registration_status: "", registration_number: "", registration_date: "", registration_renewal: "",
     audit_due: "", audit_last_filed: "", dpo_name: "", dpo_email: "", dpo_phone: "", dpo_appointed: "", dpco_name: "", notes: "",
@@ -61,7 +61,8 @@ export async function saveDp(input = {}) {
     const r = input.retention;
     out.retention = { lead_months: n(r.lead_months ?? cur.retention.lead_months, 1, 120, "Leads that never ordered (months)"),
       unpaid_months: n(r.unpaid_months ?? cur.retention.unpaid_months, 1, 120, "Unpaid orders (months)"),
-      files_months: n(r.files_months ?? cur.retention.files_months, 1, 120, "Uploaded files after delivery (months)"),
+      files_months: n(r.files_months ?? cur.retention.files_months, 1, 120, "Saved files after delivery, when the customer ticked \"Save my files\" (months)"),
+      files_short_months: n(r.files_short_months ?? cur.retention.files_short_months, 1, 120, "Files after delivery, when they didn't tick it (months)"),
       delivered_months: n(r.delivered_months ?? cur.retention.delivered_months, 12, 240, "Customer details on finished orders (months)") };
   }
   if (input.compliance) {
@@ -169,8 +170,18 @@ export async function retentionDue(now = new Date()) {
     AND NOT (desk ? 'erased') AND created_at < $1::timestamptz - ($2 || ' months')::interval ORDER BY id LIMIT 500`, [now.toISOString(), String(R.lead_months)]);
   const unpaid = await q(`SELECT id, name, interest, created_at FROM customer_requests WHERE quote_amount IS NOT NULL AND jsonb_array_length(payments) = 0
     AND NOT (desk ? 'erased') AND created_at < $1::timestamptz - ($2 || ' months')::interval ORDER BY id LIMIT 500`, [now.toISOString(), String(R.unpaid_months)]);
-  const files = await q(`SELECT id, name, interest, updated_at AS created_at FROM customer_requests WHERE job_stage = 'done' AND NOT (desk ? 'files_cleared') AND NOT (desk ? 'erased')
-    AND (brief_files <> '{}'::jsonb OR design_refs <> '[]'::jsonb OR desk ? 'files') AND updated_at < $1::timestamptz - ($2 || ' months')::interval ORDER BY id LIMIT 500`, [now.toISOString(), String(R.files_months)]);
+  // Files: counted from delivery (design done, or website live). Ticked "Save my files for future work": files_months
+  // from delivery or their last "keep 24 more months", and never while their website is still hosted with us.
+  // Not ticked: files_short_months from delivery.
+  const files = await q(`SELECT id, name, interest, updated_at AS created_at FROM customer_requests
+    WHERE (job_stage = 'done' OR project_stage = 'live') AND NOT (desk ? 'files_cleared') AND NOT (desk ? 'erased')
+    AND (brief_files <> '{}'::jsonb OR design_refs <> '[]'::jsonb OR desk ? 'files')
+    AND CASE WHEN COALESCE(desk->'keep_files'->>'on', 'false') = 'true'
+      THEN (renewal_due IS NULL OR renewal_due < $1::date)
+        AND GREATEST(updated_at, COALESCE((desk->'keep_files'->>'renewed')::timestamptz, updated_at)) < $1::timestamptz - ($2 || ' months')::interval
+      ELSE (project_stage IS DISTINCT FROM 'live' OR renewal_due IS NULL OR renewal_due < $1::date)
+        AND updated_at < $1::timestamptz - ($3 || ' months')::interval END
+    ORDER BY id LIMIT 500`, [now.toISOString(), String(R.files_months), String(R.files_short_months)]);
   const finished = await q(`SELECT id, name, interest, created_at FROM customer_requests WHERE jsonb_array_length(payments) > 0 AND NOT (desk ? 'erased')
     AND (renewal_due IS NULL OR renewal_due < $1::date) AND updated_at < $1::timestamptz - ($2 || ' months')::interval ORDER BY id LIMIT 500`, [now.toISOString(), String(R.delivered_months)]);
   const row = (x) => ({ id: x.id, ref: reference(x.id), name: x.name, interest: x.interest, since: String(x.created_at instanceof Date ? x.created_at.toISOString() : x.created_at).slice(0, 10) });
@@ -309,4 +320,32 @@ export async function dpaAccept(t, { name, agree } = {}, ip = "") {
   const { addHistory } = await import("./desk.mjs");
   await addHistory(r.id, { what: "note", by: name, text: `Accepted the data processing agreement (version ${version}).` }).catch(() => {});
   return { ok: true };
+}
+
+// ---------- "Save my files for future work": the reminder 30 days before saved files are due, and the renewal ----------
+import { createHmac as _hmac } from "node:crypto";
+const KSECRET = () => process.env.CRON_SECRET || process.env.ADMIN_PASSWORD || "sirraddo";
+export const keepToken = (id) => `${id}.${_hmac("sha256", KSECRET()).update(`keepfiles:${id}`).digest("hex").slice(0, 20)}`;
+export function keepId(t) { const id = Number(String(t).split(".")[0]); return Number.isInteger(id) && keepToken(id) === String(t) ? id : null; }
+const addMonths = (d, m) => { const x = new Date(d); x.setUTCMonth(x.getUTCMonth() + Number(m)); return x; };
+/** Orders whose saved files fall due within 30 days (ticked, delivered, not hosted, not cleared). */
+export async function keepFilesDueSoon(now = new Date()) {
+  await ensureSchema();
+  const R = (await dpSettings()).retention;
+  const rows = await q(`SELECT id, GREATEST(updated_at, COALESCE((desk->'keep_files'->>'renewed')::timestamptz, updated_at)) AS since, desk->'keep_files'->>'renewed' AS renewed
+    FROM customer_requests WHERE (job_stage = 'done' OR project_stage = 'live') AND COALESCE(desk->'keep_files'->>'on', 'false') = 'true'
+    AND NOT (desk ? 'files_cleared') AND NOT (desk ? 'erased') AND (brief_files <> '{}'::jsonb OR design_refs <> '[]'::jsonb OR desk ? 'files')
+    AND (renewal_due IS NULL OR renewal_due < $1::date) ORDER BY id LIMIT 200`, [now.toISOString()]);
+  return rows.map((x) => ({ id: x.id, renewed: x.renewed || "", due: addMonths(x.since, R.files_months) }))
+    .filter((x) => x.due > now && x.due - now <= 30 * 86400000);
+}
+/** The customer pressed "Keep my files 24 more months": counted again from today. */
+export async function renewKeepFiles(id, now = new Date()) {
+  const { getRequest } = await import("./store.mjs");
+  const r = await getRequest(id);
+  if (!r || r.desk?.erased || r.desk?.files_cleared || r.desk?.keep_files?.on !== true) return null;
+  const at = now.toISOString();
+  await (await import("./desk.mjs")).setDesk(id, { keep_files: { ...r.desk.keep_files, on: true, renewed: at } });
+  await (await import("./policies.mjs")).recordConsent({ form: "files:keep-renewed", requestId: id, contact: r.contact, consent: { keep_files: true, at } }).catch(() => {});
+  return addMonths(at, (await dpSettings()).retention.files_months);
 }

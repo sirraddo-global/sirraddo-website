@@ -792,7 +792,8 @@
     clearTimeout(saveTimer);
     saving = true;
     if (!quiet) message(submit ? 'Sending…' : 'Saving…');
-    return api('POST', { t: token, answers: answers, submit: submit }).then(function (j) {
+    var kb = $('brief-keep');
+    return api('POST', { t: token, answers: answers, submit: submit, keep_files: kb ? kb.checked : undefined }).then(function (j) {
       dirty = false;
       if (submit) {
         data.submitted_at = j.submitted_at;
@@ -912,6 +913,7 @@
     $('brief-back').hidden = cur === 0;
     $('brief-next').hidden = last;
     $('brief-submit').hidden = !last;
+    if ($('brief-keep-wrap')) $('brief-keep-wrap').hidden = !last;
     if (!last) { var nt = data.sections[cur + 1].title.split(/ \(| and /)[0]; $('brief-next').textContent = nt.length <= 18 ? 'Next: ' + nt + ' →' : 'Next →'; $('brief-next').title = 'Next: ' + data.sections[cur + 1].title; }
     $('brief-step-title').textContent = data.sections[cur].title;
     drawDots();
@@ -977,5 +979,6 @@
 
   $('brief-save').addEventListener('click', function () { save(false); });
   $('brief-submit').addEventListener('click', function () { save(true); });
+  if ($('brief-keep')) { $('brief-keep').checked = Boolean(data && data.keep_files); $('brief-keep').addEventListener('change', function () { dirty = true; save(false, true); }); }
   window.addEventListener('beforeunload', function (e) { if (dirty) { save(false, true); e.preventDefault(); e.returnValue = ''; } });
 })();

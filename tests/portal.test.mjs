@@ -114,3 +114,22 @@ test("handover pack has the My SIRRADDO line; existing live clients get ONE intr
   const html = doc.html;
   assert.match(html, /My SIRRADDO/); assert.match(html, /\/my</);
 });
+
+test("Mini website (published): My SIRRADDO shows Request a change, the website and renewal; a flyer doesn't", async () => {
+  const { _reset } = await import("../api/portal.mjs"); _reset();
+  const mid = (await h.action({ action: "create", name: "Mini Shop", contact: "08000000301", interest: "Mini website", email: "mini@example.com" })).json.id;
+  await h.admin("PATCH", "/api/requests", { id: mid, status: "won", quote_amount: 10000 });
+  await h.sql(`UPDATE customer_requests SET website_url = 'https://minishop.sirraddo.com.ng', live_on = '2026-12-10', renewal_due = '2027-12-10', renewal_amount = 5000 WHERE id = $1`, [mid]);
+  const fid = (await h.action({ action: "create", name: "Mini Shop", contact: "08000000301", interest: "Flyer design", email: "mini@example.com" })).json.id;
+  await h.admin("PATCH", "/api/requests", { id: fid, status: "won", quote_amount: 5000 });
+  const n = h.sent.length;
+  await h.call("POST", "/api/portal", { action: "signin", email: "mini@example.com" }, ip(77));
+  const k = keyFrom(h.sent.slice(n)[0]);
+  const c = { cookie: cookieOf(await h.call("GET", `/my?k=${k}`)) };
+  const o = (await h.call("GET", "/api/portal", undefined, c)).json.orders;
+  const mini = o.find((x) => x.id === mid), fly = o.find((x) => x.id === fid);
+  assert.equal(mini.can.change, true); assert.equal(mini.website, "https://minishop.sirraddo.com.ng"); assert.equal(mini.renewal, "2027-12-10"); assert.equal(mini.stage, "Live"); assert.equal(mini.can.track, false);
+  assert.equal(fly.can.change, false); assert.equal(fly.renewal, null);
+  assert.match((await h.call("GET", `/my/go?id=${mid}&to=change`, undefined, c)).headers.get("location"), /\/change\?t=/);
+  const { MAX_CHANGE_FILES } = await import("../api/_lib/changes.mjs"); assert.equal(MAX_CHANGE_FILES, 10);
+});

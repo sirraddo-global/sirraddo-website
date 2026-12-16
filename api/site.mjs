@@ -195,6 +195,7 @@ export default async function handler(req, res) {
       if (!uploadsEnabled()) return res.status(503).json({ error: "Uploads are not available. Please send files on WhatsApp." });
       const r = await getByPreviewToken(String(query.t || ""));
       if (!r) return res.status(404).json({ error: "This link is not valid." });
+      if (tooManyUploads(r.id)) return res.status(429).json({ error: "That's the most photos for today. Please send more tomorrow, or on WhatsApp." });
       const type = String(query.type || "");
       if (!TYPES.includes(type)) return res.status(415).json({ error: "Please upload a photo (JPG, PNG) or a PDF." });
       const body = await readRaw(req, MAX_BYTES);
@@ -217,4 +218,12 @@ export default async function handler(req, res) {
     console.error("site error", e);
     return res.status(500).json({ error: "Something went wrong. Please try again or WhatsApp us." });
   }
+}
+
+// Change-request photos: up to 10 per request; at most 60 uploads a day per order (stops a leaked link filling storage).
+const upHits = new Map();
+function tooManyUploads(id, now = Date.now()) {
+  const l = (upHits.get(id) || []).filter((t) => now - t < 86400000);
+  if (l.length >= 60) { upHits.set(id, l); return true; }
+  l.push(now); upHits.set(id, l); if (upHits.size > 5000) upHits.clear(); return false;
 }

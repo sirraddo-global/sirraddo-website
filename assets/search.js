@@ -24,6 +24,8 @@
     ['CV and cover letter', '/services#sv-cv', 'cv resume cover letter job'],
     ['Monthly social media posts', '/services#sv-posts', 'monthly posts social media instagram facebook'],
     ['Order a service', '/services#order', 'order buy service'],
+    ['Free website check', '/website-check', 'check my website test seo speed google audit free report https'],
+    ['My SIRRADDO (my orders)', '/my', 'my orders account login sign in client portal invoice renewal manage link lost'],
     ['Invoice and quote maker (SIRRADDO Invoices)', '/invoices', 'invoice quote receipt maker app bill customer owes payment free pro'],
     ['Invoices: pricing (Free and Pro)', '/invoices#inv-price', 'invoice app price free pro 2000 monthly yearly plan'],
     ['Invoices: questions (FAQ)', '/invoices#inv-faq', 'invoice faq questions cancel pro paystack customers money'],

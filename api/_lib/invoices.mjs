@@ -139,6 +139,7 @@ export async function fromToken(t) {
 
 export async function signUp({ name, phone, password, email, came_from }) {
   await schema();
+  if (!(await serviceOn())) bad("New accounts aren't open right now. Please check back soon.", 503);
   const n = text(name, 80);
   if (n.length < 2) bad("Enter your business name");
   const p = normPhone(phone);
@@ -538,13 +539,24 @@ export async function finishPro(ref, { byAdmin = false } = {}) {
 }
 async function agentReward(b, amountKobo) {
   const code = b.came_from.slice(6);
-  const [a] = await q(`SELECT id, phone FROM agents WHERE lower(code) = lower($1) AND status = 'approved'`, [code]).catch(() => []);
+  const [a] = await q(`SELECT id, phone FROM agents WHERE lower(code) = lower($1) AND status = 'active'`, [code]).catch(() => []);
   if (!a || normPhone(a.phone) === b.phone) return; // their own business never counts
   const naira = Math.trunc((amountKobo / 100) * AGENT_RATE / 100);
   if (naira > 0) await q(`INSERT INTO agent_bonuses (agent_id, amount, note) VALUES ($1, $2, $3)`, [a.id, naira, `SIRRADDO Invoices: ${AGENT_RATE}% of ${b.name}'s first Pro payment`]);
 }
 
 // ---------- admin ----------
+// The service switch (Admin → Marketing → Invoices app). Off: the /invoices page says it's not open and new sign-ups
+// are refused; businesses that already have an account keep working, so their customers' links never break.
+export async function serviceOn() {
+  const { getMeta } = await import("./store.mjs");
+  return (await getMeta(["invoices_off"]).catch(() => ({}))).invoices_off !== "1";
+}
+export async function setServiceOn(on) {
+  const { setMeta } = await import("./store.mjs");
+  await setMeta("invoices_off", on ? "0" : "1");
+  return { on: Boolean(on) };
+}
 export async function adminList() {
   await schema();
   const rows = await q(`SELECT b.*, (SELECT count(*) FROM inv_docs d WHERE d.business_id = b.id AND d.kind = 'invoice')::int AS invoices,

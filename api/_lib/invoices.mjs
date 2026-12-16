@@ -50,6 +50,9 @@ export function toKobo(v, label = "Amount", { allowZero = true } = {}) {
 }
 export const fmt = (k) => { const n = Math.round(Number(k) || 0); const s = (Math.abs(n) / 100).toLocaleString("en-NG", { minimumFractionDigits: n % 100 ? 2 : 0, maximumFractionDigits: 2 }); return (n < 0 ? "-" : "") + s; };
 export const naira = (k) => "₦" + fmt(k);
+// A date from the database as "YYYY-MM-DD" (the driver may give a Date at local midnight, or text).
+const pad = (n) => String(n).padStart(2, "0");
+export const ds = (v) => (v == null || v === "" ? null : v instanceof Date ? `${v.getFullYear()}-${pad(v.getMonth() + 1)}-${pad(v.getDate())}` : String(v).slice(0, 10));
 const day = (v, label) => {
   const s = String(v ?? "").slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s) || isNaN(new Date(s + "T00:00:00Z"))) bad(`${label}: pick a date`);
@@ -100,7 +103,7 @@ export async function schema() {
 }
 
 // ---------- plans ----------
-export const isPro = (b, today = todayLagos()) => Boolean(b?.pro_until && String(b.pro_until).slice(0, 10) >= today);
+export const isPro = (b, today = todayLagos()) => Boolean(b?.pro_until && ds(b.pro_until) >= today);
 export async function invoicesThisMonth(bid) {
   const [r] = await q(`SELECT count(*)::int AS n FROM inv_docs WHERE business_id = $1 AND kind = 'invoice' AND to_char(created_at AT TIME ZONE 'Africa/Lagos', 'YYYY-MM') = $2`, [bid, monthLagos()]);
   return r?.n || 0;
@@ -108,7 +111,7 @@ export async function invoicesThisMonth(bid) {
 export async function planOf(b) {
   const used = await invoicesThisMonth(b.id);
   const pro = isPro(b);
-  return { pro, until: b.pro_until ? String(b.pro_until).slice(0, 10) : null, used, limit: pro ? null : FREE_INVOICES_PER_MONTH, left: pro ? null : Math.max(0, FREE_INVOICES_PER_MONTH - used), prices: PRO_PRICES };
+  return { pro, until: b.pro_until ? ds(b.pro_until) : null, used, limit: pro ? null : FREE_INVOICES_PER_MONTH, left: pro ? null : Math.max(0, FREE_INVOICES_PER_MONTH - used), prices: PRO_PRICES };
 }
 
 // ---------- businesses and logins ----------
@@ -322,9 +325,9 @@ async function paidOn(docId) {
 const receiptNo = (p) => `RCT-${p.receipt_year}-${String(p.receipt_seq).padStart(4, "0")}`;
 export function stateOf(d, paid, today = todayLagos()) {
   if (d.voided_at) return "cancelled";
-  if (d.kind === "quote") return d.accepted_at ? "accepted" : d.due_on && String(d.due_on).slice(0, 10) < today ? "expired" : "open";
+  if (d.kind === "quote") return d.accepted_at ? "accepted" : d.due_on && ds(d.due_on) < today ? "expired" : "open";
   if (paid >= Number(d.total)) return "paid";
-  if (d.due_on && String(d.due_on).slice(0, 10) < today) return "overdue";
+  if (d.due_on && ds(d.due_on) < today) return "overdue";
   return paid > 0 ? "part" : "unpaid";
 }
 export async function docView(b, d) {
@@ -333,10 +336,10 @@ export async function docView(b, d) {
   const [claim] = d.kind === "invoice" ? await q(`SELECT * FROM inv_claims WHERE doc_id = $1 AND done_at IS NULL ORDER BY id DESC LIMIT 1`, [d.id]) : [];
   return {
     id: d.id, kind: d.kind, number: d.number, customer_id: d.customer_id, customer: d.customer, items: d.items, discount: Number(d.discount), vat_pct: Number(d.vat_pct),
-    subtotal: Number(d.subtotal), vat: Number(d.vat), total: Number(d.total), issued_on: String(d.issued_on).slice(0, 10), due_on: d.due_on ? String(d.due_on).slice(0, 10) : null,
+    subtotal: Number(d.subtotal), vat: Number(d.vat), total: Number(d.total), issued_on: ds(d.issued_on), due_on: ds(d.due_on),
     notes: d.notes || "", token: d.token, state: stateOf(d, paid), paid, balance: Math.max(0, Number(d.total) - paid), accepted_at: d.accepted_at, from_quote: d.from_quote,
     invoice_id: d.invoice_id, voided_at: d.voided_at, sent_at: d.sent_at, viewed_at: d.viewed_at, created_at: d.created_at,
-    payments: pays.map((p) => ({ id: p.id, amount: Number(p.amount), paid_on: String(p.paid_on).slice(0, 10), method: p.method, reference: p.reference || "", note: p.note || "", receipt: receiptNo(p), online: Boolean(p.ps_ref) })),
+    payments: pays.map((p) => ({ id: p.id, amount: Number(p.amount), paid_on: ds(p.paid_on), method: p.method, reference: p.reference || "", note: p.note || "", receipt: receiptNo(p), online: Boolean(p.ps_ref) })),
     claim: claim ? { id: claim.id, amount: Number(claim.amount), name: claim.name || "", note: claim.note || "", at: claim.created_at } : null,
   };
 }
@@ -347,7 +350,7 @@ export async function listDocs(b, { kind = "", state = "", search = "" } = {}) {
   const s = text(search, 60).toLowerCase();
   return rows
     .map((d) => ({ id: d.id, kind: d.kind, number: d.number, customer: d.customer?.name || "", total: Number(d.total), paid: Number(d.paid), balance: Math.max(0, Number(d.total) - Number(d.paid)),
-      state: stateOf(d, Number(d.paid)), issued_on: String(d.issued_on).slice(0, 10), due_on: d.due_on ? String(d.due_on).slice(0, 10) : null }))
+      state: stateOf(d, Number(d.paid)), issued_on: ds(d.issued_on), due_on: ds(d.due_on) }))
     .filter((d) => (!state || d.state === state) && (!s || d.customer.toLowerCase().includes(s) || d.number.toLowerCase().includes(s)));
 }
 
@@ -494,7 +497,7 @@ export async function customerPayCheck(t, ref) {
   let tx;
   try { tx = await ps(openKey(x.b.ps_key), `/transaction/verify/${encodeURIComponent(ref)}`); } catch { return { ok: false }; }
   if (tx?.status !== "success" || tx.currency !== "NGN") return { ok: false };
-  const r = await addPayment(x.b, x.d.id, { amount: String(Number(tx.amount) / 100), paid_on: String(tx.paid_at || new Date().toISOString()).slice(0, 10), method: "online", reference: ref }, { psRef: ref });
+  const r = await addPayment(x.b, x.d.id, { amount: String(Number(tx.amount) / 100), paid_on: new Date(new Date(tx.paid_at || Date.now()).getTime() + 3600e3).toISOString().slice(0, 10), method: "online", reference: ref }, { psRef: ref });
   return { ok: true, payment_id: r.payment_id };
 }
 
@@ -517,14 +520,14 @@ export async function finishPro(ref, { byAdmin = false } = {}) {
   await schema();
   const [s] = await q(`SELECT * FROM inv_subs WHERE ref = $1`, [String(ref || "")]);
   if (!s) bad("Payment not found", 404);
-  if (s.paid_at) return { ok: true, until: String(s.until).slice(0, 10), already: true };
+  if (s.paid_at) return { ok: true, until: ds(s.until), already: true };
   if (!byAdmin) {
     let tx;
     try { tx = await ps(process.env.PAYSTACK_SECRET_KEY, `/transaction/verify/${encodeURIComponent(s.ref)}`); } catch { bad("We couldn't confirm the payment yet. Try again in a minute.", 409); }
     if (tx?.status !== "success" || Number(tx.amount) < Number(s.amount)) bad("The payment isn't complete yet", 409);
   }
   const b = await byId(s.business_id);
-  const from = isPro(b) ? String(b.pro_until).slice(0, 10) : todayLagos();
+  const from = isPro(b) ? ds(b.pro_until) : todayLagos();
   const until = new Date(new Date(from + "T00:00:00Z").getTime() + PRO_DAYS[s.period] * 864e5).toISOString().slice(0, 10);
   const [first] = await q(`SELECT count(*)::int AS n FROM inv_subs WHERE business_id = $1 AND paid_at IS NOT NULL`, [b.id]);
   const [done] = await q(`UPDATE inv_subs SET paid_at = now(), until = $1, by_admin = $2 WHERE id = $3 AND paid_at IS NULL RETURNING id`, [until, byAdmin, s.id]);
@@ -551,7 +554,7 @@ export async function adminList() {
   const today = todayLagos();
   return {
     businesses: rows.map((b) => ({ id: b.id, name: b.name, phone: b.phone, email: b.email || "", created_at: b.created_at, last_seen_at: b.last_seen_at, active: b.active, pro: isPro(b, today),
-      pro_until: b.pro_until ? String(b.pro_until).slice(0, 10) : null, invoices: b.invoices, quotes: b.quotes, paid_us: Number(b.paid_us), came_from: b.came_from || "", paystack: Boolean(b.ps_key), note: b.note || "" })),
+      pro_until: b.pro_until ? ds(b.pro_until) : null, invoices: b.invoices, quotes: b.quotes, paid_us: Number(b.paid_us), came_from: b.came_from || "", paystack: Boolean(b.ps_key), note: b.note || "" })),
     totals: { businesses: rows.length, pro: rows.filter((b) => isPro(b, today)).length, income: rows.reduce((s, b) => s + Number(b.paid_us), 0) },
   };
 }
@@ -563,7 +566,7 @@ export async function adminUpdate(id, { active, note, give_days }) {
   if (note !== undefined) await q(`UPDATE inv_businesses SET note = $1 WHERE id = $2`, [text(note, 300), b.id]);
   if (give_days) {
     const days = Math.max(1, Math.min(400, Number(give_days) || 0));
-    const from = isPro(b) ? String(b.pro_until).slice(0, 10) : todayLagos();
+    const from = isPro(b) ? ds(b.pro_until) : todayLagos();
     const until = new Date(new Date(from + "T00:00:00Z").getTime() + days * 864e5).toISOString().slice(0, 10);
     await q(`UPDATE inv_businesses SET pro_until = $1 WHERE id = $2`, [until, b.id]);
   }

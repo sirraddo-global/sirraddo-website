@@ -129,6 +129,11 @@ test("free plan: 5 invoices a month; customer accepting a quote still works; Pro
   const ref2 = decodeURIComponent((await b.call("pro_start", { period: "year", email: "ade@example.com" })).json.url.split("ref=")[1]);
   await b.call("pro_finish", { ref: ref2 });
   assert.equal((await h.sql(`SELECT * FROM agent_bonuses WHERE agent_id = $1`, [ag.id])).length, 1);
+  // Time runs out: back to the free plan.
+  await h.sql(`UPDATE inv_businesses SET pro_until = current_date - 1 WHERE id = $1`, [b.id]);
+  assert.equal((await b.call("me")).json.plan.pro, false);
+  await h.sql(`UPDATE inv_businesses SET pro_until = current_date + 30 WHERE id = $1`, [b.id]);
+  assert.equal((await b.call("me")).json.plan.pro, true);
   // Pro documents carry no "Made with" line.
   assert.doesNotMatch((await h.call("GET", `/i/${quote.token}`)).text, /Made with/);
 });

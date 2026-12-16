@@ -44,6 +44,7 @@ function publicView(row) {
     files: row.brief_files || {},
     saved_at: row.brief_saved_at,
     submitted_at: row.brief_submitted_at,
+    keep_files: row.desk?.keep_files?.on === true,
     uploads_enabled: uploadsEnabled(),
     ai_writer: chatProvidersSync().length > 0, // "✨ Write it for me" needs an AI key
     chat_ideas: Object.entries(IDEA_LABELS).filter(([k]) => k !== "recommended" && row.chat_ideas?.[k]).map(([k, label]) => ({ label, value: row.chat_ideas[k] })),
@@ -171,6 +172,12 @@ export default async function handler(req, res) {
       if (body.submit) {
         const missing = missingRequired(kind, answers, row.brief_files);
         if (missing.length) return res.status(400).json({ error: "Please fill in: " + missing.join("; "), missing });
+      }
+      // "Save my files for future work" (unticked by default): recorded with the time, changed only by the customer.
+      if (typeof body.keep_files === "boolean" && body.keep_files !== (row.desk?.keep_files?.on === true)) {
+        const at = new Date().toISOString();
+        await (await import("./_lib/desk.mjs")).setDesk(row.id, { keep_files: { on: body.keep_files, at, renewed: body.keep_files ? at : null } });
+        await (await import("./_lib/policies.mjs")).recordConsent({ form: "brief:keep-files", requestId: row.id, contact: row.contact, consent: { keep_files: body.keep_files, at } }).catch(() => {});
       }
       const saved = await saveBrief(token, answers, Boolean(body.submit));
       if (body.submit && saved) {

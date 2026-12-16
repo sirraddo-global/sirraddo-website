@@ -41,6 +41,21 @@ export default async function handler(req, res) {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     return res.status(200).end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Unsubscribed · SIRRADDO</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#13254F"><h1 style="font-size:1.3rem">${id ? "Done: no more quote emails" : "This link isn't valid"}</h1><p>${id ? "We won't email you about this quote again. Receipts for anything you pay for still come as usual." : "Please message us on WhatsApp and we'll stop the emails."}</p><p><a href="/">Back to sirraddo.com.ng</a></p></body>`);
   }
+  // "Keep my files 24 more months" (link in the 30-day reminder): a page with a button, so email scanners that open
+  // links can't renew on their own; the button posts back here.
+  const kq = (req.query || {}).keepfiles;
+  if (kq) {
+    const D = await import("./_lib/dataprotect.mjs");
+    const id = D.keepId(String(kq));
+    const page = (title, body) => { res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("X-Robots-Tag", "noindex"); res.setHeader("Referrer-Policy", "no-referrer");
+      return res.status(200).end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title} · SIRRADDO</title><body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;color:#13254F;background:#fff"><h1 style="font-size:1.3rem">${title}</h1>${body}<p><a href="/" style="color:#13254F">Back to sirraddo.com.ng</a></p></body>`); };
+    if (!id) return page("This link isn't valid", "<p>Please message us on WhatsApp and we'll help.</p>");
+    if (req.method === "POST") {
+      const until = await D.renewKeepFiles(id);
+      return page(until ? "Done: your files stay saved" : "We couldn't do that", until ? `<p>We'll keep your saved files until <b>${until.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}</b>. You can ask us to delete them anytime on <a href="/my-data" style="color:#13254F">Your data</a>.</p>` : "<p>These files may already have been removed. Please message us on WhatsApp.</p>");
+    }
+    return page("Keep your files saved?", `<p>We'll keep your logos, photos and design files for another 24 months, so future edits, reprints or new projects are easy.</p><form method="post"><button type="submit" style="background:#D9A21B;color:#13254F;border:0;border-radius:10px;padding:14px 18px;font:inherit;font-weight:700;min-height:48px">Keep my files 24 more months</button></form><p style="font-size:14px">Don't need them? Do nothing: they'll be deleted on the date in our email.</p>`);
+  }
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ error: "Method not allowed" });

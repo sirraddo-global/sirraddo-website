@@ -48,7 +48,7 @@ export async function onePageBrief(id, budgetMs = 40000) {
     style: "Not sure – you decide", surface: "Brand tinted (recommended)", pages: ["Home"], services,
   };
   const logo = files.filter((f) => /logo/i.test(f.name)).slice(0, 1);
-  const photos = files.filter((f) => !/logo/i.test(f.name)).slice(0, 8);
+  const photos = files.filter((f) => !/logo/i.test(f.name)).slice(0, 20); // every photo from the order (up to 20)
   const toFile = (f) => ({ url: f.url, name: f.name, size: 0, type: /\.png/i.test(f.url) ? "image/png" : /\.webp/i.test(f.url) ? "image/webp" : "image/jpeg" });
   await setBriefFromOrder(id, brief, { ...(logo.length ? { logo: logo.map(toFile) } : {}), ...(photos.length ? { photos: photos.map(toFile) } : {}) });
   return { ok: true, brief, files: { logo: logo.length, photos: photos.length } };

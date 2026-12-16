@@ -512,7 +512,7 @@ details.faq p{margin:0 0 12px}li.qa{list-style:none}
 .cards.products .card img{aspect-ratio:1/1}.cat-nav a span{opacity:.6;font-weight:400}.cat{scroll-margin-top:64px;margin-top:28px}
 .card .price{font-weight:800;color:${t.primary};margin:0}
 .card img{border-radius:calc(${t.radius} - 4px);margin:-6px -6px 12px;width:calc(100% + 12px);aspect-ratio:4/3;object-fit:cover}
-.gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}@media(max-width:560px){.gallery{grid-template-columns:1fr 1fr}}
+.gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.gal-more{margin-top:14px}.gal-more>summary{list-style:none;display:inline-block;cursor:pointer}.gal-more>summary::-webkit-details-marker{display:none}.gal-more[open]>summary{display:none}.gal-more .gallery{margin-top:0}@media(max-width:560px){.gallery{grid-template-columns:1fr 1fr}}
 .hero-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.hero .hero-grid img{aspect-ratio:1;max-height:none;box-shadow:0 10px 24px rgba(0,0,0,.25)}@media(max-width:819px){.hero-grid{grid-template-columns:repeat(4,1fr);gap:8px}}
 .trust{border-bottom:1px solid rgba(127,127,127,.2)}.trust .wrap{display:flex;flex-wrap:wrap;gap:8px 18px;padding-top:14px;padding-bottom:14px;font-weight:600;font-size:.95rem}.trust span{white-space:nowrap}
 main a,footer a,.card{overflow-wrap:anywhere}
@@ -1316,7 +1316,11 @@ function pageBody(site, page, mode, link, img) {
     // (A fashion lookbook already shows these photos on the home page.)
     if (site.photos.length > 1 && !(site.theme?.ind === "fashion" && site.services.length && !site.products.length)) {
       const gp = find("gallery");
-      extra(gp ? "Our work" : "", gallery(site.photos.slice(1, gp ? 5 : 7), img) + more(gp, "See the gallery"));
+      // With a Gallery page: a few here and a button. Without one (one-page sites like the Mini website): every
+      // photo stays on this page, the first 6 shown and the rest behind "See all photos", so the page stays light.
+      const rest = site.photos.slice(7);
+      extra(gp ? "Our work" : "", gallery(site.photos.slice(1, gp ? 5 : 7), img) + more(gp, "See the gallery")
+        + (!gp && rest.length ? `<details class="gal-more"><summary class="btn">See all ${site.photos.length - 1} photos</summary>${gallery(rest, img)}</details>` : ""));
     }
   }
   if (page.kind === "services" || page.kind === "prices") extra("", industryBlock(site, img) || serviceCards(site, true, img));

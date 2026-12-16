@@ -69,3 +69,13 @@ test("live preview on /services: their one page from what they typed, prices bec
   for (const t of ["Amala &amp; Ewedu", "₦3,500", "Jollof rice", "₦4,000", "Zobo", "₦800"]) assert.ok(j.html.includes(t), t);
   assert.match(j.html, /Live preview/);
 });
+
+test("Mini website: every photo stays on the page (6 shown, the rest behind See all photos)", async () => {
+  const photos = Array.from({ length: 15 }, (_, i) => ({ url: `https://files.example.com/p${i}.jpg`, name: `p${i}.jpg`, type: "image/jpeg" }));
+  await h.sql(`UPDATE customer_requests SET brief_files = jsonb_set(COALESCE(brief_files, '{}'::jsonb), '{photos}', $2::jsonb), preview_token = COALESCE(preview_token, 'pv-onepage-0123456789abcdef') WHERE id = $1`, [id, JSON.stringify(photos)]);
+  const t = (await h.row(id)).preview_token;
+  const p = await h.call("GET", `/preview?t=${t}`);
+  assert.equal(p.status, 200, p.text.slice(0, 200));
+  for (let i = 0; i < 15; i++) assert.ok(p.text.includes(`p${i}.jpg`), `photo ${i} on the page`);
+  assert.match(p.text, /See all 14 photos/);
+});

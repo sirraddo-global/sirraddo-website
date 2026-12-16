@@ -58,7 +58,7 @@ FACTS
 Company
 - SIRRADDO GLOBAL LIMITED is a private company limited by shares, registered with the Corporate Affairs Commission, RC 9939920. TIN 2623092457685. SCUML SC 311502618.
 - Based in Ibadan, Oyo State, Nigeria; we serve customers across Nigeria online (we don't give out a street address). Support hours: Mon-Sat, 9am-6pm; fastest reply on WhatsApp.
-- Director, Founder and CEO: Adeyemo Ridwan Olalekan.
+- Director, Founder and CEO: Adeyemo Ridwan.
 - Contact: phone and WhatsApp +234 816 755 0937; email info@sirraddo.com.ng.
 - Mission: simple, secure technology that makes everyday payments easy for Nigerians and helps the businesses that serve them run better.
 

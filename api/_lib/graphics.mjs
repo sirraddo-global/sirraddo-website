@@ -1,3 +1,4 @@
+import { freeNameProblem } from "./freeaddress.mjs";
 // Quick services: small fixed-price jobs ordered and paid online (flyers, CVs, Google Maps listing, mini
 // websites…). Not the AI website designs in design.mjs. This one list drives the order API, the on/off switches
 // (Admin → Packages → Side services), the step-by-step guides in admin, renewals for yearly/monthly ones and the
@@ -527,8 +528,9 @@ export function cleanAddress(a = {}) {
   if (!a || typeof a !== "object" || !["free", "own"].includes(a.type)) throw bad("Please choose your web address: a free SIRRADDO address or your own domain.");
   if (a.type === "free") {
     const sub = slugName(a.sub);
-    if (sub.length < 2) throw bad("Please type the name for your free address (e.g. kassytreats).");
-    if (["www", "admin", "api", "mail", "app", "my", "staff"].includes(sub)) throw bad("That name isn't available. Please try another.");
+    if (!sub) throw bad("Please type the name for your free address (e.g. kassytreats).");
+    const problem = freeNameProblem(sub);
+    if (problem) throw bad(problem);
     return { type: "free", sub };
   }
   const tld = DOMAIN_PRICES[a.tld] ? a.tld : ".com.ng";

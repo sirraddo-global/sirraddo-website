@@ -1428,3 +1428,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .ds-addr-mine { font-weight: 800; color: var(--gold-text, #8A6A00); }
 .ds-addr-fixed { opacity: .85; }
 :root[data-theme="dark"] .ds-addr-mine { color: #F3D58A; }
+
+/* Free address: available / taken, with names to try */
+.ds-addr-avail { margin: 4px 0 0; font-size: .9rem; font-weight: 600; min-height: 1.2em; color: var(--muted, #4A5568); }
+.ds-addr-avail.is-ok { color: #157347; }
+.ds-addr-avail.is-bad { color: #B42318; }
+.ds-addr-try { margin: 4px 6px 0 0; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--navy); font-weight: 700; font-size: .85rem; cursor: pointer; }
+:root[data-theme="dark"] .ds-addr-avail.is-ok { color: #4ADE80; }
+:root[data-theme="dark"] .ds-addr-avail.is-bad { color: #F87171; }
+:root[data-theme="dark"] .ds-addr-try { color: #fff; }

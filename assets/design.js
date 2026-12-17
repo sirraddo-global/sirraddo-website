@@ -48,7 +48,8 @@
         '<label for="ds-sub">The name for your address</label>' +
         '<div class="ds-addr-input"><input id="ds-sub" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kassytreats"><span>.sirraddo.com.ng</span></div>' +
         '<p class="ds-addr-small">Letters and numbers only (no spaces). <b>.sirraddo.com.ng</b> stays the same.</p>' +
-        '<p class="ds-addr-preview" id="ds-sub-preview" aria-live="polite"></p>' +
+        '<p class="ds-addr-preview" id="ds-sub-preview"></p>' +
+        '<p class="ds-addr-avail" id="ds-sub-avail" aria-live="polite"></p>' +
       '</div>' +
       '<div class="ds-addr-panel" data-for="own" hidden>' +
         '<p class="ds-addr-label">Choose the ending</p>' +
@@ -74,8 +75,39 @@
       box.querySelectorAll('.ds-tld-show').forEach(function (x) { x.textContent = tld(); });
       var sub = slug($('ds-sub').value);
       $('ds-sub-preview').innerHTML = sub ? '🌐 <span class="ds-addr-mine">' + sub + '</span><span class="ds-addr-fixed">.sirraddo.com.ng</span>' : '<span class="ds-addr-fixed">Type your name above: only that part changes.</span>';
+      if (t === 'free') askFree(sub);
       $('ds-own-note').textContent = 'Adds ' + nf(DOMAIN[tld()]) + ' to your total (first year, business email included), then ' + nf(DOMAIN[tld()]) + ' a year. We check your name is free before buying it in your name.';
       drawTotal();
+    }
+    // Is the free name still free? Checked as they type (after a short pause); taken names offer 2 that are free.
+    var avail = {}, timer = null;
+    function showAvail(sub) {
+      var el = $('ds-sub-avail'), a = avail[sub];
+      el.className = 'ds-addr-avail'; el.textContent = '';
+      if (!sub) return;
+      if (sub.length < 3) { el.classList.add('is-bad'); el.textContent = 'Please use at least 3 letters or numbers.'; return; }
+      if (!a) { el.textContent = 'Checking…'; return; }
+      if (a.ok) { el.classList.add('is-ok'); el.textContent = '✓ Available'; return; }
+      el.classList.add('is-bad'); el.appendChild(document.createTextNode('✗ ' + a.error + ' '));
+      if ((a.suggestions || []).length) {
+        el.appendChild(document.createTextNode('Try: '));
+        a.suggestions.forEach(function (x) {
+          var b = document.createElement('button'); b.type = 'button'; b.className = 'ds-addr-try'; b.textContent = x;
+          b.addEventListener('click', function () { $('ds-sub').value = x; $('ds-sub').dataset.touched = '1'; draw(); });
+          el.appendChild(b);
+        });
+      }
+    }
+    function askFree(sub) {
+      showAvail(sub);
+      if (!sub || sub.length < 3 || avail[sub]) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () {
+        fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'address_check', sub: sub }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) { if (j && j.sub === sub) { avail[sub] = j; if (slug($('ds-sub').value) === sub) showAvail(sub); } })
+          .catch(function () { /* offline: the order itself checks again */ });
+      }, 450);
     }
     box.addEventListener('change', draw); box.addEventListener('input', draw);
     // Prefill the free name from the business name they typed.
@@ -97,7 +129,12 @@
         if (box.hidden) return '';
         var t = type();
         if (!t) return 'Please choose your web address: a free SIRRADDO address or your own domain.';
-        if (t === 'free' && slug($('ds-sub').value).length < 2) { $('ds-sub').focus(); return 'Please type the name for your free address.'; }
+        if (t === 'free') {
+          var sub = slug($('ds-sub').value);
+          if (!sub) { $('ds-sub').focus(); return 'Please type the name for your free address.'; }
+          if (sub.length < 3) { $('ds-sub').focus(); return 'Please use at least 3 letters or numbers for your free address.'; }
+          if (avail[sub] && !avail[sub].ok) { $('ds-sub').focus(); return avail[sub].error + ' Please pick another name.'; }
+        }
         if (t === 'own' && slug($('ds-dom1').value).length < 2) { $('ds-dom1').focus(); return 'Please type the domain name you want (1st choice).'; }
         return '';
       },

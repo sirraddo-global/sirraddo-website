@@ -605,8 +605,8 @@
       if (!l) return;
       if (!m.brand && i === lines.findIndex(function (x) { return x; }) && l.length <= 40 && !PHONE_RE.test(l)) { PHONE_RE.lastIndex = 0; m.brand = l; return; }
       PHONE_RE.lastIndex = 0;
-      if (/^(contact|call|reach)\s*(us)?\s*(for|on)?\s*:?$/i.test(l) && /for/i.test(l)) { m.listTitle = l.replace(/:$/, ''); mode = 'items'; return; }
-      if (/^(our\s+)?((service|product)s?\s+)?(menu|services|products|price ?list|we (sell|offer|make))\s*:?$/i.test(l)) { m.listTitle = l.replace(/:$/, ''); mode = 'items'; return; }
+      if (/^(contact|call|reach)\s*(us)?\s*(for|on)?\s*:?$/i.test(l) && /for/i.test(l)) { m.listTitle = l.replace(/:$/, ''); m.titled = true; mode = 'items'; return; }
+      if (/^(our\s+)?((service|product)s?\s+)?(menu|services|products|price ?list|we (sell|offer|make))\s*:?$/i.test(l)) { m.listTitle = l.replace(/:$/, ''); m.titled = true; mode = 'items'; return; }
       if (/^contact\s*(info|information|us|details)?\s*:?$/i.test(l)) { mode = 'contact'; return; }
       var phones = l.match(PHONE_RE) || [];
       phones.forEach(function (p) { var n = p.replace(/[\s-]/g, ''); if (m.phones.indexOf(n) === -1) m.phones.push(n); });
@@ -619,6 +619,7 @@
       var inline = rest.match(/^([^:]{2,30}):\s*(.+)$/);
       if (inline && inline[2].split(/,(?!\d{3}\b)/).length >= 3) {
         if (!m.listTitle) m.listTitle = inline[1].trim();
+        m.titled = true;
         inline[2].replace(/\band\b/gi, ',').split(/,(?!\d{3}\b)/).forEach(function (x) { x = x.trim().replace(/[.]$/, ''); if (x) m.items.push(x.charAt(0).toUpperCase() + x.slice(1)); });
         return;
       }
@@ -636,6 +637,16 @@
     if (inf.address) m.place = inf.address;
     if (!m.phones.length && o.contact) m.phones.push(String(o.contact).replace(/[^\d+]/g, ''));
     return m;
+  }
+  // A menu or price list only when it really is one: 4+ items AND (most have prices, or the customer wrote a list
+  // heading like "Our services:", or every item is a short name like "Shirts"). Event details (date, venue, dress code)
+  // and property details stay a flyer.
+  function isMenu(mp) {
+    var items = mp.items || [];
+    if (items.length < 4) return false;
+    var priced = items.filter(function (x) { return /₦|\bN\s?\d|\d\s*(k|naira)\b|\bfrom\s+\d/i.test(x); }).length;
+    if (priced * 2 >= items.length || mp.titled) return true;
+    return items.every(function (x) { return x.split(/\s+/).length <= 3 && !/\d|:/.test(x); });
   }
   // "KASSYtreats&more" → big "KASSY", small "treats & more".
   function brandParts(b) {
@@ -1736,7 +1747,7 @@
     o = o || {}; width = width || 300;
     // A social media pack is a set of separate posts (one per line), never a menu, however many lines they typed.
     // Invitations and greetings are never menus, however many lines they have (date, time, venue, dress code…).
-    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts|invit|wedding|birthday|naming|burial|funeral|anniversary|graduation/i.test(o.service || '') ? 'promo' : (o.layout && LAYOUTS.some(function (L) { return L.name === o.layout; })) ? 'promo' : parseMenu(o).items.length >= 4 ? 'menu' : 'promo';
+    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts|invit|wedding|birthday|naming|burial|funeral|anniversary|graduation/i.test(o.service || '') ? 'promo' : (o.layout && LAYOUTS.some(function (L) { return L.name === o.layout; })) ? 'promo' : isMenu(parseMenu(o)) ? 'menu' : 'promo';
     var urls = (o.photos || []).filter(function (p) { return /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || '') || /^blob:/.test(p.url || ''); }).slice(0, 6);
     return Promise.all([loadLookFonts()].concat(urls.map(function (p) {
       if (prevCache[p.url]) return prevCache[p.url];
@@ -2053,7 +2064,7 @@
   function open(o) {
     o = o || {};
     var g = guess(o), mp = parseMenu(o);
-    var menuMode = mp.items.length >= 4;
+    var menuMode = isMenu(mp);
     var state = { size: 'post', layout: 0, mode: o.kind === 'card' ? 'card' : menuMode ? 'menu' : 'promo', captions: [], theme: themeFrom(o.colours) || (menuMode ? THEMES[1] : THEMES[0]), enhance: true, photoIdx: 0, logoIdx: -1, photos: [], raw: [] };
     var layouts = function () { return state.mode === 'menu' ? MENU_LAYOUTS : state.mode === 'card' ? CARD_PREVIEW : promoList(state.looks); };
     var cd = parseCard(o);
@@ -3431,5 +3442,5 @@
     return { draw: draw, render: render, state: state };
   }
 
-  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu, withPlace: withPlace, seasonOf: seasonOf, badgeText: badgeText, seasonTheme: function (k, i) { var S = SEASONS[k]; return S ? Object.assign({}, S.themes[(i || 0) % S.themes.length]) : null; }, loadFonts: loadLookFonts };
+  window.SirStudio = { open: open, preview: previewDesigns, capture: captureTexts, fontsReady: loadLookFonts, FONTS: LOOK_FONTS.map(function (f) { return f[0]; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), SIZES: SIZES, THEMES: THEMES, suggestLooks: suggestLooks, LOOKS: LOOKS.map(function (L) { return L.name; }), monograms: function (name, what, colours) { var t = themeFrom(colours) || { bg: '#13234B', accent: '#C9A24B' }; return loadLookFonts().then(function () { return monoLogos(name, '', what, t.bg, t.accent); }); }, guess: guess, themeFrom: themeFrom, parseMenu: parseMenu, isMenu: isMenu, withPlace: withPlace, seasonOf: seasonOf, badgeText: badgeText, seasonTheme: function (k, i) { var S = SEASONS[k]; return S ? Object.assign({}, S.themes[(i || 0) % S.themes.length]) : null; }, loadFonts: loadLookFonts };
 })();

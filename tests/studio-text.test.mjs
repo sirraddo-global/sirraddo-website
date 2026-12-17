@@ -67,3 +67,13 @@ test("design samples audit: words the customer typed are kept (?, !, 'phone' as 
   const m = S.parseMenu({ words: "Our products:\nFast charger – ₦6,500\nPhone pouch – ₦3,000\nScreen guard – ₦2,500\nPower bank – ₦18,000", business: "Gadget" });
   assert.ok(m.items.some((x) => /^Phone pouch/.test(x)), m.items.join(" | "));
 });
+
+test("a menu only when it is one: prices, a list heading or short names; event and property details stay a flyer", () => {
+  const is = (words) => S.isMenu(S.parseMenu({ words, business: "X" }));
+  assert.equal(is("Owambe night\nSaturday 9 Jan, 8pm\nVenue: Jogor Centre\nDress code: all white\nTables from ₦50,000\nGate fee ₦5,000"), false);
+  assert.equal(is("3-Day Power & Prophetic Conference\nTheme: Open Doors\nFri 8 – Sun 10 Jan, 5pm daily\nFree bus pick-up available\nAll are welcome"), false);
+  assert.equal(is("Admission is in progress\nCreche, Nursery and Primary\nSmall classes, qualified teachers\nSchool bus available"), false);
+  assert.equal(is("Price list:\nJollof rice – ₦3,500\nFried rice – ₦4,000\nAmala & ewedu – ₦2,500\nChapman – ₦1,500"), true);
+  assert.equal(is("Our services:\nKnotless braids\nWig install\nPedicure\nLashes"), true);
+  assert.equal(is("Shirts\nTrousers\nDuvets\nCurtains"), true);
+});

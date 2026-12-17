@@ -2,6 +2,7 @@
 // pause it when the renewal is 14+ days overdue and restore it when paid, and forward their business email.
 // Everything about it is kept in customer_requests.hosting (JSON).
 import { getPreviewById, getRequest, updateRequest, saveHosting, esc, reference, customerEmail, customerEmailConfigured, sendCustomerEmail } from "./store.mjs";
+import { OWN_DOMAIN, RESERVED, freeTaken } from "./freeaddress.mjs";
 import { buildSiteModel, exportFiles, slugify, SITE_LOOK, SITE_LOOK_NOTES } from "./sitegen.mjs";
 import { ensureStoreToken } from "./shop.mjs";
 import { ensureStatsKey } from "./stats.mjs";
@@ -110,9 +111,7 @@ export async function addDomain(id, input) {
 
 // Free address on our own domain (theirname.sirraddo.com.ng) for one-page sites: a record in our zone,
 // no nameservers to change. Only one simple name, never one of ours, never one that's already in use.
-export const OWN_DOMAIN = (process.env.OWN_DOMAIN || "sirraddo.com.ng").toLowerCase();
-const RESERVED = new Set(["www", "mail", "email", "api", "admin", "staff", "app", "apps", "pay", "shop", "store", "demo", "files", "cdn", "ftp", "smtp", "imap", "pop",
-  "webmail", "cpanel", "ns1", "ns2", "blog", "help", "support", "status", "test", "dev", "staging", "zappi", "zappipay", "taskverse", "sirraddo", "invoices", "receipts", "info"]);
+export { OWN_DOMAIN };
 // What to do once, when the Cloudflare key can't make free addresses yet.
 const FREE_SETUP = (why) => `${why} One-time fix (about 3 minutes):
 1. On your phone, open dash.cloudflare.com and sign in.
@@ -127,6 +126,7 @@ async function addFreeAddress(id, domain) {
   const sub = domain.slice(0, -(OWN_DOMAIN.length + 1));
   if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(sub) || sub.length < 3) throw new Bad(`Use one simple name before .${OWN_DOMAIN}, e.g. kassytreats.${OWN_DOMAIN} (letters, numbers and dashes).`);
   if (RESERVED.has(sub)) throw new Bad(`${domain} is kept for SIRRADDO. Pick another name.`);
+  if (await freeTaken(sub, id)) throw new Bad(`${domain} is already used by another customer. Pick another name.`);
   const zone = await findZone(OWN_DOMAIN).catch(() => null);
   if (!zone) throw new Bad(FREE_SETUP(`Cloudflare can't find ${OWN_DOMAIN} with the key saved in Admin.`));
   // Make sure the key may change our records (a test record, removed at once) before anything is promised.

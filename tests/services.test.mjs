@@ -220,3 +220,25 @@ test("handover pack: a free address never promises a domain they own, a transfer
   const own = html({ ...base, website_url: "https://kassytreats.com.ng", hosting: { domain: "kassytreats.com.ng" } });
   assert.match(own, /domain transfer code/); assert.match(own, /Domain, hosting, SSL/);
 });
+
+test("free address: the form checks a name is free, suggests others, and a taken name can't be ordered", async () => {
+  await h.action({ action: "settings", settings: { svc_visible: "flyer,minisite" } });
+  const J = { "x-forwarded-for": "198.51.100.95" };
+  const chk = (sub) => h.call("POST", "/api/order", { action: "address_check", sub }, J);
+  assert.equal((await chk("brightbakes")).json.ok, true);
+  assert.match((await chk("ab")).json.error, /at least 3/);
+  assert.match((await chk("admin")).json.error, /kept for SIRRADDO/);
+  const base = { service: "Mini website", words: "Bright Bakes, cakes, Ibadan", contact: "08000000951" };
+  const first = await h.call("POST", "/api/order", { ...base, name: "First Bright", address: { type: "free", sub: "brightbakes" } }, J);
+  assert.equal(first.status, 200, first.text);
+  const taken = (await chk("brightbakes")).json;
+  assert.equal(taken.ok, false); assert.match(taken.error, /already taken/); assert.ok(taken.suggestions.length >= 1 && !taken.suggestions.includes("brightbakes"));
+  const second = await h.call("POST", "/api/order", { ...base, name: "Second Bright", contact: "08000000952", address: { type: "free", sub: "BrightBakes" } }, J);
+  assert.equal(second.status, 400); assert.match(second.json.error, /already taken/);
+  // A live site holds its name too.
+  await h.sql(`UPDATE customer_requests SET hosting = '{"domain":"livebakes.sirraddo.com.ng","sub":true}'::jsonb WHERE id = $1`, [Number(first.json.ref.replace(/\D/g, ""))]);
+  assert.equal((await chk("livebakes")).json.ok, false);
+  // An order that was lost frees its name again.
+  await h.sql(`UPDATE customer_requests SET status = 'lost', hosting = '{}'::jsonb WHERE id = $1`, [Number(first.json.ref.replace(/\D/g, ""))]);
+  assert.equal((await chk("brightbakes")).json.ok, true);
+});

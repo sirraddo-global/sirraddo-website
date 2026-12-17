@@ -229,7 +229,18 @@
     });
     // "GO: /design#order | Order a design" lines from the assistant: a button that opens that page.
     var gos = [];
-    if (role !== 'user') words = words.filter(function (w) { var g = w.match(/^\s*GO:\s*(\/[^\s|]*)\s*(?:\|\s*(.+))?$/); if (g) { gos.push([g[1], g[2]]); return false; } return true; });
+    // The AI sometimes puts it at the end of a sentence, or two on one line ("GO: /templates | Template shop | /design#order | Order a design."):
+    // the text before "GO:" stays, and every "/page | Label" pair after it becomes a button.
+    if (role !== 'user') words = words.map(function (w) {
+      var i = w.search(/\bGO:\s*\//); if (i < 0) return w;
+      var parts = w.slice(i).replace(/^GO:\s*/, '').split('|').map(function (x) { return x.trim().replace(/^GO:\s*/, ''); });
+      for (var k = 0; k < parts.length; k++) {
+        if (!/^\/(?!\/)[^\s]*$/.test(parts[k])) continue; // our own pages only, never //other-site
+        var label = parts[k + 1] && !/^\//.test(parts[k + 1]) ? parts[k + 1].replace(/[.!]+$/, '').trim() : '';
+        gos.push([parts[k], label]); if (label) k++;
+      }
+      return w.slice(0, i).trim();
+    }).filter(function (w, i, a) { return w || (i > 0 && a[i - 1]); });
     var rest = el('div'); richText(rest, words.join('\n').trim());
     if (rest.textContent) b.appendChild(rest);
     if (gos.length) {

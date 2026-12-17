@@ -209,3 +209,14 @@ test("handover pack: a free .sirraddo.com.ng address never says it was registere
   assert.equal(handoverAuto({ handover: { has_logins: true }, hosting: { sub: "kassytreats", domain: "kassytreats.sirraddo.com.ng" } }).has_logins, false);
   assert.equal(handoverAuto({ handover: { has_logins: true }, hosting: { domain: "kassytreats.com.ng" } }).has_logins, true);
 });
+
+test("handover pack: a free address never promises a domain they own, a transfer code or business email", async () => {
+  const { buildDoc } = await import("../api/_lib/docs.mjs");
+  const base = { id: 7, name: "Kassy", interest: "Mini website", status: "won", website_url: "https://kassytreats.sirraddo.com.ng", live_on: "2026-12-01", renewal_amount: 5000, quote_amount: 10000, payments: [{ amount: 10000 }] };
+  const html = (x) => { const d = buildDoc(x, "handover", {}); return typeof d === "string" ? d : d.html || JSON.stringify(d); };
+  const free = html({ ...base, hosting: { sub: "kassytreats", domain: "kassytreats.sirraddo.com.ng" } });
+  assert.doesNotMatch(free, /domain transfer code|Your domain name|Domain, hosting, SSL/);
+  assert.match(free, /can't be transferred/);
+  const own = html({ ...base, website_url: "https://kassytreats.com.ng", hosting: { domain: "kassytreats.com.ng" } });
+  assert.match(own, /domain transfer code/); assert.match(own, /Domain, hosting, SSL/);
+});

@@ -104,6 +104,8 @@ function plusYear(d) {
 
 function handoverDoc(r, settings) {
   const h = handoverAuto(r, settings);
+  // Free name.sirraddo.com.ng address: nothing was bought, so no domain to own, transfer or renew.
+  const freeAddr = Boolean(r.hosting?.sub) || /\.sirraddo\.com\.ng$/i.test(r.hosting?.domain || h.domain || "");
   const year = new Date().getFullYear();
   const number = `SGL-HND-${year}-${String(r.id).padStart(4, "0")}`;
   const td = "padding:9px 6px;border-bottom:1px solid #E1E6EF;vertical-align:top;";
@@ -151,7 +153,10 @@ function handoverDoc(r, settings) {
   ]) : ""}
   ${(r.checklist || []).length ? section("Handover checklist", r.checklist.map((i) => row(i.done ? "✓ Done" : "⏳ In progress", esc(i.label)))) : ""}
   ${section("What belongs to you", [
-    row("Yours to keep", "Your domain name, logo, photos and website text belong to you. If you ever move to another provider, we give you the domain transfer code and a copy of your website files."),
+    row("Yours to keep", freeAddr
+      ? "Your logo, photos and website text belong to you. If you ever move to another provider, we give you a copy of your website files."
+      : "Your domain name, logo, photos and website text belong to you. If you ever move to another provider, we give you the domain transfer code and a copy of your website files."),
+    row("Your web address", freeAddr ? "Your free address is part of our sirraddo.com.ng domain, so it can't be transferred. You can switch to your own domain (e.g. yourbusiness.com.ng) any time: just ask us." : ""),
     row("Your logo and photos", (r.files || []).map((f) => `<a href="${esc(f.url)}" style="color:#13254F">${esc(f.name)}</a>`).join("<br>")),
   ])}
   ${r.quote_amount != null ? section("Payments", [
@@ -165,7 +170,7 @@ function handoverDoc(r, settings) {
   ${section("Renewal", [
     row("Yearly renewal", r.renewal_amount ? naira(r.renewal_amount) : ""),
     row("Next renewal due", r.renewal_due ? niceDate(r.renewal_due) : ""),
-    row("What it covers", "Domain, hosting, SSL certificate (the padlock), business email and backups. We remind you before it is due."),
+    row("What it covers", freeAddr ? "Your free web address, hosting, SSL certificate (the padlock) and backups. We remind you before it is due." : "Domain, hosting, SSL certificate (the padlock), business email and backups. We remind you before it is due."),
   ])}
   ${r.hosting?.statsKey && !r.hosting?.reportsOff ? section("Your monthly report", [row("Visitors", "On the 1st of every month we email you how many people visited your website, which pages they looked at and how many tapped WhatsApp.")]) : ""}
   ${section("Changes and support", [row("Our policy", esc(settings.handover_terms || DEFAULT_HANDOVER_TERMS)), r.manage_link ? row(r.interest === "Online Store" ? "Manage my store" : "Manage my website", `<a href="${esc(r.manage_link)}">Your private link</a>: ${r.interest === "Online Store" ? "change prices, set how many you have in stock (paid online orders take it down; at 0 it shows Sold out), mark items sold out, " : ""}update your hours and numbers, change your slogan, add a short notice, and choose which customer reviews show on your website. Your website updates within a minute. Keep it private.`) : "", row("Improvements", "From time to time we improve all the websites we build (new features, better looks). Your text, photos, prices and colours stay the same, and we email you what changed. Prefer to approve first? Choose Ask me first under Website improvements in your Manage link. Don't like a change? Tell us and we'll adjust it for free."),

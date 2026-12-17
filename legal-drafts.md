@@ -178,7 +178,7 @@ Providers to add to "Who we share it with": Resend (emails), Google LLC (PageSpe
 
 # Draft added 17 December 2026 (not published, for your approval)
 
-## 17. Handover pack "Our policy" for a free SIRRADDO address (Admin → Settings → handover policy)
+## 17. Handover pack "Our policy" for a free SIRRADDO address ✅ APPROVED and published 17 Dec 2026
 Today's text says: "Your yearly renewal keeps your domain, hosting, SSL certificate, business email and backups running." A Mini website or QR menu on a free name.sirraddo.com.ng address has no domain of its own and no business email, so for those websites only, that sentence would read:
 
 > Your yearly renewal keeps your free web address, hosting, SSL certificate and backups running.

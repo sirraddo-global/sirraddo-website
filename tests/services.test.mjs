@@ -217,8 +217,9 @@ test("handover pack: a free address never promises a domain they own, a transfer
   const free = html({ ...base, hosting: { sub: "kassytreats", domain: "kassytreats.sirraddo.com.ng" } });
   assert.doesNotMatch(free, /domain transfer code|Your domain name|Domain, hosting, SSL/);
   assert.match(free, /can't be transferred/);
+  assert.match(free, /keeps your free web address, hosting, SSL certificate and backups running/); assert.doesNotMatch(free, /keeps your domain, hosting/);
   const own = html({ ...base, website_url: "https://kassytreats.com.ng", hosting: { domain: "kassytreats.com.ng" } });
-  assert.match(own, /domain transfer code/); assert.match(own, /Domain, hosting, SSL/);
+  assert.match(own, /domain transfer code/); assert.match(own, /keeps your domain, hosting, SSL certificate, business email/); assert.match(own, /Domain, hosting, SSL/);
 });
 
 test("free address: the form checks a name is free, suggests others, and a taken name can't be ordered", async () => {

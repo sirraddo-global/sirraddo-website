@@ -94,7 +94,7 @@ automatically: you send a reminder with a pay link, and the service pauses if it
 These cover what the smart quote form, the quote emails, the chat's checks and the reply drafter add. /privacy has not
 been changed. Approve them and I'll add them.
 
-## 5. Smart quote form (lead data)
+## 5. Smart quote form (lead data) ✅ APPROVED and published 17 Dec 2026
 
 **Gap:** /privacy covers contact and order forms in general, but not the quote form's extra answers (business type,
 needs, budget, timing) or how long a lead is kept.
@@ -104,7 +104,7 @@ needs, budget, timing) or how long a lead is kept.
   only to reply to you about your quote."
 - Draft: "If you don't become a customer, we delete your quote details 12 months after your last contact with us."
 
-## 6. AI service providers
+## 6. AI service providers ✅ APPROVED and published 17 Dec 2026
 
 **Gap:** /privacy names an AI provider for the chat only. Quote answers and the reply drafter also go to an AI service.
 
@@ -113,21 +113,21 @@ needs, budget, timing) or how long a lead is kept.
   only to return the suggestion or draft. A person at SIRRADDO checks every reply before it is sent."
 - Draft: "The AI never sends anything to you by itself."
 
-## 7. Quote emails
+## 7. Quote emails ✅ APPROVED and published 17 Dec 2026
 
 **Gap:** the automatic emails list doesn't include the quote summary and reminder, or how to stop them.
 
 - Draft: "If you give your email on the quote form, we send you a summary of your quote, and at most one reminder two
   days later if you haven't replied. Each email has a link to stop them."
 
-## 8. Telegram alerts (only if you turn them on)
+## 8. Telegram alerts (only if you turn them on) ✅ APPROVED and published 17 Dec 2026
 
 **Gap:** if you add a Telegram bot token, new-lead alerts with the customer's name and number go through Telegram.
 
 - Draft: "Our team may receive an alert about your request through Telegram, containing your name, number and what
   you asked for."
 
-## 9. Free website check (DRAFT, not published)
+## 9. Free website check (replaced by 12, not used)
 Status: draft for your approval. The form currently shows only the consent tick and a link to /privacy.
 
 Suggested privacy-notice paragraph:
@@ -138,34 +138,34 @@ Suggested wording beside the tick (current wording in brackets):
 
 Note on the check itself (shown on the page now, not legal wording): "An automatic check, not a full review."
 
-## 10. Leads and automatic emails (DRAFT, not published)
+## 10. Leads and automatic emails ✅ APPROVED 17 Dec 2026: published through 7, 12 and 16.2 (the "never more than that" sentence was left out: order reminders, renewals and reports also exist)
 > We may send you automatic emails only about a request you made: your website-check report and one follow-up, your quote summary and one reminder, and a review request when your website goes live and one reminder. We never send more than that about one request, and each email has a link to stop them. Receipts and invoices for something you paid for are always sent.
 
 
-## 11. My SIRRADDO client area (DRAFT, not published)
+## 11. My SIRRADDO client area (replaced by 13, not used)
 > **My SIRRADDO.** If you are a client, you can see your orders at sirraddo.com.ng/my. To sign in, type the email on your order and we email you a link that works once, for 30 minutes; we don't say on screen whether an email has orders. Signing in sets one small cookie that keeps you signed in for 7 days on that device; it is needed for the area to work and isn't used for anything else. Your private "Manage my website" link is never shown in the page. If you ask for a new one, we email it only to the email on your order and the old link stops working straight away.
 
 
 ---
 # Drafts added 16 December 2026 (not published, for your approval)
 
-## 12. Free website check (for /privacy; replaces draft 9)
+## 12. Free website check (for /privacy; replaces draft 9) ✅ APPROVED and published 17 Dec 2026
 > **Free website check.** When you use our free website check at /website-check, we keep your name, WhatsApp number, the website address you give us, your email address if you choose to give it, the check results and the suggested fixes, as an enquiry, together with a record of what you agreed to and when. Our server visits that public website the way a browser would. To get a mobile speed score, we send the website address (not your name or contact details) to Google's PageSpeed Insights service. If you tick "Email me my report and one follow-up", we send you two emails at most: the report straight away, and one short follow-up about 2 days later if we haven't been in touch yet. Each email has a link to stop them. Without the tick, we only show the report on screen and may contact you on WhatsApp about your enquiry. If our team uses "Draft reply", the check results are sent to our AI provider to help write a reply that a person checks before sending. Enquiries that don't become an order are deleted after 12 months.
 
 Providers to add to "Who we share it with": Resend (emails), Google LLC (PageSpeed Insights, receives only the website address), our AI provider (Anthropic PBC or Google LLC, only when we draft a reply), Neon (database), RackNerd (server).
 
-## 13. My SIRRADDO sign-in emails (for /privacy; replaces draft 11)
+## 13. My SIRRADDO sign-in emails (for /privacy; replaces draft 11) ✅ APPROVED and published 17 Dec 2026
 > **My SIRRADDO.** Clients can see their orders at sirraddo.com.ng/my. To sign in, you type the email address on your order and we email you a sign-in link that works once, for 30 minutes. We send it only to an email already on one of your orders, and the page shows the same message whether or not an email has orders. Signing in sets one small cookie that keeps you signed in on that device for 7 days; it is needed for the area to work and isn't used for anything else. If you ask for a new "Manage my website" link, we email it only to the email on your order and the old link stops working straight away. We keep a short record of when links were made or switched off (never the links themselves).
 
-## 14. SIRRADDO Invoices (for /privacy)
+## 14. SIRRADDO Invoices (for /privacy) ✅ APPROVED and published 17 Dec 2026, without a time limit for unused accounts (still to decide)
 > **SIRRADDO Invoices.** If you sign up for SIRRADDO Invoices, we keep your account details (business name, phone number, email if you give it, and your password, stored only as a protected code we can't read), your letterhead, logo, bank details and terms, and your Pro plan dates. We also keep what you enter about your own customers (their name, phone number, email and address if you add them) and your quotes, invoices, payments and receipts. You decide what goes into your documents and who you send them to: for your customers' details, you are the data controller and SIRRADDO acts as the service provider that stores and shows them. If you connect your own Paystack account, your Paystack secret key is stored encrypted and never shown again; your customers pay you directly and SIRRADDO never collects or holds that money. Your documents are private links that only open for people you send them to. We keep your account and documents while your account is open; if you ask us to close it, we delete them, except records the law requires us to keep. [Decide: how long to keep closed or unused accounts, for example 24 months after last sign-in.]
 
-## 15. SIRRADDO Invoices Pro (for /refunds)
+## 15. SIRRADDO Invoices Pro (for /refunds) ✅ APPROVED and published 17 Dec 2026
 > **SIRRADDO Invoices Pro.** Pro costs ₦2,000 a month or ₦20,000 a year, paid in advance. It doesn't renew by itself, so you are never charged again without choosing to pay. If you are charged twice or by mistake, we refund the extra payment in full. Once a paid month or year has started, it isn't refunded, but you keep Pro until the end of that period, and your quotes, invoices and receipts stay when you go back to the free plan. To ask about a payment, contact us with your phone number and the Paystack reference.
 
 (This matches what /terms#invoices already says; /refunds has no Invoices line yet.)
 
-## 16. Other gaps between what the site does and what /privacy says
+## 16. Other gaps between what the site does and what /privacy says ✅ APPROVED and published 17 Dec 2026
 1. **Printing:** the "Automatic emails" paragraph still says "For a print order, we share the print details… with the printer or rider". Printing is switched off. Suggested: delete that sentence.
 2. **Review emails:** /privacy says "After delivery we may ask once for a review". The system sends a review request on go-live day and one reminder 7 days later (2 emails). Suggested: "After delivery we may ask for a review, with one reminder a week later."
 3. **Quote emails (smart quote form on /websites):** the summary email and one reminder 2 days later aren't described (drafts 5 and 7 are still waiting).

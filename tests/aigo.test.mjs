@@ -43,7 +43,8 @@ test("sample photos by trade, the sample count, and the sample a customer ordere
   const n = (await h.call("GET", "/design-samples?count=1")).json.count; assert.equal(n, (await SM.samplesData()).samples.length);
   const pv = await h.call("POST", "/api/order", { action: "site_preview", words: "Bridal gowns ₦350,000", business: "Emily Stitches", contact: "08000000000" });
   assert.match(pv.text, /\/files\/samples\/f1\.jpg/);
-  const demo = await h.call("GET", "/demo/shop"); assert.match(demo.text, /\/files\/samples\/f1\.jpg/);
+  // The demo store uses its own per-product photos (Admin → Demo store photos), never the fashion set's.
+  const demo = await h.call("GET", "/demo/shop"); assert.doesNotMatch(demo.text, /\/files\/samples\/f1\.jpg/);
   const s = (await SM.samplesData()).samples.find((x) => x.kind === "flyer");
   const o = await h.call("POST", "/api/order", { service: "Flyer design", words: "Sale on all cakes this week", name: "Ada", contact: "08000000000", business: "Ada Cakes", sample: s.id, consent: { terms: true, privacy: true } });
   assert.equal(o.status, 200, o.text);

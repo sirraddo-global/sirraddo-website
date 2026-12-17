@@ -455,13 +455,33 @@ export default async function handler(req, res) {
       } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
     }
     // 🎨 Design samples page (owner): pack order, hidden packs/sets, season dates, turnaround, photos per set.
-    if (req.method === "POST" && /^samples_(get|save|photo|ai)$/.test(String(b0.action || ""))) {
+    if (req.method === "POST" && /^samples_(get|save|photo|ai|store_photo|store_ai|store_remove)$/.test(String(b0.action || ""))) {
       if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
       const SM = await import("./_lib/samples.mjs"), SC = await import("./_lib/samples-config.mjs");
-      const view = async () => ({ settings: await SM.samplesSettings(), packs: SC.PACKS, sets: SC.SETS.map(({ id, title, business, photos, prompts }) => ({ id, title, business, builtin: photos || [], prompts: prompts || [] })), windows: SM.windows(await SM.samplesSettings()),
+      const DM = await import("./_lib/demos.mjs");
+      const view = async () => ({ store: await (async () => { const st = await SM.storePhotos(); return DM.storeProducts().map((x) => ({ ...x, url: st[x.i] || "" })); })(), settings: await SM.samplesSettings(), packs: SC.PACKS, sets: SC.SETS.map(({ id, title, business, photos, prompts }) => ({ id, title, business, builtin: photos || [], prompts: prompts || [] })), windows: SM.windows(await SM.samplesSettings()),
         services: ["flyer", "social", "card", "logo", "invite", "xmas", "ramadan", "sallah", "easter", "independence"].map((k) => { const x = (QUICK_SERVICES || []).find((q) => q.key === k); return x ? { key: k, name: x.interest, days: x.days } : null; }).filter(Boolean) });
       try {
         if (b0.action === "samples_save") await SM.saveSamplesSettings(b0.settings || {});
+        // Demo online store: one photo per product (upload, AI, or remove).
+        if (/^samples_store_/.test(b0.action)) {
+          const prod = DM.storeProducts()[Number(b0.idx)]; if (!prod || !/^\d$/.test(String(b0.idx))) return res.status(400).json({ error: "Unknown product" });
+          const store = { ...(await SM.storePhotos()) };
+          if (b0.action === "samples_store_remove") delete store[prod.i];
+          else if (b0.action === "samples_store_photo") {
+            const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(b0.data || ""));
+            if (!m) return res.status(400).json({ error: "Send a JPG, PNG or WebP picture." });
+            const buf = Buffer.from(m[2], "base64"); if (buf.length > 3 * 1024 * 1024) return res.status(400).json({ error: "3 MB at most (it's made smaller on your phone first)." });
+            const { putFile } = await import("./_lib/platform.mjs");
+            store[prod.i] = (await putFile(`samples/store/p${prod.i + 1}.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` })).url;
+          } else {
+            const IG = await import("./_lib/imagegen.mjs");
+            const out = await IG.generatePictures({ description: String(b0.prompt || prod.prompt).slice(0, 600) + ". Only this one product, nothing else for sale. No people, no text, no logos, no brand names.", count: 1, aspect: "1:1", by: me.name || "Owner" });
+            if (!out.pictures?.[0]?.url) return res.status(400).json({ error: "The AI didn't make a picture. Please try again." });
+            store[prod.i] = out.pictures[0].url;
+          }
+          await SM.saveSamplesSettings({ store });
+        }
         if (b0.action === "samples_photo" || b0.action === "samples_ai") {
           const set = SC.SETS.find((x) => x.id === b0.set); if (!set) return res.status(400).json({ error: "Unknown set" });
           const cur = await SM.samplesSettings(); const list = [...(cur.photos[set.id] || [])];

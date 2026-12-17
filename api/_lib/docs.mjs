@@ -78,7 +78,9 @@ export function handoverAuto(r, settings = {}) {
   const typed = r.handover || {};
   const host = r.hosting || {};
   const mail = host.email || {};
-  const ours = typed.domain_by !== "customer";
+  // A free name.sirraddo.com.ng address: nothing was bought, so no registrar or domain expiry.
+  const freeSub = Boolean(host.sub) || /\.sirraddo\.com\.ng$/i.test(host.domain || typed.domain || "");
+  const ours = typed.domain_by !== "customer" && !freeSub;
   const auto = {
     domain: host.domain || "",
     registrar: ours ? settings.default_registrar || "" : "",

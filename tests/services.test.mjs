@@ -163,9 +163,46 @@ test("Mini website order keeps up to 20 photos; other designs 6", async () => {
   await h.action({ action: "settings", settings: { svc_visible: "flyer,minisite" } });
   const files = Array.from({ length: 25 }, (_, i) => ({ url: `https://files.example.com/p${i}.jpg`, name: `p${i}.jpg` }));
   const J = { "x-forwarded-for": "198.51.100.91" };
-  const m = await h.call("POST", "/api/order", { service: "Mini website", words: "Mama Put Kitchen, rice and stew, Bodija", name: "Mini Photos", contact: "08000000911", files }, J);
+  const m = await h.call("POST", "/api/order", { service: "Mini website", words: "Mama Put Kitchen, rice and stew, Bodija", name: "Mini Photos", contact: "08000000911", files, address: { type: "free", sub: "mamaput" } }, J);
   const f = await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas sale this weekend", name: "Flyer Photos", contact: "08000000912", files }, J);
   assert.equal(m.status, 200, m.text); assert.equal(f.status, 200, f.text);
   const rm = await h.row(Number(m.json.ref.replace(/\D/g, ""))), rf = await h.row(Number(f.json.ref.replace(/\D/g, "")));
   assert.match(rm.details, /Files \(20\):/); assert.match(rf.details, /Files \(6\):/);
+});
+
+
+test("Mini website web address: free (one name) or own domain (.com.ng ₦15,000 / .com ₦25,000, 2 choices) priced and saved", async () => {
+  await h.action({ action: "settings", settings: { svc_visible: "flyer,minisite" } });
+  const J = { "x-forwarded-for": "198.51.100.93" };
+  const base = { service: "Mini website", words: "Kassy Treats, cakes and drinks, Ibadan", contact: "08000000931" };
+  const none = await h.call("POST", "/api/order", { ...base, name: "No Address", address: {} }, J);
+  assert.equal(none.status, 400); assert.match(none.json.error, /choose your web address/);
+  assert.equal((await h.call("POST", "/api/order", { ...base, name: "Empty Free", address: { type: "free", sub: "" } }, J)).status, 400);
+  const free = await h.call("POST", "/api/order", { ...base, name: "Free Addr", address: { type: "free", sub: "Kassy Treats!" } }, J);
+  assert.equal(free.status, 200, free.text);
+  const rf = await h.row(Number(free.json.ref.replace(/\D/g, "")));
+  assert.equal(rf.quote_amount, 10000); assert.match(rf.details, /WEB ADDRESS: Free SIRRADDO address · kassytreats\.sirraddo\.com\.ng/); assert.deepEqual(rf.desk.address, { type: "free", sub: "kassytreats" });
+  const own = await h.call("POST", "/api/order", { ...base, name: "Own Addr", contact: "08000000932", address: { type: "own", tld: ".com", names: ["kassytreats", "kassycakes.com"], emails: "info, sales", forward: "kassy@gmail.com" } }, J);
+  assert.equal(own.status, 200, own.text);
+  const ro = await h.row(Number(own.json.ref.replace(/\D/g, "")));
+  assert.equal(ro.quote_amount, 35000, "₦10,000 + ₦25,000");
+  assert.match(ro.details, /1st choice: kassytreats\.com · 2nd choice: kassycakes\.com · Email names: info, sales · Forward emails to: kassy@gmail\.com/);
+  assert.equal(ro.desk.address.price, 25000); assert.ok(ro.desk.lines.some((l) => /Own domain \(\.com\)/.test(l.label) && l.amount === 25000));
+  const ng = await h.call("POST", "/api/order", { ...base, name: "Own Ng", contact: "08000000933", address: { type: "own", tld: ".com.ng", names: ["bolacakes"] } }, J);
+  assert.equal((await h.row(Number(ng.json.ref.replace(/\D/g, "")))).quote_amount, 25000, "₦10,000 + ₦15,000");
+  // Paid: the yearly domain renewal is added next to the Mini website one.
+  const id = Number(own.json.ref.replace(/\D/g, ""));
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ amount: 35000, date: "2026-12-17" }] });
+  const sv = (await h.row(id)).services || [];
+  assert.ok(sv.some((x) => x.name === "Mini website" && x.amount === 5000)); assert.ok(sv.some((x) => /Own domain \(\.com\)/.test(x.name) && x.amount === 25000 && x.period === "yearly"));
+  // Other services don't ask for an address.
+  assert.equal((await h.call("POST", "/api/order", { service: "Flyer design", words: "Christmas promo this weekend", name: "Flyer No Addr", contact: "08000000934" }, J)).status, 200);
+});
+
+test("handover pack: a free .sirraddo.com.ng address never says it was registered or expires", async () => {
+  const { handoverAuto } = await import("../api/_lib/docs.mjs");
+  const free = handoverAuto({ interest: "Mini website", live_on: "2026-12-01", hosting: { sub: "kassytreats", domain: "kassytreats.sirraddo.com.ng" } }, { default_registrar: "Whogohost" });
+  assert.equal(free.registrar, undefined); assert.equal(free.domain_expires, undefined);
+  const own = handoverAuto({ interest: "Mini website", live_on: "2026-12-01", hosting: { domain: "kassytreats.com.ng" } }, { default_registrar: "Whogohost" });
+  assert.equal(own.registrar, "Whogohost"); assert.equal(own.domain_expires, "2027-12-01");
 });

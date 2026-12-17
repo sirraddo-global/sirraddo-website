@@ -29,6 +29,80 @@
   // The question and file hint follow the chosen service.
   var wordsLabel = $('ds-words-label'), filesLabel = $('ds-files-label');
   if (filesLabel) filesLabel.setAttribute('data-base', filesLabel.textContent.replace(/,\s*up to \d+(?=\))/, '').replace(/\s*\(up to \d+\)/, '').trim());
+
+  // 🌐 Mini website: "Your web address". Two clear choices; only the boxes for the chosen one show.
+  var nf = function (n) { return '₦' + Number(n).toLocaleString('en-NG'); };
+  var DOMAIN = { '.com.ng': 15000, '.com': 25000 }; // first year incl. business email; the server checks the same prices
+  var addr = (function () {
+    var filesField = $('ds-files') && $('ds-files').closest('.field');
+    if (!filesField) return null;
+    var box = document.createElement('fieldset'); box.className = 'ds-addr'; box.id = 'ds-addr'; box.hidden = true;
+    box.innerHTML =
+      '<legend>Your web address</legend>' +
+      '<p class="ds-addr-help">Where people will find your page. Pick one:</p>' +
+      '<div class="ds-addr-choices" role="radiogroup">' +
+        '<label class="ds-addr-card"><input type="radio" name="ds-addr-type" value="free"><span class="ds-addr-top"><b>Free SIRRADDO address</b><span class="ds-addr-tag">Included</span></span><span class="ds-addr-eg">yourname<b>.sirraddo.com.ng</b> · ready straight away</span></label>' +
+        '<label class="ds-addr-card"><input type="radio" name="ds-addr-type" value="own"><span class="ds-addr-top"><b>My own domain</b><span class="ds-addr-tag ds-addr-tag--paid">from ' + nf(DOMAIN['.com.ng']) + ' a year</span></span><span class="ds-addr-eg">yourbusiness<b>.com.ng</b> or <b>.com</b>, with business email (info@…)</span></label>' +
+      '</div>' +
+      '<div class="ds-addr-panel" data-for="free" hidden>' +
+        '<label for="ds-sub">The name for your address</label>' +
+        '<div class="ds-addr-input"><input id="ds-sub" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kassytreats"><span>.sirraddo.com.ng</span></div>' +
+        '<p class="ds-addr-small">Letters and numbers only (no spaces). <b>.sirraddo.com.ng</b> stays the same.</p>' +
+        '<p class="ds-addr-preview" id="ds-sub-preview" aria-live="polite"></p>' +
+      '</div>' +
+      '<div class="ds-addr-panel" data-for="own" hidden>' +
+        '<p class="ds-addr-label">Choose the ending</p>' +
+        '<div class="ds-addr-tlds" role="radiogroup">' +
+          '<label class="ds-addr-tld"><input type="radio" name="ds-tld" value=".com.ng" checked><b>.com.ng</b><span>' + nf(DOMAIN['.com.ng']) + ' a year</span></label>' +
+          '<label class="ds-addr-tld"><input type="radio" name="ds-tld" value=".com"><b>.com</b><span>' + nf(DOMAIN['.com']) + ' a year</span></label>' +
+        '</div>' +
+        '<label for="ds-dom1">1st choice</label><div class="ds-addr-input"><input id="ds-dom1" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kassytreats"><span class="ds-tld-show">.com.ng</span></div>' +
+        '<label for="ds-dom2">2nd choice <small>(in case the 1st is taken)</small></label><div class="ds-addr-input"><input id="ds-dom2" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. kassycakes"><span class="ds-tld-show">.com.ng</span></div>' +
+        '<label for="ds-mailnames">Business email names <small>(optional)</small></label><input id="ds-mailnames" maxlength="80" placeholder="e.g. info, sales">' +
+        '<label for="ds-forward">Send business emails to <small>(your Gmail, optional)</small></label><input id="ds-forward" type="email" maxlength="120" autocomplete="email" placeholder="e.g. yourname@gmail.com">' +
+        '<p class="ds-addr-note" id="ds-own-note"></p>' +
+      '</div>';
+    filesField.parentNode.insertBefore(box, filesField);
+    var slug = function (v) { return String(v || '').toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\.sirraddo\.com\.ng$/, '').replace(/(\.com\.ng|\.com|\.ng)$/, '').replace(/[^a-z0-9-]+/g, '').replace(/^-+|-+$/g, '').slice(0, 40); };
+    var type = function () { var c = box.querySelector('input[name=ds-addr-type]:checked'); return c ? c.value : ''; };
+    var tld = function () { var c = box.querySelector('input[name=ds-tld]:checked'); return c ? c.value : '.com.ng'; };
+    function draw() {
+      var t = type();
+      box.querySelectorAll('.ds-addr-card').forEach(function (c) { c.classList.toggle('is-on', c.querySelector('input').checked); });
+      box.querySelectorAll('.ds-addr-tld').forEach(function (c) { c.classList.toggle('is-on', c.querySelector('input').checked); });
+      box.querySelectorAll('.ds-addr-panel').forEach(function (p) { p.hidden = p.getAttribute('data-for') !== t; });
+      box.querySelectorAll('.ds-tld-show').forEach(function (x) { x.textContent = tld(); });
+      var sub = slug($('ds-sub').value);
+      $('ds-sub-preview').innerHTML = sub ? '🌐 <span class="ds-addr-mine">' + sub + '</span><span class="ds-addr-fixed">.sirraddo.com.ng</span>' : '<span class="ds-addr-fixed">Type your name above: only that part changes.</span>';
+      $('ds-own-note').textContent = 'Adds ' + nf(DOMAIN[tld()]) + ' to your total (first year, business email included), then ' + nf(DOMAIN[tld()]) + ' a year. We check your name is free before buying it in your name.';
+      drawTotal();
+    }
+    box.addEventListener('change', draw); box.addEventListener('input', draw);
+    // Prefill the free name from the business name they typed.
+    var biz = $('ds-business');
+    if (biz) biz.addEventListener('input', function () { if (!$('ds-sub').dataset.touched) { $('ds-sub').value = slug(biz.value); draw(); } });
+    $('ds-sub').addEventListener('input', function () { $('ds-sub').dataset.touched = '1'; });
+    return {
+      box: box, draw: draw,
+      on: function () { return !box.hidden; },
+      price: function () { return !box.hidden && type() === 'own' ? DOMAIN[tld()] : 0; },
+      value: function () {
+        if (box.hidden) return undefined;
+        var t = type();
+        if (t === 'free') return { type: 'free', sub: $('ds-sub').value };
+        if (t === 'own') return { type: 'own', tld: tld(), names: [$('ds-dom1').value, $('ds-dom2').value], emails: $('ds-mailnames').value, forward: $('ds-forward').value };
+        return {};
+      },
+      check: function () {
+        if (box.hidden) return '';
+        var t = type();
+        if (!t) return 'Please choose your web address: a free SIRRADDO address or your own domain.';
+        if (t === 'free' && slug($('ds-sub').value).length < 2) { $('ds-sub').focus(); return 'Please type the name for your free address.'; }
+        if (t === 'own' && slug($('ds-dom1').value).length < 2) { $('ds-dom1').focus(); return 'Please type the domain name you want (1st choice).'; }
+        return '';
+      },
+    };
+  })();
   var firstAsk = wordsLabel ? wordsLabel.textContent : '', firstPh = $('ds-words').placeholder;
   function fit() {
     var o = sel.options[sel.selectedIndex];
@@ -48,6 +122,7 @@
       sz.dispatchEvent(new Event('change'));
     }
     MAX = key === 'minisite' ? 20 : 6;
+    if (addr) { addr.box.hidden = key !== 'minisite'; addr.draw(); }
     if (files.length > MAX) { files = files.slice(0, MAX); showFiles(); }
     if (filesLabel) { var base = (fl || filesLabel.getAttribute('data-base') || filesLabel.textContent).replace(/,\s*up to \d+(?=\))/, '').replace(/\s*\(up to \d+\)/, '').trim(); filesLabel.textContent = /\)$/.test(base) ? base.replace(/\)$/, ', up to ' + MAX + ')') : base + ' (up to ' + MAX + ')'; }
     drawExtras();
@@ -89,7 +164,7 @@
     codeBtn.addEventListener('click', function () {
       var c = codeIn.value.trim(); if (!c) return;
       codeMsg.textContent = 'Checking…';
-      fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'code_check', code: c, service: sel.value, extras: chosenExtras(), code: codeIn ? codeIn.value.trim() : '', contact: ($('ds-contact') || {}).value || '' }) })
+      fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'code_check', code: c, service: sel.value, extras: chosenExtras(), address: addr ? addr.value() : undefined, code: codeIn ? codeIn.value.trim() : '', contact: ($('ds-contact') || {}).value || '' }) })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'That code isn\u2019t valid.'); return j; }); })
         .then(function (j) { codeOk = j; codeMsg.textContent = '✓ ' + j.code + ': ' + j.label + ' (−' + naira(j.discount) + ')'; drawTotal(); })
         .catch(function (e) { codeOk = null; codeMsg.textContent = e.message; drawTotal(); });
@@ -103,7 +178,7 @@
     var price = o ? Number(o.getAttribute('data-price') || 0) : 0;
     if (!totalLine) return;
     if (!price) { totalLine.textContent = ''; return; }
-    var total = price + chosenExtras().reduce(function (n, k) { return n + EXTRAS[k][1]; }, 0);
+    var total = price + chosenExtras().reduce(function (n, k) { return n + EXTRAS[k][1]; }, 0) + (typeof addr !== 'undefined' && addr ? addr.price() : 0);
     if (codeOk && codeOk.subtotal === total) totalLine.innerHTML = 'Total: <s>' + naira(total) + '</s> <b>' + naira(codeOk.total) + '</b>';
     else { if (codeOk) { codeOk = null; if (codeMsg) codeMsg.textContent = 'Tap Apply again for the new total.'; } totalLine.innerHTML = 'Total: <b>' + naira(total) + '</b>'; }
   }
@@ -619,8 +694,10 @@
       keep_files: Boolean($('ds-keep') && $('ds-keep').checked),
       anim: chosenExtras().indexOf('animated') >= 0 && animChoice ? animChoice : undefined,
       sample: fromSample.sample || undefined,
+      address: addr ? addr.value() : undefined,
     };
     if (!body.service) { $('ds-service').focus(); return say('Please choose a service.', true); }
+    var addrErr = addr ? addr.check() : ''; if (addrErr) { addr.box.scrollIntoView({ block: 'center' }); return say(addrErr, true); }
     btn.disabled = true; say('Sending your order…');
     fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j; }); })

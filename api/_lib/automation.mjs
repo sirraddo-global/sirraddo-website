@@ -112,6 +112,11 @@ export function rulesAfterUpdate(row, changed) {
             id: randomBytes(5).toString("hex"), name: quick.interest, amount: quick.recurring.amount, period: quick.recurring.period,
             next_due: addPeriod(today, quick.recurring.period), active: true, started: today,
           }];
+          // Mini website with their own domain: the domain + business email renews yearly too.
+          const ad = row.desk?.address;
+          if (ad?.type === "own" && ad.price && !f.services.some((x) => /^Own domain/.test(x.name))) {
+            f.services.push({ id: randomBytes(5).toString("hex"), name: `Own domain (${ad.tld}) + business email`, amount: ad.price, period: "yearly", next_due: addPeriod(today, "yearly"), active: true, started: today });
+          }
         }
       } else {
         if (!row.project_stage) f.project_stage = "content";

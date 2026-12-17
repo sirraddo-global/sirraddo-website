@@ -75,7 +75,7 @@ export const SAMPLES = [
   { id: "bakery-menu-1", set: "bakery", kind: "menu", layout: "Classic menu", look: "Warm bakery", photo: true, words: "Our menu:\nBirthday cake (8 inch) – ₦25,000\nCupcakes, box of 6 – ₦6,000\nMeat pie – ₦800\nSausage roll – ₦600\nParfait cup – ₦2,500\nSmall chops pack – ₦3,500\nZobo (50cl) – ₦700\nOrder on WhatsApp. We deliver." },
   { id: "bakery-menu-2", set: "bakery", kind: "menu", layout: "Dark menu", look: "Night glow", words: "Price list:\nPuff-puff (20 pcs) – ₦1,500\nSamosa (10 pcs) – ₦2,500\nSpring rolls (10 pcs) – ₦2,500\nPeppered gizzard – ₦3,000\nParty tray (50 guests) – ₦45,000\nBook 2 days ahead." },
   { id: "bakery-social-1", set: "bakery", kind: "social", occasion: "promo", layout: "Diagonal sticker", look: "Bold street", photo: true, words: "New flavour: red velvet cupcakes\nBox of 6 – ₦6,500\nDM to order" },
-  { id: "bakery-card", set: "bakery", kind: "card", layout: "Classic card", words: "Kassy Adeyemo\nCEO\nCakes, small chops and drinks", info: { person: "Kassy Adeyemo", title: "CEO", email: "hello@yourbusiness.ng", web: "yourbusiness.ng" } },
+  { id: "bakery-card", set: "bakery", kind: "card", layout: "Classic card", words: "Kassy Adeyemo\nCEO\nCakes, small chops and drinks", info: { person: "Kassy Adeyemo", title: "CEO", email: "hello@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
   { id: "bakery-logo", set: "bakery", kind: "logo", what: "cakes and pastries" },
   { id: "bakery-label", set: "bakery", kind: "label", words: "Hibiscus Zobo Drink\n[your claim]\nServe chilled · 50cl\nNAFDAC No: ____\nBest before: see cap" },
   { id: "bakery-status", set: "bakery", kind: "status", occasion: "promo", layout: "Centered hero", look: "Warm bakery", photo: true, anim: "pop-in", words: "Cupcakes are back!\nBox of 6 – ₦6,000\nOrder on WhatsApp" },
@@ -85,20 +85,20 @@ export const SAMPLES = [
   { id: "church-flyer-2", set: "church", kind: "flyer", occasion: "event", layout: "Editorial", look: "Faith & calm", photo: true, words: "Sunday Thanksgiving Service\n{date:sun+3}, 8am\nCome and give thanks with us" },
   { id: "church-invite", set: "church", kind: "invite", occasion: "wedding", business: "Funmi & Dayo", words: "Holy matrimony of Funmi & Dayo\n{date:sat+4}, 10am\nGrace Assembly, Agodi\nReception follows" },
   { id: "church-banner", set: "church", kind: "banner", words: "Crossover Night Service\n31 December, 10pm till dawn\nAll are welcome" },
-  { id: "church-letterhead", set: "church", kind: "letterhead", words: "Grace Assembly Ibadan\nAgodi, Ibadan · 08000000000 · info@yourbusiness.ng" },
+  { id: "church-letterhead", set: "church", kind: "letterhead", words: "Grace Assembly Ibadan\nAgodi, Ibadan · 08000000000 · info@yourbusiness.com.ng" },
   { id: "church-logo", set: "church", kind: "logo", what: "church" },
 
   // ---------- School ----------
   { id: "school-flyer-1", set: "school", kind: "flyer", occasion: "promo", layout: "Split", look: "Clean corporate", photo: true, words: "Admission is in progress\nCreche, Nursery and Primary\nSmall classes, qualified teachers\nSchool bus available" },
   { id: "school-flyer-2", set: "school", kind: "flyer", occasion: "promo", layout: "Side band", look: "Kids fun", photo: true, words: "Entrance exam\n{date:sat+3}, 9am\nRegister at the school office" },
   { id: "school-banner", set: "school", kind: "banner", words: "Admission in progress\nCreche · Nursery · Primary\nSmall classes, qualified teachers" },
-  { id: "school-letterhead", set: "school", kind: "letterhead", words: "Brightpath Academy\nBodija, Ibadan · 08000000000 · admin@yourbusiness.ng" },
-  { id: "school-card", set: "school", kind: "card", layout: "Split card", words: "Mrs Bisi Ola\nHead Teacher", info: { person: "Mrs Bisi Ola", title: "Head Teacher", email: "admin@yourbusiness.ng", web: "yourbusiness.ng" } },
+  { id: "school-letterhead", set: "school", kind: "letterhead", words: "Brightpath Academy\nBodija, Ibadan · 08000000000 · admin@yourbusiness.com.ng" },
+  { id: "school-card", set: "school", kind: "card", layout: "Split card", words: "Mrs Bisi Ola\nHead Teacher", info: { person: "Mrs Bisi Ola", title: "Head Teacher", email: "admin@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
 
   // ---------- Real estate ----------
   { id: "realestate-flyer-1", set: "realestate", kind: "flyer", occasion: "promo", layout: "Bold photo", look: "Luxury showcase", photo: true, words: "Royal Palm Estate, Akobo\n600sqm dry land with C of O\nOutright: ₦3.5M\n6-month payment plan\nFree site inspection every Saturday" },
   { id: "realestate-flyer-2", set: "realestate", kind: "flyer", occasion: "promo", layout: "Magazine cover", look: "Luxury gold", photo: true, words: "4-bedroom duplex for sale\nBQ, fitted kitchen, gated estate\n₦85M" },
-  { id: "realestate-card", set: "realestate", kind: "card", layout: "Luxury foil card", words: "Tobi Alade\nSales Manager", info: { person: "Tobi Alade", title: "Sales Manager", email: "sales@yourbusiness.ng", web: "yourbusiness.ng" } },
+  { id: "realestate-card", set: "realestate", kind: "card", layout: "Luxury foil card", words: "Tobi Alade\nSales Manager", info: { person: "Tobi Alade", title: "Sales Manager", email: "sales@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
   { id: "realestate-banner", set: "realestate", kind: "banner", words: "Land for sale: Royal Palm Estate\n600sqm · C of O · Payment plan\nFree site inspection every Saturday" },
   { id: "realestate-logo", set: "realestate", kind: "logo", what: "real estate" },
 
@@ -106,7 +106,7 @@ export const SAMPLES = [
   { id: "salon-menu", set: "salon", kind: "menu", layout: "Dark menu", look: "Sweet boutique", words: "Our services:\nKnotless braids – ₦25,000\nFrontal wig install – ₦15,000\nNatural hair treatment – ₦8,000\nGel nails & pedicure – ₦10,000\nLashes – ₦7,000\nHome service available. Book on WhatsApp." },
   { id: "salon-flyer-1", set: "salon", kind: "flyer", occasion: "promo", layout: "Full-bleed overlay", look: "Sweet boutique", photo: true, words: "Braids that last\n20% off every Tuesday\nBook your slot today" },
   { id: "salon-status", set: "salon", kind: "status", occasion: "promo", layout: "Clean frame", look: "Elegant script", photo: true, anim: "wipe", words: "New: gel nails\nFrom ₦10,000\nBook on WhatsApp" },
-  { id: "salon-card", set: "salon", kind: "card", layout: "Minimal card", words: "Ada Okafor\nLead Stylist", info: { person: "Ada Okafor", title: "Lead Stylist", email: "book@yourbusiness.ng", web: "yourbusiness.ng" } },
+  { id: "salon-card", set: "salon", kind: "card", layout: "Minimal card", words: "Ada Okafor\nLead Stylist", info: { person: "Ada Okafor", title: "Lead Stylist", email: "book@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
   { id: "salon-logo", set: "salon", kind: "logo", what: "hair salon" },
 
   // ---------- Fashion ----------
@@ -129,8 +129,8 @@ export const SAMPLES = [
 
   // ---------- Pharmacy and clinic ----------
   { id: "pharmacy-flyer-1", set: "pharmacy", kind: "flyer", occasion: "promo", layout: "Clean frame", look: "Clean corporate", photo: true, words: "Free blood pressure check\nEvery Saturday, 9am – 1pm\nTalk to our pharmacist" },
-  { id: "pharmacy-letterhead", set: "pharmacy", kind: "letterhead", words: "OliveCare Pharmacy & Clinic\nChallenge, Ibadan · 08000000000 · care@yourbusiness.ng" },
-  { id: "pharmacy-card", set: "pharmacy", kind: "card", layout: "Monogram card", words: "Pharm. Kemi Bello\nSuperintendent Pharmacist", info: { person: "Pharm. Kemi Bello", title: "Superintendent Pharmacist", email: "care@yourbusiness.ng", web: "yourbusiness.ng" } },
+  { id: "pharmacy-letterhead", set: "pharmacy", kind: "letterhead", words: "OliveCare Pharmacy & Clinic\nChallenge, Ibadan · 08000000000 · care@yourbusiness.com.ng" },
+  { id: "pharmacy-card", set: "pharmacy", kind: "card", layout: "Monogram card", words: "Pharm. Kemi Bello\nSuperintendent Pharmacist", info: { person: "Pharm. Kemi Bello", title: "Superintendent Pharmacist", email: "care@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
   { id: "pharmacy-logo", set: "pharmacy", kind: "logo", what: "pharmacy" },
 
   // ---------- Restaurant ----------
@@ -145,8 +145,8 @@ export const SAMPLES = [
   { id: "events-status", set: "events", kind: "status", occasion: "event", layout: "Poster type", look: "Party pop", photo: true, anim: "bounce", words: "This Saturday!\nOwambe Night Live\nTickets selling fast" },
 
   // ---------- Law ----------
-  { id: "law-card", set: "law", kind: "card", layout: "Luxury foil card", words: "Barr. Tunde Adebayo\nPrincipal Partner\nCorporate & Property Law", info: { person: "Barr. Tunde Adebayo", title: "Principal Partner", email: "info@yourbusiness.ng", web: "yourbusiness.ng" } },
-  { id: "law-letterhead", set: "law", kind: "letterhead", words: "Adebayo & Co.\nBarristers & Solicitors · Jericho, Ibadan · 08000000000 · info@yourbusiness.ng" },
+  { id: "law-card", set: "law", kind: "card", layout: "Luxury foil card", words: "Barr. Tunde Adebayo\nPrincipal Partner\nCorporate & Property Law", info: { person: "Barr. Tunde Adebayo", title: "Principal Partner", email: "info@yourbusiness.com.ng", web: "yourbusiness.com.ng" } },
+  { id: "law-letterhead", set: "law", kind: "letterhead", words: "Adebayo & Co.\nBarristers & Solicitors · Jericho, Ibadan · 08000000000 · info@yourbusiness.com.ng" },
   { id: "law-flyer-1", set: "law", kind: "flyer", occasion: "promo", layout: "Editorial", look: "Clean corporate", photo: true, words: "Buying land? Check the title first\nC of O, survey and deed checks\nBook a consultation" },
   { id: "law-logo", set: "law", kind: "logo", what: "law firm" },
 

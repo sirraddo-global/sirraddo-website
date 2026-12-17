@@ -123,3 +123,15 @@ test("admin: designs needing photos show once a business has photos; packs can b
   await h.action({ action: "settings", settings: { svc_visible: "" } });
   assert.equal((await h.call("POST", "/api/requests", { action: "samples_get" }, { "content-type": "application/json" })).status, 401);
 });
+
+test("sample page wording speaks to the customer and fits each business", async () => {
+  const menus = await SM.renderSamples("menus");
+  assert.doesNotMatch(menus.main, /When a customer lists|the customer supplies|customer's own colours/);
+  assert.match(menus.main, /List 4 or more items with their prices/);
+  const ev = await SM.renderSamples("events");
+  assert.match(ev.main, /for DJ Spinz Events, our sample events and DJ business\./);
+  assert.doesNotMatch(ev.main, /events and dj\b/);
+  const law = await SM.renderSamples("law");
+  assert.doesNotMatch(law.main, /Co\.\./);
+  for (const s of C.SAMPLES) assert.doesNotMatch(s.words || "", /\[price\]|\[today|Black Friday/i, s.id);
+});

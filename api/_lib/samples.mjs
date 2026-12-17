@@ -128,9 +128,20 @@ export function orderLink(s) {
 // ---------- the page ----------
 export const CATEGORIES = [
   ...TYPES.map((t) => ({ slug: t.slug, kind: "type", id: t.id, title: t.title, intro: t.intro })),
-  ...PACKS.map((p) => ({ slug: p.slug, kind: "pack", id: p.id, title: p.title, intro: `Seasonal designs for ${p.title.replace(/ pack$/, "")}: the first designs in the season's colours, one in the customer's own colours.` })),
-  ...SETS.map((x) => ({ slug: x.id === "realestate" ? "real-estate" : x.id, kind: "set", id: x.id, title: `${x.title} designs`, intro: `Flyers, price lists, cards, logos and more for ${x.title.toLowerCase()}, all for one sample business: ${x.business}.` })),
+  ...PACKS.map((p) => ({ slug: p.slug, kind: "pack", id: p.id, title: p.title, intro: `Seasonal designs for ${p.title.replace(/ pack$/, "")}: most in the season's colours, one in your own colours.` })),
+  ...SETS.map((x) => ({ slug: x.id === "realestate" ? "real-estate" : x.id, kind: "set", id: x.id, title: `${x.title} designs`, intro: `Sample designs for ${x.business}, our sample ${x.about.replace(/^an? /, "")}.` })),
 ];
+// "A price list and invitations for DJ Spinz Events, our sample events and DJ business": what that page really shows.
+const KIND_WORDS = { flyer: ["a flyer", "flyers"], menu: ["a price list", "price lists"], social: ["a social media post", "social media posts"], invite: ["an invitation", "invitations"], card: ["a business card", "business cards"],
+  logo: ["a logo", "logos"], label: ["a label", "labels"], banner: ["a banner", "banners"], letterhead: ["a letterhead", "letterheads"], status: ["an animated status video", "animated status videos"], pack: ["a seasonal design", "seasonal designs"] };
+function setIntro(cat, shown) {
+  const set = SETS.find((x) => x.id === cat.id) || {}, n = {};
+  for (const s of shown) n[s.kind] = (n[s.kind] || 0) + 1;
+  const parts = Object.keys(KIND_WORDS).filter((k) => n[k]).map((k) => KIND_WORDS[k][n[k] > 1 ? 1 : 0]);
+  if (!parts.length) return cat.intro;
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0];
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)} for ${set.business}, our sample ${String(set.about || "business").replace(/^an? /, "")}.`;
+}
 const lines = (t) => String(t || "").split("\n").map((x) => x.trim()).filter(Boolean);
 function fig(s, seenWords) {
   const key = `${s.set}|${s.words}`;
@@ -156,12 +167,13 @@ function section(id, title, intro, list, seen, extra = "") {
 const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
 export async function renderSamples(slug = "", now = new Date()) {
   const data = await samplesData(now);
-  const cat = slug ? CATEGORIES.find((c) => c.slug === slug) : null;
+  let cat = slug ? CATEGORIES.find((c) => c.slug === slug) : null;
   if (slug && !cat) return null;
   const pick = (s) => !cat || (cat.kind === "type" ? s.type === cat.id && s.kind !== "pack" : cat.kind === "pack" ? s.pack === cat.id : s.set === cat.id);
   const shown = data.samples.filter(pick);
+  if (cat && cat.kind === "set") cat = { ...cat, intro: setIntro(cat, shown) };
   const seen = new Map();
-  const packSecs = data.packs.map((p) => section(p.id, p.title, `${p.window?.label ? `On sale ${p.window.label}. ` : ""}${naira(p.price)} · ready in ${p.days}. The first designs use the season's colours; the last one keeps the customer's own colours.`, shown.filter((s) => s.kind === "pack" && s.pack === p.id), seen)).join("");
+  const packSecs = data.packs.map((p) => section(p.id, p.title, `${p.window?.label ? `On sale ${p.window.label}. ` : ""}${naira(p.price)} · ready in ${p.days}. Most use the season's colours; the last one keeps your own colours.`, shown.filter((s) => s.kind === "pack" && s.pack === p.id), seen)).join("");
   const typeSecs = TYPES.map((t) => section(t.id, t.title, t.intro, shown.filter((s) => s.kind !== "pack" && s.type === t.id), seen)).join("");
   const priceChips = data.prices.map((p) => `<span class="dsx-price"><b>${esc(p.name)}</b> from ${naira(p.price)} · ${esc(p.days)}</span>`).join("");
   const opt = (list) => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
@@ -196,7 +208,7 @@ export async function renderSamples(slug = "", now = new Date()) {
     ${packSecs}${typeSecs}
     <section class="section" id="summary"><div class="container"><h2>All ${shown.length} designs at a glance</h2>
       <details class="dsx-sum"><summary>Show or hide the table</summary><div class="dsx-table"><table><thead><tr><th>No.</th><th>Type</th><th>Business</th><th>Words on the design</th></tr></thead><tbody>${rows}</tbody></table></div></details>
-      <p class="dsx-note">Sample businesses and wording for illustration. Phone numbers and addresses marked SAMPLE are not real: never copy them onto a real design. Claims and registration numbers on labels are placeholders the customer supplies.</p>
+      <p class="dsx-note">Sample businesses and wording for illustration. Phone numbers and addresses marked SAMPLE are not real: never copy them onto a real design. Claims and registration numbers on labels are placeholders: you supply your own.</p>
       <nav class="dsx-cats" aria-label="Sample pages">${cats}</nav>
     </div></section>
     <script type="application/json" id="dsx-data">${JSON.stringify({ samples: shown.map(({ prompts, ...s }) => s), packs: data.packs, phone: data.phone }).replace(/</g, "\\u003c")}</script>

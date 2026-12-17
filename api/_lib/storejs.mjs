@@ -154,10 +154,13 @@ function takeHash(){var m=/^#sgc=([^&]+)/.exec(location.hash);if(!m)return false
 // Phone layout: a tab bar at the bottom (Home, Shop, Cart, Saved, Account or Help), hearts on products, recently viewed.
 var sl=null;if(nav){sl=document.createElement('a');sl.href='#saved';sl.className='saved-link';sl.addEventListener('click',function(ev){ev.preventDefault();open('saved')});nav.insertBefore(sl,a)}
 var bar=document.createElement('nav');bar.className='tabbar';bar.setAttribute('aria-label','Shortcuts');
-var homeA=document.querySelector('header .brand'),shopA=null;document.querySelectorAll('#mainnav a').forEach(function(x){if(!shopA&&/shop|product|store/i.test(x.getAttribute('href')||''))shopA=x});
+var homeA=document.querySelector('header .brand'),shopA=null,pn=function(u){return(u.pathname||'').replace(/index\.html$/,'').replace(/\/+$/,'')||'/'};
+// The Shop tab is the menu link whose own page name says shop/products/store (never the Home link, even when the
+// whole site lives under a folder like /demo/shop).
+document.querySelectorAll('#mainnav a').forEach(function(x){if(shopA||(homeA&&pn(x)===pn(homeA)))return;if(/shop|product|store/i.test(pn(x).split('/').pop()||''))shopA=x});
 function tabs(){var acc=cfg&&cfg.accounts,path=location.pathname.replace(/index\.html$/,'').replace(/\/+$/,'')||'/';
 var H=homeA?homeA.getAttribute('href'):'/',S=shopA?shopA.getAttribute('href'):'';
-bar.innerHTML='<a href="'+e(H)+'" class="'+(path==='/'&&!S||(homeA&&homeA.pathname.replace(/index\.html$/,'').replace(/\/+$/,'')||'/')===path?'on':'')+'">'+ic('home')+'Home</a>'+(S?'<a href="'+e(S)+(/#/.test(S)?'':'#categories')+'" class="'+(shopA&&shopA.pathname.replace(/\/+$/,'')===path?'on':'')+'">'+ic('shop')+'Shop</a>':'')+
+bar.innerHTML='<a href="'+e(H)+'" class="'+((homeA?pn(homeA):'/')===path?'on':'')+'">'+ic('home')+'Home</a>'+(S?'<a href="'+e(S)+(/#/.test(S)?'':'#categories')+'" class="'+(shopA&&pn(shopA)===path?'on':'')+'">'+ic('shop')+'Shop</a>':'')+
 '<a href="#cart" data-t="cart">'+ic('cart')+'Cart<span class="bd" data-b="cart" hidden></span></a><a href="#saved" data-t="saved">'+ic('heart')+'Saved<span class="bd" data-b="saved" hidden></span></a>'+
 '<a href="#account" data-t="acct">'+ic('user')+(me?'Account':'Profile')+'</a>';badges()}
 function badges(){if(sl){var k=saved().length;sl.textContent=k?'♡ Saved ('+k+')':'♡ Saved'}var cb=document.querySelector('.cart-btn b'),n=cb?+cb.textContent||0:0,sv=saved().length;var b1=bar.querySelector('[data-b=cart]'),b2=bar.querySelector('[data-b=saved]');if(b1){b1.textContent=n;b1.hidden=!n}if(b2){b2.textContent=sv;b2.hidden=!sv}}

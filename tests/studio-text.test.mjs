@@ -57,3 +57,13 @@ test("packs: Ramadan and Sallah sold separately; Sallah also around Eid-el-Kabir
   assert.doesNotMatch(G.quickByInterest("Ramadan pack").ask.join(" "), /Eid|Sallah/);
   assert.doesNotMatch(sal.ask.join(" "), /Ramadan|iftar/i);
 });
+
+test("design samples audit: words the customer typed are kept (?, !, 'phone' as a word)", () => {
+  const g = S.guess({ words: "Buying land? Check the title first\nC of O, survey and deed checks", business: "Adebayo & Co." });
+  assert.equal(g.headline, "Buying land?");
+  assert.match(g.details, /Check the title first/);
+  assert.match(S.guess({ words: "New and UK-used phones\nSwap your old phone", business: "Gadget" }).details, /Swap your old phone$/m);
+  assert.doesNotMatch(S.guess({ words: "Fresh bread\nCall 08012345678", business: "X" }).details, /call/i, "the word before a number still goes");
+  const m = S.parseMenu({ words: "Our products:\nFast charger – ₦6,500\nPhone pouch – ₦3,000\nScreen guard – ₦2,500\nPower bank – ₦18,000", business: "Gadget" });
+  assert.ok(m.items.some((x) => /^Phone pouch/.test(x)), m.items.join(" | "));
+});

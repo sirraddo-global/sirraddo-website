@@ -11,30 +11,30 @@ export const SAMPLE_PHONE = "08000000000";
 // Businesses: each set has its own name, wording, colours and fonts. photos: files we have the right to use
 // (Kassy Treats' own product photos), plus any added in admin. prompts: what the AI picture tool makes for the set.
 export const SETS = [
-  { id: "bakery", title: "Bakery and small chops", business: "Kassy Treats & More", place: "Ibadan", colours: "#4A2417, #D9A85B, #FBF5EC", fonts: { head: "DM Serif Display", body: "Poppins" },
+  { id: "bakery", about: "a bakery and small chops business", title: "Bakery and small chops", business: "Kassy Treats & More", place: "Ibadan", colours: "#4A2417, #D9A85B, #FBF5EC", fonts: { head: "DM Serif Display", body: "Poppins" },
     photos: ["/assets/samples-photos/cake.webp", "/assets/samples-photos/meat-pie.webp", "/assets/samples-photos/parfait.webp", "/assets/samples-photos/snacks.webp", "/assets/samples-photos/plantain-chips.webp", "/assets/samples-photos/zobo.webp"],
     prompts: ["a chocolate birthday cake with gold drip on a cake stand, bakery counter, soft light", "a tray of golden meat pies and sausage rolls on a wooden table"] },
-  { id: "church", title: "Church and ministry", business: "Grace Assembly Ibadan", place: "Agodi, Ibadan", colours: "#2B124C, #E0B354, #F7F2FB", fonts: { head: "Cinzel", body: "Poppins" },
+  { id: "church", about: "a church", title: "Church and ministry", business: "Grace Assembly Ibadan", place: "Agodi, Ibadan", colours: "#2B124C, #E0B354, #F7F2FB", fonts: { head: "Cinzel", body: "Poppins" },
     prompts: ["a joyful church choir in purple robes singing in a bright church hall, no text", "a church hall with raised hands in worship, warm stage lights, no text"] },
-  { id: "school", title: "School admission", business: "Brightpath Academy", place: "Bodija, Ibadan", colours: "#0B4F6C, #F4C430, #EEF6FA", fonts: { head: "Montserrat", body: "Montserrat" },
+  { id: "school", about: "a school", title: "School admission", business: "Brightpath Academy", place: "Bodija, Ibadan", colours: "#0B4F6C, #F4C430, #EEF6FA", fonts: { head: "Montserrat", body: "Montserrat" },
     prompts: ["smiling Nigerian primary school pupils in blue uniforms in a bright classroom", "a clean modern school building with a playground, sunny day, no text"] },
-  { id: "realestate", title: "Real estate", business: "Crestline Homes & Properties", place: "Akobo, Ibadan", colours: "#0B2545, #D4AF37, #F8F5EE", fonts: { head: "Playfair Display", body: "Montserrat" },
+  { id: "realestate", about: "a real estate company", title: "Real estate", business: "Crestline Homes & Properties", place: "Akobo, Ibadan", colours: "#0B2545, #D4AF37, #F8F5EE", fonts: { head: "Playfair Display", body: "Montserrat" },
     prompts: ["a modern two-storey duplex with a gate and paved compound in a Nigerian estate, blue sky, no text", "a dry plot of land with beacons in a quiet estate road, no text"] },
-  { id: "salon", title: "Salon and beauty", business: "Glow Haven Salon", place: "Bodija, Ibadan", colours: "#5B1E4F, #E6B89C, #FCEAF1", fonts: { head: "DM Serif Display", body: "Poppins" },
+  { id: "salon", about: "a hair and beauty salon", title: "Salon and beauty", business: "Glow Haven Salon", place: "Bodija, Ibadan", colours: "#5B1E4F, #E6B89C, #FCEAF1", fonts: { head: "DM Serif Display", body: "Poppins" },
     prompts: ["a Nigerian woman with neat knotless braids, smiling, salon background", "a manicurist painting gel nails in a clean salon"] },
-  { id: "fashion", title: "Fashion and tailoring", business: "Zainab Stitches", place: "Ring Road, Ibadan", colours: "#8E1F4E, #F1D3A1, #FFF1F5", fonts: { head: "Cormorant Garamond", body: "Montserrat" },
+  { id: "fashion", about: "a fashion designer", title: "Fashion and tailoring", business: "Zainab Stitches", place: "Ring Road, Ibadan", colours: "#8E1F4E, #F1D3A1, #FFF1F5", fonts: { head: "Cormorant Garamond", body: "Montserrat" },
     prompts: ["a Nigerian woman in an elegant ankara gown, studio portrait", "a tailor measuring fabric on a cutting table with colourful ankara fabrics"] },
-  { id: "fuel", title: "Filling station and gas plant", business: "PrimeFuel Station & Gas", place: "Ring Road, Ibadan", colours: "#0E5A3A, #F4C430, #EEF7F0", fonts: { head: "Oswald", body: "Montserrat" },
+  { id: "fuel", about: "a filling station and gas plant", title: "Filling station and gas plant", business: "PrimeFuel Station & Gas", place: "Ring Road, Ibadan", colours: "#0E5A3A, #F4C430, #EEF7F0", fonts: { head: "Oswald", body: "Montserrat" },
     prompts: ["a clean modern filling station forecourt with pumps at dusk, no brand names, no text", "a row of LPG gas cylinders at a gas plant, clean and safe, no text"] },
-  { id: "phones", title: "Phones and electronics", business: "Gadget Corner Ibadan", place: "Dugbe, Ibadan", colours: "#1E2229, #B8E04A, #F2F4F0", fonts: { head: "Bebas Neue", body: "Oswald" },
+  { id: "phones", about: "a phone and gadget shop", title: "Phones and electronics", business: "Gadget Corner Ibadan", place: "Dugbe, Ibadan", colours: "#1E2229, #B8E04A, #F2F4F0", fonts: { head: "Bebas Neue", body: "Oswald" },
     prompts: ["a modern smartphone and wireless earbuds on a dark surface, no logos, no text", "a neat phone accessories shop counter with chargers and cases, no brand names"] },
-  { id: "pharmacy", title: "Pharmacy and clinic", business: "OliveCare Pharmacy & Clinic", place: "Challenge, Ibadan", colours: "#0B4F6C, #7FD1A8, #F2FAF6", fonts: { head: "Montserrat", body: "Montserrat" },
+  { id: "pharmacy", about: "a pharmacy and clinic", title: "Pharmacy and clinic", business: "OliveCare Pharmacy & Clinic", place: "Challenge, Ibadan", colours: "#0B4F6C, #7FD1A8, #F2FAF6", fonts: { head: "Montserrat", body: "Montserrat" },
     prompts: ["a friendly Nigerian pharmacist in a white coat at a clean pharmacy counter", "a nurse checking a patient's blood pressure in a bright clinic room"] },
-  { id: "restaurant", title: "Restaurant and food vendor", business: "Mama Tee's Kitchen", place: "Mokola, Ibadan", colours: "#9A2A0C, #FDCB3C, #FFF4E6", fonts: { head: "DM Serif Display", body: "Poppins" },
+  { id: "restaurant", about: "a restaurant", title: "Restaurant and food vendor", business: "Mama Tee's Kitchen", place: "Mokola, Ibadan", colours: "#9A2A0C, #FDCB3C, #FFF4E6", fonts: { head: "DM Serif Display", body: "Poppins" },
     prompts: ["a plate of smoky party jollof rice with fried plantain and chicken, top view", "a bowl of egusi soup with pounded yam on a wooden table"] },
-  { id: "events", title: "Events and DJ", business: "DJ Spinz Events", place: "Ibadan", colours: "#1B1033, #FF4FA3, #F6F0FF", fonts: { head: "Bebas Neue", body: "Montserrat" },
+  { id: "events", about: "an events and DJ business", title: "Events and DJ", business: "DJ Spinz Events", place: "Ibadan", colours: "#1B1033, #FF4FA3, #F6F0FF", fonts: { head: "Bebas Neue", body: "Montserrat" },
     prompts: ["a DJ booth with colourful party lights and a dancing crowd, no text", "an elegant event hall decorated with gold chairs and flowers"] },
-  { id: "law", title: "Lawyer and consultant", business: "Adebayo & Co.", place: "Jericho, Ibadan", colours: "#121417, #C9A227, #F7F5EE", fonts: { head: "Cinzel", body: "Inter" },
+  { id: "law", about: "a law firm", title: "Lawyer and consultant", business: "Adebayo & Co.", place: "Jericho, Ibadan", colours: "#121417, #C9A227, #F7F5EE", fonts: { head: "Cinzel", body: "Inter" },
     prompts: ["a confident Nigerian lawyer in a suit in a modern office with law books", "two professionals shaking hands across a desk in a bright office"] },
 ];
 
@@ -50,15 +50,15 @@ export const PACKS = [
 // Design types (filters, sections and their own pages).
 export const TYPES = [
   { id: "flyer", title: "Flyers", slug: "flyers", intro: "Promo flyers in many looks: each with its own layout, colours and fonts." },
-  { id: "menu", title: "Menus and price lists", slug: "menus", intro: "When a customer lists 4 or more items, the design becomes a menu or price list with a clear price column." },
+  { id: "menu", title: "Menus and price lists", slug: "menus", intro: "List 4 or more items with their prices and we design them as a menu or price list, with a clear price column." },
   { id: "social", title: "Social media posts", slug: "social-media", intro: "A set of posts in one style, each with its own message." },
   { id: "invite", title: "Invitations and programmes", slug: "invitations", intro: "Weddings, birthdays, naming ceremonies, funerals, graduations and anniversaries." },
-  { id: "card", title: "Business cards", slug: "business-cards", intro: "Front and back in one picture; the back has a QR code to WhatsApp or the website." },
-  { id: "logo", title: "Logos", slug: "logos", intro: "Logos from the business name, in other colours, on dark and in black and white, and on simple mockups." },
-  { id: "label", title: "Labels and stickers", slug: "labels", intro: "Product labels and round stickers. Claims and registration numbers are placeholders: the customer supplies them." },
+  { id: "card", title: "Business cards", slug: "business-cards", intro: "Front and back in one picture. The back has a QR code that opens your WhatsApp or website." },
+  { id: "logo", title: "Logos", slug: "logos", intro: "Logos made from the business name, shown in other colours, on dark, in black and white, and on simple mockups." },
+  { id: "label", title: "Labels and stickers", slug: "labels", intro: "Product labels and round stickers. Claims and registration numbers are placeholders: you supply your own." },
   { id: "banner", title: "Banners", slug: "banners", intro: "Wide banners for shop fronts, events and roll-up stands." },
   { id: "letterhead", title: "Letterheads", slug: "letterheads", intro: "A4 letterheads with the business details at the top and bottom." },
-  { id: "status", title: "Animated status and TikTok videos", slug: "status-videos", intro: "Moving versions for WhatsApp status and TikTok, using our animation styles." },
+  { id: "status", title: "Animated status and TikTok videos", slug: "status-videos", intro: "Moving designs for WhatsApp status and TikTok, in our animation styles." },
 ];
 export const OCCASIONS = [
   ["christmas", "Christmas"], ["ramadan", "Ramadan"], ["sallah", "Sallah"], ["easter", "Easter"], ["independence", "Independence"], ["wedding", "Wedding"],
@@ -91,7 +91,7 @@ export const SAMPLES = [
   // ---------- School ----------
   { id: "school-flyer-1", set: "school", kind: "flyer", occasion: "promo", layout: "Split", look: "Clean corporate", photo: true, words: "Admission is in progress\nCreche, Nursery and Primary\nSmall classes, qualified teachers\nSchool bus available" },
   { id: "school-flyer-2", set: "school", kind: "flyer", occasion: "promo", layout: "Side band", look: "Kids fun", photo: true, words: "Entrance exam\n{date:sat+3}, 9am\nRegister at the school office" },
-  { id: "school-banner", set: "school", kind: "banner", words: "Admission in progress\nCreche · Nursery · Primary\nCall 08000000000" },
+  { id: "school-banner", set: "school", kind: "banner", words: "Admission in progress\nCreche · Nursery · Primary\nSmall classes, qualified teachers" },
   { id: "school-letterhead", set: "school", kind: "letterhead", words: "Brightpath Academy\nBodija, Ibadan · 08000000000 · admin@yourbusiness.ng" },
   { id: "school-card", set: "school", kind: "card", layout: "Split card", words: "Mrs Bisi Ola\nHead Teacher", info: { person: "Mrs Bisi Ola", title: "Head Teacher", email: "admin@yourbusiness.ng", web: "yourbusiness.ng" } },
 
@@ -99,7 +99,7 @@ export const SAMPLES = [
   { id: "realestate-flyer-1", set: "realestate", kind: "flyer", occasion: "promo", layout: "Bold photo", look: "Luxury showcase", photo: true, words: "Royal Palm Estate, Akobo\n600sqm dry land with C of O\nOutright: ₦3.5M\n6-month payment plan\nFree site inspection every Saturday" },
   { id: "realestate-flyer-2", set: "realestate", kind: "flyer", occasion: "promo", layout: "Magazine cover", look: "Luxury gold", photo: true, words: "4-bedroom duplex for sale\nBQ, fitted kitchen, gated estate\n₦85M" },
   { id: "realestate-card", set: "realestate", kind: "card", layout: "Luxury foil card", words: "Tobi Alade\nSales Manager", info: { person: "Tobi Alade", title: "Sales Manager", email: "sales@yourbusiness.ng", web: "yourbusiness.ng" } },
-  { id: "realestate-banner", set: "realestate", kind: "banner", words: "Land for sale: Royal Palm Estate\n600sqm · C of O · Payment plan\nCall 08000000000" },
+  { id: "realestate-banner", set: "realestate", kind: "banner", words: "Land for sale: Royal Palm Estate\n600sqm · C of O · Payment plan\nFree site inspection every Saturday" },
   { id: "realestate-logo", set: "realestate", kind: "logo", what: "real estate" },
 
   // ---------- Salon ----------
@@ -116,8 +116,8 @@ export const SAMPLES = [
   { id: "fashion-logo", set: "fashion", kind: "logo", what: "fashion" },
 
   // ---------- Filling station and gas ----------
-  { id: "fuel-flyer-1", set: "fuel", kind: "flyer", occasion: "promo", layout: "Split", look: "Sporty", photo: true, words: "Gas refill: fair price, full measure\n12.5kg refill – ₦[today's price]\nOpen 6am – 10pm daily" },
-  { id: "fuel-menu", set: "fuel", kind: "menu", layout: "Dark menu", look: "Night glow", words: "Price list:\nPetrol (PMS) – ₦[price]/litre\nDiesel (AGO) – ₦[price]/litre\nCooking gas – ₦[price]/kg\nKerosene – ₦[price]/litre\nPrices change daily: ask for today's price. Bulk supply available." },
+  { id: "fuel-flyer-1", set: "fuel", kind: "flyer", occasion: "promo", layout: "Split", look: "Sporty", photo: true, words: "Gas refill: fair price, full measure\n12.5kg refill – ₦15,000\nOpen 6am – 10pm daily" },
+  { id: "fuel-menu", set: "fuel", kind: "menu", layout: "Dark menu", look: "Night glow", words: "Price list:\nPetrol (PMS) – ₦950/litre\nDiesel (AGO) – ₦1,100/litre\nCooking gas – ₦1,200/kg\nKerosene – ₦1,300/litre\nPrices change daily. Bulk supply available." },
   { id: "fuel-banner", set: "fuel", kind: "banner", words: "Cooking gas available\nRefill · New cylinders · Delivery\nOpen daily 6am – 10pm" },
   { id: "fuel-logo", set: "fuel", kind: "logo", what: "filling station" },
 
@@ -125,7 +125,7 @@ export const SAMPLES = [
   { id: "phones-flyer-1", set: "phones", kind: "flyer", occasion: "promo", layout: "Diagonal sticker", look: "Bold street", photo: true, words: "New and UK-used phones\nLaptops and accessories\n3-month warranty\nSwap your old phone" },
   { id: "phones-menu", set: "phones", kind: "menu", layout: "Dark menu", look: "Bold street", words: "Our products:\nFast charger – ₦6,500\nWireless earbuds – ₦15,000\nPower bank (20,000mAh) – ₦18,000\nScreen guard – ₦2,500\nPhone pouch – ₦3,000\nRepairs while you wait." },
   { id: "phones-sticker", set: "phones", kind: "label", shape: "round", words: "Gadget Corner\nWarranty: 3 months\nIbadan" },
-  { id: "phones-status", set: "phones", kind: "status", occasion: "promo", layout: "Poster type", look: "Bold street", photo: true, anim: "slide-left", words: "Black Friday deals\nUp to 20% off accessories\nThis week only" },
+  { id: "phones-status", set: "phones", kind: "status", occasion: "promo", layout: "Poster type", look: "Bold street", photo: true, anim: "slide-left", words: "Weekend deals\nUp to 20% off accessories\nThis weekend only" },
 
   // ---------- Pharmacy and clinic ----------
   { id: "pharmacy-flyer-1", set: "pharmacy", kind: "flyer", occasion: "promo", layout: "Clean frame", look: "Clean corporate", photo: true, words: "Free blood pressure check\nEvery Saturday, 9am – 1pm\nTalk to our pharmacist" },
@@ -153,8 +153,8 @@ export const SAMPLES = [
   // ---------- Invitations (more than weddings) ----------
   { id: "invite-wedding", set: "events", kind: "invite", occasion: "wedding", layout: "Editorial", look: "Elegant script", business: "Bola & Tunde", words: "Wedding of Bola & Tunde\n{date:sat+4}, 11am\nRoyal Gardens, Ibadan\nColours of the day: gold and wine" },
   { id: "invite-birthday", set: "events", kind: "invite", occasion: "birthday", layout: "Polaroid", look: "Party pop", business: "Tolu is 40!", words: "Join us to celebrate Tolu's 40th birthday\n{date:sat+3}, 4pm\nThe Garden Lounge, Bodija\nDress code: all white" },
-  { id: "invite-naming", set: "events", kind: "invite", occasion: "naming", layout: "Clean frame", look: "Fresh & natural", business: "Naming ceremony", words: "Naming ceremony of our baby girl\n{date:sat+3}, 10am\nOur home, Oluyole, Ibadan\nCome and rejoice with us" },
-  { id: "invite-funeral", set: "events", kind: "invite", occasion: "funeral", layout: "Ticket", look: "Faith & calm", business: "Celebration of life", words: "Funeral service and celebration of life of our dear mother\n{date:fri+4}, 10am\nGrace Assembly, Agodi\nReception follows" },
+  { id: "invite-naming", set: "events", kind: "invite", occasion: "naming", layout: "Clean frame", look: "Fresh & natural", business: "Naming ceremony", words: "Please join us to welcome our baby girl\n{date:sat+3}, 10am\nOur home, Oluyole, Ibadan\nCome and rejoice with us" },
+  { id: "invite-funeral", set: "events", kind: "invite", occasion: "funeral", layout: "Ticket", look: "Faith & calm", business: "Celebration of life", words: "Funeral service for our dear mother\n{date:fri+4}, 10am\nGrace Assembly, Agodi\nReception follows" },
   { id: "invite-graduation", set: "events", kind: "invite", occasion: "graduation", layout: "Side band", look: "Royal", business: "Graduation party", words: "Celebrate with Dami: B.Sc. Accounting\n{date:sat+3}, 3pm\nOld Bodija, Ibadan\nRSVP to the number below" },
   { id: "invite-anniversary", set: "events", kind: "invite", occasion: "anniversary", layout: "Centered hero", look: "Luxury gold", business: "25 years of love", words: "Silver wedding anniversary of Mr & Mrs Ojo\n{date:sat+4}, 12 noon\nRoyal Gardens, Ibadan" },
 
@@ -164,8 +164,8 @@ export const SAMPLES = [
   { id: "pack-xmas-3", set: "church", kind: "pack", pack: "xmas", occasion: "christmas", layout: "Editorial", own: true, words: "Happy New Year {year}\nCrossover service: 31 December, 10pm\nAll are welcome" },
   { id: "pack-ramadan-1", set: "bakery", kind: "pack", pack: "ramadan", occasion: "ramadan", layout: "Poster type", words: "Ramadan Kareem\nIftar packs from ₦3,500\nDelivered daily at 6:30pm" },
   { id: "pack-ramadan-2", set: "bakery", kind: "pack", pack: "ramadan", occasion: "ramadan", layout: "Clean frame", own: true, words: "Ramadan Kareem\nFrom all of us at Kassy Treats\nSuhoor and iftar orders open" },
-  { id: "pack-sallah-1", set: "bakery", kind: "pack", pack: "sallah", occasion: "sallah", layout: "Poster type", words: "Eid Mubarak\nBarka da Sallah from Kassy Treats & More" },
-  { id: "pack-sallah-2", set: "bakery", kind: "pack", pack: "sallah", occasion: "sallah", layout: "Clean frame", own: true, words: "Sallah special\nParty jollof trays – ₦25,000\nOrder 2 days ahead" },
+  { id: "pack-sallah-1", set: "bakery", kind: "pack", pack: "sallah", occasion: "sallah", layout: "Poster type", words: "Eid Mubarak\nBarka da Sallah from Kassy Treats & More\nWishing you and your family joy and peace" },
+  { id: "pack-sallah-2", set: "bakery", kind: "pack", pack: "sallah", occasion: "sallah", layout: "Centered hero", own: true, words: "Sallah special\nParty jollof trays – ₦25,000\nOrder 2 days ahead" },
   { id: "pack-easter-1", set: "bakery", kind: "pack", pack: "easter", occasion: "easter", layout: "Centered hero", words: "Happy Easter\nfrom Kassy Treats & More" },
   { id: "pack-easter-2", set: "fashion", kind: "pack", pack: "easter", occasion: "easter", layout: "Editorial", own: true, words: "Easter offer\nBuy 2 outfits, get 10% off\nTill Easter Monday" },
   { id: "pack-independence-1", set: "bakery", kind: "pack", pack: "independence", occasion: "independence", layout: "Poster type", words: "Happy Independence Day\n1st October sale: 10% off all cakes" },
@@ -180,7 +180,7 @@ export const INVITE_STYLES = {
   naming: { colours: "#2F6B4F, #E9C46A, #F3FAF6", fonts: { head: "Playfair Display", body: "Lora" } },
   funeral: { colours: "#1F2937, #C9A24B, #F9FAFB", fonts: { head: "Cormorant Garamond", body: "Lora" } },
   graduation: { colours: "#13254F, #E8B230, #F4F1E8", fonts: { head: "Cinzel", body: "Montserrat" } },
-  anniversary: { colours: "#334155, #CBD5E1, #F8FAFC", fonts: { head: "Great Vibes", body: "Playfair Display" } },
+  anniversary: { colours: "#334155, #64748B, #F8FAFC", fonts: { head: "Great Vibes", body: "Playfair Display" } },
 };
 
 // ---------- dates that never go stale ----------

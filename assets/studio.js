@@ -197,10 +197,11 @@
     var info = o.info || {};
     var phone = (info.phone || '').split(/[,;\/]/)[0].trim() || (words.match(/(\+?234|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/) || [])[0] || o.contact || '';
     var offer = (words.match(new RegExp('\\d{1,2}\\s?%\\s?off\\b|buy \\d+ get \\d+( free)?|free delivery|(?:from\\s)?\u20A6\\s?' + MONEY_NUM + '\\s?[mk]?\\b', 'i')) || [])[0] || '';
-    var lines = words.split(/\n|(?<!\b(?:Reg|No|Dr|Mr|Mrs|Barr|Pst|Rev|St|Rd|Ave))[.!?]\s+/).map(function (l) { return l.replace(/^[\s•\-*]+/, '').trim(); }).filter(Boolean);
+    var lines = words.split(/\n|(?<=[!?])\s+|(?<!\b(?:Reg|No|Dr|Mr|Mrs|Barr|Pst|Rev|St|Rd|Ave))\.\s+/).map(function (l) { return l.replace(/^[\s•\-*]+/, '').trim(); }).filter(Boolean);
     var biz = o.business || '';
     if (!biz && lines[0] && lines[0].indexOf(':') > 0 && lines[0].indexOf(':') < 40) biz = lines[0].split(':')[0];
-    var clean = function (l) { return l.replace(phone, '').replace(biz ? new RegExp('^' + biz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:\\-–]?\\s*', 'i') : /$^/, '').replace(/\b(call|whatsapp|phone)\b[:\s]*$/i, '').trim(); };
+    // "Call 0801…" loses the number and the word before it; "Swap your old phone" keeps its last word.
+    var clean = function (l) { var had = !!phone && l.indexOf(phone) >= 0; l = l.replace(phone, '').replace(biz ? new RegExp('^' + biz.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*[:\\-–]?\\s*', 'i') : /$^/, ''); return (had ? l.replace(/\b(call|whatsapp|phone)\b[:\s]*$/i, '') : l).trim(); };
     var rest = lines.map(clean).filter(function (l) { return l.length > 1; });
     var headline = rest.shift() || 'Your headline here';
     // "10 percent discount of every order…" / "10% discount on…" → "10% OFF every order…"
@@ -458,9 +459,17 @@
       if (d.business && !d.logoWide) { c.fillStyle = t.bg; c.font = '800 ' + 26 * u + 'px ' + FONT; var bw = c.measureText(d.business.toUpperCase()).width + 40 * u; rr(c, pad, 60 * u, Math.min(bw, W - pad * 2), 54 * u, 27 * u); c.fill(); c.fillStyle = onColour(t.bg); c.fillText(d.business.toUpperCase(), pad + 20 * u, 96 * u, W - pad * 2 - 40 * u); }
       logoBadge(c, d.logo, W - 100 * u, 100 * u, 56 * u);
       if (d.offer) { c.save(); c.translate(W - 230 * u, H * 0.5 - 40 * u); c.rotate(-0.12); c.fillStyle = t.accent; rr(c, -150 * u, -46 * u, 300 * u, 92 * u, 14 * u); c.fill(); var of = fit(c, d.offer, 260 * u, 1, 40 * u, 18 * u, 900); drawLines(c, of, 0, -of.size * 0.42, 1, onColour(t.accent), 900, 'center'); c.restore(); }
-      var y = H * 0.62 + 70 * u, hf = fit(c, d.headline, W - pad * 2, 3, (tall ? 110 : 92) * u, 40 * u, 900);
+      // The words always end above the WhatsApp button: they shrink a little, then move up, on a square post.
+      var y = H * 0.62 + 70 * u, limit = H - 150 * u, k = 1, hf, df, block;
+      do {
+        hf = fit(c, d.headline, W - pad * 2, 3, (tall ? 110 : 92) * u * k, Math.max(30, 40 * k) * u, 900);
+        df = d.details ? fit(c, d.details, W - pad * 2, 2, 34 * u * Math.max(k, 0.7), 18 * u, 500) : null;
+        block = hf.size * (1 + (hf.lines.length - 1) * 1.02) + (df ? 18 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0);
+        k -= 0.06;
+      } while (y + block > limit && k > 0.6);
+      if (y + block > limit) y = Math.max(H * 0.5 + 40 * u, limit - block);
       y = drawLines(c, hf, pad, y, 1.02, onColour(t.bg), 900);
-      if (d.details) { var df = fit(c, d.details, W - pad * 2, 2, 34 * u, 20 * u, 500); drawLines(c, df, pad, y + 18 * u, 1.3, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.85)' : '#374151', 500); }
+      if (df) drawLines(c, df, pad, y + 18 * u, 1.3, onColour(t.bg) === '#FFFFFF' ? 'rgba(255,255,255,.85)' : '#374151', 500);
       pill(c, t, d.contact, W / 2, H - 120 * u, W - 120 * u, 32 * u);
     } },
     { name: 'Poster type', draw: function (c, W, H, d, t) {
@@ -474,7 +483,8 @@
         df = d.details ? fit(c, d.details, W - pad * 2, 2, 34 * u * k, 18 * u, 600) : null;
         block = hf.size * (1 + (hf.lines.length - 1) * 0.95) + (df ? 16 * u + df.size * (1 + (df.lines.length - 1) * 1.3) : 0); k -= 0.06;
       } while (block > room && k > 0.4);
-      var y = drawLines(c, hf, pad, 110 * u, 0.95, t.bg, 900);
+      // Short words sit a little lower, so there's no big empty band above the photo.
+      var y = drawLines(c, hf, pad, 110 * u + Math.max(0, (room - block) * 0.4), 0.95, t.bg, 900);
       if (df) drawLines(c, df, pad, y + 16 * u, 1.3, onColour(t.accent) === '#FFFFFF' ? 'rgba(255,255,255,.9)' : '#1F2937', 600);
       c.save(); c.beginPath(); c.rect(0, py, W, ph); c.clip(); c.fillStyle = t.bg; c.fillRect(0, py, W, ph); cover(c, d.photo, 0, py, W, ph, 0.45); c.restore();
       if (d.offer) sticker(c, t, d.offer, W - 150 * u, py, 110 * u);
@@ -602,7 +612,7 @@
       phones.forEach(function (p) { var n = p.replace(/[\s-]/g, ''); if (m.phones.indexOf(n) === -1) m.phones.push(n); });
       var handles = l.match(/@[A-Za-z0-9_.]{2,}/g) || [];
       handles.forEach(function (h) { if (m.socials.indexOf(h) === -1) m.socials.push(h); });
-      var rest = l.replace(PHONE_RE, '').replace(/@[A-Za-z0-9_.]{2,}/g, '').replace(/^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]?/i, '').replace(/^[\s,;:/|]+|[\s,;:/|]+$/g, '');
+      var rest = l.replace(PHONE_RE, '').replace(/@[A-Za-z0-9_.]{2,}/g, '').replace((phones.length || handles.length) ? /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]?/i : /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]\s*/i, '').replace(/^[\s,;:/|]+|[\s,;:/|]+$/g, '');
       if (!rest) return;
       if (/\b(ibadan|lagos|abuja|nationwide|located|address|street|road|avenue|state)\b/i.test(rest) && rest.length < 70 && (mode === 'contact' || !/^we /i.test(rest))) { m.place = m.place ? m.place + ' · ' + rest : rest; return; }
       // "We wash: shirts, trousers, duvets…" → list title + items.
@@ -1136,8 +1146,12 @@
       var barH = (d.phones.length || d.socials.length || d.place ? 64 * u + (d.socials.length || d.place ? 54 * u : 0) : 0);
       c.font = '500 ' + 26 * u + 'px ' + FONT;
       var noteLines = d.note ? wrapText(c, d.note, W - pad * 2 - 40 * u) : [], noteH = noteLines.length ? noteLines.length * 26 * u * 1.4 + 30 * u : 0;
+      var titleH = d.listTitle ? 50 * u : 0, fl = null;
+      if (d.items.length) { var avl = H - y - titleH - barH - noteH - 50 * u; fl = listFit(c, d.items, W - pad * 2, avl, (tall ? 52 : 40) * u, 18 * u, 700, tall ? 2 : 3); fl.weight = 700; fl.lh = Math.max(1.3, Math.min(2.1, avl / (fl.rows * fl.size))); }
+      // No photos: the list sits in the middle of the space, not at the top with a big gap above the footer.
+      if (!tiles.length && fl) { var spare = H - barH - 30 * u - y - (titleH + fl.rows * fl.size * fl.lh + 10 * u + noteH); if (spare > 0) y += spare / 2; }
       if (d.listTitle) { c.font = '800 ' + 26 * u + 'px ' + FONT; c.fillStyle = t.accent; c.textAlign = 'center'; c.fillText(d.listTitle.toUpperCase().split('').join(String.fromCharCode(8202)), W / 2, y + 26 * u); c.textAlign = 'left'; y += 50 * u; }
-      if (d.items.length) { var avl = H - y - barH - noteH - 50 * u, fl = listFit(c, d.items, W - pad * 2, avl, (tall ? 52 : 40) * u, 18 * u, 700, tall ? 2 : 3); fl.weight = 700; fl.lh = Math.max(1.3, Math.min(2.1, avl / (fl.rows * fl.size))); y = drawList(c, d.items, pad + 10 * u, y, fl, onColour(t.bg), t.accent) + 10 * u; }
+      if (fl) y = drawList(c, d.items, pad + 10 * u, y, fl, onColour(t.bg), t.accent) + 10 * u;
       if (noteLines.length) { c.font = 'italic 500 ' + 26 * u + 'px ' + FONT; c.fillStyle = onColour(t.bg); c.globalAlpha = 0.85; c.textAlign = 'center'; noteLines.forEach(function (l, i) { c.fillText(l, W / 2, y + 26 * u + i * 26 * u * 1.4); }); c.globalAlpha = 1; c.textAlign = 'left'; }
       if (barH) {
         c.fillStyle = t.accent; c.fillRect(0, H - barH, W, barH);
@@ -1722,7 +1736,7 @@
     o = o || {}; width = width || 300;
     // A social media pack is a set of separate posts (one per line), never a menu, however many lines they typed.
     // Invitations and greetings are never menus, however many lines they have (date, time, venue, dress code…).
-    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts|invit|wedding|birthday|naming|burial|funeral|anniversary|graduation/i.test(o.service || '') ? 'promo' : parseMenu(o).items.length >= 4 ? 'menu' : 'promo';
+    var mode = o.kind === 'card' ? 'card' : /social|monthly.*posts|invit|wedding|birthday|naming|burial|funeral|anniversary|graduation/i.test(o.service || '') ? 'promo' : (o.layout && LAYOUTS.some(function (L) { return L.name === o.layout; })) ? 'promo' : parseMenu(o).items.length >= 4 ? 'menu' : 'promo';
     var urls = (o.photos || []).filter(function (p) { return /\.(jpe?g|png|webp)(\?|$)/i.test(p.name || p.url || '') || /^blob:/.test(p.url || ''); }).slice(0, 6);
     return Promise.all([loadLookFonts()].concat(urls.map(function (p) {
       if (prevCache[p.url]) return prevCache[p.url];

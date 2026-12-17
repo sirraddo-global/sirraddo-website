@@ -13,6 +13,8 @@
   function ready(fn) { if (window.SirStudio && window.SirAnim) fn(); else setTimeout(function () { ready(fn); }, 120); }
   function el(t, cls) { var n = document.createElement(t); if (cls) n.className = cls; return n; }
   function colours(s) { var c = String(s.colours || '').split(',').map(function (x) { return x.trim(); }); return { bg: c[0] || '#13254F', accent: c[1] || '#D9A21B', light: c[2] || '#F7F5F0' }; }
+  // Text on the accent colour: dark ink on a light accent, white on a dark one.
+  function onAccent(a, dark) { var h = String(a).replace('#', ''); if (h.length !== 6) return dark; var r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16); return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.55 ? dark : '#FFFFFF'; }
   function fname(u) { return String(u).split('/').pop().split('?')[0]; }
 
   // ---------- the faint SAMPLE mark over sample phone numbers, e-mails and web addresses ----------
@@ -21,15 +23,18 @@
     (recs || []).forEach(function (r) {
       if (!SAMPLE_RE.test(r.text)) return;
       c.save(); c.setTransform(r.m[0], r.m[1], r.m[2], r.m[3], r.m[4], r.m[5]); c.font = r.font; c.textAlign = r.align || 'left'; c.textBaseline = r.base || 'alphabetic';
-      var w = Math.min(c.measureText(r.text).width, r.maxW || 1e9), h = parseFloat((/(\d+(?:\.\d+)?)px/.exec(r.font) || [0, 20])[1]);
+      var full = c.measureText(r.text).width, w = Math.min(full, r.maxW || 1e9), k = full ? w / full : 1, h = parseFloat((/(\d+(?:\.\d+)?)px/.exec(r.font) || [0, 20])[1]);
       var x0 = r.align === 'center' ? r.x - w / 2 : r.align === 'right' || r.align === 'end' ? r.x - w : r.x, yc = r.y - h * 0.35;
-      stamp(c, x0 + w / 2, yc, Math.max(h * 0.9, 9), r.fill || '#000');
+      // The mark sits on the number or address itself, not on the words before it ("Call / WhatsApp:").
+      var m = SAMPLE_RE.exec(r.text), mx = x0 + w / 2;
+      if (m) { var a = c.measureText(r.text.slice(0, m.index)).width * k, b = c.measureText(m[0]).width * k; mx = x0 + a + b / 2; }
+      stamp(c, mx, yc, Math.max(h * 0.9, 9), r.fill || '#000');
       c.restore();
     });
   }
   function stamp(c, x, y, size, ink) {
     c.save(); c.translate(x, y); c.rotate(-0.12); c.font = '800 ' + size + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.globalAlpha = 0.38; c.lineWidth = Math.max(1, size * 0.12); c.strokeStyle = '#FFFFFF'; c.strokeText('SAMPLE', 0, 0); c.fillStyle = '#C62828'; c.fillText('SAMPLE', 0, 0); c.restore();
+    c.globalAlpha = 0.32; c.lineWidth = Math.max(1, size * 0.12); c.strokeStyle = '#FFFFFF'; c.strokeText('SAMPLE', 0, 0); c.fillStyle = '#C62828'; c.fillText('SAMPLE', 0, 0); c.restore();
   }
   // Puts a drawn design into the card at full width (CSS keeps its shape).
   function show(box, cv, label) { cv.className = 'dsx-cv'; cv.setAttribute('aria-hidden', 'true'); box.innerHTML = ''; box.appendChild(cv); box.classList.add('is-drawn'); }
@@ -63,7 +68,8 @@
   var players = [];
   function playStatus(s, box, art) {
     var cv = el('canvas'); cv.width = 270; cv.height = 480; show(box, cv);
-    var badge = el('span', 'dsx-anim'); badge.textContent = '▶ ' + (window.SirAnim.byId(s.anim).label || 'Animated'); box.appendChild(badge);
+    // The animation's name goes under the design, so it never covers the business name.
+    var badge = el('span', 'dsx-anim'); badge.textContent = '▶ Animated: ' + (window.SirAnim.byId(s.anim).label || 'moving design'); box.parentNode.insertBefore(badge, box.nextSibling);
     var p = { cv: cv, art: art, s: s, run: null };
     players.push(p);
     watchPlay(p);
@@ -81,12 +87,14 @@
       var L = list.filter(function (l) { return /icon/i.test(l.name); })[0] || list[0];
       if (!L) throw new Error('no logo');
       var P = t.bg.toLowerCase(), Ac = t.accent.toLowerCase(), paper = L.paper;
+      // "Other colours" is always a different pair from the business's own (green and gold, else navy and gold).
+      var alt = /^#(0E5A3A|2F6B4F)$/i.test(t.bg) ? ['#13254F', '#E8B230'] : ['#0E5A3A', '#F4C430'];
       var rep = function (svg, map) { Object.keys(map).forEach(function (k) { svg = svg.split(k).join(map[k]); svg = svg.split(k.toUpperCase()).join(map[k]); }); return svg; };
       var variants = [
         { label: 'Original', bg: '#FFFFFF', svg: rep(L.svg, (function () { var m = {}; m[paper] = '#ffffff'; return m; })()) },
         { label: 'On dark', bg: t.bg, svg: rep(L.svg, (function () { var m = {}; m[paper] = t.bg; m[P] = '#ffffff'; return m; })()) },
         { label: 'Black & white', bg: '#FFFFFF', svg: rep(L.svg, (function () { var m = {}; m[paper] = '#ffffff'; m[P] = '#111111'; m[Ac] = '#6b6b6b'; return m; })()) },
-        { label: 'Other colours', bg: '#FFFFFF', svg: rep(L.svg, (function () { var m = {}; m[paper] = '#ffffff'; m[P] = '#0E5A3A'; m[Ac] = '#F4C430'; return m; })()) },
+        { label: 'Other colours', bg: '#FFFFFF', svg: rep(L.svg, (function () { var m = {}; m[paper] = '#ffffff'; m[P] = alt[0]; m[Ac] = alt[1]; return m; })()) },
       ];
       return Promise.all(variants.map(function (v) { return svgImg(v.svg); })).then(function (imgs) {
         var cw = 1080, ch = 1350, cv = el('canvas'); cv.width = cw; cv.height = ch; var c = cv.getContext('2d');
@@ -134,7 +142,7 @@
       centred(c, s.business, w / 2, y + 100, bw - 80, 64, hf, 700, '#FFFFFF');
       centred(c, L[0] || '', w / 2, y + 250, bw - 80, 66, hf, 700, t.bg);
       L.slice(1).forEach(function (l, i) { var ph = /____|\[your/i.test(l); centred(c, l, w / 2, y + 330 + i * 62, bw - 100, 40, bf, ph ? 700 : 500, ph ? '#B54708' : '#333'); });
-      c.font = '600 28px ' + bf; c.fillStyle = t.bg; c.textAlign = 'center'; c.fillText(D.phone + ' · ' + (s.place || ''), w / 2, y + bh - 30); stamp(c, w / 2, y + bh - 40, 34);
+      c.font = '600 28px ' + bf; c.fillStyle = t.bg; c.textAlign = 'center'; var ft = D.phone + ' · ' + (s.place || ''); c.fillText(ft, w / 2, y + bh - 30); stamp(c, w / 2 - c.measureText(ft).width / 2 + c.measureText(D.phone).width / 2, y + bh - 40, 30);
     }
     show(box, cv);
   }
@@ -146,7 +154,8 @@
     c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,.8)'; c.font = '600 30px ' + bf; c.fillText(s.business.toUpperCase(), 60, 80);
     var sz = fitText(c, L[0] || '', w * 0.6, 92, hf, 800); c.fillStyle = '#FFFFFF'; c.fillText(L[0] || '', 60, 200);
     c.font = '500 40px ' + bf; c.fillStyle = 'rgba(255,255,255,.9)'; (L.slice(1, 3)).forEach(function (l, i) { fitText(c, l, w * 0.58, 40, bf, 500); c.fillText(l, 60, 280 + i * 56); });
-    c.fillStyle = t.accent; c.fillRect(60, h - 110, 520, 70); c.fillStyle = t.bg; c.font = '800 34px ' + bf; c.fillText('Call / WhatsApp: ' + D.phone, 82, h - 62); stamp(c, 320, h - 75, 40);
+    var call = 'Call / WhatsApp: ', pre; c.font = '800 34px ' + bf; pre = c.measureText(call).width; var cw = pre + c.measureText(D.phone).width + 44;
+    c.fillStyle = t.accent; c.fillRect(60, h - 110, cw, 70); c.fillStyle = onAccent(t.accent, t.bg); c.fillText(call + D.phone, 82, h - 62); stamp(c, 82 + pre + c.measureText(D.phone).width / 2, h - 75, 36);
     show(box, cv);
   }
   function drawLetterhead(s, box) {
@@ -181,7 +190,7 @@
     y += 80; c.font = '500 44px ' + bf;
     L.forEach(function (l, i) { c.font = (i === 0 ? '600 46px ' : '500 40px ') + bf; c.fillStyle = i === 0 ? ink : soft; wrapLines(c, l, w - 300).forEach(function (x) { c.fillText(x, w / 2, y); y += i === 0 ? 62 : 56; }); y += 10; });
     var rsvp = 'RSVP: ' + D.phone; c.font = '700 38px ' + bf; var rw = c.measureText(rsvp).width + 80; c.fillStyle = t.accent; c.beginPath(); c.roundRect ? c.roundRect(w / 2 - rw / 2, h - 230, rw, 76, 38) : c.rect(w / 2 - rw / 2, h - 230, rw, 76); c.fill();
-    c.fillStyle = dark ? t.bg : '#FFFFFF'; c.fillText(rsvp, w / 2, h - 180); stamp(c, w / 2 + 40, h - 194, 40);
+    c.fillStyle = dark ? t.bg : '#FFFFFF'; c.fillText(rsvp, w / 2, h - 180); stamp(c, w / 2 - c.measureText(rsvp).width / 2 + c.measureText('RSVP: ').width + c.measureText(D.phone).width / 2, h - 194, 34);
     show(box, cv);
   }
 
@@ -198,7 +207,7 @@
   }
   // One at a time, between frames, so scrolling stays smooth on a slow phone.
   // A picture that never arrives can't hold up the rest: each one gets 12 seconds, then the next is drawn.
-  function pump() { if (busy || !queue.length) return; busy = true; var job = queue.shift(); (window.requestIdleCallback || setTimeout)(function () {
+  function pump() { if (busy || !queue.length) return; busy = true; var job = queue.shift(); (window.requestIdleCallback ? function (f) { window.requestIdleCallback(f, { timeout: 400 }); } : setTimeout)(function () {
     var done = false, next = function () { if (done) return; done = true; busy = false; pump(); };
     setTimeout(next, 12000); Promise.resolve().then(job).then(next, next);
   }); }

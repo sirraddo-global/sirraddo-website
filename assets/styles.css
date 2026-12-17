@@ -1274,7 +1274,7 @@ body { overflow-x: clip; }
 .ds-claims { font-size: .85rem; color: var(--muted); margin: 6px 0 0; }
 /* Design samples (live) */
 .dsx-prices { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.dsx-price { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; font-size: .86rem; }
+.dsx-price { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px 12px; font-size: .86rem; }
 .dsx-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 16px 0 4px; }
 .dsx-filters select { min-height: 44px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); padding: 0 10px; background: var(--surface); color: var(--ink); min-width: 0; width: 100%; }
 .dsx-filters .btn { min-height: 44px; }
@@ -1290,7 +1290,7 @@ body { overflow-x: clip; }
 .dsx-canvas.is-drawn { aspect-ratio: auto; background: none; display: block; }
 .dsx-cv { width: 100%; height: auto; display: block; border-radius: 6px; }
 .dsx-load { color: #4A5568; font-size: .85rem; }
-.dsx-anim { position: absolute; left: 8px; top: 8px; background: rgba(0,0,0,.6); color: #fff; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
+.dsx-anim { align-self: flex-start; background: var(--navy); color: #fff; font-size: .78rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
 .dsx-biz { color: var(--muted); font-size: .84rem; }
 .dsx-order { width: 100%; text-align: center; padding: 10px 12px; min-height: 44px; }
 .dsx-more > summary { cursor: pointer; font-weight: 600; font-size: .86rem; min-height: 32px; display: flex; align-items: center; }

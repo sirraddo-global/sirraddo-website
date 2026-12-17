@@ -925,3 +925,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-body .admin-btn { max-width: 100%; white-space: normal; }
 :root[data-theme="dark"] :is(.mo-plan small, .mo-row.is-locked .mo-name) { color: #AEB8CA; }
 :root[data-theme="dark"] .insp-drop { color: #AEB8CA; }
+/* ☀️ Today: late and due-today jobs with Mark delivered */
+.today-todo { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+.today-todo li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; border-top: 1px solid var(--admin-line, #E2E8F0); padding-top: 8px; }
+.today-todo li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.today-todo .is-late-text { color: #B42318; font-weight: 600; }
+:root[data-theme="dark"] .today-todo .is-late-text { color: #FF9C94; }
+.st-deliv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #E8F7EE; color: #13254F; }
+:root[data-theme="dark"] .st-deliv { background: #12382A; color: #8FE0B0; }

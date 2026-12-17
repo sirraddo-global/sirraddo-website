@@ -2473,17 +2473,29 @@
       return Promise.all(jobs.map(function (j) { return new Promise(function (ok) { j.make().toBlob(function (b) { ok(new File([b], j.name, { type: 'image/jpeg' })); }, 'image/jpeg', 0.9); }); }));
     }
     var defaultText = function (n) { return (sendNote.value.trim() || ('Hello' + (o.customer ? ' ' + o.customer : '') + ', here ' + (n > 1 ? 'are your design options. Which one do you like (Option 1, 2, 3…)?' : 'is your design. Let us know if you\'d like any changes.'))) + '\n\nSIRRADDO GLOBAL LIMITED'; };
+    // ✅ After sending one finished design: "Was this the final design?" marks the job delivered (options don't).
+    var delivBox = el('div', { class: 'st-deliv', hidden: true });
+    function offerDelivered(n) {
+      if (!o.markDelivered || n !== 1) return;
+      delivBox.hidden = false; delivBox.textContent = '';
+      delivBox.appendChild(el('span', { text: 'Was this the final design? ' }));
+      delivBox.appendChild(el('button', { class: 'admin-btn admin-btn--primary admin-btn--small', type: 'button', text: '✅ Mark as delivered', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true;
+        Promise.resolve(o.markDelivered()).then(function () { delivBox.textContent = '✅ Marked delivered. It leaves Overdue and the morning email.'; }, function () { b.disabled = false; });
+      } }));
+      delivBox.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Not yet', onclick: function () { delivBox.hidden = true; } }));
+    }
     var waBtn = el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: '📲 Send on WhatsApp', onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; sendMsg.textContent = 'Preparing…';
       designFiles().then(function (files) {
         var text = defaultText(files.length);
         if (navigator.canShare && navigator.canShare({ files: files })) {
-          return navigator.share({ files: files, text: text }).then(function () { sendMsg.textContent = 'Shared ✓ Then set the stage to “Options sent”.'; }, function (er) { sendMsg.textContent = er && er.name === 'AbortError' ? '' : 'Couldn\'t open sharing: downloading instead.'; });
+          return navigator.share({ files: files, text: text }).then(function () { sendMsg.textContent = files.length > 1 ? 'Shared ✓ Then set the stage to “Options sent”.' : 'Shared ✓'; offerDelivered(files.length); }, function (er) { sendMsg.textContent = er && er.name === 'AbortError' ? '' : 'Couldn\'t open sharing: downloading instead.'; });
         }
         // No file sharing here (e.g. a laptop): download the pictures and open their chat with the message.
         files.forEach(function (fl, n) { setTimeout(function () { var a = el('a', { href: URL.createObjectURL(fl), download: fl.name }); document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }, n * 400); });
         if (o.phone) window.open('https://wa.me/' + o.phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
-        sendMsg.textContent = 'Downloaded. Attach the picture' + (files.length > 1 ? 's' : '') + ' in the WhatsApp chat (📎).';
+        sendMsg.textContent = 'Downloaded. Attach the picture' + (files.length > 1 ? 's' : '') + ' in the WhatsApp chat (📎).'; offerDelivered(files.length);
       }).catch(function (er) { sendMsg.textContent = (er && er.message) || 'Couldn\'t prepare the design.'; }).then(function () { b.disabled = false; });
     } });
     var mailBtn = o.emailApi ? el('button', { class: 'admin-btn', type: 'button', text: '✉️ Email to customer', disabled: o.email ? null : '', title: o.email ? 'Send to ' + o.email : 'No email address on this order', onclick: function (e) {
@@ -2491,7 +2503,7 @@
       designFiles().then(function (files) {
         return Promise.all(files.map(function (fl) { return new Promise(function (ok) { var rd = new FileReader(); rd.onload = function () { ok({ name: fl.name, data: rd.result }); }; rd.readAsDataURL(fl); }); }))
           .then(function (imgs) { return o.emailApi(imgs, sendNote.value.trim()); });
-      }).then(function (j) { sendMsg.textContent = 'Emailed to ' + ((j && j.to) || o.email) + ' ✓'; })
+      }).then(function (j) { sendMsg.textContent = 'Emailed to ' + ((j && j.to) || o.email) + ' ✓'; offerDelivered(sendWhich.value === 'all' ? 2 : 1); })
         .catch(function (er) { sendMsg.textContent = (er && er.message) || 'Couldn\'t send the email.'; }).then(function () { b.disabled = !o.email; });
     } }) : null;
     // 🔍 A second check by the AI before sending: the designs chosen above, compared with the order.
@@ -2499,7 +2511,7 @@
       return designFiles().then(function (files) { return Promise.all(files.slice(0, 4).map(function (f) { return window.SirReview.shrink(f, 1400); })); })
         .then(function (images) { return { images: images }; });
     }, function (p) { return o.reviewApi(p.images); }) : null;
-    var sendBox = el('div', { class: 'st-send' }, [el('b', { text: 'Send to the customer' }), el('div', { class: 'st-bgrow' }, [sendWhich, waBtn, mailBtn]), sendNote, sendMsg, reviewBtn,
+    var sendBox = el('div', { class: 'st-send' }, [el('b', { text: 'Send to the customer' }), el('div', { class: 'st-bgrow' }, [sendWhich, waBtn, mailBtn]), sendNote, sendMsg, delivBox, reviewBtn,
       o.email ? null : (o.emailApi ? el('p', { class: 'admin-hint', text: 'No email on this order: WhatsApp only.' }) : null)]);
     var dl = el('div', { class: 'admin-actions' }, [
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Download this design', onclick: function () { download(state.layout); } }),

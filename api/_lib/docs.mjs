@@ -92,6 +92,8 @@ export function handoverAuto(r, settings = {}) {
   };
   const out = { ...typed };
   for (const [k, v] of Object.entries(auto)) if (!String(out[k] ?? "").trim() && v) out[k] = v;
+  // A free address has no mailboxes, so the pack never talks about logins or passwords.
+  if (freeSub) out.has_logins = false;
   return out;
 }
 function plusYear(d) {

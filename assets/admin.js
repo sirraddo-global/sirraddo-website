@@ -6238,8 +6238,10 @@
     if (r.interest !== 'Starter website') box.appendChild(el('div', { class: 'admin-grid' }, [field('Google Business Profile owner', gbpOwner), el('label', { class: 'admin-check' }, [gbpDone, ' Google profile done (verified)'])]));
     if (isStore) box.appendChild(el('div', { class: 'admin-grid' }, [field('Their Paystack login email', payEmail), el('label', { class: 'admin-check' }, [waOnly, ' WhatsApp orders only (they don\'t want Paystack)'])]));
     box.appendChild(field('Note for the customer', notes));
-    box.appendChild(el('label', { class: 'admin-check' }, [logins, ' I set up logins for them (e.g. Zoho mailboxes). The pack then says passwords come privately on WhatsApp.']));
-    box.appendChild(el('p', { class: 'admin-hint', text: 'Filled in for you from Go live (domain, email set-up), your usual registrar in Settings and the go-live date + 1 year. Check and change anything that is different. The pack also lists their pages, their store settings, their sitemap and the monthly report.' }));
+    // A free address has no mailboxes, so there are never logins to hand over.
+    if (freeAddr) logins.checked = false;
+    else box.appendChild(el('label', { class: 'admin-check' }, [logins, ' I set up logins for them (e.g. Zoho mailboxes). The pack then says passwords come privately on WhatsApp.']));
+    box.appendChild(el('p', { class: 'admin-hint', text: freeAddr ? 'The web address is filled in for you from Go live. The pack also lists their pages, their sitemap and the monthly report.' : 'Filled in for you from Go live (domain, email set-up), your usual registrar in Settings and the go-live date + 1 year. Check and change anything that is different. The pack also lists their pages, their store settings, their sitemap and the monthly report.' }));
     var save = el('button', { class: 'admin-btn', type: 'button', text: 'Save handover details', onclick: function () {
       update(r, { handover: { domain_by: by.value, domain: domain.value, registrar: registrar.value, domain_expires: expires.value, emails: emails.value, inbox: inbox.value, webmail: webmail.value, notes: notes.value, has_logins: logins.checked, gbp_done: gbpDone.checked, gbp_owner: gbpOwner.value, paystack_email: payEmail.value, whatsapp_only: waOnly.checked } }, 'Handover details saved');
     } });
@@ -6250,7 +6252,7 @@
     if (waNumber(r.contact)) acts.appendChild(el('button', { class: 'admin-btn admin-btn--wa', type: 'button', text: 'WhatsApp', disabled: !ready, title: why, onclick: function () { docAction(r, 'handover', 'whatsapp'); } }));
     if (emailOf(r)) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: sent ? 'Email again' : 'Email', disabled: !ready || !state.canEmail, title: why, onclick: function () { docAction(r, 'handover', 'email'); } }));
     box.appendChild(acts);
-    box.appendChild(el('p', { class: 'admin-hint', text: 'Save the details before sending. Usually there are no passwords: the website is managed by you and email forwarding goes to their own inbox. If you did set up logins, send them privately on WhatsApp, never by email.' }));
+    box.appendChild(el('p', { class: 'admin-hint', text: freeAddr ? 'Save the details before sending. There are no passwords: you manage the website for them.' : 'Save the details before sending. Usually there are no passwords: the website is managed by you and email forwarding goes to their own inbox. If you did set up logins, send them privately on WhatsApp, never by email.' }));
     return box;
   }
 

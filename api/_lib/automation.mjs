@@ -122,6 +122,7 @@ export function rulesAfterUpdate(row, changed) {
   // Quick service delivered: no more follow-ups; if it was late, note the 20% off promise for their next order.
   if ("job_stage" in changed && row.job_stage === "done") {
     f.follow_up_on = null;
+    if (row.status !== "won" && row.status !== "lost") f.status = "won"; // delivered = a customer
     if (row.deliver_by && today > row.deliver_by && !/Delivered late/.test(row.notes || "")) {
       f.notes = `${row.notes ? row.notes + "\n" : ""}Delivered late (${today}, promised ${row.deliver_by}): owes 20% off their next order.`;
     }
@@ -279,7 +280,8 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   const settings = await getSettings();
   const tpl = (k) => settings[k] || TEMPLATES[k];
   const all = await listRequests(5000);
-  const isOpen = (r) => r.status !== "won" && r.status !== "lost";
+  // A delivered job is never an open lead, even if its status was never set to won.
+  const isOpen = (r) => r.status !== "won" && r.status !== "lost" && r.job_stage !== "done";
   const report = { emailed: false, customerEmails: 0, siteChecks: 0 };
   // 0. Paystack payments that were never recorded (page closed, webhook missed): record them before anything else.
   try {
@@ -471,6 +473,8 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
   const openChanges = await openChangeCounts().catch(() => []);
   // Paid jobs that still have handover steps for you (same checklist as admin's Handover card).
   const hoSettings = await getSettings().catch(() => ({}));
+  // Quick jobs (designs, CVs, mini websites…) due today or late and not marked delivered.
+  const jobsDue = all.filter((r) => r.status !== "lost" && isQuick(r.interest) && r.job_stage !== "done" && r.deliver_by && r.deliver_by <= today).slice(0, 20);
   const handoverLeft = all.map((r) => ({ r, left: handoverChecklist(r, hoSettings) }))
     .filter(({ left }) => left.length && left.find((i) => i.key === "paid")?.done)
     .map(({ r, left }) => ({ r, left: left.filter((i) => !i.done && !i.auto) }))
@@ -508,6 +512,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
       section("Sites restored (paid)", host.restored.map((r) => item(r, `${esc(r.hosting?.domain || "")} is back online.`, null))),
       section("Hosting problems", host.errors.map(({ r, msg }) => item(r, esc(msg), null))),
     ] : []),
+    section("Jobs due today or late (not marked delivered)", jobsDue.map((r) => item(r, `${r.deliver_by < today ? `<b style="color:#B42318">late since ${niceDate(r.deliver_by)}</b>` : "<b>due today</b>"} · already sent it? <a href="${SITE}/admin.html#deliver=${reference(r.id)}">✅ Mark delivered</a>`, null))),
     section("Paid jobs not fully handed over", handoverLeft.map(({ r, left }) => item(r, `still to do: ${left.map((i) => esc(i.label)).join("; ")}. Admin → Clients → Handover pack (steps and customer messages there).`, null))),
     section("New requests", fresh.map((r) => item(r, `${esc(r.contact)}${r.email ? " · " + esc(r.email) : ""} · ${esc(r.details || "")}`, fill(tpl("tpl_new"), r)))),
     section("Follow up today", due.map((r) => item(r, `${esc(r.status)} · due ${r.follow_up_on === today ? "today" : `since ${niceDate(r.follow_up_on)}`}`,

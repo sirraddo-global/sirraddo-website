@@ -187,6 +187,18 @@
       state.me = j.me || { role: 'owner', perms: [] };
       state.team = j.team || [];
       if (state.me.needs2fa) state.tab = 'access';
+      // ✅ "Mark delivered" link from the morning email (#deliver=SGL-0026): find the job and confirm.
+      var dm = location.hash.match(/^#deliver=SGL-0*(\d+)$/i);
+      if (dm && !state.me.needs2fa) {
+        history.replaceState(null, '', location.pathname);
+        setTimeout(function () {
+          var r = state.requests.filter(function (x) { return x.id === Number(dm[1]); })[0];
+          if (!r) { flash('That job wasn\'t found.'); return; }
+          if (boardCol(r) === 'delivered') { flash(r.name + '’s job is already marked delivered ✓'); return; }
+          state.tab = 'board'; render();
+          if (window.confirm('Mark ' + r.name + '’s ' + r.interest + ' as delivered?')) moveOrder(r, 'delivered');
+        }, 300);
+      }
       if (STAFF_PAGE !== (state.me.role === 'staff')) {
         logout();
         $('login-error').textContent = STAFF_PAGE ? 'This is the staff login. Owner: log in at sirraddo.com.ng/admin.' : 'This is the owner login. Staff: log in at sirraddo.com.ng/staff.';
@@ -1084,6 +1096,11 @@
       orderId: r.id, chose: (r.desk && r.desk.picks) || null,
       uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.
+      // After sending the finished design on WhatsApp from the studio: one tap marks the job delivered.
+      markDelivered: canDo('customers') && isQuickRow(r) && boardCol(r) !== 'delivered' ? function () {
+        var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r;
+        return boardCol(cur) === 'delivered' ? Promise.resolve() : moveOrder(cur, 'delivered');
+      } : null,
       shortlistApi: canDo('build') ? function (files, onStep) {
         return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand }); }); }, Promise.resolve())
           .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); });
@@ -4474,12 +4491,21 @@
     var openQs = (state.unanswered || []).filter(function (q) { return !q.resolved; }).length;
     var t = function (label, big, small, onclick, cls) { return el(onclick ? 'button' : 'div', { class: 'admin-tile' + (cls ? ' ' + cls : ''), type: onclick ? 'button' : null, onclick: onclick }, [el('span', { class: 'admin-tile-label', text: label }), el('strong', { text: String(big) }), small ? el('span', { class: 'admin-tile-sub', text: small }) : null]); };
     var toBoard = function () { setTab('board'); };
+    // ✅ Late and due-today jobs, each with a one-tap "Mark delivered" (for work sent on WhatsApp or by hand).
+    var todo = late.concat(dueToday).slice(0, 8);
+    var todoList = todo.length && canDo('customers') ? el('ul', { class: 'today-todo' }, todo.map(function (r) {
+      var isLate = r.deliver_by < today;
+      return el('li', null, [el('span', null, [el('b', { text: r.name }), ' · ' + r.interest + ' · ', el('span', { class: isLate ? 'is-late-text' : '', text: isLate ? 'late since ' + niceDay(r.deliver_by) : 'due today' })]),
+        el('span', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✅ Mark delivered', onclick: function (e) { if (window.confirm('Mark ' + r.name + '’s ' + r.interest + ' as delivered?')) moveOrder(r, 'delivered', e.currentTarget); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Open', onclick: function () { openOrder(r); } })])]);
+    })) : null;
     return el('div', { class: 'admin-card today-card' }, [el('h2', { text: '☀️ Today · ' + niceDay(today) }), el('div', { class: 'admin-tiles' }, [
       t('Due today', dueToday.length, dueToday.slice(0, 3).map(function (r) { return r.name; }).join(', '), toBoard),
       t('Overdue', late.length, late.length ? late.slice(0, 3).map(function (r) { return r.name; }).join(', ') : 'none 👍', toBoard, late.length ? 'is-late' : ''),
       canDo('money') ? t('Money in today', naira(money), payers ? payers + ' customer' + (payers > 1 ? 's' : '') : 'nothing yet') : null,
       t('Waiting for your reply', waitingReply.length + openQs, [waitingReply.length ? waitingReply.length + ' customer' + (waitingReply.length > 1 ? 's' : '') : '', openQs ? openQs + ' chat question' + (openQs > 1 ? 's' : '') : ''].filter(Boolean).join(' · ') || 'all answered',
-        function () { if (waitingReply.length) { state.filters = { q: waitingReply[0].contact || waitingReply[0].name, status: '', interest: '', due: false }; state.open[waitingReply[0].id] = true; setTab('requests'); } else setTab('questions'); })])]);
+        function () { if (waitingReply.length) { state.filters = { q: waitingReply[0].contact || waitingReply[0].name, status: '', interest: '', due: false }; state.open[waitingReply[0].id] = true; setTab('requests'); } else setTab('questions'); })]), todoList]);
   }
   function renderDashboard(view) {
     var rs = state.requests;

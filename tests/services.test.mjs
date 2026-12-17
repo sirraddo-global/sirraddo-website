@@ -205,4 +205,7 @@ test("handover pack: a free .sirraddo.com.ng address never says it was registere
   assert.equal(free.registrar, undefined); assert.equal(free.domain_expires, undefined);
   const own = handoverAuto({ interest: "Mini website", live_on: "2026-12-01", hosting: { domain: "kassytreats.com.ng" } }, { default_registrar: "Whogohost" });
   assert.equal(own.registrar, "Whogohost"); assert.equal(own.domain_expires, "2027-12-01");
+  // No mailboxes on a free address, so no logins in the pack even if the box was ticked before.
+  assert.equal(handoverAuto({ handover: { has_logins: true }, hosting: { sub: "kassytreats", domain: "kassytreats.sirraddo.com.ng" } }).has_logins, false);
+  assert.equal(handoverAuto({ handover: { has_logins: true }, hosting: { domain: "kassytreats.com.ng" } }).has_logins, true);
 });

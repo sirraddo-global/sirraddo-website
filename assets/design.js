@@ -388,7 +388,7 @@
   // ---------- "Order in 2 minutes" button that follows on phones until the order form is on screen ----------
   (function () {
     var orderSec = $('order'); if (!orderSec || !('IntersectionObserver' in window)) return;
-    var b = mk('a', 'ds-sticky', '🎨 Order your design · 2 minutes'); b.href = '#order-title'; document.body.appendChild(b);
+    var b = mk('a', 'ds-sticky', /\/services/.test(location.pathname) ? '🛒 Order now · 2 minutes' : '🎨 Order your design · 2 minutes'); b.href = '#order-title'; document.body.appendChild(b);
     var heroSeen = true, orderSeen = false, footSeen = false;
     var typing = false;
     var upd = function () { b.classList.toggle('is-on', !heroSeen && !orderSeen && !footSeen && !typing); };

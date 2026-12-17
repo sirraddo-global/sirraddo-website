@@ -135,3 +135,14 @@ test("sample page wording speaks to the customer and fits each business", async 
   assert.doesNotMatch(law.main, /Co\.\./);
   for (const s of C.SAMPLES) assert.doesNotMatch(s.words || "", /\[price\]|\[today|Black Friday/i, s.id);
 });
+
+test("audit 17 Dec: /demo list has the site menu and footer; assistant knows the template shop, bulk packages and free tools", async () => {
+  const r = await h.call("GET", "/demo");
+  assert.equal(r.status, 200);
+  assert.match(r.text, /class="site-header"/); assert.match(r.text, /class="site-footer"/);
+  assert.match(r.text, /<title>9 Live Demo Websites for Nigerian Businesses \| SIRRADDO<\/title>/);
+  assert.match(r.text, /rel="canonical" href="https:\/\/www\.sirraddo\.com\.ng\/demo"/);
+  assert.match(r.text, /href="\/demo\/salon"/);
+  const { SYSTEM_PROMPT } = await import("../api/_lib/knowledge.mjs");
+  for (const k of ["/templates (Template shop)", "/bulk (Bulk packages)", "/tools (Free tools)"]) assert.ok(SYSTEM_PROMPT.includes(k), k);
+});

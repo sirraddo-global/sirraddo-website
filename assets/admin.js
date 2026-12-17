@@ -3130,6 +3130,31 @@
           x.prompts && x.prompts.length ? el('div', null, [field('Or make one with AI', prompt), el('button', { class: 'admin-btn', type: 'button', text: '✨ Make a photo', onclick: function (e) { var b = e.currentTarget; b.disabled = true; msg.textContent = 'Making the photo (about 20 seconds)…';
             api('POST', { action: 'samples_ai', set: x.id, prompt: prompt.value }).then(function (j2) { flash('AI photo added: check it looks right'); draw(j2); }).catch(function (er) { msg.textContent = er.message; b.disabled = false; }); } })]) : null, msg]));
       });
+      // 🛍️ Demo online store (Adire Lane): one photo per product, so no product shows another product's picture.
+      if (j.store && j.store.length) {
+        var smsg = el('small', { class: 'admin-meta' }), sg = el('div', { class: 'store-pics' });
+        var have = j.store.filter(function (p) { return p.url; }).length;
+        j.store.forEach(function (p) {
+          var up = el('input', { type: 'file', accept: 'image/*', hidden: true });
+          up.addEventListener('change', function () {
+            var f = up.files && up.files[0]; if (!f) return; smsg.textContent = 'Making it smaller…';
+            var im = new Image(); im.onload = function () { var k = Math.min(1, 1200 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+              var data = cv.toDataURL('image/webp', 0.82); if (!/^data:image\/webp/.test(data)) data = cv.toDataURL('image/jpeg', 0.85);
+              smsg.textContent = 'Uploading…'; api('POST', { action: 'samples_store_photo', idx: p.i, data: data }).then(function (j2) { flash('Photo added for ' + p.name); draw(j2); }).catch(function (e) { smsg.textContent = e.message; }); };
+            im.src = URL.createObjectURL(f);
+          });
+          var pic = p.url ? el('img', { class: 'store-pic-img', src: p.url, alt: p.name, loading: 'lazy' }) : el('div', { class: 'store-pic-none', text: 'Drawing for now' });
+          var acts = el('div', { class: 'store-pic-acts' }, [
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: p.url ? 'Change photo' : 'Add photo', onclick: function () { up.click(); } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Make with AI', onclick: function (e) { var b = e.currentTarget; b.disabled = true; smsg.textContent = 'Making a photo of ' + p.name + '… (up to a minute)';
+              api('POST', { action: 'samples_store_ai', idx: p.i, prompt: p.prompt }).then(function (j2) { flash('AI photo added: check it looks like ' + p.name); draw(j2); }).catch(function (er) { smsg.textContent = er.message; b.disabled = false; }); } }),
+            p.url ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove', onclick: function () { api('POST', { action: 'samples_store_remove', idx: p.i }).then(draw).catch(fail); } }) : null, up]);
+          sg.appendChild(el('div', { class: 'store-pic' }, [pic, el('b', { text: (p.i + 1) + '. ' + p.name }), acts]));
+        });
+        out.appendChild(el('details', { class: 'profit-box', open: have < j.store.length }, [el('summary', { text: '🛍️ Demo store photos · Adire Lane (' + have + ' of ' + j.store.length + ')' }),
+          el('p', { class: 'admin-hint', text: 'One photo for each product on the demo online store (/demo/shop). A product without a photo keeps its drawing. The first photo you add is also the big photo at the top. Use only photos you have the right to use; check AI photos look like the product.' }),
+          sg, smsg, el('p', { class: 'admin-meta' }, [el('a', { href: '/demo/shop', target: '_blank', rel: 'noopener', text: 'Open the demo store →' })])]));
+      }
     }
     api('POST', { action: 'samples_get' }).then(draw).catch(fail);
     return card;

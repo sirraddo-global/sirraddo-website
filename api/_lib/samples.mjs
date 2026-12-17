@@ -15,7 +15,7 @@ let cache = null;
 export async function samplesSettings() {
   if (cache && Date.now() - cache.at < 60000) return cache.v;
   let s = {}; try { s = JSON.parse((await getMeta(["samples_cfg"])).samples_cfg || "{}") || {}; } catch { s = {}; }
-  const v = { order: Array.isArray(s.order) ? s.order : [], hidden: s.hidden || {}, seasons: s.seasons || {}, photos: s.photos || {}, days: s.days || {} };
+  const v = { order: Array.isArray(s.order) ? s.order : [], hidden: s.hidden || {}, seasons: s.seasons || {}, photos: s.photos || {}, days: s.days || {}, store: s.store || {} };
   cache = { at: Date.now(), v };
   setSeasonOverrides(v.seasons);
   return v;
@@ -40,7 +40,12 @@ export async function saveSamplesSettings(input = {}) {
     next.photos = {};
     for (const [k, list] of Object.entries(input.photos || {})) if (SETS.some((x) => x.id === k)) next.photos[k] = (Array.isArray(list) ? list : []).filter((u) => /^(https:\/\/|\/files\/|\/assets\/|http:\/\/(localhost|127\.0\.0\.1))/.test(String(u))).slice(0, 8);
   }
-  await setMeta("samples_cfg", JSON.stringify({ order: next.order, hidden: next.hidden, seasons: next.seasons, photos: next.photos, days: next.days }));
+  // Demo online store: one photo per product (by its place in the list, 0–7).
+  if (input.store !== undefined) {
+    next.store = {};
+    for (const [k, u] of Object.entries(input.store || {})) if (/^[0-7]$/.test(k) && /^(https:\/\/|\/files\/|\/assets\/|http:\/\/(localhost|127\.0\.0\.1))/.test(String(u || ""))) next.store[k] = String(u);
+  }
+  await setMeta("samples_cfg", JSON.stringify({ order: next.order, hidden: next.hidden, seasons: next.seasons, photos: next.photos, days: next.days, store: next.store }));
   cache = null;
   return samplesSettings();
 }
@@ -69,6 +74,9 @@ export async function setPhotos(id) {
   const built = SETS.find((x) => x.id === id)?.photos || [];
   return [...(cfg.photos?.[id] || []), ...built].map((u) => (typeof u === "string" ? u : u?.url)).filter(Boolean).slice(0, 12);
 }
+
+/** Demo online store photos: { 0: url, … } by product place (only the ones you added). */
+export async function storePhotos() { return (await samplesSettings().catch(() => ({ store: {} }))).store || {}; }
 
 // ---------- the data for the page ----------
 const svcOf = (key) => QUICK_SERVICES.find((s) => s.key === key);

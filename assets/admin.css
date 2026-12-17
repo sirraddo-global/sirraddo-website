@@ -933,3 +933,12 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 :root[data-theme="dark"] .today-todo .is-late-text { color: #FF9C94; }
 .st-deliv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; padding: 10px 12px; border-radius: 10px; background: #E8F7EE; color: #13254F; }
 :root[data-theme="dark"] .st-deliv { background: #12382A; color: #8FE0B0; }
+
+/* Demo store photos: one card per product */
+.store-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; margin: 8px 0; }
+.store-pic { display: grid; gap: 6px; align-content: start; padding: 8px; border: 1px solid var(--line, #E1E6EF); border-radius: 12px; min-width: 0; }
+.store-pic b { font-size: .9rem; overflow-wrap: anywhere; }
+.store-pic-img, .store-pic-none { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; }
+.store-pic-none { display: grid; place-items: center; background: #F2F4F8; color: #6B7280; font-size: .8rem; text-align: center; }
+:root[data-theme="dark"] .store-pic-none { background: #1C2742; color: #A3AEC2; }
+.store-pic-acts { display: flex; flex-wrap: wrap; gap: 6px; }

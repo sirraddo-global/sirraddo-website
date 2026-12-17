@@ -290,6 +290,19 @@ Most results are ready in 24 hours and can be sent to you on WhatsApp.
   },
 };
 
+// Picture ideas for the demo store's products (Admin → Design samples → Demo store photos → ✨ Make with AI).
+export const STORE_PROMPTS = [
+  "A woman's long Ankara maxi dress in bold African print, on a mannequin, plain light background, studio product photo",
+  "A matching adire two-piece outfit (top and wrapper skirt) in indigo tie-dye, on a mannequin, plain light background, studio product photo",
+  "A men's embroidered kaftan in a rich colour, on a mannequin, plain light background, studio product photo",
+  "A folded aso-oke gele head tie in shiny woven fabric, flat lay on a plain light background, studio product photo",
+  "A pair of handmade brown leather sandals, on a plain light background, studio product photo",
+  "A handmade beaded necklace with coral-coloured beads, flat lay on a plain light background, studio product photo",
+  "A child's Ankara outfit (top and shorts) in colourful African print, flat lay on a plain light background, studio product photo",
+  "A tote bag made of Ankara African print fabric with leather handles, on a plain light background, studio product photo",
+];
+export const storeProducts = () => (DEMOS.shop.brief.products || []).map((p, i) => ({ i, name: p.name, prompt: STORE_PROMPTS[i] || `${p.name}, plain light background, studio product photo` }));
+
 export function demoRow(key, { surface } = {}) {
   const d = DEMOS[key];
   if (!d) return null;

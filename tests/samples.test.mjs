@@ -146,3 +146,22 @@ test("audit 17 Dec: /demo list has the site menu and footer; assistant knows the
   const { SYSTEM_PROMPT } = await import("../api/_lib/knowledge.mjs");
   for (const k of ["/templates (Template shop)", "/bulk (Bulk packages)", "/tools (Free tools)"]) assert.ok(SYSTEM_PROMPT.includes(k), k);
 });
+
+test("demo online store: one photo per product from Admin; products without one keep their drawing; fashion photos never land on the wrong product", async () => {
+  const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  // Fashion sample photos no longer go onto store products.
+  await SM.saveSamplesSettings({ photos: { fashion: ["/assets/samples-photos/cake.webp"] }, store: {} });
+  let page = (await h.call("GET", "/demo/shop/shop")).text;
+  assert.doesNotMatch(page, /samples-photos\/cake\.webp/);
+  const v = (await h.action({ action: "samples_get" })).json;
+  assert.equal(v.store.length, 8); assert.equal(v.store[2].name, "Men's Kaftan"); assert.match(v.store[2].prompt, /kaftan/i);
+  const up = (await h.action({ action: "samples_store_photo", idx: 2, data: png })).json;
+  const url = up.store[2].url; assert.ok(url, JSON.stringify(up.store[2]));
+  assert.equal(up.store[0].url, "");
+  page = (await h.call("GET", "/demo/shop/shop")).text;
+  assert.ok(page.includes(url.replace(/^https?:\/\/[^/]+/, "")) || page.includes(url), "the kaftan photo shows");
+  assert.match(page, /\/assets\/demo\/p1\.svg/, "the dress keeps its drawing");
+  const rm = (await h.action({ action: "samples_store_remove", idx: 2 })).json;
+  assert.equal(rm.store[2].url, "");
+  await SM.saveSamplesSettings({ photos: {}, store: {} });
+});

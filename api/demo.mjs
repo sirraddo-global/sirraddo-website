@@ -24,15 +24,20 @@ export default async function handler(req, res) {
   const key = parts[0], row = demoRow(key, { surface });
   if (!row) return res.status(404).send(await listPage(keep, getOne));
   // Your sample-business photos for this trade (Admin → Design samples) replace the drawings when there are some.
-  const DEMO_SET = { salon: "salon", restaurant: "restaurant", church: "church", school: "school", realestate: "realestate", clinic: "pharmacy", fuel: "fuel", shop: "fashion" };
+  const DEMO_SET = { salon: "salon", restaurant: "restaurant", church: "church", school: "school", realestate: "realestate", clinic: "pharmacy", fuel: "fuel" };
   const own = await import("./_lib/samples.mjs").then((m) => m.setPhotos(DEMO_SET[key])).catch(() => []);
-  if (own.length) {
-    const f = (u, i) => ({ url: u, name: `photo-${i + 1}.jpg`, type: "image/jpeg" });
+  const f = (u, i) => ({ url: u, name: `photo-${i + 1}.jpg`, type: "image/jpeg" });
+  if (key === "shop") {
+    // One photo per product, added in Admin → Design samples → Demo store photos. A product without one keeps its drawing,
+    // so no product ever shows another product's picture. The big top photo is the first product photo you added.
+    const store = await import("./_lib/samples.mjs").then((m) => m.storePhotos()).catch(() => ({}));
+    const prods = (row.brief.products || []).map((p, i) => (store[i] ? { ...p, photo: store[i] } : p));
+    row.brief = { ...row.brief, products: prods };
+    row.brief_files = { ...row.brief_files, product_photos: prods.map((p, i) => (store[i] ? f(store[i], i) : row.brief_files.product_photos[i])) };
+    const first = prods.findIndex((p, i) => store[i]);
+    if (first >= 0) row.brief_files.photos = [f(store[first], first)];
+  } else if (own.length) {
     row.brief_files = { ...row.brief_files, photos: own.slice(0, 4).map(f) };
-    if (key === "shop") {
-      row.brief_files.product_photos = own.slice(0, 8).map(f);
-      row.brief = { ...row.brief, products: (row.brief.products || []).map((p, i) => ({ ...p, photo: own[i % own.length] })) };
-    }
   }
   const site = buildSiteModel(row);
   const slug = parts[1] || "index";

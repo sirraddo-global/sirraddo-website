@@ -5464,7 +5464,12 @@
     if (!h.domain) {
       var guess = (r.handover && r.handover.domain) || '';
       var din = el('input', { value: guess, placeholder: 'theirbusiness.com.ng', autocapitalize: 'none', spellcheck: 'false' });
-      if (isOnePage(r) && !guess) din.value = String((r.brief && r.brief.business_name) || r.business || r.name || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '').slice(0, 30) + '.sirraddo.com.ng';
+      // Mini website: what they chose on the order (free address, or their 1st domain choice).
+      var ad = (r.desk || {}).address;
+      if (!guess && ad && ad.type === 'free' && ad.sub) din.value = ad.sub + '.sirraddo.com.ng';
+      else if (!guess && ad && ad.type === 'own' && ad.names && ad.names[0]) din.value = ad.names[0];
+      else if (isOnePage(r) && !guess) din.value = String((r.brief && r.brief.business_name) || r.business || r.name || '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '').slice(0, 30) + '.sirraddo.com.ng';
+      if (ad && ad.type === 'own') box.appendChild(el('p', { class: 'admin-callout', text: '🌐 They paid for their own domain (' + ad.tld + '): buy the 1st choice ' + ad.names[0] + (ad.names[1] ? ' (or ' + ad.names[1] + ' if taken)' : '') + ' in their name, then Go live with it.' + (ad.emails ? ' Email names: ' + ad.emails + '.' : '') + (ad.forward ? ' Forward to: ' + ad.forward + '.' : '') }));
       box.appendChild(field('1. Their domain', din, isOnePage(r) ? 'Free address: name.sirraddo.com.ng (works at once, no nameservers). Or their own domain if they bought "Domain + business email".' : 'Buy it first (in their business name) if they don\'t have one. You can also publish without a domain and add it later. For a free address use name.sirraddo.com.ng.'));
       // Errors show right here, step by step (e.g. the one-time Cloudflare key fix for free addresses).
       var dErr = el('p', { class: 'admin-error', style: 'white-space:pre-line' });
@@ -6219,8 +6224,17 @@
       var t = handoverAuto({ handover: Object.assign({}, h, { domain_by: by.value, registrar: '', domain_expires: '' }), hosting: r.hosting, live_on: r.live_on });
       registrar.value = t.registrar || ''; expires.value = t.domain_expires || '';
     });
-    box.appendChild(el('div', { class: 'admin-grid' }, [field('Domain', domain), field('Who bought the domain?', by), field('Registered with', registrar), field('Domain registered until', expires)]));
-    box.appendChild(el('div', { class: 'admin-grid' }, [field('Business email addresses', emails), field('Emails arrive in', inbox), field('Webmail', webmail)]));
+    // Mini website / QR menu on a free .sirraddo.com.ng address: nothing was bought and there's no business email,
+    // so only the address shows. Own domain (or any other website): every box shows as before.
+    var adr = (r.desk || {}).address;
+    var freeAddr = isOnePage(r) && (Boolean((r.hosting || {}).sub) || (adr && adr.type === 'free') || (!adr && /\.sirraddo\.com\.ng$/i.test(auto.domain || '')));
+    if (freeAddr) {
+      box.appendChild(field('Web address', domain));
+      box.appendChild(el('p', { class: 'admin-callout', text: '🌐 Free SIRRADDO address: no domain was bought and there is no business email, so those boxes are hidden. If they buy their own domain later, change the address in Go live and the boxes come back.' }));
+    } else {
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Domain', domain), field('Who bought the domain?', by), field('Registered with', registrar), field('Domain registered until', expires)]));
+      box.appendChild(el('div', { class: 'admin-grid' }, [field('Business email addresses', emails), field('Emails arrive in', inbox), field('Webmail', webmail)]));
+    }
     if (r.interest !== 'Starter website') box.appendChild(el('div', { class: 'admin-grid' }, [field('Google Business Profile owner', gbpOwner), el('label', { class: 'admin-check' }, [gbpDone, ' Google profile done (verified)'])]));
     if (isStore) box.appendChild(el('div', { class: 'admin-grid' }, [field('Their Paystack login email', payEmail), el('label', { class: 'admin-check' }, [waOnly, ' WhatsApp orders only (they don\'t want Paystack)'])]));
     box.appendChild(field('Note for the customer', notes));
@@ -6265,7 +6279,8 @@
   // Same rules as handoverAuto() in api/_lib/docs.mjs.
   function handoverAuto(r) {
     var typed = r.handover || {}, host = r.hosting || {}, mail = host.email || {};
-    var ours = typed.domain_by !== 'customer';
+    var freeSub = Boolean(host.sub) || /\.sirraddo\.com\.ng$/i.test(host.domain || typed.domain || '');
+    var ours = typed.domain_by !== 'customer' && !freeSub;
     var expires = '';
     if (ours && r.live_on) { var t = new Date(String(r.live_on).slice(0, 10) + 'T12:00:00Z'); t.setUTCFullYear(t.getUTCFullYear() + 1); expires = t.toISOString().slice(0, 10); }
     var a = {

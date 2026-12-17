@@ -354,7 +354,7 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     if (row && saved.inserted && promo) { const C = await import("./_lib/codes.mjs"); await C.recordUse(promo.code, saved.id, contact, promo.discount).catch((e) => console.error("code use not recorded", e)); }
     if (row && saved.inserted) {
       const { setDesk } = await import("./_lib/desk.mjs");
-      await setDesk(saved.id, { lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });
+      await setDesk(saved.id, { ...(order.address ? { address: order.address } : {}), lines: order.lines, addons: order.extras, ...(order.rushDays !== null && order.rushDays !== undefined ? { rush_days: order.rushDays, rush: true } : {}), ...(order.extraRevisions ? { extra_revisions: order.extraRevisions } : {}) });
       row = await getRequest(saved.id);
       // 🎬 Animated extra: the style the customer picked (or, on a repeat order, the one they picked last time).
       if ((order.extras || []).includes("animated")) {

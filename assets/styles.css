@@ -1385,3 +1385,46 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .my-card .btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 6px; }
 .my-link { background: none; border: 0; padding: 10px 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 44px; }
 .my-changes li { margin: 4px 0; overflow-wrap: anywhere; }
+/* 🌐 Mini website: Your web address */
+.ds-addr { border: 2px solid var(--line, #E2E8F0); border-radius: 16px; padding: 14px 16px 16px; margin: 0 0 18px; min-width: 0; }
+.ds-addr legend { font-weight: 800; font-size: 1.05rem; padding: 0 6px; }
+.ds-addr-help { margin: 0 0 10px; font-size: .95rem; }
+.ds-addr-choices { display: grid; gap: 10px; }
+@media (min-width: 640px) { .ds-addr-choices { grid-template-columns: 1fr 1fr; } }
+.ds-addr-card { display: grid; gap: 4px; border: 2px solid var(--line, #E2E8F0); border-radius: 14px; padding: 12px 14px; cursor: pointer; position: relative; }
+.ds-addr-card input, .ds-addr-tld input { position: absolute; opacity: 0; pointer-events: none; }
+.ds-addr-card.is-on, .ds-addr-tld.is-on { border-color: #D4AF37; box-shadow: 0 0 0 3px rgba(212, 175, 55, .25); }
+.ds-addr-card:focus-within, .ds-addr-tld:focus-within { outline: 3px solid #D4AF37; outline-offset: 2px; }
+.ds-addr-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ds-addr-top b::before { content: "○ "; }
+.ds-addr-card.is-on .ds-addr-top b::before { content: "● "; color: #D4AF37; }
+.ds-addr-tag { font-size: .8rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #E8F7EE; color: #1B6B3A; white-space: nowrap; }
+.ds-addr-tag--paid { background: #FFF6E0; color: #7A5A00; }
+.ds-addr-eg { font-size: .9rem; opacity: .85; overflow-wrap: anywhere; }
+.ds-addr-panel { margin-top: 14px; display: grid; gap: 6px; }
+.ds-addr-panel label, .ds-addr-label { font-weight: 600; margin: 6px 0 0; }
+.ds-addr-input { display: flex; align-items: stretch; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; overflow: hidden; }
+.ds-addr-input input { border: 0 !important; flex: 1; min-width: 0; border-radius: 0 !important; }
+.ds-addr-input span { display: flex; align-items: center; padding: 0 10px; background: rgba(19, 37, 79, .08); font-weight: 700; white-space: nowrap; font-size: .9rem; }
+.ds-addr-preview { margin: 2px 0 0; font-size: .95rem; overflow-wrap: anywhere; }
+.ds-addr-tlds { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ds-addr-tld { display: grid; gap: 2px; text-align: center; border: 2px solid var(--line, #E2E8F0); border-radius: 12px; padding: 10px 6px; cursor: pointer; position: relative; }
+.ds-addr-tld b { font-size: 1.1rem; }
+.ds-addr-tld span { font-size: .85rem; }
+.ds-addr-note { font-size: .88rem; margin: 6px 0 0; opacity: .85; }
+.ds-addr-panel input:not([type=radio]) { width: 100%; font: inherit; font-size: 16px; padding: 12px 14px; min-height: 48px; border: 1px solid var(--line, #CBD5E1); border-radius: 10px; background: var(--surface, #fff); color: inherit; }
+.ds-addr-input input:not([type=radio]) { border: 0; border-radius: 0; }
+.ds-addr-panel input:focus { outline: 3px solid var(--gold, #D4AF37); outline-offset: 1px; }
+.ds-addr-input:focus-within { outline: 3px solid var(--gold, #D4AF37); outline-offset: 1px; }
+.ds-addr-input input:focus { outline: 0; }
+:root[data-theme="dark"] .ds-addr-panel input:not([type=radio]), :root[data-theme="dark"] .ds-addr-input, :root[data-theme="dark"] .ds-addr, :root[data-theme="dark"] .ds-addr-card, :root[data-theme="dark"] .ds-addr-tld { border-color: #3A4868; }
+:root[data-theme="dark"] .ds-addr-input span { background: rgba(255, 255, 255, .08); }
+:root[data-theme="dark"] .ds-addr-tag { background: #12382A; color: #8FE0B0; }
+:root[data-theme="dark"] .ds-addr-tag--paid { background: #3A2E0E; color: #F3D58A; }
+.ds-addr-input input:not([type=radio]) { flex: 1 1 55%; }
+.ds-addr-input span { padding: 0 8px; font-size: .82rem; letter-spacing: -.01em; user-select: none; }
+.ds-addr-small { margin: 0; font-size: .85rem; opacity: .8; }
+.ds-addr-preview { margin: 6px 0 0; padding: 10px 12px; border-radius: 10px; background: rgba(212, 175, 55, .12); font-size: 1rem; overflow-wrap: anywhere; }
+.ds-addr-mine { font-weight: 800; color: var(--gold-text, #8A6A00); }
+.ds-addr-fixed { opacity: .85; }
+:root[data-theme="dark"] .ds-addr-mine { color: #F3D58A; }

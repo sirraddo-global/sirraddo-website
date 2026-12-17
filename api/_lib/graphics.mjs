@@ -270,11 +270,11 @@ export const QUICK_SERVICES = [
   {
     key: "minisite", workdays: 3, extras: [], interest: "Mini website", page: "services", on: false, price: 10000, recurring: { amount: 5000, period: "yearly" }, days: "2–3 working days",
     what: "A one-page website / digital business card",
-    ask: ["What should the page show?", "e.g. Business name, what you do, prices, opening hours, address, phone/WhatsApp, Instagram, the web address you'd like (yourname.sirraddo.com.ng)"],
+    ask: ["What should the page show?", "e.g. Business name, what you do, prices, opening hours, address, phone/WhatsApp, Instagram"],
     files: "Logo and photos (optional)",
     guide: [
       "Tap 🌐 Build the page from this order: the AI fills the form from what they wrote (with their logo and photos) and writes the one page. Fix anything in Clients → this customer.",
-      "Address: in Go live, type theirname.sirraddo.com.ng (free, works at once, no nameservers), or their own domain if they also bought 'Domain + business email'.",
+      "Address: the order's WEB ADDRESS line says what they chose. Free: in Go live type theirname.sirraddo.com.ng (works at once, no nameservers). Own domain (paid with the order): buy their 1st choice (2nd if taken) at Whogohost in their name, then Go live with it and set up the email names they asked for.",
       "Optional: AI design for a second look, then send the Preview link; they pick; up to 2 rounds of changes. Offer a 📱 QR poster for their shop.",
       "Publish (Go live). The yearly ₦5,000 renewal is added by itself and reminded by email.",
       "Mark Done. In 2–3 months, offer the full Business website (count what they paid towards it if you like).",
@@ -470,6 +470,16 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
     extraLabels = chosen.map((x) => `${EXTRAS[x].label} (+${naira(EXTRAS[x].price)})`);
     priceLines = [{ label: svc.interest, amount: svc.price }, ...chosen.map((x) => ({ label: EXTRAS[x].label, amount: EXTRAS[x].price, addon: x }))];
   }
+  // 🌐 Mini website: the free SIRRADDO address (one name) or their own domain (.com.ng / .com, 2 name choices, priced).
+  let address = null;
+  // (The order form always sends one; older links and packages without it still work, the address is agreed later.)
+  if (ADDRESS_KEYS.includes(svc.key) && body.address !== undefined && body.address !== null) {
+    address = cleanAddress(body.address);
+    if (address.type === "own") {
+      total += address.price;
+      priceLines = [...(priceLines || []), { label: `Own domain (${address.tld}) + business email, first year`, amount: address.price }];
+    }
+  }
   // Samples of a design they like: used for the style only (lines start with ◦ so the studio doesn't treat them as photos).
   const samples = (Array.isArray(body.samples) ? body.samples : []).slice(0, 2)
     .map((f) => ({ url: str(f?.url, 400), name: str(f?.name, 60) || "sample" }))
@@ -481,6 +491,10 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
     deadline && `Needed by: ${deadline}`,
     colours && `Colours: ${colours}`,
     style && `Style / ideas: ${style}`,
+    address && (address.type === "free"
+      ? `WEB ADDRESS: Free SIRRADDO address · ${address.sub}.sirraddo.com.ng`
+      : `WEB ADDRESS: Their own domain (${address.tld}, ${naira(address.price)} a year incl. business email) · 1st choice: ${address.names[0]} · 2nd choice: ${address.names[1] || "-"}${address.emails ? ` · Email names: ${address.emails}` : ""}${address.forward ? ` · Forward emails to: ${address.forward}` : ""}`),
+    address && address.type === "own" ? `Total with domain: ${naira(total)}` : null,
     str(body.sampleNote, 300) && `Picked from the design samples: ${str(body.sampleNote, 300)}`,
     str(body.look, 80) && `Look they picked in the preview: ${str(body.look, 80)}`,
     info.length || business ? "" : null,
@@ -494,7 +508,7 @@ export function cleanOrder(body = {}, allowed = QUICK_KEYS, cat = null) {
     samples.length ? `Style samples they like (${samples.length}): match the look, never copy their words, logos or pictures` : null,
     ...samples.map((f) => `◦ ${f.name}: ${f.url}`),
   ].filter((x) => x !== null && x !== false);
-  return { svc, samples, extras: chosen, total, lines: priceLines, rushDays, extraRevisions, service: svc.interest, size, deadline, details: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 3800), files };
+  return { svc, samples, extras: chosen, total, lines: priceLines, rushDays, extraRevisions, service: svc.interest, size, deadline, details: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 3800), files, address };
 }
 export const cleanDesignOrder = (body) => cleanOrder(body);
 // Filled in by catalog.mjs (it imports this file, so it can't be imported back here).
@@ -502,3 +516,26 @@ export const CATALOG = {};
 
 /** How many logo/photo files each design order can send: a Mini website needs more (a gallery); others 6. */
 export const maxFilesFor = (key) => (key === "minisite" ? 20 : 6);
+
+// ---------- 🌐 Web address for one-page sites (Mini website) ----------
+export const ADDRESS_KEYS = ["minisite"];
+export const DOMAIN_PRICES = { ".com.ng": 15000, ".com": 25000 }; // first year incl. business email; the same each year to renew
+const slugName = (v) => String(v || "").toLowerCase().trim().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\.sirraddo\.com\.ng$/, "").replace(/(\.com\.ng|\.com|\.ng)$/, "").replace(/[^a-z0-9-]+/g, "").replace(/^-+|-+$/g, "").slice(0, 40);
+/** { type: "free", sub } or { type: "own", tld, price, names: [1st, 2nd], emails, forward }. Throws a friendly 400. */
+export function cleanAddress(a = {}) {
+  const bad = (m) => Object.assign(new Error(m), { status: 400 });
+  if (!a || typeof a !== "object" || !["free", "own"].includes(a.type)) throw bad("Please choose your web address: a free SIRRADDO address or your own domain.");
+  if (a.type === "free") {
+    const sub = slugName(a.sub);
+    if (sub.length < 2) throw bad("Please type the name for your free address (e.g. kassytreats).");
+    if (["www", "admin", "api", "mail", "app", "my", "staff"].includes(sub)) throw bad("That name isn't available. Please try another.");
+    return { type: "free", sub };
+  }
+  const tld = DOMAIN_PRICES[a.tld] ? a.tld : ".com.ng";
+  const names = (Array.isArray(a.names) ? a.names : []).map(slugName).filter((x) => x.length >= 2).slice(0, 2).map((x) => x + tld);
+  if (!names.length) throw bad("Please type the domain name you want (e.g. kassytreats).");
+  const emails = String(a.emails || "").replace(/[^a-z0-9@,. _-]/gi, "").slice(0, 120).trim();
+  const forward = String(a.forward || "").trim().slice(0, 120);
+  if (forward && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(forward)) throw bad("Please check the email where your business emails should arrive.");
+  return { type: "own", tld, price: DOMAIN_PRICES[tld], names, emails, forward };
+}

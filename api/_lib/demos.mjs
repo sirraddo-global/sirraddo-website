@@ -266,8 +266,8 @@ Most results are ready in 24 hours and can be sent to you on WhatsApp.
     brief: { ...base, business_name: "Adire Lane", tagline: "Made-in-Nigeria fashion", colours: "navy and gold", style: "Clean and modern",
       description: "Ankara, adire and handmade accessories, delivered across Nigeria.", address: "Bodija, Ibadan", hours: "Orders 24/7 · Delivery Mon–Sat",
       pages_10: ["Home", "Shop", "About us", "Delivery", "Contact"],
-      products: [["Ankara Maxi Dress", 18500, "Women"], ["Adire Two-Piece", 22000, "Women"], ["Men's Kaftan", 25000, "Men"], ["Aso-Oke Gele", 9500, "Accessories"],
-        ["Leather Sandals", 12000, "Accessories"], ["Beaded Necklace", 6500, "Accessories"], ["Kids Ankara Set", 8000, "Kids"], ["Ankara Tote Bag", 7500, "Accessories"]]
+      products: [["Ankara Maxi Dress", 18500, "Women"], ["Adire Two-Piece", 22000, "Women"], ["Men's Kaftan", 25000, "Men"], ["Aso-Oke Gele", 9500, "Women"],
+        ["Leather Sandals", 12000, "Shoes & bags"], ["Beaded Necklace", 6500, "Jewellery"], ["Kids Ankara Set", 8000, "Kids"], ["Ankara Tote Bag", 7500, "Shoes & bags"]]
         .map(([name, price, category], i) => ({ name, price: String(price), category, details: "Handmade in Ibadan.", photo: `/assets/demo/p${i + 1}.svg`, ...(i === 0 ? { was: "22000" } : {}) })) },
     files: { photos: [img("fashion")], product_photos: Array.from({ length: 8 }, (_, i) => img("p" + (i + 1))) },
     md: `## Page: Home

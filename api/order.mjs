@@ -238,6 +238,12 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     const r = await headlineIdeas({ business: str(body.business, 80), what: str(body.what, 200), words: str(body.words, 600) }, 15000);
     return res.status(r.ok ? 200 : 400).json(r.ok ? { ideas: r.ideas } : { error: r.error });
   }
+  // Mini website free address: is theirname.sirraddo.com.ng still free? (and a couple that are, if not)
+  if (body.action === "address_check") {
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "addr", 60)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    const sub = String(body.sub || "").toLowerCase().replace(/[^a-z0-9-]+/g, "").replace(/^-+|-+$/g, "").slice(0, 40);
+    return res.status(200).json(await (await import("./_lib/freeaddress.mjs")).checkFreeName(sub));
+  }
   // Discount code: the new total, worked out here (tries are rate-limited per visitor).
   if (body.action === "code_check") {
     const C = await import("./_lib/codes.mjs");
@@ -301,6 +307,8 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     } catch { /* the order still goes in */ }
   }
   try { const { getCatalog } = await import("./_lib/catalog.mjs"); order = cleanOrder(body, visible, await getCatalog()); } catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
+  if (order.address?.type === "free" && await (await import("./_lib/freeaddress.mjs")).freeTaken(order.address.sub))
+    return res.status(400).json({ error: `${order.address.sub}.sirraddo.com.ng is already taken. Please pick another name for your free address.` });
 
   // A discount or referral code: checked and worked out here, shown on the order, invoice and receipt.
   let promo = null;

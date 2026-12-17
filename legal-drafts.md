@@ -175,3 +175,12 @@ Providers to add to "Who we share it with": Resend (emails), Google LLC (PageSpe
 7. **Telegram alerts (if you turn them on):** enquiry summaries would go to Telegram (draft 8).
 8. **"Save my files" reminder** (published 16 Dec) is described; nothing missing there.
 9. **Google PageSpeed** isn't in "Who we share it with" (in draft 12).
+
+# Draft added 17 December 2026 (not published, for your approval)
+
+## 17. Handover pack "Our policy" for a free SIRRADDO address (Admin → Settings → handover policy)
+Today's text says: "Your yearly renewal keeps your domain, hosting, SSL certificate, business email and backups running." A Mini website or QR menu on a free name.sirraddo.com.ng address has no domain of its own and no business email, so for those websites only, that sentence would read:
+
+> Your yearly renewal keeps your free web address, hosting, SSL certificate and backups running.
+
+Nothing else in the paragraph changes, and websites on their own domain keep today's sentence. Once you approve it, the pack picks the right sentence by itself.

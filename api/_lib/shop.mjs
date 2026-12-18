@@ -11,6 +11,7 @@ import { SITE_URL } from "../../site.config.mjs";
 import { waitUntil } from "./platform.mjs";
 import { salePrice, parseOptions, parseVariantStock, variantKeys, variantLeft, deliveryFor, cleanZones, cleanCodes, activeCodes, applyCode, useCode, instalmentsOn, firstPayment, clearBuyerCart } from "./storeplus.mjs";
 import { q, ensureSchema, getRequest, updateRequestShop, sendCustomerEmail, customerEmailConfigured, sendEmail, emailConfigured, esc, reference } from "./store.mjs";
+import { greetName } from "./names.mjs";
 
 const PS = "https://api.paystack.co";
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -103,7 +104,7 @@ export async function connectPaystack(token, key) {
   }
   if (r.email && customerEmailConfigured()) {
     await sendCustomerEmail(r.email, "Your store now takes online payments: please test it",
-      `<p>Hello ${esc(String(r.name).split(" ")[0])},</p><p>Your Paystack account is connected. Customers can now pay on your website by card, transfer or USSD, straight into your own Paystack account.</p><p>${TEST_STEPS}</p>`).catch(() => {});
+      `<p>Hello ${esc(greetName(r.name))},</p><p>Your Paystack account is connected. Customers can now pay on your website by card, transfer or USSD, straight into your own Paystack account.</p><p>${TEST_STEPS}</p>`).catch(() => {});
   }
   return row;
 }
@@ -413,7 +414,7 @@ function orderHtml(r, o, forOwner) {
   const td = "padding:6px 8px;border-bottom:1px solid #E1E6EF";
   const b = o.buyer || {};
   return `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1B2433">
-<p>${forOwner ? `<b>New paid order</b> on your website from <b>${esc(b.name)}</b>.` : `Thank you, ${esc(String(b.name).split(" ")[0])}! <b>${esc(storeName(r))}</b> has received your order and payment.`}</p>
+<p>${forOwner ? `<b>New paid order</b> on your website from <b>${esc(b.name)}</b>.` : `Thank you, ${esc(greetName(b.name))}! <b>${esc(storeName(r))}</b> has received your order and payment.`}</p>
 <table style="border-collapse:collapse;width:100%;max-width:520px">${o.items.map((l) => `<tr><td style="${td}">${esc(l.name)} × ${l.qty}</td><td style="${td};text-align:right">${naira(l.total)}</td></tr>`).join("")}
 ${o.delivery ? `<tr><td style="${td}">Delivery</td><td style="${td};text-align:right">${naira(o.delivery)}</td></tr>` : ""}
 <tr><td style="${td}"><b>Paid</b></td><td style="${td};text-align:right"><b>${naira(o.total)}</b></td></tr></table>

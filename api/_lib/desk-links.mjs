@@ -12,6 +12,7 @@ import { addHistory, setDesk, deliveryCheck, unpaid, columnOf } from "./desk.mjs
 import { COMPANY } from "./docs.mjs";
 import { DARK_PAGE_CSS } from "./darkcss.mjs";
 import { CONTRAST_JS } from "./sitegen.mjs";
+import { greetName } from "./names.mjs";
 
 const clean = (v, max) => String(v ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, " ").trim().slice(0, max);
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -285,7 +286,7 @@ async function streamFile(res, f, inline, req) {
   res.setHeader("Cache-Control", "private, no-store");
   return res.end(data);
 }
-const first = (r) => String(r.name || "").split(" ")[0];
+const first = (r) => greetName(r.name || "");
 // 🎬 Animated orders: moving previews of THEIR design (the images sent for approval) in every style; one style for
 // all designs or one per design, and the video shape. Saved straight away and remembered for their next order.
 function animBox(t, r, designs) {

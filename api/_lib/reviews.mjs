@@ -5,6 +5,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { q, ensureSchema, getRequest, sendCustomerEmail, customerEmailConfigured, customerEmail, sendEmail, reference, esc } from "./store.mjs";
 import { siteForKey } from "./stats.mjs";
 import { putFile, filesEnabled } from "./platform.mjs";
+import { greetName } from "./names.mjs";
 
 export const MAX_SHOWN = 60;
 // Reviews of SIRRADDO itself (on www.sirraddo.com.ng) use request_id 0 and are approved in admin → Settings → Reviews.
@@ -46,7 +47,7 @@ export async function tellOwner(id, rv) {
   if (!r) return;
   const { manageLink, manageTitle } = await import("./manage.mjs");
   const link = (await manageLink(id))?.url;
-  const html = `<p>Hello ${esc(String(r.name || "").split(" ")[0] || "there")},</p>
+  const html = `<p>Hello ${esc(greetName(r.name || "") || "there")},</p>
 <p>Someone left a review on your website:</p>
 <blockquote style="border-left:4px solid #D9A21B;margin:0;padding:8px 12px;background:#FFF8E6"><b style="color:#B7791F">${starsText(rv.stars)}</b><br><b>${esc(rv.name)}</b>${rv.text ? `<br>${esc(rv.text)}` : ""}</blockquote>
 <p>It shows on your website once you choose <b>Show on website</b> in ${manageTitle(r)} and tap Save. If it isn't genuine or is rude, choose <b>Hide</b>.</p>
@@ -146,7 +147,7 @@ export async function clientReviewInfo(token) {
   if (!r || r.status !== "won") return null;
   await ensureSchema();
   const [mine] = await q(`SELECT stars, body, business, status FROM site_reviews WHERE request_id = $1 AND client_id = $2 ORDER BY id DESC LIMIT 1`, [OUR_ID, id]);
-  return { name: String(r.name || "").split(" ")[0], full: String(r.name || ""), business: r.business || "", website: r.website_url || "", done: Boolean(mine), mine: mine ? { stars: mine.stars, text: mine.body, business: mine.business } : null };
+  return { name: greetName(r.name || ""), full: String(r.name || ""), business: r.business || "", website: r.website_url || "", done: Boolean(mine), mine: mine ? { stars: mine.stars, text: mine.body, business: mine.business } : null };
 }
 
 // Returns { ok } or { error }.

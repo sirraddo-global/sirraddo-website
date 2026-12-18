@@ -10,6 +10,7 @@ import { shopConfig, googleHub, startCheckout, quoteOrder, storeProduct, confirm
 import * as acct from "./_lib/storeaccounts.mjs";
 import { SITE_URL } from "../site.config.mjs";
 import { DARK_PAGE_CSS } from "./_lib/darkcss.mjs";
+import { greetName } from "./_lib/names.mjs";
 
 const hits = new Map();
 function rateLimited(ip) {
@@ -85,7 +86,7 @@ export default async function handler(req, res) {
           store: { name, home: storePageBase(s) ? storePageBase(s) + "/" : back || "", credit: !s.hosting?.noCredit },
           order: { ref: o.ref, status: o.status, method: o.method, how: METHOD_LABEL[o.method] || "", items: o.items.map((l) => ({ name: l.name, qty: l.qty, total: l.total })), discount: o.discount || 0, code: o.code || "",
             zone: o.zone || "", delivery: o.delivery || 0, total: o.total, paid: o.paid_amount || 0, payments: (o.payments || []).map((x) => x.amount), claimed: Boolean(o.claim?.at), delivered: Boolean(o.delivered_at),
-            first: String(o.buyer?.name || "").split(" ")[0], phone: o.buyer?.phone || "", stage: trackStage(o) },
+            first: greetName(o.buyer?.name || ""), phone: o.buyer?.phone || "", stage: trackStage(o) },
           track: o.status === "cancelled" ? [] : trackSteps(o),
           transfer: owed ? { bank: t.bank || "", name: t.name || "", number: t.number || "", note: t.note || "" } : null,
           firstPayment: o.status === "part" ? firstPayment(s.shop, o.total) : null,
@@ -106,7 +107,7 @@ export default async function handler(req, res) {
       const items = `<table>${o.items.map((l) => `<tr><td>${esc(l.name)} × ${l.qty}</td><td class="r">${naira(l.total)}</td></tr>`).join("")}${extras}<tr><td><b>Total</b></td><td class="r"><b>${naira(o.total)}</b></td></tr></table>`;
       // Order tracking (received → paid → packed → out for delivery → delivered) on every order page.
       const track = trackHtml(o, orderLink(o, s));
-      const first = esc(String(o.buyer?.name || "").split(" ")[0]);
+      const first = esc(greetName(o.buyer?.name || ""));
       if (o.status === "cancelled") return page(res, 200, "Order cancelled", `<h1>Order cancelled</h1><p>${esc(name)} cancelled order ${esc(o.ref)}. If you think this is a mistake, please contact the store.</p>${items}`, back);
       if (o.status === "part") {
         // Pay small-small: bank details, what's been paid and what's left. The items are sent once it's fully paid.
@@ -138,7 +139,7 @@ var cb=document.getElementById('cb');if(cb)cb.addEventListener('click',function(
       }
       if (o.status === "cod") return page(res, 200, "Order placed", `<h1>Thank you, ${first}!</h1><p>Your order is placed with <b>${esc(name)}</b>. You'll <b>pay on delivery</b>: the store will contact you on ${esc(o.buyer?.phone || "your phone")} to arrange it.</p>${s.shop?.delivery?.note ? `<p class="m">${esc(s.shop.delivery.note)}</p>` : ""}${items}${track}<p class="m">Order ${esc(o.ref)}. Save this page to come back to it. Your receipt appears here once you've paid.</p>`, back);
       if (o.status === "paid") {
-        return page(res, 200, "Order confirmed", `<h1>Thank you, ${esc(String(o.buyer?.name || "").split(" ")[0])}!</h1><p>Your payment went through and <b>${esc(name)}</b> has your order.</p>
+        return page(res, 200, "Order confirmed", `<h1>Thank you, ${esc(greetName(o.buyer?.name || ""))}!</h1><p>Your payment went through and <b>${esc(name)}</b> has your order.</p>
 <table>${o.items.map((l) => `<tr><td>${esc(l.name)} × ${l.qty}</td><td class="r">${naira(l.total)}</td></tr>`).join("")}${extras}<tr><td><b>Paid</b></td><td class="r"><b>${naira(o.total)}</b></td></tr></table>
 ${track}<p class="m">Order ${esc(o.ref)}. ${o.delivered_at ? "Delivered. Thank you!" : "The store will contact you about delivery."}</p>
 <p><b>Save your receipt</b> to your phone:</p>${saveButtons(s, o)}

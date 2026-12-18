@@ -9,6 +9,7 @@ import { DARK_PAGE_CSS } from "./_lib/darkcss.mjs";
 import { isQuick } from "./_lib/graphics.mjs";
 import { scopeStatus, buildScope, acceptScope } from "./_lib/scope.mjs";
 import { toHtml } from "./_lib/policies.mjs";
+import { greetName } from "./_lib/names.mjs";
 
 const ipOf = (req) => String(req.headers?.["x-forwarded-for"] || "").split(",")[0].trim();
 const firstPayment = (r) => !(r.payments || []).some((p) => Number(p.amount) > 0);
@@ -126,7 +127,7 @@ ${isQuick(r.interest) ? `<a class="btn" href="/track?t=${encodeURIComponent(toke
     if (!paystackConfigured()) return page(res, 503, "Pay by transfer", `<h1>Online payment is coming soon</h1><p>For now, please pay by bank transfer using the details on your invoice.</p><a class="btn" href="/doc?t=${encodeURIComponent(token)}&type=invoice">View my invoice</a>`);
     const want = ["deposit", "balance", "renewal"].includes(query.for) || /^(service-[a-z0-9]{6,16}|extra-[a-z0-9]{4,24})$/.test(String(query.for || "")) ? query.for : "";
     const due = amountDue(r, want) || (want ? amountDue(r) : null);
-    if (!due) return page(res, 200, "Nothing to pay", `<h1>Nothing to pay right now</h1><p>Thank you, ${esc(String(r.name).split(" ")[0])}. There is no payment due on this link.</p><a class="btn" href="/doc?t=${encodeURIComponent(token)}&type=receipt">View my receipts</a>`);
+    if (!due) return page(res, 200, "Nothing to pay", `<h1>Nothing to pay right now</h1><p>Thank you, ${esc(greetName(r.name))}. There is no payment due on this link.</p><a class="btn" href="/doc?t=${encodeURIComponent(token)}&type=receipt">View my receipts</a>`);
     const st = firstPayment(r) ? await scopeStatus(r) : { needed: false };
     const mustAgree = st.needed && !st.accepted;
     const scopeHtml = mustAgree ? `<details style="margin:14px 0;border:1px solid #E1E6EF;border-radius:12px;padding:10px 14px" open><summary style="font-weight:700;cursor:pointer">Your order agreement</summary><div class="sc">${toHtml((await buildScope(r)).text)}</div></details><style>.sc h2{font-size:1.02rem;margin:14px 0 4px}.sc p,.sc ul{margin:4px 0}</style>

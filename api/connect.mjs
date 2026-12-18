@@ -4,6 +4,7 @@ import { dbConfigured, esc } from "./_lib/store.mjs";
 import { findConnectRequest, connectPaystack, TEST_STEPS } from "./_lib/shop.mjs";
 import { COMPANY } from "./_lib/docs.mjs";
 import { DARK_PAGE_CSS } from "./_lib/darkcss.mjs";
+import { greetName } from "./_lib/names.mjs";
 
 const tries = new Map();
 function tooMany(ip) {
@@ -58,7 +59,7 @@ button{width:100%;margin-top:12px;background:#13254F;color:#fff;border:0;border-
 
 function form(r, token, error) {
   return `<h1>Connect your Paystack</h1>
-<p>Hello ${esc(String(r.name).split(" ")[0])}, this private page connects <b>${esc(r.business || r.name)}</b>'s online store to <b>your own Paystack account</b>, so customers can pay by card, transfer or USSD and the money goes straight to your bank.</p>
+<p>Hello ${esc(greetName(r.name))}, this private page connects <b>${esc(r.business || r.name)}</b>'s online store to <b>your own Paystack account</b>, so customers can pay by card, transfer or USSD and the money goes straight to your bank.</p>
 ${error ? `<p class="err">${esc(error)}</p>` : ""}
 <form method="post" action="/connect?t=${esc(token)}">
 <label for="k">Your Paystack Live Secret Key</label>

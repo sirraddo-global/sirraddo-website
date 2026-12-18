@@ -6,6 +6,7 @@ import { handoverAuto, balance, naira, COMPANY, GBP_SETUP, GBP_MONTHLY, GBP_NEVE
 export { GBP_SETUP, GBP_MONTHLY, GBP_NEVER };
 import { kindFor, emailAllowance, ONE_PAGE } from "./brief-schema.mjs";
 import { googleSearchConfigured } from "./google-search.mjs";
+import { greetName } from "./names.mjs";
 export { emailAllowance };
 
 // The addresses the customer asked for on the project form ("info@, sales@" → ["info", "sales"]).
@@ -36,7 +37,7 @@ export function handoverChecklist(r, settings = {}) {
   const host = r.hosting || {};
   const mail = host.email || {};
   const w = r.brief_wants || {};
-  const first = String(r.name || "").split(" ")[0] || "there";
+  const first = greetName(r.name || "") || "there";
   const domain = host.domain || h.domain || "";
   const items = [];
   const add = (key, label, done, more) => items.push({ key, label, done: Boolean(done), auto: false, fix: "", steps: [], tell: "", ...more, ...(done ? { fix: "", steps: [], tell: "" } : {}) });

@@ -10,6 +10,7 @@ import { shownReviews } from "./reviews.mjs";
 import { submitToGoogle, googleSearchConfigured } from "./google-search.mjs";
 import { balance } from "./docs.mjs";
 import { applyRules, todayLagos, daysBetween } from "./automation.mjs";
+import { greetName } from "./names.mjs";
 import {
   cloudflareConfigured, ensureZone, findZone, cf, zoneStatus, getProject, createProject, deploy, attachDomain, domainStatuses,
   startForwarding, addressVerified, createForwardRules, setRulesEnabled, rollbackDeployment,
@@ -67,7 +68,7 @@ export async function tellNewLook(r, mode) {
   const site = r.website_url || (r.hosting?.domain ? `https://${r.hosting.domain}` : r.hosting?.pagesUrl) || "";
   const btn = (href, text) => `<p><a href="${esc(href)}" style="display:inline-block;background:#13254F;color:#fff;padding:12px 18px;border-radius:10px;text-decoration:none;font-weight:700">${esc(text)}</a></p>`;
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#1B2433">
-<p>Hello ${esc(String(r.name || "").split(" ")[0] || "there")},</p>
+<p>Hello ${esc(greetName(r.name || "") || "there")},</p>
 <p>${mode === "ask" ? "We've made improvements to all the websites we build, and a new version is ready for yours. As you asked, we haven't changed your website yet." : `We've made improvements to all the websites we build, and <b>your website${site ? ` (${esc(site.replace(/^https?:\/\//, ""))})` : ""} now has them</b>. Your text, photos, prices and colours stay the same.`}</p>
 <p><b>What's new:</b></p><ul>${notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>
 ${mode === "ask" ? (manage ? `<p>To update your website now, open your ${esc(manageTitle(r))} link, tick <b>Update my website to the new version</b> and tap Save.</p>${btn(manage, "Open " + manageTitle(r))}` : "") : (site ? btn(site, "See your website") : "")}

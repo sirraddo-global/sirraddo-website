@@ -10,6 +10,7 @@ import { q, ensureSchema, getMeta, setMeta, getRequest, listRequests, customerEm
 import { addHistory, setDesk, unpaid } from "./desk.mjs";
 import { isQuick } from "./graphics.mjs";
 import { balance } from "./docs.mjs";
+import { greetName } from "./names.mjs";
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const SITE = () => (process.env.URL || "https://www.sirraddo.com.ng").replace(/\/$/, "");
@@ -83,7 +84,7 @@ export function dueInfo(r, s, now = Date.now()) {
 async function messageFor(r, kind) {
   if (!r.doc_token) r = (await ensureDocToken(r.id)) || r;
   const stop = `${SITE()}/stop?t=${await stopToken(r)}`;
-  const first = String(r.name || "").split(" ")[0];
+  const first = greetName(r.name || "");
   const pay = `${SITE()}/pay?t=${r.doc_token}`;
   const track = `${SITE()}/track?t=${r.doc_token}`;
   if (kind === "unpaid") {

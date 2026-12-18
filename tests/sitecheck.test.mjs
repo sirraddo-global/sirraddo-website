@@ -106,12 +106,14 @@ test("10 sample leads: saved with results, owner alert, report email only with e
   const ticked = rows.filter((x) => x.desk.sitecheck.emailOk);
   await h.call("GET", `/api/lead?unsub=${unsubToken(ticked[0].id)}`);
   await h.sql(`UPDATE customer_requests SET status = 'contacted' WHERE id = ${ticked[1].id}`);
+  // A site with nothing to fix gets no follow-up (there's nothing to follow up on).
+  await h.sql(`UPDATE customer_requests SET desk = jsonb_set(desk, '{sitecheck,fixes}', '[]'::jsonb) WHERE id = ${ticked[3].id}`);
   const { runDaily } = await import("../api/_lib/automation.mjs");
   let n = h.sent.length; await runDaily(new Date(Date.now() + 1 * 86400000), { once: false });
   assert.equal(h.sent.slice(n).filter((m) => /website check: a short follow-up/i.test(m.subject)).length, 0, "not before 2 days");
   n = h.sent.length; await runDaily(new Date(Date.now() + 3 * 86400000), { once: false });
   const fu = h.sent.slice(n).filter((m) => /website check: a short follow-up/i.test(m.subject));
-  assert.equal(fu.length, 2, "only the 2 still new and subscribed"); assert.ok(fu.every((m) => /only follow-up/.test(m.html) && /Stop these emails/.test(m.html)));
+  assert.equal(fu.length, 1, "only the one still new, subscribed and with something to fix"); assert.ok(fu.every((m) => /only follow-up/.test(m.html) && /Stop these emails/.test(m.html)));
   n = h.sent.length; await runDaily(new Date(Date.now() + 6 * 86400000), { once: false });
   assert.equal(h.sent.slice(n).filter((m) => /website check/i.test(m.subject)).length, 0, "never a third email");
 });
@@ -191,4 +193,10 @@ test("admin alert: own subject and heading, one fact per line, link to the lead;
   const m = h.sent.length; await runDaily(new Date(Date.now() + 3 * 86400000), { once: false });
   assert.equal(h.sent.slice(m).filter((x) => /short follow-up/.test(x.subject) && String(x.to) === "alert@example.com").length, 0);
   await h.admin("POST", "/api/requests", { action: "autopilot", set: "on" });
+});
+
+test("greetings: names typed in capitals or small letters are greeted properly", async () => {
+  const { greetName } = await import("../api/_lib/names.mjs");
+  assert.equal(greetName("ADEYEMO RIDWAN"), "Adeyemo"); assert.equal(greetName("kassy adeyemo"), "Kassy");
+  assert.equal(greetName("McDonald Obi"), "McDonald"); assert.equal(greetName("ADE-OLA"), "Ade-Ola"); assert.equal(greetName("", "there"), "there");
 });

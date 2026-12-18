@@ -10,6 +10,7 @@ import {
 import { applyRules, emailBriefLink, todayLagos, addYear, daysBetween, SITE } from "./automation.mjs";
 import { serviceDue, dueServices, findService, advanceService } from "./services.mjs";
 import { buildDoc, balance, naira, depositPct, depositOf } from "./docs.mjs";
+import { greetName } from "./names.mjs";
 export { depositPct, depositOf };
 
 const API = "https://api.paystack.co";
@@ -174,7 +175,7 @@ async function notifyPayment(row, amount, kind, forWhat, ref) {
     const withDoc = (await ensureDocToken(row.id)) || row;
     const doc = buildDoc(withDoc, "receipt", await getSettings());
     if (!doc.error) {
-      await sendCustomerEmail(to, doc.subject, `<p style="font-family:Arial,sans-serif">Hello ${esc(String(row.name).split(" ")[0])},</p>
+      await sendCustomerEmail(to, doc.subject, `<p style="font-family:Arial,sans-serif">Hello ${esc(greetName(row.name))},</p>
         <p style="font-family:Arial,sans-serif">Thank you for your payment of ${naira(amount)}. Your receipt is below. You can also <a href="${SITE}/doc?t=${withDoc.doc_token}&type=receipt">view, print or save it as a PDF</a>.</p>${doc.html}`);
     }
   }

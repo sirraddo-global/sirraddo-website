@@ -10,6 +10,7 @@ import { q, ensureSchema, getMeta, setMeta, saveRequest, getRequest, updateReque
 import { putPrivateFile, getPrivateFile } from "./platform.mjs";
 import { saveDataImage } from "./showcase.mjs";
 import { projectPaid } from "./docs.mjs";
+import { greetName } from "./names.mjs";
 
 const clip = (v, n) => String(v ?? "").replace(/[\u0000-\u001f<>]/g, " ").trim().slice(0, n);
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
@@ -213,7 +214,7 @@ export async function downloadInfo(t) {
   let edit = false, link = "";
   if (dl.kind === "template") { await schema(); const [tp] = await q(`SELECT edit_key, edit_link FROM shop_templates WHERE id = $1`, [Number(dl.ref)]); edit = Boolean(tp?.edit_key); link = tp?.edit_link || ""; }
   else edit = Boolean(dl.edit_key);
-  return { state: "ok", ref: reference(r.id), title: dl.title, expires: dl.expires, left: Math.max(0, s.max_downloads - (dl.count || 0)), edit, editLink: link, name: String(r.name || "").split(" ")[0],
+  return { state: "ok", ref: reference(r.id), title: dl.title, expires: dl.expires, left: Math.max(0, s.max_downloads - (dl.count || 0)), edit, editLink: link, name: greetName(r.name || ""),
     fileLabel: dl.file_label || "Download the design", editLabel: dl.edit_label || "Download the editable copy" };
 }
 /** The file: { data, type, name } or an error with status. which: "file" | "edit". Counts each download. */

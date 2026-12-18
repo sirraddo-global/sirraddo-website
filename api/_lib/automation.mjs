@@ -23,6 +23,7 @@ import { buildDoc, naira, balance } from "./docs.mjs";
 import { generateDraft } from "./drafts.mjs";
 
 import { SITE_URL } from "../../site.config.mjs";
+import { greetName } from "./names.mjs";
 export const SITE = (process.env.SITE_URL || SITE_URL).replace(/\/$/, "");
 const DEFAULT_RENEWAL = { "Starter website": 25000, "Business website": 40000 };
 
@@ -62,7 +63,7 @@ export function fill(text, r, extra = {}) {
   const pay = r.doc_token && paystackConfigured() ? payLink(r) : "";
   if (!pay && !extra.pay_link) text = text.split("\n").filter((l) => !l.includes("{pay_link}")).join("\n"); // no online payment yet
   const vals = {
-    name: String(r.name || "").split(" ")[0], package: r.interest, amount: naira(q),
+    name: greetName(r.name || ""), package: r.interest, amount: naira(q),
     deposit: q ? naira(depositOf(r)) : "-", deposit_pct: depositPct(r) + "%", paid: naira(projectPaid(r)), balance: naira(balance(r)),
     renewal_amount: naira(r.renewal_amount), renewal_due: r.renewal_due ? niceDate(r.renewal_due) : "-",
     brief_link: r.brief_token ? `${SITE}/brief?t=${r.brief_token}` : "", doc_link: "",
@@ -156,7 +157,7 @@ export function customerHtml(r, paragraphs, button) {
   return `<div style="font-family:Arial,Helvetica,sans-serif;color:#1B2433;font-size:15px;line-height:1.55;max-width:560px">
     <div style="font-weight:900;font-size:22px;letter-spacing:-1px"><span style="color:#13254F">SI</span><span style="color:#D9A21B">RR</span><span style="color:#13254F">A</span><span style="color:#D9A21B">DD</span><span style="color:#13254F">O</span></div>
     <div style="font-weight:700;font-size:8px;letter-spacing:4px;color:#13254F;margin-bottom:16px">GLOBAL LIMITED</div>
-    <p>Hello ${esc(String(r.name || "").split(" ")[0])},</p>
+    <p>Hello ${esc(greetName(r.name || ""))},</p>
     ${paragraphs.map((p) => `<p>${p}</p>`).join("")}
     ${button ? `<p><a href="${button.url}" style="display:inline-block;background:#D9A21B;color:#13254F;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px">${esc(button.label)}</a></p>` : ""}
     <p>Questions? Reply to this email or <a href="https://wa.me/2348167550937">WhatsApp us</a>.</p>
@@ -368,8 +369,9 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
           }
         }
         // Website check: ONE follow-up 2+ days after the report email, only with consent, while still "new", never after
-        // unsubscribing; only measured findings and map-based fixes (same as the report).
-        if (r.source === "site-check" && r.status === "new" && sent.check1 && !sent.check2 && !sent.unsub && r.desk?.sitecheck?.emailOk && daysBetween(sent.check1.slice(0, 10), today) >= 2) {
+        // unsubscribing; only measured findings and map-based fixes (same as the report). A site with nothing to fix gets
+        // no follow-up: there's nothing to follow up on.
+        if (r.source === "site-check" && r.status === "new" && sent.check1 && !sent.check2 && !sent.unsub && r.desk?.sitecheck?.emailOk && (r.desk.sitecheck.fixes || []).length && daysBetween(sent.check1.slice(0, 10), today) >= 2) {
           const P = await import("./autopilot.mjs");
           if (await P.mayEmail(now)) {
             const S = await import("./sitecheck.mjs"), Q = await import("./smartquote.mjs"), L = await import("../lead.mjs");
@@ -526,7 +528,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
     section("Balances still owed on live sites", owing.map((r) => item(r, `balance ${naira(balance(r))}`,
       (r.doc_token ? fill(tpl("tpl_invoice"), r, { doc_link: docLink(r, "invoice") }) : fill(tpl("tpl_invoice"), r))))),
     section("Monthly / yearly service fees due", svcDue.map(({ r, s, d }) => item(r, `${esc(s.name)} · ${naira(s.amount)} · ${d < 0 ? `<b style="color:#B42318">${-d} day(s) overdue</b>` : d === 0 ? "<b>due today</b>" : `due in ${d} day(s)`}`,
-      `Hello ${String(r.name).split(" ")[0]}, your ${s.period === "yearly" ? "yearly" : "monthly"} ${s.name} fee of ${naira(s.amount)} is due ${d === 0 ? "today" : "on " + niceDate(s.next_due)}. Invoice and payment: ${docLink(r, "service", s.id)}`))),
+      `Hello ${greetName(r.name)}, your ${s.period === "yearly" ? "yearly" : "monthly"} ${s.name} fee of ${naira(s.amount)} is due ${d === 0 ? "today" : "on " + niceDate(s.next_due)}. Invoice and payment: ${docLink(r, "service", s.id)}`))),
     ...(neon && (settings.neon_plan || "free") === "free" && neon.cuh >= 70 ? [section("Database (Neon)", [`<li><b>${neon.cuh} of 100 compute hours</b> used this month. Upgrade to Launch before 100 (admin → Packages → Database).</li>`])] : []),
     section("Renewals", renewals.map((r) => {
       const d = daysBetween(today, r.renewal_due);

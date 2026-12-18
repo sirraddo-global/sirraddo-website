@@ -47,6 +47,7 @@ import { cloudflareConfigured } from "./_lib/cloudflare.mjs";
 import { todayLagos } from "./_lib/automation.mjs";
 import { generateDraft } from "./_lib/drafts.mjs";
 import { getBriefById } from "./_lib/store.mjs";
+import { greetName } from "./_lib/names.mjs";
 
 // The project brief link is created once the deposit is in: 70% of the quote paid
 // (or any project payment if no quote was entered).
@@ -1801,7 +1802,7 @@ export default async function handler(req, res) {
         const intro = body.type === "receipt" ? "Thank you for your payment. Your receipt is below."
           : body.type === "handover" ? `Your website is live at <a href="${row.website_url}">${row.website_url}</a>. Below is your handover pack with everything you need to know.${row.handover?.has_logins ? " Your passwords will come separately on WhatsApp." : ""}`
           : "Please find your invoice below.";
-        await sendCustomerEmail(to, doc.subject, `<p style="font-family:Arial,sans-serif">Hello ${row.name.split(" ")[0]},</p>
+        await sendCustomerEmail(to, doc.subject, `<p style="font-family:Arial,sans-serif">Hello ${greetName(row.name)},</p>
           <p style="font-family:Arial,sans-serif">${intro}
           You can also <a href="${link}">view, print or save it as a PDF</a>.</p>${body.type === "invoice" ? payButton(row) : body.type === "renewal" ? payButton(row, "renewal") : ""}${doc.html}`);
         if (body.type === "handover") await markSent(id, "handover");

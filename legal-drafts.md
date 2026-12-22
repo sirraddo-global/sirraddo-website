@@ -184,3 +184,26 @@ Today's text says: "Your yearly renewal keeps your domain, hosting, SSL certific
 > Your yearly renewal keeps your free web address, hosting, SSL certificate and backups running.
 
 Nothing else in the paragraph changes, and websites on their own domain keep today's sentence. Once you approve it, the pack picks the right sentence by itself.
+
+## 18. Privacy notice for CUSTOMER websites (every site we build) ⏳ AWAITING YOUR APPROVAL
+Why: the Delivery check (and any outside checker) flags customer sites that collect details (review, enquiry and order forms) without a privacy notice. Nigeria's data protection law (NDPA 2023) expects one. Once approved, the builder adds it as a "Privacy" page linked in every site's footer, filled in automatically. Lines in [brackets] only appear when the site has that feature.
+
+> **Privacy**
+>
+> {Business name} respects your privacy. This page explains what we collect on this website and why.
+>
+> **What we collect.** Only what you choose to send us: [your name, phone number and message when you contact us or leave a review]; [your name, phone number, delivery address and order details when you place an order]; [your email address if you create an account].
+>
+> **Why.** To reply to you, prepare and deliver your order, and show reviews you agree to share. We don't sell your details or use them for anything else.
+>
+> **Payments.** [Card and bank payments are handled by Paystack; we never see or keep your card details.]
+>
+> **Visits.** The website counts visits (which pages, and roughly where visitors come from) to see what's popular. It doesn't use advertising cookies.
+>
+> **Who else sees it.** Our website is built and hosted for us by SIRRADDO GLOBAL LIMITED, which stores the details for us and doesn't use them for anything else.
+>
+> **How long.** We keep order and contact details only as long as we need them for your order, our records and the law.
+>
+> **Your choices.** You can ask us to see, correct or delete your details at any time: {phone / WhatsApp} [or {email}].
+>
+> Last updated: {date the site was published}

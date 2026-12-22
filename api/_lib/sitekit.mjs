@@ -10,7 +10,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 export const KIT_CSS = `.qbar{display:none}
 @media(max-width:760px){.qbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:62;background:var(--qbar-bg,#fff);border-top:1px solid rgba(127,127,127,.25);box-shadow:0 -4px 16px rgba(0,0,0,.08);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
-.qbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.74rem;font-weight:700;color:var(--qbar-ink,#1F2933);text-decoration:none;padding:4px 0}.qbar a svg{width:24px;height:24px}.qbar a.wa2{color:#1DA851}
+.qbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.74rem;font-weight:700;color:var(--qbar-ink,#1F2933);text-decoration:none;padding:4px 0}.qbar a svg{width:24px;height:24px}.qbar a.wa2{color:var(--qbar-wa,#15803D)}
 body.has-qbar{padding-bottom:72px}body.has-qbar .wa{display:none!important}}
 .opennow{display:flex;width:fit-content;align-items:center;gap:6px;font-weight:700;font-size:.92rem;border-radius:999px;padding:4px 12px;margin-top:10px;background:rgba(255,255,255,.92);color:#1F2933}.opennow[hidden]{display:none}
 .opennow i{width:9px;height:9px;border-radius:50%;background:#16A34A;box-shadow:0 0 0 3px rgba(22,163,74,.25)}.opennow.shut i{background:#9CA3AF;box-shadow:none}
@@ -43,7 +43,7 @@ export const openBadge = (site) => (site.hours ? `<p class="opennow" hidden data
 export function kitScript(site, { exportMode }) {
   return `<script>(function(){var low=false;try{var cn=navigator.connection;low=!!(cn&&(cn.saveData||/2g/.test(cn.effectiveType||'')))}catch(x){}if(low)document.documentElement.classList.add('lowdata');window.__lowData=low;
 var qb=document.querySelector('.qbar');if(qb){document.body.classList.add('has-qbar');var bg='#fff',el=document.body;while(el){var c=getComputedStyle(el).backgroundColor;if(c&&c!=='transparent'&&!/rgba\\(.*,\\s*0\\)$/.test(c)){bg=c;break}el=el.parentElement}
-var m=bg.match(/\\d+/g)||[255,255,255],dark=(+m[0]*299+ +m[1]*587+ +m[2]*114)/1000<128;qb.style.setProperty('--qbar-bg',bg);qb.style.setProperty('--qbar-ink',dark?'#F3F4F6':'#1F2933')}
+var m=bg.match(/\\d+/g)||[255,255,255],dark=(+m[0]*299+ +m[1]*587+ +m[2]*114)/1000<128;qb.style.setProperty('--qbar-bg',bg);qb.style.setProperty('--qbar-ink',dark?'#F3F4F6':'#1F2933');qb.style.setProperty('--qbar-wa',dark?'#4ADE80':'#15803D')}
 // Opening hours → open / closed now (Lagos time).
 var D=['sun','mon','tue','wed','thu','fri','sat'];function day(w){w=w.toLowerCase().slice(0,3);if(w==='tues')w='tue';var k=D.indexOf(w);return k}
 function tm(h,mi,ap,fb){h=+h;mi=+(mi||0);ap=(ap||fb||'').toLowerCase();if(ap==='pm'&&h<12)h+=12;if(ap==='am'&&h===12)h=0;return h*60+mi}

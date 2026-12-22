@@ -274,7 +274,8 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
       const low = Object.entries(s).filter(([k, v]) => v != null && v < (k === "performance" ? 80 : 90));
       if (low.length) add("lh_scores", "Google Lighthouse", s.performance != null && s.performance < 50 ? "must" : "should", "Lighthouse scores below a professional level", low.map(([k, v]) => `${LH_NAMES[k]}: ${v}/100`), "Fix the Lighthouse items listed below, then check again. Professionals aim for 90+ (80+ for mobile speed).", P("builder"));
       else ok("Google Lighthouse", `Lighthouse: ${Object.entries(s).map(([k, v]) => `${LH_NAMES[k]} ${v}`).join(", ")}`);
-      for (const a of lighthouse.audits) add("lh_" + a.id, "Google Lighthouse", a.weight >= 5 ? "should" : "tip", `${a.title}${a.value ? ` (${a.value})` : ""}`, a.where, a.fix, P("builder"));
+      const stale = ours && row.hosting?.publishedAt && (row.hosting.look || "") !== opts_look;
+      for (const a of lighthouse.audits) add("lh_" + a.id, "Google Lighthouse", a.weight >= 5 ? "should" : "tip", `${a.title}${a.value ? ` (${a.value})` : ""}`, a.where, stale ? a.fix + " Our builder has been improved since this site was published: update the live site first, then check again." : a.fix, stale ? PLACE.golive : P("builder"), stale ? { auto: { kind: "publish" }, autoLabel: "✨ Update live site" } : {});
     } else if (lighthouse) add("lh_off", "Google Lighthouse", "tip", "Google Lighthouse didn't answer", [lighthouse.error], "Add PAGESPEED_API_KEY on the server and check again.", "");
   }
 

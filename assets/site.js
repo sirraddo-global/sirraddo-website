@@ -24,7 +24,7 @@
   }
 
   // ----- Contact form -> WhatsApp (no server) -----
-  var WHATSAPP_NUMBER = '2348167550937'; // international format, no "+" or spaces
+  var WHATSAPP_NUMBER = '2349011653172'; // international format, no "+" or spaces
   var form = document.getElementById('contact-form');
   if (form) {
     var error = document.getElementById('form-error');

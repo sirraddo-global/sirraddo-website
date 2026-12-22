@@ -160,7 +160,7 @@ export function customerHtml(r, paragraphs, button) {
     <p>Hello ${esc(greetName(r.name || ""))},</p>
     ${paragraphs.map((p) => `<p>${p}</p>`).join("")}
     ${button ? `<p><a href="${button.url}" style="display:inline-block;background:#D9A21B;color:#13254F;font-weight:700;text-decoration:none;padding:12px 18px;border-radius:10px">${esc(button.label)}</a></p>` : ""}
-    <p>Questions? Reply to this email or <a href="https://wa.me/2348167550937">WhatsApp us</a>.</p>
+    <p>Questions? Reply to this email or <a href="https://wa.me/2349011653172">WhatsApp us</a>.</p>
     <p style="color:#4A5568;font-size:12px">SIRRADDO GLOBAL LIMITED · RC 9939920 · Ibadan, Nigeria</p></div>`;
 }
 
@@ -603,7 +603,7 @@ export async function runDaily(now = new Date(), { once = false } = {}) {
       const key = "files-reminder-" + (x.renewed || "first").slice(0, 10);
       if (r.auto_sent?.[key] || !(await P.mayEmail(now))) continue;
       const date = x.due.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-      const wa = `https://wa.me/2348167550937?text=${encodeURIComponent(`Hello SIRRADDO, about my saved files for order ${reference(r.id)} (${r.interest}).`)}`;
+      const wa = `https://wa.me/2349011653172?text=${encodeURIComponent(`Hello SIRRADDO, about my saved files for order ${reference(r.id)} (${r.interest}).`)}`;
       if (await sendOnce(r, key, `Your saved files: kept until ${date}`, customerHtml(r, [
         `You asked us to save your files for future work (${esc(r.interest)}). They're due to be deleted on <b>${date}</b>.`,
         "Want us to keep them for another 24 months, so future edits, reprints or new projects are easy? Tap the button below.",

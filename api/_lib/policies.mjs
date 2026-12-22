@@ -141,7 +141,7 @@ We do custom design and website work, made for you. If we don't deliver what we 
 - Because downloads are delivered at once, we refund only if the file doesn't open, is not the one you bought, or doesn't match its preview, and we can't fix it.
 
 ## How to ask {#how}
-Message us on WhatsApp (+234 816 755 0937) or email info@sirraddo.com.ng with your order number (for example SGL-0001). We reply within 2 working days and pay approved refunds within 7 working days, to the account you paid from. You get a credit note for every refund.
+Message us on WhatsApp (+234 901 165 3172) or email info@sirraddo.com.ng with your order number (for example SGL-0001). We reply within 2 working days and pay approved refunds within 7 working days, to the account you paid from. You get a credit note for every refund.
 
 ## Your other rights {#rights}
 This policy doesn't take away any rights you have under Nigerian consumer protection law.`;

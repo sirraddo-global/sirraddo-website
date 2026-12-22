@@ -21,7 +21,7 @@
     stage.dataset.k = s.k; root.querySelector('.sc-url').textContent = s.url; root.querySelector('.sc-name').textContent = s.title || s.name; root.querySelector('.sc-what').textContent = s.what;
     root.querySelector('.sc-open').href = src;
     root.querySelector('.sc-build').textContent = 'Build a Website Like This (From ' + (s.from || '₦50,000') + ')';
-    root.querySelector('.sc-build').href = 'https://wa.me/2348167550937?text=' + encodeURIComponent('Hello SIRRADDO, I saw the ' + s.tab.toLowerCase() + ' sample (' + s.name + ') on your website. I would like a website like this for my business.');
+    root.querySelector('.sc-build').href = 'https://wa.me/2349011653172?text=' + encodeURIComponent('Hello SIRRADDO, I saw the ' + s.tab.toLowerCase() + ' sample (' + s.name + ') on your website. I would like a website like this for my business.');
     cur = i;
   }
   var cur = 0;

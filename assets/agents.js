@@ -552,7 +552,7 @@
     }))]));
     // Account
     var acc = el('div', { class: 'ag-box ag-account' }, [el('details', null, [el('summary', { text: 'Change my password' }), passwordBox(false)]),
-      el('p', { class: 'ag-small' }, ['Rules: ', el('a', { href: '#rules', text: 'how commission works' }), ' · Questions? ', el('a', { href: 'https://wa.me/2348167550937', target: '_blank', rel: 'noopener', text: 'WhatsApp us' })]),
+      el('p', { class: 'ag-small' }, ['Rules: ', el('a', { href: '#rules', text: 'how commission works' }), ' · Questions? ', el('a', { href: 'https://wa.me/2349011653172', target: '_blank', rel: 'noopener', text: 'WhatsApp us' })]),
       el('button', { type: 'button', class: 'btn btn--outline', text: 'Log out', onclick: function () { setToken(''); showLoggedOut(); window.scrollTo({ top: 0, behavior: 'smooth' }); } })]);
     dash.appendChild(acc);
   }
@@ -577,6 +577,6 @@
   var a = document.getElementById('ag-wa'), f = document.getElementById('apply'); if (!a || !f) return;
   a.addEventListener('click', function () {
     var v = function (n) { return (f.elements[n] && f.elements[n].value || '').trim(); };
-    a.href = 'https://wa.me/2348167550937?text=' + encodeURIComponent('Hello SIRRADDO, I would like to join the Partner Program.\n\nName: ' + v('name') + '\nWhatsApp: ' + v('phone') + '\nCity: ' + v('city') + (v('pitch') ? '\nHow I will find clients: ' + v('pitch') : ''));
+    a.href = 'https://wa.me/2349011653172?text=' + encodeURIComponent('Hello SIRRADDO, I would like to join the Partner Program.\n\nName: ' + v('name') + '\nWhatsApp: ' + v('phone') + '\nCity: ' + v('city') + (v('pitch') ? '\nHow I will find clients: ' + v('pitch') : ''));
   });
 })();

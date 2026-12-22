@@ -50,5 +50,5 @@
       .then(function (j) { $('bq-form').innerHTML = ''; var p = el('p', 'lead', '✅ Thank you! Your request number is ' + j.ref + '. We will reply on WhatsApp with a price.'); $('bq-form').appendChild(p); })
       .catch(function (er) { $('bq-err').textContent = er.message; b.disabled = false; });
   });
-  fetch('/api/order?bulk=1').then(function (r) { return r.json(); }).then(draw).catch(function () { var g = $('bulk-grid'); if (g.querySelector('.tpl-static')) return; g.innerHTML = '<p class="lead">Could not load. <a href="https://wa.me/2348167550937">WhatsApp us</a>.</p>'; });
+  fetch('/api/order?bulk=1').then(function (r) { return r.json(); }).then(draw).catch(function () { var g = $('bulk-grid'); if (g.querySelector('.tpl-static')) return; g.innerHTML = '<p class="lead">Could not load. <a href="https://wa.me/2349011653172">WhatsApp us</a>.</p>'; });
 })();

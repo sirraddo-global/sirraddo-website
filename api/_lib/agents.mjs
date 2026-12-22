@@ -491,7 +491,7 @@ function agentMail(a, lines, btn) {
   <div style="border:1px solid #E5E9F0;border-top:0;border-radius:0 0 12px 12px;padding:18px 20px">
   <p>Hello ${esc(firstName(a.name))},</p>${lines.map((l) => `<p>${l}</p>`).join("")}
   ${btn ? `<p><a href="${btn.url}" style="display:inline-block;background:#D9A21B;color:#13254F;font-weight:700;text-decoration:none;border-radius:10px;padding:11px 18px">${btn.label}</a></p>` : ""}
-  <p style="font-size:13px;color:#6B7280">SIRRADDO GLOBAL LIMITED · WhatsApp +234 816 755 0937</p></div></div>`;
+  <p style="font-size:13px;color:#6B7280">SIRRADDO GLOBAL LIMITED · WhatsApp +234 901 165 3172</p></div></div>`;
 }
 
 // The QR code of an active agent's link, as SVG (navy on white, a quiet border so phones read it easily).

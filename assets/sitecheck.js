@@ -5,7 +5,7 @@
   'use strict';
   var form = document.getElementById('sc-form'); if (!form) return;
   var $ = function (id) { return document.getElementById(id); };
-  var WA = 'https://wa.me/2348167550937';
+  var WA = 'https://wa.me/2349011653172';
   var p = new URLSearchParams(location.search).get('site'); if (p) $('sc-site').value = p.slice(0, 300);
   form.addEventListener('submit', function (e) {
     e.preventDefault();

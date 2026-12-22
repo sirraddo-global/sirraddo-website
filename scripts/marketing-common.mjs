@@ -9,7 +9,7 @@ import QRCode from "qrcode";
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const OUT = join(ROOT, "assets", "marketing");
 export const SITE = "https://www.sirraddo.com.ng/websites";
-export const WA = "0816 755 0937";
+export const WA = "0901 165 3172";
 export const NAVY = "#13244F", DEEP = "#0C1733", GOLD = "#D9A21B";
 
 export const link = (tag) => `${SITE}?utm_source=qr&utm_campaign=${tag}`;

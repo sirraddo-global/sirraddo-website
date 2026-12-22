@@ -46,7 +46,7 @@ test("orders: only theirs, no tokens anywhere; /my/go forwards only for their ow
   const o = await h.call("GET", "/api/portal", undefined, c);
   assert.equal(o.status, 200); assert.equal(o.json.orders.length, 1); assert.match(o.json.email, /^t\*\*\*@e\*\*\*\.com$/);
   const v = o.json.orders[0];
-  assert.equal(v.can.manage, true); assert.equal(v.can.review, true); assert.equal(v.renewal, "2027-12-01"); assert.match(v.wa, /^https:\/\/wa\.me\/2348167550937\?text=.*SGL-/);
+  assert.equal(v.can.manage, true); assert.equal(v.can.review, true); assert.equal(v.renewal, "2027-12-01"); assert.match(v.wa, /^https:\/\/wa\.me\/2349011653172\?text=.*SGL-/);
   const row = await h.row(id);
   const raw = JSON.stringify(o.json);
   for (const t of [row.shop.manage.token, row.preview_token, row.doc_token].filter(Boolean)) assert.ok(!raw.includes(t), "no private token in the API");

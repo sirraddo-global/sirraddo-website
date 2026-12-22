@@ -56,5 +56,5 @@
       .catch(function (er) { m.textContent = er.message; b.disabled = false; b.textContent = 'Continue to payment'; });
   });
   fetch('/api/order?shop=1').then(function (r) { return r.json(); }).then(function (j) { all = j.templates || []; drawCats(); draw(); })
-    .catch(function () { if (grid.querySelector('.tpl-static')) return; grid.textContent = ''; var e = el('p', { class: 'lead', text: 'Could not load. ' }); var a = el('a', { href: 'https://wa.me/2348167550937', text: 'WhatsApp us' }); e.appendChild(a); e.appendChild(document.createTextNode('.')); grid.appendChild(e); });
+    .catch(function () { if (grid.querySelector('.tpl-static')) return; grid.textContent = ''; var e = el('p', { class: 'lead', text: 'Could not load. ' }); var a = el('a', { href: 'https://wa.me/2349011653172', text: 'WhatsApp us' }); e.appendChild(a); e.appendChild(document.createTextNode('.')); grid.appendChild(e); });
 })();

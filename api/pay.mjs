@@ -30,7 +30,7 @@ button,.btn{display:block;width:100%;box-sizing:border-box;text-align:center;mar
 .muted{color:#4A5568;font-size:.9rem}.err{color:#B42318;font-weight:600;min-height:1.2em}.ok{color:#127A3E}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script><script src="/assets/greeting.js" defer></script></head>
 <body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div><div class="sub">GLOBAL LIMITED</div>
-${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc} · <a href="https://wa.me/2348167550937">WhatsApp us</a></p></div></body></html>`);
+${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc} · <a href="https://wa.me/2349011653172">WhatsApp us</a></p></div></body></html>`);
 }
 
 function readBody(req) {

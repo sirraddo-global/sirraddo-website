@@ -208,7 +208,7 @@ function gbpCard(r) {
 <li><b>Verify</b>: Google asks you to prove it's your business: usually a short video (show your signboard, your shop or tools, and you at work), or a phone code. Follow its steps; it can take a few days.</li>
 <li><b>Finish your profile</b>: add your opening hours, at least 5 bright photos, and this description.${copy("Hours", b.hours)}${copy("Description", r.gbpText, 5)}</li>
 </ol>
-<p class="m">Stuck on a step? Send us a screenshot on <a href="https://wa.me/2348167550937" target="_blank" rel="noopener">WhatsApp</a>.</p>
+<p class="m">Stuck on a step? Send us a screenshot on <a href="https://wa.me/2349011653172" target="_blank" rel="noopener">WhatsApp</a>.</p>
 <label class="ck"><input type="checkbox" name="gbp_verified" value="1"> Done! Google says my business is verified</label>
 <style>.gbp .gs{padding-left:20px;display:grid;gap:12px;margin:12px 0}.gbp .gs li{line-height:1.45}.gbp .go{display:inline-block;margin-top:6px;background:#13254F;color:#fff;font-weight:700;text-decoration:none;border-radius:10px;padding:9px 14px}
 .gbp .cp{display:grid;grid-template-columns:1fr auto;gap:4px 8px;margin-top:6px;align-items:end}.gbp .cp span{grid-column:1/-1;font-size:.78rem;font-weight:700;opacity:.7}.gbp .cp input,.gbp .cp textarea{margin:0}

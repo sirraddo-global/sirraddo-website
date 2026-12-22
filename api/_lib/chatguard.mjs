@@ -3,7 +3,7 @@
 //    chat's instructions): any other ₦ amount or % is taken out and the visitor is sent to WhatsApp to confirm;
 //  • printing is never offered (we design and give print-ready files);
 //  • a daily cap on AI calls, so a flood of chats can't run up a bill.
-const WA = "https://wa.me/2348167550937";
+const WA = "https://wa.me/2349011653172";
 const num = (s) => { const t = String(s).toLowerCase().replace(/[, ]/g, ""); const k = /k$/.test(t); const n = parseFloat(t.replace(/k$/, "")); return Number.isFinite(n) ? Math.round(k ? n * 1000 : n) : null; };
 const MONEY = /(?:₦|\bN(?=\d)|\bNGN\s?)\s?(\d[\d,]*(?:\.\d+)?\s?[kK]?)|(\d[\d,]{2,}(?:\.\d+)?)\s?(?:naira|NGN)\b/g;
 const PCT = /(\d{1,3}(?:\.\d+)?)\s?%/g;

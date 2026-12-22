@@ -24,7 +24,7 @@ import { cleanIdeas } from "./_lib/ideas.mjs";
 const MAX_MESSAGES = 30; // per conversation
 const MAX_CHARS = 1500; // per message
 const FALLBACK =
-  "Sorry, I can't answer right now. Please chat with our team on WhatsApp: https://wa.me/2348167550937";
+  "Sorry, I can't answer right now. Please chat with our team on WhatsApp: https://wa.me/2349011653172";
 
 // Simple per-IP limit (per server instance). Set a monthly spend limit in the Anthropic Console too.
 const hits = new Map();
@@ -96,7 +96,7 @@ async function handleSave(input, ctx) {
   if (dbOk || mailOk) return { ok: true, text: "Saved. The team has the request and will follow up." };
   return {
     ok: false,
-    text: "Saving failed. Apologise and ask the visitor to send their request on WhatsApp: https://wa.me/2348167550937",
+    text: "Saving failed. Apologise and ask the visitor to send their request on WhatsApp: https://wa.me/2349011653172",
   };
 }
 
@@ -139,7 +139,7 @@ export default async function handler(req, res) {
 
   const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   if (rateLimited(ip)) {
-    return res.status(429).json({ reply: "You're sending messages too fast. Please wait a few minutes, or chat with us on WhatsApp: https://wa.me/2348167550937" });
+    return res.status(429).json({ reply: "You're sending messages too fast. Please wait a few minutes, or chat with us on WhatsApp: https://wa.me/2349011653172" });
   }
 
   let body = req.body;
@@ -191,7 +191,7 @@ export default async function handler(req, res) {
   // Daily cap on AI calls: past it, a polite note and WhatsApp (nothing is sent to the AI).
   const G = await import("./_lib/chatguard.mjs");
   const wa = G.waSummary(messages);
-  if (G.overDailyCap()) return res.status(200).json({ reply: "Our chat is very busy right now. Please message our team on WhatsApp and we'll reply quickly: https://wa.me/2348167550937", saved: false, wa });
+  if (G.overDailyCap()) return res.status(200).json({ reply: "Our chat is very busy right now. Please message our team on WhatsApp and we'll reply quickly: https://wa.me/2349011653172", saved: false, wa });
   const allowed = G.allowedFrom(system);
   const lastQ = messages[messages.length - 1]?.content || "";
   const finish = async (text) => { const g = G.guardReply(text, allowed); if (g.flags.length) await G.logRemoved(lastQ, g); return g.reply; };

@@ -30,7 +30,7 @@
     var e = $('brief-error'); e.hidden = false; e.textContent = '';
     e.appendChild(el('h1', { text: 'We could not open your form' }));
     e.appendChild(el('p', { text: text }));
-    e.appendChild(el('p', null, [el('a', { class: 'btn btn--gold', href: 'https://wa.me/2348167550937', target: '_blank', rel: 'noopener', text: 'WhatsApp us' })]));
+    e.appendChild(el('p', null, [el('a', { class: 'btn btn--gold', href: 'https://wa.me/2349011653172', target: '_blank', rel: 'noopener', text: 'WhatsApp us' })]));
   }
   function api(method, body, path) {
     return fetch((path || '/api/brief') + (method === 'GET' ? '?t=' + encodeURIComponent(token) : ''), {
@@ -749,7 +749,7 @@
       });
       wrap.appendChild(mk);
     }
-    else wrap.appendChild(el('p', { class: 'brief-hint' }, ['Please send these on ', el('a', { href: 'https://wa.me/2348167550937', target: '_blank', rel: 'noopener', text: 'WhatsApp' }), ' instead.']));
+    else wrap.appendChild(el('p', { class: 'brief-hint' }, ['Please send these on ', el('a', { href: 'https://wa.me/2349011653172', target: '_blank', rel: 'noopener', text: 'WhatsApp' }), ' instead.']));
     draw();
     return wrap;
   }

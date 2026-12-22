@@ -11,7 +11,7 @@
     name: 'SIRRADDO GLOBAL LIMITED',
     rc: 'RC 9939920', tin: 'TIN 2623092457685',
     address: 'Ibadan, Oyo State, Nigeria',
-    phone: '+234 816 755 0937', email: 'info@sirraddo.com.ng'
+    phone: '+234 901 165 3172', email: 'info@sirraddo.com.ng'
   };
   var PACKAGES = ['Starter website', 'Business website', 'Online Store', 'Custom app', 'Business software', 'ZAPPI PAY', 'Flyer design', 'Social media designs', 'Business card design', 'Logo design', 'Brand kit', 'Invitation design', 'Google Maps listing', 'WhatsApp Business setup', 'CV design', 'CV + cover letter', 'Mini website', 'Domain + business email', 'QR menu / price list', 'Monthly social media posts', 'Other'];
   var DEFAULT_QUOTE = { 'Starter website': 50000, 'Business website': 100000, 'Online Store': 150000, 'Flyer design': 5000, 'Social media designs': 15000, 'Business card design': 5000, 'Logo design': 20000, 'Brand kit': 45000, 'Invitation design': 5000, 'Google Maps listing': 7000, 'WhatsApp Business setup': 5000, 'CV design': 3000, 'CV + cover letter': 5000, 'Mini website': 10000, 'Domain + business email': 15000, 'QR menu / price list': 10000, 'Monthly social media posts': 20000 };
@@ -3560,7 +3560,7 @@
     font(c, 800, fmt === 'story' ? 50 : 40); c.fillStyle = MKC.gold;
     c.fillText('sirraddo.com.ng', 84 + size + 40, y + size * 0.36 + (fmt === 'story' ? 70 : 54));
     font(c, 600, fmt === 'story' ? 32 : 26); c.fillStyle = MKC.soft;
-    c.fillText('WhatsApp 0816 755 0937', 84 + size + 40, y + size * 0.36 + (fmt === 'story' ? 124 : 96));
+    c.fillText('WhatsApp 0901 165 3172', 84 + size + 40, y + size * 0.36 + (fmt === 'story' ? 124 : 96));
   }
 
   // ---------- Showcase: "We built this" ----------
@@ -4202,7 +4202,7 @@
       a = at(0.7); c.globalAlpha = a; var qs = 420; qrTile(c, q, (w - qs) / 2, 760 + up(a) / k, qs);
       a = at(0.9); c.globalAlpha = a; font(c, 700, 36); c.fillStyle = MKC.soft; c.textAlign = 'center'; c.fillText('Scan or visit', w / 2, 1250); c.textAlign = 'left';
       a = at(1.1); c.globalAlpha = a; pill(c, 'sirraddo.com.ng', w / 2, 1290, 72);
-      a = at(1.4); c.globalAlpha = a; font(c, 700, 44); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('WhatsApp 0816 755 0937', w / 2, 1520);
+      a = at(1.4); c.globalAlpha = a; font(c, 700, 44); c.fillStyle = '#fff'; c.textAlign = 'center'; c.fillText('WhatsApp 0901 165 3172', w / 2, 1520);
       a = at(1.6); c.globalAlpha = a; font(c, 500, 26); c.fillStyle = MKC.dim; c.fillText('SIRRADDO GLOBAL LIMITED · RC 9939920 · Ibadan', w / 2, 1580); c.textAlign = 'left';
     }
     c.restore(); c.globalAlpha = 1;
@@ -7356,6 +7356,9 @@
       view.appendChild(alertsCard());
       view.appendChild(backupsCard());
     }
+    if (pick === 'business') view.appendChild(settingsForm('Business phone', 'The number customers see on every page, button, email and document. It must be on WhatsApp too: the WhatsApp buttons use it. Leave empty to use 0901 165 3172.', function (f, text) {
+      f.appendChild(text('business_phone', 'Business phone (also WhatsApp)', 'e.g. 0901 165 3172'));
+    }, function (v) { var d = String(v.business_phone || '').replace(/\D/g, '').replace(/^234/, '0'); if (/^[789]\d{9}$/.test(d)) d = '0' + d; return v.business_phone && !/^0[789][01]\d{8}$/.test(d) ? 'Use a Nigerian mobile number, e.g. 0901 165 3172.' : ''; }));
     if (pick === 'business') view.appendChild(settingsForm('Bank details for invoices', null, function (f, text) {
       f.appendChild(text('bank_name', 'Bank', 'e.g. GTBank'));
       f.appendChild(text('account_name', 'Account name', 'SIRRADDO GLOBAL LIMITED'));

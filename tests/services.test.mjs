@@ -276,3 +276,19 @@ test("✨ services form ideas: allowed boxes only, and the service is never mist
   const page = await (await fetch(h.base + "/services")).text();
   for (const f of ["tagline", "hours", "gbp_category", "wa_about", "domain_ideas_any", "post_ideas"]) assert.match(page, new RegExp(`data-suggest="${f}"`));
 });
+
+test("📞 business phone: new number everywhere, and Admin → Settings can change it for pages and emails", async () => {
+  const B = await import("../api/_lib/bizphone.mjs");
+  assert.equal(B.DEFAULT_PHONE, "09011653172");
+  assert.equal(B.normPhone("+234 812 345 6789"), "08123456789"); assert.equal(B.normPhone("12345"), "");
+  const t = 'Call 0901 165 3172 or +234 901 165 3172, <a href="https://wa.me/2349011653172">WA</a> tel:+2349011653172 (09011653172)';
+  assert.equal(B.swapPhone(t, "08123456789"), 'Call 0812 345 6789 or +234 812 345 6789, <a href="https://wa.me/2348123456789">WA</a> tel:+2348123456789 (08123456789)');
+  assert.equal(B.swapPhone(t, ""), t);
+  const home = await (await fetch(h.base + "/")).text();
+  assert.match(home, /wa\.me\/2349011653172/); assert.doesNotMatch(home, /8167550937|816 755 0937/);
+  assert.match((await h.action({ action: "settings", settings: { business_phone: "0900" } })).json.error, /doesn't look right/);
+  const ok = await h.action({ action: "settings", settings: { business_phone: "+234 812 345 6789" } });
+  assert.equal(ok.json.settings.business_phone, "08123456789");
+  B.resetPhoneCache(); assert.equal(await B.currentPhone(), "08123456789");
+  await h.action({ action: "settings", settings: { business_phone: "" } }); B.resetPhoneCache();
+});

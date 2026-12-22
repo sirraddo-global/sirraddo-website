@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = (ROOT / "websites.html").read_text()
-WA = "2348167550937"
+WA = "2349011653172"
 
 PAGES = [
     dict(slug="school-websites-nigeria", eyebrow="School websites · Ibadan, Nigeria",

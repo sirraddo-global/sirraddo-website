@@ -224,7 +224,7 @@ async function siteCheck(body, req, res) {
 /** The two fixed-wording emails: the report + suggested fixes, and one short follow-up. H = { reportHtml, unsubToken }. */
 export function checkEmail(r, result, fixes, wa, kind, A, H) {
   const esc = (x) => String(x ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const waUrl = `https://wa.me/2348167550937?text=${encodeURIComponent(wa)}`;
+  const waUrl = `https://wa.me/2349011653172?text=${encodeURIComponent(wa)}`;
   const work = result.items.filter((x) => x.state === "work");
   const body = kind === "first"
     ? [`Here is the automatic check of <b>${esc(result.finalUrl || result.url)}</b> you asked for. It's an automatic check, not a full review.`, H.reportHtml(result, fixes, { esc })]

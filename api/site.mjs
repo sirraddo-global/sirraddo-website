@@ -20,7 +20,7 @@ import { currentNotices } from "./_lib/notices.mjs";
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif", "application/pdf"];
-const WA = "https://wa.me/2348167550937";
+const WA = "https://wa.me/2349011653172";
 
 async function readRaw(req, limit) {
   const chunks = [];

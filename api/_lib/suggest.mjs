@@ -19,6 +19,9 @@ export const SUGGEST = {
   gbp_area: { mode: "set", need: "place", ask: "3 ways to write the areas this business serves, based ONLY on the city or address given (e.g. \"Ibadan\", \"Ibadan and Oyo State\", \"Bodija, UI and Agodi, Ibadan\")." },
   blog_topics: { mode: "add", need: "name", ask: "5 blog post topics their customers would actually search for, specific to what this business sells (helpful, not salesy), one short title each." },
   wa_about: { mode: "set", need: "name", ask: "3 short WhatsApp Business \"About\" lines (under 130 characters each) saying what this business offers. Only what the details say; no prices or claims." },
+  wa_desc: { mode: "set", need: "name", ask: "3 WhatsApp Business profile descriptions (2–4 sentences, under 500 characters each, \"we\"): what the business does, who it serves and how to order on WhatsApp. Only what the details say; no prices, years or claims." },
+  wa_greeting: { mode: "set", need: "name", ask: "3 WhatsApp Business greeting messages for a customer's first chat (2–4 short lines each, under 400 characters, warm and professional, may invite them to see the catalogue or say what they need)." },
+  wa_away: { mode: "set", need: "name", ask: "3 WhatsApp Business away messages for outside opening hours (1–3 short lines each, under 300 characters): thank them, say they'll get a reply when the business opens, invite them to leave their question." },
   post_ideas: { mode: "add", need: "name", ask: "5 social media post ideas for this exact business (one short line each, e.g. \"Behind the scenes: how we bake a 3-tier cake\"). Helpful and varied; no made-up offers, prices or dates." },
   services: { mode: "row", need: "name", ask: "6 services or products this kind of business commonly offers, each with a short description (max 12 words). Only typical offerings for this exact business; no prices." },
 };
@@ -91,7 +94,7 @@ export function cleanOptions(field, spec, list) {
       if (!name || seen.has(name.toLowerCase())) continue; seen.add(name.toLowerCase()); out.push({ name, details });
       continue;
     }
-    let value = clip(typeof x === "string" ? x : x?.value, field === "description" ? 700 : field === "wa_about" ? 139 : 120).replace(/^["“]|["”]$/g, "");
+    let value = clip(typeof x === "string" ? x : x?.value, field === "description" ? 700 : field === "wa_about" ? 139 : field === "wa_desc" ? 512 : field === "wa_greeting" ? 500 : field === "wa_away" ? 400 : 120).replace(/^["“]|["”]$/g, "");
     if (/^domain_ideas/.test(field)) { value = value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, ""); if (!/^[a-z0-9-]{2,30}\.(com\.ng|com)$/.test(value)) continue; }
     if (/^email_names/.test(field)) { value = value.toLowerCase().replace(/@.*$/, "").replace(/[^a-z0-9._-]/g, ""); if (!value) continue; value += "@"; }
     if (!value || seen.has(value.toLowerCase())) continue; seen.add(value.toLowerCase());

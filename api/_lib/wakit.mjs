@@ -2,6 +2,7 @@
 // The service is more than a QR poster: on the call we set up the profile, catalogue, greeting and away
 // messages, quick replies, labels and the short link. The AI drafts every text from the order (and the chat),
 // staff check it with the customer and paste each part into their WhatsApp Business app. Kept per order.
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { pickProvider, friendlyAiError } from "./providers.mjs";
 import { orderSources } from "./cv.mjs";
 
@@ -15,16 +16,30 @@ export const WA_CATEGORIES = ["Automotive service", "Beauty, cosmetic & personal
 // WhatsApp's limits, shown as counters in the kit.
 export const WA_LIMITS = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
 
+// Facts filled once and used everywhere: the AI writes these exact [placeholders] where a fact is missing,
+// and each fact replaces its placeholder in every text (profile, messages, quick replies, catalogue).
+export const FACTS = [
+  ["hours", "[opening hours]", 160], ["bank", "[bank name]", 60], ["account_name", "[account name]", 80], ["account_number", "[account number]", 10],
+  ["delivery", "[delivery fee]", 160], ["area", "[delivery areas]", 200], ["address", "[address]", 200],
+];
+const isPrice = (v) => /\d/.test(String(v || "")); // "₦…", "₦...", "TBD" are not prices
+const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+
 export function cleanKit(k = {}) {
   const c = k && typeof k === "object" ? k : {};
   const p = c.profile && typeof c.profile === "object" ? c.profile : {};
+  const f = c.facts && typeof c.facts === "object" ? c.facts : {};
+  const cu = c.customer && typeof c.customer === "object" ? c.customer : {};
+  const iso = (v) => (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || "")) ? String(v) : null);
   return {
+    facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, key === "account_number" ? String(f[key] || "").replace(/\D/g, "").slice(0, 10) : clip(f[key], n)])),
+    customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at) },
     profile: {
       name: clip(p.name, 75), category: WA_CATEGORIES.includes(p.category) ? p.category : clip(p.category, 60),
       about: clip(p.about, WA_LIMITS.about), description: clip(p.description, WA_LIMITS.description),
       hours: clip(p.hours, 160), address: clip(p.address, 200), email: clip(p.email, 120), website: clip(p.website, 160),
     },
-    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null),
+    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc) } : null),
     greeting: clip(c.greeting, WA_LIMITS.greeting), away: clip(c.away, WA_LIMITS.away),
     quick: list(c.quick, 12, (x) => x && clip(x.message, WA_LIMITS.reply) ? { shortcut: clip(String(x.shortcut || "").replace(/^\/+/, "").replace(/\s+/g, ""), WA_LIMITS.shortcut).toLowerCase(), message: clip(x.message, WA_LIMITS.reply) } : null),
     labels: list(c.labels, 10, (x) => clip(x, WA_LIMITS.label) || null),
@@ -45,10 +60,11 @@ Reply with JSON only:
 "quick":[{"shortcut":"price","message":"…"}],
 "labels":["New customer","Paid","Delivered"],
 "link_text":"the message a customer's chat starts with when they tap the link, e.g. Hello, I'd like to order"}
-Write 6–8 quick replies for the questions this kind of business gets most (prices, location or delivery, payment, opening hours, how to order, thank you after payment). Where a reply needs a fact the order doesn't give (account number, delivery fee), write [square brackets] for the owner to fill in on the call.`;
+Write 6–8 quick replies for the questions this kind of business gets most (prices, location or delivery, payment, opening hours, how to order, thank you after payment).
+Where a text needs a fact the order doesn't give, write EXACTLY one of these placeholders (they are filled in once, everywhere): [opening hours], [bank name], [account name], [account number], [delivery fee], [delivery areas], [address]. Use no other square brackets.`;
 
 /** { ok, kit } or { ok:false, error } */
-export async function waKitDraft(r, budgetMs = 45000) {
+export async function waKitDraft(r, budgetMs = 45000, prev = null) {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   const { text } = await orderSources(r, 0).catch(() => ({ text: String(r.details || "") }));
@@ -63,9 +79,99 @@ export async function waKitDraft(r, budgetMs = 45000) {
     const clean = cleanKit(kit);
     if (!clean.profile.name) clean.profile.name = clip(r.business || r.chat_ideas?.business_name, 75);
     if (!clean.profile.email && r.email) clean.profile.email = clip(r.email, 120);
-    return { ok: true, kit: clean, by: out.provider || provider.name };
+    if (prev) { clean.facts = cleanKit(prev).facts; clean.customer = cleanKit(prev).customer; clean.done = cleanKit(prev).done; }
+    return { ok: true, kit: applyFacts(clean), by: out.provider || provider.name };
   } catch (err) {
     console.error("wa kit failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
   }
+}
+
+const TEXT_PATHS = (k) => [[k.profile, "about"], [k.profile, "description"], [k, "greeting"], [k, "away"], [k, "link_text"]]
+  .concat(k.quick.map((q) => [q, "message"]), k.catalogue.map((x) => [x, "description"]));
+
+/** Puts every filled fact into its [placeholder] in all texts, and into the profile (hours, address). */
+export function applyFacts(kit) {
+  const k = cleanKit(kit);
+  for (const [key, ph] of FACTS) {
+    const v = k.facts[key]; if (!v) continue;
+    const re = new RegExp(ph.replace(/[[\]]/g, "\\$&"), "gi");
+    for (const [o, f] of TEXT_PATHS(k)) if (o[f]) o[f] = o[f].replace(re, v);
+  }
+  if (k.facts.hours && !k.profile.hours) k.profile.hours = k.facts.hours;
+  if (k.facts.address && !k.profile.address) k.profile.address = k.facts.address;
+  return k;
+}
+
+/** 🔍 Professional check of the kit: what's missing or would look unprofessional on their WhatsApp. */
+export function kitCheck(kit) {
+  const k = cleanKit(kit), out = [];
+  const add = (sev, where, title, fix) => out.push({ sev, where, title, fix });
+  const p = k.profile;
+  if (!p.name) add("must", "profile.name", "Business name is empty", "Type the business name exactly as on their sign or CAC papers.");
+  if (!p.category) add("must", "profile.category", "No category chosen", "Pick the category customers would expect.");
+  if (!p.about) add("must", "profile.about", "About line is empty", "Tap ✨ for ideas, or write one line about what they offer.");
+  if (!p.description) add("should", "profile.description", "Description is empty", "Tap ✨ for ideas: what they do, who for, how to order.");
+  else if (p.description.length < 80) add("tip", "profile.description", "Description is very short", "2–4 sentences tell customers more (what, who for, how to order).");
+  if (!p.hours) add("should", "facts.hours", "No opening hours", "Add their hours (or ask them with the form). The away message depends on them.");
+  if (!p.email) add("tip", "profile.email", "No email on the profile", "Add their business email if they have one.");
+  if (!k.catalogue.length) add("should", "catalogue", "Catalogue is empty", "Add their main products or services; customers order straight from it.");
+  const noPrice = k.catalogue.filter((x) => !x.price);
+  if (noPrice.length) add("should", "catalogue", `${noPrice.length} catalogue item${noPrice.length > 1 ? "s have" : " has"} no price`, `Add prices (or "From ₦…") for: ${noPrice.map((x) => x.name).slice(0, 5).join(", ")}. Items with prices get more orders.`);
+  const noDesc = k.catalogue.filter((x) => !x.description);
+  if (noDesc.length) add("tip", "catalogue", `${noDesc.length} catalogue item${noDesc.length > 1 ? "s have" : " has"} no description`, "One line each: what it is, size, what's included.");
+  if (!k.greeting) add("should", "greeting", "No greeting message", "Tap ✨ for a welcome message.");
+  if (!k.away) add("should", "away", "No away message", "Tap ✨ for one; customers outside hours then know when you'll reply.");
+  else if (p.hours && !/\d|morning|tomorrow|open/i.test(k.away)) add("tip", "away", "Away message doesn't say when they'll reply", "Mention when they open again, e.g. \"We reply from 9am\".");
+  if (k.quick.length < 4) add("should", "quick", `Only ${k.quick.length} quick repl${k.quick.length === 1 ? "y" : "ies"}`, "Add replies for prices, location, payment, hours and thank-you; they save time every day.");
+  const seen = {}, dup = k.quick.filter((q) => q.shortcut && (seen[q.shortcut] = (seen[q.shortcut] || 0) + 1) === 2);
+  if (dup.length) add("must", "quick", "Two quick replies share a shortcut", `Change one of: /${dup.map((q) => q.shortcut).join(", /")}. WhatsApp won't save both.`);
+  const noCut = k.quick.filter((q) => !q.shortcut);
+  if (noCut.length) add("must", "quick", `${noCut.length} quick repl${noCut.length > 1 ? "ies have" : "y has"} no shortcut`, "Give each one a short word (e.g. price, pay).");
+  if (!k.labels.length) add("tip", "labels", "No labels", "Labels (New customer, Paid, Delivered) keep chats sorted.");
+  const brackets = [];
+  for (const [o, f] of TEXT_PATHS(k)) for (const m of String(o[f] || "").match(/\[[^\]]{2,40}\]/g) || []) if (!brackets.includes(m)) brackets.push(m);
+  if (brackets.length) add("must", "facts", `${brackets.length} gap${brackets.length > 1 ? "s" : ""} still in [brackets]`, `Fill ${brackets.slice(0, 5).join(", ")} in "Facts" (used everywhere), or send the customer the form.`);
+  if (!k.link_text) add("tip", "link", "The chat link has no starting message", "A ready message (e.g. \"Hello, I'd like to order\") gets more people to send the first message.");
+  for (const [o, f, max] of [[p, "about", WA_LIMITS.about], [p, "description", WA_LIMITS.description]]) if ((o[f] || "").length > max) add("must", "profile." + f, `${f} is too long for WhatsApp`, `Keep it under ${max} characters.`);
+  const W = { must: 10, should: 4, tip: 1 };
+  const score = Math.max(0, 100 - out.reduce((s, x) => s + W[x.sev], 0));
+  return { score, must: out.filter((x) => x.sev === "must").length, findings: out };
+}
+
+// ---------- The customer's form (/wa-details?t=…): they fill only what we don't know ----------
+const formSecret = () => process.env.CRON_SECRET || process.env.ADMIN_PASSWORD || "sirraddo-wa";
+const formSign = (id) => createHmac("sha256", formSecret()).update(`wa-form:${id}`).digest("base64url").slice(0, 20);
+export const formToken = (id) => `${id}.${formSign(id)}`;
+export function formId(token) {
+  const m = /^(\d{1,9})\.([\w-]{20})$/.exec(String(token || ""));
+  if (!m) return null;
+  const a = Buffer.from(m[2]), b = Buffer.from(formSign(Number(m[1])));
+  return a.length === b.length && timingSafeEqual(a, b) ? Number(m[1]) : null;
+}
+/** What the customer sees: their texts to check and the facts still missing. */
+export function customerView(kit, r = {}) {
+  const k = cleanKit(kit);
+  const gaps = new Set(FACTS.map(([key]) => key).filter((key) => !k.facts[key]));
+  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), about: k.profile.about, description: k.profile.description,
+    email: k.profile.email, website: k.profile.website, facts: k.facts, catalogue: k.catalogue.map((x) => ({ name: x.name, price: x.price, description: x.description })),
+    needs: { payment: [...gaps].some((g) => /bank|account/.test(g)), delivery: gaps.has("delivery") || gaps.has("area") }, filled_at: k.customer.filled_at };
+}
+/** Merges what the customer typed into the kit (only these fields), then fills the placeholders. */
+export function applyCustomer(kit, b = {}) {
+  const k = cleanKit(kit);
+  const f = b.facts && typeof b.facts === "object" ? b.facts : {};
+  for (const [key, , n] of FACTS) if (typeof f[key] === "string" && f[key].trim()) k.facts[key] = key === "account_number" ? f[key].replace(/\D/g, "").slice(0, 10) : clip(f[key], n);
+  if (typeof b.about === "string" && b.about.trim()) k.profile.about = clip(b.about, WA_LIMITS.about);
+  if (typeof b.description === "string" && b.description.trim()) k.profile.description = clip(b.description, WA_LIMITS.description);
+  if (typeof b.email === "string") { const e = clip(b.email, 120).toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) k.profile.email = e; }
+  if (typeof b.website === "string" && b.website.trim()) k.profile.website = clip(b.website, 160);
+  if (Array.isArray(b.catalogue)) {
+    const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null);
+    if (items.length) k.catalogue = items;
+  }
+  if (k.facts.hours) k.profile.hours = k.facts.hours;
+  if (k.facts.address) k.profile.address = k.facts.address;
+  k.customer.filled_at = new Date().toISOString();
+  return applyFacts(k);
 }

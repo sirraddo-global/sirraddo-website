@@ -33,3 +33,40 @@ test("kit saved and read back per order", async () => {
   const g = (await h.action({ action: "wa_kit_get", id })).json;
   assert.equal(g.kit.profile.name, "SIRRADDO GLOBAL LIMITED"); assert.equal(g.kit.greeting, "Welcome"); assert.ok(g.categories.includes("Professional services"));
 });
+
+test("facts fill their [gaps] everywhere; placeholder prices are dropped; the check lists what's missing", async () => {
+  const { applyFacts, kitCheck } = await import("../api/_lib/wakit.mjs");
+  const k = applyFacts({ profile: { name: "Kassy" }, quick: [{ shortcut: "pay", message: "Pay to [Account Number], [bank name]" }, { shortcut: "pay", message: "x" }], catalogue: [{ name: "Cake", price: "₦…" }], facts: { account_number: "0123-456-789", hours: "Mon–Sat 9am–6pm" } });
+  assert.equal(k.quick[0].message, "Pay to 0123456789, [bank name]");
+  assert.equal(k.profile.hours, "Mon–Sat 9am–6pm");
+  assert.equal(k.catalogue[0].price, "");
+  const c = kitCheck(k), titles = c.findings.map((f) => f.title).join(" | ");
+  assert.match(titles, /share a shortcut/); assert.match(titles, /1 gap still in \[brackets\]/); assert.match(titles, /no price/); assert.match(titles, /No category/);
+  assert.ok(c.score < 60 && c.must >= 3);
+});
+
+test("the customer's form: signed link, shows only their kit, saves facts and prices, wrong links refused", async () => {
+  const { formToken } = await import("../api/_lib/wakit.mjs");
+  const id = (await h.action({ action: "create", name: "ADA OBI", contact: "08031112222", business: "Ada Foods", interest: "WhatsApp Business setup" })).json.id;
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Ada Foods", about: "Home-cooked meals" }, quick: [{ shortcut: "hours", message: "We open [opening hours]" }], catalogue: [{ name: "Jollof rice" }] } });
+  const link = (await h.action({ action: "wa_kit_link", id })).json;
+  assert.match(link.url, new RegExp(`/wa-details\\?t=${id}\\.`)); assert.ok(link.kit.customer.sent_at);
+  assert.equal((await h.call("GET", `/api/site?wa_form=${id}.AAAAAAAAAAAAAAAAAAAA`)).status, 404);
+  const t = formToken(id), view = (await h.call("GET", `/api/site?wa_form=${t}`)).json;
+  assert.equal(view.business, "Ada Foods"); assert.equal(view.first, "Ada"); assert.equal(view.catalogue[0].name, "Jollof rice"); assert.ok(view.needs.payment);
+  const post = await h.call("POST", `/api/site?wa_form=${t}`, { facts: { hours: "Mon–Sat 8am–7pm", account_number: "0123456789", bank: "Any Bank" }, catalogue: [{ name: "Jollof rice", price: "₦2,500" }], email: "ada@example.com" });
+  assert.equal(post.status, 200, post.text);
+  const kit = (await h.action({ action: "wa_kit_get", id })).json.kit;
+  assert.equal(kit.quick[0].message, "We open Mon–Sat 8am–7pm"); assert.equal(kit.catalogue[0].price, "₦2,500"); assert.equal(kit.profile.email, "ada@example.com"); assert.ok(kit.customer.filled_at);
+  assert.ok((await h.row(id)).desk.history.some((x) => /WhatsApp setup details/.test(x.text)));
+  assert.equal((await h.call("GET", "/wa-details?t=" + t)).status, 200);
+});
+
+test("Delivery check on a WhatsApp setup includes the kit's check", async () => {
+  const id = (await h.action({ action: "create", name: "Tunde", contact: "08031113333", business: "Tunde Autos", interest: "WhatsApp Business setup" })).json.id;
+  let r = (await h.action({ action: "procheck", id })).json.result;
+  assert.ok(r.findings.some((f) => f.key === "wakit_none" && f.go === "wakit"));
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Tunde Autos" } } });
+  r = (await h.action({ action: "procheck", id })).json.result;
+  assert.ok(r.findings.some((f) => /No category/.test(f.title) && f.spot === "profile.category"));
+});

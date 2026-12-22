@@ -672,6 +672,20 @@
   function todayNg() { return new Date(Date.now() + 3600000).toISOString().slice(0, 10); }
   // On a quick-service request: where the job is, the promised date, the tracking link, previous orders, the guide.
   // 🛠 The tools that make a side-service job: CV maker, QR poster, design studio + editor, one-page website builder.
+  // The business name: from the order form, the request, or what they told the assistant; never the person's name.
+  function bizName(r) { return orderField(String(r.details || ''), 'Business name') || r.business || (r.chat_ideas || {}).business_name || ''; }
+  function openQr(r, over) {
+    var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
+    var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
+    var phone = (over && over.link && (over.link.match(/wa\.me\/(\d{10,15})/) || [])[1]) || waNumber(orderField(det, 'Phone on design') || r.contact) || '';
+    window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: phone, business: (over && over.business) || bizName(r), files: files, main: hex[0], accent: hex[1] });
+  }
+  // 💬 WhatsApp Business setup kit (spot: a box to jump to, from the Delivery check).
+  function openWaKit(r, spot) {
+    if (!window.SirWaKit) return;
+    var k = window.SirWaKit.open({ api: function (body) { return api('POST', body); }, request: r, business: bizName(r), phone: waNumber(orderField(String(r.details || ''), 'Phone on design') || r.contact) || '', qr: window.SirQR ? function (over) { openQr(r, over); } : null });
+    if (spot && k) k.goTo(spot);
+  }
   function hasJobTools(q) { return Boolean(q && (q.key === 'cv' || q.key === 'cvcover' || q.key === 'minisite' || q.key === 'qrmenu' || q.key === 'whatsapp' || q.key === 'posts' || q.design)); }
   function jobTools(r, q, box) {
       if (q.key === 'minisite' || q.key === 'qrmenu') {
@@ -690,21 +704,11 @@
       box.appendChild(el('div', { class: 'admin-actions' }, [opBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Open in Clients', onclick: function () { state.open[r.id] = true; setTab('clients'); } })]));
       box.appendChild(opMsg);
     }
-    // The business name: from the order form, the request, or what they told the assistant; never the person's name.
-    function bizName() { return orderField(String(r.details || ''), 'Business name') || r.business || (r.chat_ideas || {}).business_name || ''; }
-    function openQr(over) {
-      var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
-      var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
-      var phone = (over && over.link && (over.link.match(/wa\.me\/(\d{10,15})/) || [])[1]) || waNumber(orderField(det, 'Phone on design') || r.contact) || '';
-      window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: phone, business: (over && over.business) || bizName(), files: files, main: hex[0], accent: hex[1] });
-    }
     if (q.key === 'whatsapp' && window.SirWaKit) {
-      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '💬 WhatsApp setup kit (profile, catalogue, messages)', onclick: function () {
-        window.SirWaKit.open({ api: function (body) { return api('POST', body); }, request: r, business: bizName(), phone: waNumber(orderField(String(r.details || ''), 'Phone on design') || r.contact) || '', qr: window.SirQR ? openQr : null });
-      } })]));
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '💬 WhatsApp setup kit (profile, catalogue, messages)', onclick: function () { openWaKit(r); } })]));
     }
     if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
-      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: q.key === 'whatsapp' ? 'admin-btn' : 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () { openQr(); } })]));
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: q.key === 'whatsapp' ? 'admin-btn' : 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () { openQr(r); } })]));
     }
     if ((q.key === 'cv' || q.key === 'cvcover') && window.SirCV) {
       box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📄 CV maker: AI draft, 2 layouts, PDF + Word', onclick: function () {
@@ -6605,6 +6609,7 @@
     document.body.classList.remove('printing', 'viewing'); $('print-area').innerHTML = '';
     pcBackPill(o);
     if (f.go === 'text') { editDraft(r); return; }
+    if (f.go === 'wakit') { openWaKit(r, f.spot); return; }
     if (f.go === 'cv' && window.SirCV) { window.SirCV.open({ request: r, phone: waNumber(r.contact) || '', api: function (body) { return api('POST', body); } }); return; }
     if (f.go === 'desk' || f.go === 'cv') { state.deskOpen = r.id; state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; state.open[r.id] = true; setTab('requests');
       setTimeout(function () { var t = document.querySelector('.desk-block[open]') || document.querySelector('.desk-block'); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 400); return; }

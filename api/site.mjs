@@ -5,6 +5,7 @@
 //   POST { t, text, files }          send the change request
 //   POST ?review=1 { k, stars, name, text }   a visitor's review (waits for the owner's OK)
 //   GET  ?reviews=sirraddo           approved reviews of SIRRADDO for our own website
+//   GET/POST ?wa_form=TOKEN          the customer's WhatsApp setup details form (/wa-details)
 //   GET/POST ?client_review=TOKEN    our client's own review of SIRRADDO (the /rate page; waits for your OK)
 //   GET  ?greeting=1                 the festive greeting showing on sirraddo.com.ng now (or null)
 //   GET  ?nogreet=ID.SIG             stop festive greeting emails for that customer
@@ -130,6 +131,32 @@ export default async function handler(req, res) {
     res.setHeader("Cache-Control", "public, max-age=120");
     res.setHeader("Netlify-CDN-Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
     return res.status(200).json(out);
+  }
+
+  // 💬 WhatsApp Business setup: the customer fills what we don't know (hours, prices, payment details…).
+  if (query.wa_form) {
+    res.setHeader("Cache-Control", "no-store");
+    if (!dbConfigured()) return res.status(503).json({ error: "This form isn't available right now." });
+    const wk = await import("./_lib/wakit.mjs");
+    const id = wk.formId(String(query.wa_form));
+    if (!id) return res.status(404).json({ error: "This link isn't valid. Please ask us for a new one on WhatsApp." });
+    const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "wa-form", 40, 3600000)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    try {
+      const { getMeta, setMeta, getRequest } = await import("./_lib/store.mjs");
+      const r = await getRequest(id); if (!r) return res.status(404).json({ error: "This link isn't valid. Please ask us for a new one on WhatsApp." });
+      const key = `wakit:${id}`; let kit = null; try { kit = JSON.parse((await getMeta([key]))[key] || "null"); } catch { kit = null; }
+      if (req.method === "GET") return res.status(200).json(wk.customerView(kit || {}, r));
+      if (req.method !== "POST") return res.status(405).json({ error: "Not allowed" });
+      const b = await readJson(req, 40000);
+      await setMeta(key, JSON.stringify(wk.applyCustomer(kit || {}, b)));
+      try { await (await import("./_lib/desk.mjs")).addHistory(id, { what: "note", by: "Customer", text: "Filled their WhatsApp setup details (hours, prices, payment…)" }); } catch {}
+      return res.status(200).json({ ok: true });
+    } catch (e) {
+      if (e.tooBig) return res.status(413).json({ error: "That's too much text. Please shorten it." });
+      console.error("wa form failed", e.message);
+      return res.status(500).json({ error: "Sorry, that didn't send. Please try again." });
+    }
   }
 
   // Our client's review of SIRRADDO from their personal /rate link (shows after you approve it in admin).

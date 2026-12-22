@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en-NG">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Your WhatsApp Business details · SIRRADDO GLOBAL LIMITED</title>
+  <meta name="theme-color" content="#13254F">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/rate.css">
+  <link rel="stylesheet" href="/assets/wa-details.css">
+  <script src="/assets/wa-details.js" defer></script>
+</head>
+<body>
+  <main class="rt-card">
+    <div class="rt-logo" aria-label="SIRRADDO GLOBAL LIMITED"><span>SI</span><b>RR</b><span>A</span><b>DD</b><span>O</span><small>GLOBAL LIMITED</small></div>
+    <h1 id="wd-title">Your WhatsApp Business details</h1>
+    <p id="wd-lead">Loading…</p>
+
+    <form id="wd-form" hidden novalidate>
+      <section class="wd-sec">
+        <h2>1. Opening hours</h2>
+        <label class="rt-field">When are you open?
+          <input id="wd-hours" maxlength="160" placeholder="e.g. Mon–Sat 8am–6pm">
+        </label>
+        <button class="rt-btn rt-btn--light wd-idea" type="button" data-field="hours">✨ Suggest</button>
+        <div class="wd-chips" data-for="hours"></div>
+      </section>
+
+      <section class="wd-sec">
+        <h2>2. What you sell, and prices</h2>
+        <p class="wd-hint">These go in your WhatsApp catalogue. Prices help customers order; "From ₦5,000" is fine.</p>
+        <div id="wd-items"></div>
+        <button class="rt-btn rt-btn--light" type="button" id="wd-add">+ Add a product or service</button>
+      </section>
+
+      <section class="wd-sec">
+        <h2>3. How customers pay you <small>(optional)</small></h2>
+        <p class="wd-hint">Used only in the message you send customers when they ask how to pay. Never send card numbers, PINs or your BVN.</p>
+        <label class="rt-field">Bank <input id="wd-bank" maxlength="60" autocomplete="off"></label>
+        <label class="rt-field">Account name <input id="wd-account_name" maxlength="80" autocomplete="off"></label>
+        <label class="rt-field">Account number <input id="wd-account_number" inputmode="numeric" maxlength="10" pattern="\d{10}" autocomplete="off"></label>
+      </section>
+
+      <section class="wd-sec">
+        <h2>4. Delivery and location <small>(optional)</small></h2>
+        <label class="rt-field">Delivery fee <input id="wd-delivery" maxlength="160" placeholder="e.g. ₦1,500 within Ibadan"></label>
+        <label class="rt-field">Areas you deliver to <input id="wd-area" maxlength="200" placeholder="e.g. Ibadan and Oyo State"></label>
+        <label class="rt-field">Address or area for your profile <input id="wd-address" maxlength="200" placeholder="Leave empty if you'd rather not show it"></label>
+      </section>
+
+      <section class="wd-sec">
+        <h2>5. About your business</h2>
+        <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right.</p>
+        <label class="rt-field">One line about you <textarea id="wd-about" maxlength="139" rows="2"></textarea><small class="wd-count" data-for="wd-about"></small></label>
+        <button class="rt-btn rt-btn--light wd-idea" type="button" data-field="wa_about">✨ Other ideas</button>
+        <div class="wd-chips" data-for="wa_about"></div>
+        <label class="rt-field">A few more words <textarea id="wd-description" maxlength="512" rows="4"></textarea><small class="wd-count" data-for="wd-description"></small></label>
+        <label class="rt-field">Business email <small>(optional)</small> <input id="wd-email" type="email" maxlength="120" autocomplete="email"></label>
+        <label class="rt-field">Website or Instagram <small>(optional)</small> <input id="wd-website" maxlength="160"></label>
+      </section>
+
+      <p id="wd-msg" class="rt-msg" role="alert"></p>
+      <button class="rt-btn" type="submit">Send my details</button>
+      <p class="wd-hint">Not sure about something? Leave it empty and we'll go through it on our call.</p>
+    </form>
+
+    <p class="rt-small">We use these details only to set up your WhatsApp Business. See our <a href="/privacy">Privacy Policy</a>. Questions? <a href="https://wa.me/2349011653172">WhatsApp us</a>.</p>
+  </main>
+</body>
+</html>

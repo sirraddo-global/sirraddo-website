@@ -82,6 +82,18 @@ export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000 }
     if (left.length) add("steps", "Steps", "must", `${left.length} of ${plan.steps.length} steps not ticked yet`, left.map((x) => `${x.i + 1}. ${cut(x.t, 110)}`), "Do each step and tick it in the checklist above.", "");
     else ok("Steps", `All ${plan.steps.length} steps done`);
   }
+  // ---------- WhatsApp Business setup: the setup kit's own professional check ----------
+  if (plan.key === "whatsapp") {
+    checked.push("setup kit");
+    const { getMeta } = await import("./store.mjs"); const wk = await import("./wakit.mjs");
+    let kit = null; try { const m = await getMeta([`wakit:${r.id}`]); kit = m[`wakit:${r.id}`] ? JSON.parse(m[`wakit:${r.id}`]) : null; } catch { kit = null; }
+    if (!kit) add("wakit_none", "WhatsApp kit", "must", "The setup kit isn't made yet", [], "Open 💬 WhatsApp setup kit, tap ✨ Write it all from the order, and fill the gaps.", "Requests → their card → 🛠 Make it", { go: "wakit" });
+    else {
+      const c = wk.kitCheck(kit);
+      c.findings.forEach((f, i) => add("wakit_" + i, "WhatsApp kit", f.sev, f.title, [], f.fix, "💬 WhatsApp setup kit", { go: "wakit", spot: f.where }));
+      if (!c.findings.length) ok("WhatsApp kit", "Profile, catalogue, messages and quick replies complete");
+    }
+  }
   if (["minisite", "qrmenu"].includes(plan.key) && !r.draft_md) add("no_text", "Website", "must", "The page isn't made yet", [], "Fill the form from the order (one-page builder), write the website text, then check again.", "Requests → their card → 🛠 tools for this job", { go: "desk" });
   else if (!plan.design && !plan.cv && !plan.domain && !plan.steps.length) add("nothing", "Order", "tip", "No automatic check for this kind of order", [], "Look over the work once more before delivering.", "");
 

@@ -114,6 +114,10 @@ export function themeFor(brief, opts = {}) {
   const darken = (hex, f) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, "0")).join("").toUpperCase();
   for (let k = 0; k < 12 && Math.max(ratio(luminance(base.accent), 1), ratio(luminance(base.accent), luminance("#1A1A1A"))) < 4.5; k++) base.accent = darken(base.accent, 0.9);
   base.accentText = ratio(luminance(base.accent), 1) >= ratio(luminance(base.accent), luminance("#1A1A1A")) ? "#FFFFFF" : "#1A1A1A";
+  // Accent used as text on a white page (prices, small labels): darker if needed.
+  base.accentInk = base.accent; for (let k = 0; k < 14 && ratio(luminance(base.accentInk), 1) < 4.5; k++) base.accentInk = darken(base.accentInk, 0.9);
+  // Header colour carries white text (and a light menu button on top): keep at least 5.2:1.
+  if (base.primary && /^#[0-9a-f]{6}$/i.test(base.primary)) for (let k = 0; k < 14 && ratio(luminance(base.primary), 1) < 5.2; k++) base.primary = darken(base.primary, 0.92);
   // Real web fonts (a phone's own font, e.g. a handwriting font set by its owner, never changes the website):
   // Playfair Display for elegant/serif looks, Outfit for bold ones, Plus Jakarta Sans for everything else.
   const headFont = /serif/i.test(base.head || "") && !/sans-serif/i.test(base.head || "") ? "Playfair Display" : base.weight >= 900 || ["fuel", "tech"].includes(base.ind) ? "Outfit" : "Plus Jakarta Sans";
@@ -256,10 +260,15 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-22c";
+export const SITE_LOOK = "2026-12-22d";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
+  "2026-12-22d": [
+    "Your website now fits perfectly on phones set to large text: nothing spills off the side of the screen.",
+    "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",
+    "All text and buttons (including WhatsApp, prices and the menu) are easier to read, and every page has its own title and description for Google.",
+  ],
   "2026-12-22c": [
     "Your website now fits perfectly on phones set to large text: nothing spills off the side of the screen.",
     "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",
@@ -504,7 +513,7 @@ p{margin:0 0 1em}ul{margin:0 0 1em;padding-left:1.2em}
 .brand img{height:44px;width:auto;background:#fff;border-radius:8px;padding:3px}
 nav{display:flex;gap:4px;flex-wrap:wrap;max-width:100%}
 nav a{color:#fff;text-decoration:none;padding:8px 12px;border-radius:${t.radius};white-space:nowrap;font-weight:600;font-size:.95rem;opacity:.9}
-nav a[aria-current]{background:rgba(255,255,255,.16);opacity:1}
+nav a[aria-current]{background:rgba(0,0,0,.2);opacity:1}
 .btn{display:inline-block;background:${t.accent};color:${t.accentText};font-weight:700;text-decoration:none;padding:13px 22px;border-radius:${t.radius};border:0;cursor:pointer;font-size:1rem}
 .btn--ghost{background:transparent;color:#fff;border:2px solid rgba(255,255,255,.7)}
 .hero{background:linear-gradient(135deg,${t.primary},${t.primary}E6);color:#fff;padding:56px 0}
@@ -523,7 +532,7 @@ section.block{padding:48px 0}section.block:nth-of-type(even){background:#F6F7F9}
 .pname{all:unset;cursor:pointer;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.pname:focus-visible{outline:2px solid ${t.accent};outline-offset:2px}
 .card.prod .price{margin:2px 0 8px;font-weight:800}.card.prod .buy{margin:auto 0 0}
 @media (max-width:560px){.cards.products{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.cards.products .card{padding:12px}.cards.products h3{font-size:1rem}.cards.products .btn{padding:10px 12px;font-size:.9rem}}
-.menu-btn{display:none;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:${t.radius};padding:10px 14px;font:700 15px/1 system-ui,Arial,sans-serif;cursor:pointer;min-height:44px}
+.menu-btn{display:none;background:rgba(0,0,0,.18);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:${t.radius};padding:10px 14px;font:700 15px/1 system-ui,Arial,sans-serif;cursor:pointer;min-height:44px}
 @media(max-width:760px){.menu-btn{display:inline-flex;align-items:center}nav.many{display:none;width:100%;flex-direction:column;gap:2px;padding-bottom:6px}nav.many.open{display:flex}nav.many a{padding:12px}}
 .shop-tools{position:sticky;top:0;z-index:4;padding:10px 0 4px;margin-bottom:8px}
 .shop-search{width:100%;box-sizing:border-box;font:inherit;font-size:16px;padding:12px 14px;border:1px solid #D1D5DB;border-radius:12px;background:#fff;color:#1F2933}
@@ -537,7 +546,7 @@ details.faq summary{cursor:pointer;font-weight:700;padding:12px 0;list-style:non
 details.faq summary::-webkit-details-marker{display:none}details.faq summary::after{content:"+";font-size:1.3em;line-height:1}details.faq[open] summary::after{content:"\\2212"}
 details.faq p{margin:0 0 12px}li.qa{list-style:none}
 .cat h2{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}.cat-top{font-size:.85rem;font-weight:600;color:inherit;opacity:.75;text-decoration:none}
-.cards.products .card img{aspect-ratio:1/1}.cat-nav a span{opacity:.6;font-weight:400}.cat{scroll-margin-top:64px;margin-top:28px}
+.cards.products .card img{aspect-ratio:1/1}.cat-nav a span{opacity:.75;font-weight:400}.cat{scroll-margin-top:64px;margin-top:28px}
 .card .price{font-weight:800;color:${t.primary};margin:0}
 .card img{border-radius:calc(${t.radius} - 4px);margin:-6px -6px 12px;width:calc(100% + 12px);aspect-ratio:4/3;object-fit:cover}
 .gallery{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr))}.gal-more{margin-top:14px}.top-pics{padding:22px 0 6px}.top-pics h2{margin:0 0 12px}.tp-grid{display:grid;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tp-grid a{position:relative;display:block;border-radius:14px;overflow:hidden;aspect-ratio:1}.tp-grid img{width:100%;height:100%;object-fit:cover;display:block}.tp-1 a,.tp-3 a:first-child{grid-column:1/-1;aspect-ratio:16/10}.tp-new{position:absolute;top:8px;left:8px;background:var(--accent,#D9A21B);color:#fff;font-size:.75rem;font-weight:700;padding:3px 8px;border-radius:999px}@media(min-width:760px){.tp-3{grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr)}.tp-3 a:first-child{grid-column:auto;aspect-ratio:1}}.gal-more>summary{list-style:none;display:inline-block;cursor:pointer}.gal-more>summary::-webkit-details-marker{display:none}.gal-more[open]>summary{display:none}.gal-more .gallery{margin-top:0}@media(max-width:560px){.gallery{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
@@ -559,7 +568,8 @@ blockquote{margin:0;background:#fff;border-left:4px solid ${t.accent};padding:16
 footer{background:#111827;color:#D1D5DB;padding:32px 0 90px;font-size:.95rem}footer a{color:#fff}footer .wrap{display:grid;gap:12px}
 .credit{font-size:.8rem;opacity:.7}
 .hero .where{font-weight:600;opacity:.9;margin:6px 0 14px}
-.wa{position:fixed;right:16px;bottom:16px;z-index:9;background:#25D366;color:#fff;font-weight:700;text-decoration:none;padding:13px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+:root{--cart-acc-ink:${t.accentInk || "#0369A1"}}
+.wa{position:fixed;right:16px;bottom:16px;z-index:9;background:#15803D;color:#fff;font-weight:700;text-decoration:none;padding:13px 18px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 mark.todo{background:#FFF1B8;color:#5C4400;padding:1px 4px;border-radius:4px}
 article.post{margin-bottom:28px}
 li.qa{margin-bottom:12px}h3+p{margin-top:-.2em}
@@ -730,7 +740,7 @@ export const INDUSTRY_CSS = {
 .rb input,.rb select,.fo input,.fo select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:16px;padding:11px;border:1px solid #D1D5DB;border-radius:10px;min-height:46px;background:#fff}.rb-est{margin:0;font-weight:700}.bk-note{font-size:.9rem;opacity:.75;margin:0}`,
   fuel: (t) => `.ind-fuel .hero{background:radial-gradient(circle at 80% 0,#134E4A,transparent 55%),${t.primary};color:#fff}.ind-fuel .hero h1{color:#fff}
 .rb,.fo{display:grid;gap:10px;padding:18px;border-radius:16px;background:#fff;border:1px solid #E2E8F0;box-shadow:0 12px 30px rgba(15,23,42,.08);max-width:860px}.rb-g{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}.fo label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
-.fo input,.fo select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:16px;padding:11px;border:1px solid #CBD5E1;border-radius:10px;min-height:46px;background:#fff}.rb-est{margin:0;font-weight:800;color:${t.accent}}.bk-note{font-size:.9rem;opacity:.75;margin:0}`,
+.fo input,.fo select{width:100%;box-sizing:border-box;min-width:0;font:inherit;font-size:16px;padding:11px;border:1px solid #CBD5E1;border-radius:10px;min-height:46px;background:#fff}.rb-est{margin:0;font-weight:800;color:${t.accentInk || t.accent}}.bk-note{font-size:.9rem;opacity:.75;margin:0}`,
   food: (t) => `.ind-food .hero:has(.wrap>img){position:relative;overflow:hidden;padding:110px 0 56px;background:#2B1A10}.ind-food .hero:has(.wrap>img) .wrap{display:block}
 .ind-food .hero .wrap>img{position:absolute;inset:0;width:100%;height:100%;max-height:none;border-radius:0;box-shadow:none;object-fit:cover}
 .ind-food .hero:has(.wrap>img)::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(25,14,6,.2),rgba(25,14,6,.85))}.ind-food .hero .wrap>div{position:relative;z-index:1;max-width:640px}
@@ -942,7 +952,7 @@ const PRODUCT_POP = `<style>.ppop{position:fixed;inset:0;z-index:65;background:r
 .ppop .form .go{border:0;border-radius:12px;padding:13px;font:inherit;font-weight:800;cursor:pointer}.ppop .fm{font-size:.9rem;opacity:.85}.ppop .lnk{background:none;border:0;color:inherit;text-decoration:underline;font:inherit;cursor:pointer;padding:6px 0;opacity:.85}
 .pzoom{position:fixed;inset:0;z-index:80;background:#000;overflow:auto;touch-action:pan-x pan-y pinch-zoom}.pzoom[hidden]{display:none}.pzoom img{display:block;width:100%;min-height:100%;object-fit:contain;cursor:zoom-in}.pzoom.big img{width:220%;max-width:none;cursor:zoom-out}.pzoom .x{position:fixed;top:10px;right:10px;width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:28px;cursor:pointer}
 .card.prod{position:relative}.sale-tag{position:absolute;top:8px;left:8px;z-index:2;background:#E11D48;color:#fff;font-weight:800;font-size:.8rem;border-radius:8px;padding:3px 8px}
-.price s{opacity:.55;font-weight:500;font-size:.88em;margin-left:4px}.price .off{color:#E11D48;font-size:.85em;margin-left:4px}.sale-end{font-size:.85rem;font-weight:700;color:#C2410C;margin:-4px 0 8px}.prate{margin:0 0 4px;font-size:.9rem;font-weight:700}.prate span{color:#F5A524}.prate small{font-weight:500;opacity:.7}
+.price s{opacity:.72;font-weight:500;font-size:.88em;margin-left:4px}.price .off{color:#E11D48;font-size:.85em;margin-left:4px}.sale-end{font-size:.85rem;font-weight:700;color:#C2410C;margin:-4px 0 8px}.prate{margin:0 0 4px;font-size:.9rem;font-weight:700}.prate span{color:#F5A524}.prate small{font-weight:500;opacity:.7}
 .buy .ntf{display:block;margin-top:8px;font-size:.9rem;padding:9px 12px;background:transparent!important;color:inherit!important;border:1.5px solid currentColor!important}</style>
 <div class="ppop" hidden role="dialog" aria-modal="true" aria-label="Product details"><div class="box"><div class="bar"><button class="shr" type="button">Share</button><button class="x" type="button" aria-label="Close">×</button></div><div class="in"></div></div></div>
 <div class="pzoom" hidden role="dialog" aria-label="Photo"><button class="x" type="button" aria-label="Close">×</button><img alt=""></div>

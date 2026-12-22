@@ -27,7 +27,7 @@ export const ACCOUNT_CSS = `.acct-link{cursor:pointer}.acct .tabs{display:flex;g
 .tabbar{display:none}
 @media(max-width:760px){.tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:62;background:var(--cart-bg,#fff);border-top:1px solid var(--cart-line,#E5E7EB);box-shadow:0 -4px 16px rgba(0,0,0,.08);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.74rem;font-weight:600;color:var(--cart-ink,#374151);text-decoration:none;padding:4px 0;position:relative;opacity:.8}.tabbar a svg{width:24px;height:24px}
-.tabbar a.on{color:var(--cart-acc,#0BA4DB);opacity:1}.tabbar a .bd{position:absolute;top:0;left:50%;margin-left:6px;min-width:18px;height:18px;border-radius:999px;background:#E11D48;color:#fff;font-size:.68rem;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}.tabbar a .bd[hidden]{display:none}
+.tabbar a.on{color:var(--cart-acc-ink,#0369A1);opacity:1}.tabbar a .bd{position:absolute;top:0;left:50%;margin-left:6px;min-width:18px;height:18px;border-radius:999px;background:#E11D48;color:#fff;font-size:.68rem;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px}.tabbar a .bd[hidden]{display:none}
 body.has-tabbar{padding-bottom:72px}.saved-link{display:none!important}body.has-tabbar .cart-btn{display:none!important}body.has-tabbar .wa{bottom:84px!important}}`;
 
 export const ACCOUNT_JS = String.raw`(function(){var C=window.__shopC;if(!C)return;var PV=!!(C.preview||!C.s),SK='saved-'+(C.s||C.key),RK='seen-'+(C.s||C.key);

@@ -360,3 +360,19 @@ test("🔍 delivery check: no false alarms for normal wording, examples, free pl
   const out = E.hideLinks(page, ["templates"]);
   assert.doesNotMatch(out, /templates/); assert.match(out, /<a href="\/bulk">Bulk packages<\/a> · <a href="\/tools">/);
 });
+
+test("🔍 delivery check fixes: spelling corrected everywhere the site is built from; Google titles placed under their page", async () => {
+  const brief = { business_name: "Kassy Treats", whatsapp: "08031112233", services: [{ name: "Smal Chops", price: "₦5,000" }] };
+  const id = (await h.action({ action: "create", name: "Kassy", contact: "08031112233", interest: "Mini website" })).json.id;
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb, draft_md = $2 WHERE id = $3`, [JSON.stringify(brief), "# Website text\n## Page: Home\n### Menu\nSmal Chops for parties.", id]);
+  const out = (await h.action({ action: "procheck_fix", id, auto: { kind: "spelling", pairs: [{ wrong: "Smal Chops", right: "Small Chops" }, { wrong: 'a"b', right: "x" }] } })).json;
+  assert.equal(out.fixed, 1); assert.match(out.note, /Corrected 1/);
+  const [row] = await h.sql(`SELECT draft_md, brief FROM customer_requests WHERE id = $1`, [id]);
+  assert.match(row.draft_md, /Small Chops for parties/); assert.equal(row.brief.services[0].name, "Small Chops");
+  assert.match((await h.action({ action: "procheck_fix", id, auto: { kind: "nope" } })).json.error, /can't be fixed automatically/);
+  const shrink = (await h.action({ action: "procheck_fix", id, auto: { kind: "shrink", urls: ["https://elsewhere.com/a.png"] } })).json;
+  assert.equal(shrink.fixed, 0, "only photos we store");
+  const PC = await import("../api/_lib/procheck.mjs");
+  const md = PC.setPageSeo("## Page: Home\n**SEO title:** Old\n### Hero\nHi\n## Page: About\n### Us\nText", "Home", "Kassy Treats | Cakes in Ibadan", "Fresh cakes and small chops in Bodija, Ibadan. Order on WhatsApp today.");
+  assert.match(md, /^## Page: Home\n\*\*SEO title:\*\* Kassy Treats \| Cakes in Ibadan\n\*\*Meta description:\*\* Fresh cakes/); assert.doesNotMatch(md, /Old/); assert.match(md, /## Page: About\n### Us/);
+});

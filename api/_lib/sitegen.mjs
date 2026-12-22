@@ -108,7 +108,12 @@ export function themeFor(brief, opts = {}) {
     if (rest.length) base.accent = rest[0];
     else if (!dark.length) base.accent = picked[0];
   }
-  base.accentText = luminance(base.accent) > 0.35 ? "#1A1A1A" : "#FFFFFF";
+  // Button colour and its text always readable (4.5:1, the professional standard Google Lighthouse checks):
+  // dark or white text, whichever reads better; if neither does, the button colour is darkened a little.
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const darken = (hex, f) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(hex.slice(i, i + 2), 16) * f).toString(16).padStart(2, "0")).join("").toUpperCase();
+  for (let k = 0; k < 12 && Math.max(ratio(luminance(base.accent), 1), ratio(luminance(base.accent), luminance("#1A1A1A"))) < 4.5; k++) base.accent = darken(base.accent, 0.9);
+  base.accentText = ratio(luminance(base.accent), 1) >= ratio(luminance(base.accent), luminance("#1A1A1A")) ? "#FFFFFF" : "#1A1A1A";
   // Real web fonts (a phone's own font, e.g. a handwriting font set by its owner, never changes the website):
   // Playfair Display for elegant/serif looks, Outfit for bold ones, Plus Jakarta Sans for everything else.
   const headFont = /serif/i.test(base.head || "") && !/sans-serif/i.test(base.head || "") ? "Playfair Display" : base.weight >= 900 || ["fuel", "tech"].includes(base.ind) ? "Outfit" : "Plus Jakarta Sans";
@@ -258,6 +263,7 @@ export const SITE_LOOK_NOTES = {
   "2026-12-22a": [
     "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",
     "Every page now has its own title and description for Google, so more of your pages can show up in search.",
+    "Buttons always have text that's easy to read against their colour, and your website sends the security settings browsers look for.",
   ],
   "2026-12-10a": [
     "Words on your website now always stay easy to read: if any text ever ends up too close in colour to what's behind it (for example after a colour or design change), it switches to dark or white by itself.",
@@ -1616,6 +1622,8 @@ export function exportFiles(site) {
   const today = new Date().toISOString().slice(0, 10);
   // Install as an app: the app's details, its icon and the small helper that keeps pages for a bad network.
   pages.push({ name: "manifest.webmanifest", html: manifest(site) }, { name: "sw.js", html: SW_JS }, { name: "app-icon.svg", html: appIconSvg(site) });
+  // Security settings browsers and website checkers look for (Cloudflare Pages reads this file).
+  pages.push({ name: "_headers", html: "/*\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  X-Frame-Options: SAMEORIGIN\n  Strict-Transport-Security: max-age=31536000\n  Permissions-Policy: camera=(), microphone=(), interest-cohort=()\n/images/*\n  Cache-Control: public, max-age=2592000\n" });
   pages.push({ name: "robots.txt", html: `User-agent: *\nAllow: /\n${base ? `Sitemap: ${base}/sitemap.xml\n` : ""}` });
   if (base) {
     pages.push({ name: "sitemap.xml", html: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${site.pages.map((p) => `  <url><loc>${esc(base + pagePath(p.slug))}</loc><lastmod>${today}</lastmod></url>`).join("\n")}\n</urlset>\n` });

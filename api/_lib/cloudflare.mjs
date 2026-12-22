@@ -78,6 +78,9 @@ export async function deploy(project, files, photos = null) {
   // Photos first (big stores have hundreds): see deployPhotos. Pages can then point at what got uploaded.
   let ph = null;
   if (photos) { ph = await deployPhotos(jwt, photos); files = photos.pages(ph.pending); }
+  // _headers / _redirects are settings for Cloudflare Pages, sent with the deployment (not as pages).
+  const special = files.filter((f) => /^\/?_(headers|redirects)$/.test(f.path));
+  files = files.filter((f) => !special.includes(f));
   const items = files.map((f) => {
     const data = Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data);
     const base64 = data.toString("base64");
@@ -108,6 +111,7 @@ export async function deploy(project, files, photos = null) {
   const form = new FormData();
   form.append("manifest", JSON.stringify(manifest));
   form.append("branch", "main");
+  for (const f of special) form.append(f.path.replace(/^\//, ""), new Blob([Buffer.isBuffer(f.data) ? f.data : Buffer.from(f.data)]), f.path.replace(/^\//, ""));
   const dep = await cf(`/accounts/${acct()}/pages/projects/${project}/deployments`, { method: "POST", form });
   return ph ? Object.assign({}, dep, { photos: ph }) : dep;
 }

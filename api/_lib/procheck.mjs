@@ -22,6 +22,8 @@ export const PLACE = {
   golive: "Requests → their card → Go live (address, Cloudflare DNS and SSL)",
   builder: "The website builder itself (affects every website): send this finding to Claude to fix in the code",
   host: "Their hosting / Cloudflare settings (not something in our admin)",
+  here: "Right here: type it in the box below and Save, then Update live site (if it's about the page text, use Website text → Edit text)",
+  order: "Tap the ✨ button here, or ask them for a new photo, add it to the order, then 🛠 Make it → Rebuild the page",
 };
 
 // Scripts, styles, comments and anything marked hidden (not shown to visitors) are left out.
@@ -41,12 +43,14 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   const started = Date.now();
   const findings = [], passes = [];
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place: place || "",
-    go: ours ? Object.keys(PLACE).find((k) => PLACE[k] === place) || "" : "", ...extra });
+    go: ours ? ({ here: "", order: "desk" })[Object.keys(PLACE).find((k) => PLACE[k] === place)] ?? (Object.keys(PLACE).find((k) => PLACE[k] === place) || "") : "", ...extra });
   const ok = (area, title) => passes.push({ area, title });
   const ours = !!row;
   // The slow parts run alongside everything else: Google Lighthouse (up to 45 s) and the AI proofreading.
   const lhP = live ? runLighthouse(new URL(live).origin + "/") : Promise.resolve(null);
-  const P = (k) => (ours ? PLACE[k] : "");
+  // Jobs without a project form (mini websites, QR menus): details are corrected here in the check, photos on the order.
+  const noForm = ours && !row.brief_token;
+  const P = (k) => (!ours ? "" : noForm && k === "form" ? PLACE.here : noForm && k === "photos" ? PLACE.order : PLACE[k]);
   const html = pages.filter((p) => /\.html$|^\/|^$/.test(p.name || p.path || "") || /<html/i.test(p.html));
   const main = html.filter((p) => !/404|order\.html/.test(p.name || ""));
   const home = main.find((p) => /^(index\.html|\/)$/.test(p.name || p.path)) || main[0];
@@ -76,7 +80,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   else ok("Content", "No placeholder, dummy or unfinished text");
 
   const sample = html.filter((p) => !SAMPLE_PAGE.test(p.path || p.name || "") && /0?8000000000|2348000000000/.test(strip(p.html)));
-  if (sample.length) add("sample_phone", "Content", "must", "The sample phone number 0800 000 0000 is on the site", sample.map(label), "Put the business's real phone/WhatsApp number in.", P("form"));
+  if (sample.length) add("sample_phone", "Content", "must", "The sample phone number 0800 000 0000 is on the site", sample.map(label), "Put the business's real phone/WhatsApp number in.", P("form"), ours ? { edit: [{ key: "phone", label: "Phone", value: String(row.brief?.phone || ""), hint: "e.g. 0803 123 4567" }, { key: "whatsapp", label: "WhatsApp", value: String(row.brief?.whatsapp || "") }] } : {});
 
   const soon = html.filter((p) => /\bcoming soon\b|\bunder construction\b/i.test(textOf(p.html)));
   if (soon.length) add("coming_soon", "Content", "should", "\"Coming soon\" or \"Under construction\" text", soon.map(label), "Remove the section, or fill it in. Unfinished sections make a new website look abandoned.", P("text"));
@@ -116,7 +120,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   if (badWa.length) add("bad_wa", "Content", "must", "WhatsApp links with a wrong number", [...new Set(badWa)], "Use the full number in international form without + or 0, e.g. wa.me/2348012345678.", P("form"));
   if (badTel.length) add("bad_tel", "Content", "must", "Call links with an incomplete number", [...new Set(badTel)], "Use the full number, e.g. tel:+2348012345678.", P("form"));
   if (badMail.length) add("bad_mail", "Content", "must", "Email links that aren't a valid address", [...new Set(badMail)], "Fix the email address.", P("form"));
-  if (rootSocial.length) add("social_root", "Content", "should", "Social links go to the site's home page, not the business's profile", [...new Set(rootSocial)], "Link to the business's own page (e.g. instagram.com/theirname), or remove the icon.", P("form"));
+  if (rootSocial.length) add("social_root", "Content", "should", "Social links go to the site's home page, not the business's profile", [...new Set(rootSocial)], "Link to the business's own page (e.g. instagram.com/theirname), or remove the icon.", P("form"), ours ? { edit: [{ key: "socials", label: "Social links (one per line)", value: String(row.brief?.socials || ""), long: true }] } : {});
   if (!dead.length && !badWa.length && !badTel.length && !badMail.length) ok("Content", "Every call, WhatsApp, email and button link has a proper target");
 
   const anyContact = html.some((p) => /href=["'](tel:|https?:\/\/(wa\.me|api\.whatsapp\.com))/i.test(strip(p.html)));
@@ -218,8 +222,8 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   if (hasForm && !/privacy/.test(allNames + allText2)) add("privacy", "Trust & legal", "should", "Forms collect details but there's no privacy notice", [], "Add a short privacy notice (what's collected and why). Nigeria's data protection law (NDPA) expects it.", P("text"));
   if (isStore && !/refund|return/.test(allNames + allText2)) add("refunds", "Trust & legal", "must", "An online store without a refund/returns policy", [], "Add a refund and returns policy page and link it from the footer.", P("form"));
   if (isStore && !/deliver/.test(allText2)) add("delivery", "Trust & legal", "should", "No delivery information", [], "Say where they deliver, how long it takes and what it costs.", P("form"));
-  if (!/(street|road|close|avenue|estate|lagos|abuja|ibadan|port harcourt|kano|nigeria|area|address)/i.test(allText2)) add("address", "Trust & legal", "should", "No address or area shown", [], "Show at least the area/city they serve (people trust a business with a location).", P("form"));
-  if (!/(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b.{0,30}\d/i.test(allText2) && !/opening hours|open (daily|24)/i.test(allText2)) add("hours", "Trust & legal", "tip", "No opening hours", [], "Show opening hours (visitors check before calling or visiting).", P("form"));
+  if (!/(street|road|close|avenue|estate|lagos|abuja|ibadan|port harcourt|kano|nigeria|area|address)/i.test(allText2)) add("address", "Trust & legal", "should", "No address or area shown", [], "Show at least the area/city they serve (people trust a business with a location).", P("form"), ours ? { edit: [{ key: "address", label: "Area or address", value: String(row.brief?.address || ""), hint: "e.g. Bodija, Ibadan" }] } : {});
+  if (!/(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b.{0,30}\d/i.test(allText2) && !/opening hours|open (daily|24)/i.test(allText2)) add("hours", "Trust & legal", "tip", "No opening hours", [], "Show opening hours (visitors check before calling or visiting).", P("form"), ours ? { edit: [{ key: "hours", label: "Opening hours", value: String(row.brief?.hours || ""), hint: "e.g. Mon–Sat 8am–7pm" }] } : {});
 
   // ---------- Exported robots/sitemap/404 ----------
   if (!live && Object.keys(files).length) {
@@ -283,8 +287,8 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   }
 
   // The live site was built before our latest builder improvements: republishing applies them.
-  if (row && row.hosting?.publishedAt && !row.hosting?.pausedAt && opts_look && row.hosting.look && row.hosting.look !== opts_look)
-    add("old_build", "Content", "should", "The live site was built with an older version of our website builder", [`Built with ${row.hosting.look}; latest is ${opts_look}`], "Update the live site to get the latest improvements (readable buttons, privacy page, security settings, better Google titles).", PLACE.golive, { auto: { kind: "publish" }, autoLabel: "✨ Update live site" });
+  if (row && row.hosting?.publishedAt && !row.hosting?.pausedAt && opts_look && (row.hosting.look || "") !== opts_look)
+    add("old_build", "Content", "should", "The live site was built with an older version of our website builder", [`Built with ${row.hosting.look || "an earlier version"}; latest is ${opts_look}`], "Update the live site to get the latest improvements (readable buttons, privacy page, security settings, better Google titles).", PLACE.golive, { auto: { kind: "publish" }, autoLabel: "✨ Update live site" });
 
   // ---------- Score ----------
   findings.sort((a, b) => SEV_W[b.sev] - SEV_W[a.sev] || AREAS.indexOf(a.area) - AREAS.indexOf(b.area));
@@ -403,8 +407,9 @@ const jsonSafe = (t) => !/["\\\u0000-\u001f]/.test(t);
 async function replaceEverywhere(id, from, to) {
   const { q } = await import("./store.mjs");
   const rows = await q(`UPDATE customer_requests SET draft_md = replace(draft_md, $2, $3), brief = replace(brief::text, $2, $3)::jsonb,
-    desk = replace(desk::text, $2, $3)::jsonb, shop = CASE WHEN shop IS NULL THEN NULL ELSE replace(shop::text, $2, $3)::jsonb END, draft_at = now(), updated_at = now()
-    WHERE id = $1 AND (strpos(coalesce(draft_md, ''), $2) > 0 OR strpos(brief::text, $2) > 0 OR strpos(desk::text, $2) > 0 OR strpos(coalesce(shop::text, ''), $2) > 0) RETURNING id`, [id, from, to]);
+    desk = replace(desk::text, $2, $3)::jsonb, shop = CASE WHEN shop IS NULL THEN NULL ELSE replace(shop::text, $2, $3)::jsonb END,
+    brief_files = replace(brief_files::text, $2, $3)::jsonb, details = replace(coalesce(details, ''), $2, $3), draft_at = now(), updated_at = now()
+    WHERE id = $1 AND (strpos(coalesce(draft_md, ''), $2) > 0 OR strpos(brief::text, $2) > 0 OR strpos(desk::text, $2) > 0 OR strpos(coalesce(shop::text, ''), $2) > 0 OR strpos(brief_files::text, $2) > 0 OR strpos(coalesce(details, ''), $2) > 0) RETURNING id`, [id, from, to]);
   return rows.length > 0;
 }
 export async function applyFix(id, auto = {}) {
@@ -435,6 +440,15 @@ export async function applyFix(id, auto = {}) {
       else why.push(`${name}: made smaller, but it isn't in this job's form or text (it may come from the design or store settings)`);
     }
     return { fixed: n, note: (n ? `Made ${n} photo${n === 1 ? "" : "s"} smaller (saved ${Math.round(saved / 1024)} KB). They look the same.` : "Couldn't make the photos smaller.") + (why.length ? " " + why.join(" · ") : "") };
+  }
+  if (auto.kind === "details") {
+    const OKK = { hours: 120, address: 200, socials: 600, phone: 30, whatsapp: 30, email: 120 };
+    const set = {};
+    for (const [k, v] of Object.entries(auto.values || {})) if (OKK[k] != null) set[k] = String(v || "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, OKK[k]);
+    if (!Object.keys(set).length) throw new Error("Nothing to save.");
+    const { q } = await import("./store.mjs");
+    await q(`UPDATE customer_requests SET brief = coalesce(brief, '{}'::jsonb) || $2::jsonb, updated_at = now() WHERE id = $1`, [id, JSON.stringify(set)]);
+    return { fixed: 1, note: `Saved: ${Object.keys(set).join(", ")}. Update the live site to show it.` };
   }
   if (auto.kind === "seo") return writeSeo(id);
   if (auto.kind === "gaps") {

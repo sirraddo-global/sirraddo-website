@@ -6674,9 +6674,24 @@
           if (f.where.length) d.appendChild(el('div', null, [el('b', { text: 'Where: ' }), el('ul', null, f.where.map(function (w) { return el('li', { text: w }); }))]));
           d.appendChild(el('p', null, [el('b', { text: 'How to fix: ' }), f.fix]));
           if (f.place) d.appendChild(el('p', { class: 'pc-place' }, [el('b', { text: 'Fix it in: ' }), f.place]));
+          // Business details you can correct right here (hours, address, socials, phone): saved to the job.
+          if (f.edit && o.id) {
+            var inputs = {};
+            var form = el('div', { class: 'pc-edit' });
+            f.edit.forEach(function (fe) {
+              var inp = fe.long ? el('textarea', { rows: 3 }) : el('input', { type: 'text', placeholder: fe.hint || '' }); inp.value = fe.value || ''; inputs[fe.key] = inp;
+              form.appendChild(field(fe.label, inp));
+            });
+            form.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function (e) {
+              var vals = {}; Object.keys(inputs).forEach(function (k) { vals[k] = inputs[k].value; });
+              pcFix({ auto: { kind: 'details', values: vals } }, d, e.currentTarget);
+            } }));
+            d.appendChild(form);
+          }
           var acts = el('div', { class: 'admin-actions pc-acts' });
           if (f.auto && o.id) acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: f.autoLabel || '✨ Fix it', onclick: function (e) { pcFix(f, d, e.currentTarget); } }));
-          if (f.go && f.go !== 'builder' && f.go !== 'host' && o.id) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: f.go === 'form' || f.go === 'photos' ? 'Open their form ↗' : 'Go there →', onclick: function () { pcGo(o, f); } }));
+          var rr = reqById(o.id), noForm = (f.go === 'form' || f.go === 'photos') && !(rr && rr.brief_token);
+          if (f.go && f.go !== 'builder' && f.go !== 'host' && o.id && !noForm) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: f.go === 'form' || f.go === 'photos' ? 'Open their form ↗' : 'Go there →', onclick: function () { pcGo(o, f); } }));
           if (acts.childNodes.length) d.appendChild(acts);
           body.appendChild(d);
         });

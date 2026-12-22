@@ -1026,3 +1026,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-hint, .admin-meta, .admin-callout, .admin-card p { overflow-wrap: anywhere; }
 
 .pc-notfixed { color: #8A5A00; font-weight: 700; margin: 6px 0 12px; }
+.pc-edit { display: grid; gap: 8px; margin: 6px 0 12px; padding: 10px; border-radius: 10px; background: #F4F7FB; }
+.pc-edit .admin-btn { min-height: 44px; justify-self: start; }

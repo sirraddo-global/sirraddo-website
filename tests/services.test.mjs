@@ -418,3 +418,15 @@ test("🔍 delivery check: big photos made smaller and swapped everywhere; reaso
   const [row] = await h.sql(`SELECT brief FROM customer_requests WHERE id = $1`, [id]);
   assert.notEqual(row.brief.photos[0].url, url, "every reference now points to the smaller copy");
 });
+
+test("🔍 delivery check: details corrected in the check (no form needed); photos found in order files too", async () => {
+  const id = (await h.action({ action: "create", name: "Mini", contact: "08031118888", interest: "Mini website" })).json.id;
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb, brief_files = $2::jsonb, draft_md = $3 WHERE id = $4`, [JSON.stringify({ business_name: "Mini Bakes" }), JSON.stringify({ photos: ["https://x/files/a.png"] }), "## Page: Home\n### Hero\nCakes in Ibadan.", id]);
+  const r = (await h.action({ action: "procheck", id })).json.result;
+  const hours = r.findings.find((f) => f.key === "hours");
+  assert.ok(hours.edit && hours.edit[0].key === "hours"); assert.match(hours.place, /Right here/);
+  const s = (await h.action({ action: "procheck_fix", id, auto: { kind: "details", values: { hours: "Mon–Sat 8am–7pm", evil: "x" } } })).json;
+  assert.equal(s.fixed, 1);
+  const [row] = await h.sql(`SELECT brief FROM customer_requests WHERE id = $1`, [id]);
+  assert.equal(row.brief.hours, "Mon–Sat 8am–7pm"); assert.equal(row.brief.evil, undefined); assert.equal(row.brief.business_name, "Mini Bakes");
+});

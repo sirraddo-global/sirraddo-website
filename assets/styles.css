@@ -1493,3 +1493,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .toc ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
 .toc a { text-decoration: none; }
 .ticks-more { background: none; border: 0; padding: 4px 0 8px; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; text-align: left; }
+/* Agent dashboard: nothing may push the page wider than the phone (the "View statement" button did). */
+.ag-dash, .ag-dash > *, .ag-stats > * { min-width: 0; }
+.ag-linkrow > .btn { flex: none; white-space: nowrap; }
+.ag-statement .ag-linkrow { flex-wrap: wrap; }
+.ag-statement .ag-linkrow select { flex: 1 1 160px; }
+.ag-statement .ag-linkrow .btn { flex: 1 1 140px; }

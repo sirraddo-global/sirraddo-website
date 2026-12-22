@@ -1,6 +1,8 @@
 /* SIRRADDO agents page: apply, log in, and the agent's dashboard (link, ready messages, clients, earnings, payouts). */
 (function () {
   var KEY = 'sirraddo-agent';
+  // "RIDWAN ADEYEMO" → "Ridwan"; names typed normally stay as typed.
+  var niceFirst = function (n) { var w = String(n || '').trim().split(/\s+/)[0] || ''; return (w === w.toUpperCase() || w === w.toLowerCase()) ? w.toLowerCase().replace(/(^|[-'])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }) : w; };
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function el(tag, attrs, kids) {
@@ -462,7 +464,7 @@
     wrap.hidden = false; $('#join').hidden = true; $('.ag-hero .ag-cta').hidden = true;
     dash.textContent = '';
     var a = d.agent;
-    dash.appendChild(el('div', { class: 'ag-dash-head' }, [el('div', null, [el('p', { class: 'eyebrow eyebrow--dark', text: 'Your agent dashboard' }), el('h2', { text: 'Hello, ' + a.name.split(/\s+/)[0] + ' 👋' }), a.trained_at ? el('span', { class: 'ag-badge-trained', text: '🎓 Trained agent' }) : null]),
+    dash.appendChild(el('div', { class: 'ag-dash-head' }, [el('div', null, [el('p', { class: 'eyebrow eyebrow--dark', text: 'Your agent dashboard' }), el('h2', { text: 'Hello, ' + niceFirst(a.name) + ' 👋' }), a.trained_at ? el('span', { class: 'ag-badge-trained', text: '🎓 Trained agent' }) : null]),
       el('div', { class: 'ag-code' }, [el('span', { text: 'Agent code' }), el('b', { text: a.code })])]));
     if (a.must_change) dash.appendChild(passwordBox(true));
     // Announcements (new ones highlighted, then marked as seen)

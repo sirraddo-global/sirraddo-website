@@ -62,15 +62,16 @@ ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COM
 // After delivery: stars, a comment and an optional photo of the design in use. Shown on the site once approved.
 function reviewBox(t, google) {
   return `<form class="rv" id="rv"><b>⭐ How did we do?</b><p class="muted">Your review helps other small businesses find us.</p>
-<div class="stars" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div>
-<textarea id="rvt" maxlength="400" placeholder="What did you like? How did customers react?"></textarea>
+<div class="stars" role="radiogroup" aria-label="Stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-n="${n}" role="radio" aria-checked="false" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}</div>
+<label class="muted" for="rvt" style="display:block;margin-top:6px">In your own words (optional)</label><textarea id="rvt" maxlength="400"></textarea>
 <label class="muted">Photo of the design in use (optional) <input type="file" id="rvp" accept="image/jpeg,image/png,image/webp"></label>
 <a href="#" class="btn" id="rvs">Send review</a><p class="muted" id="rvm"></p></form>
-<script>(function(){var n=0,f=document.getElementById('rv'),m=document.getElementById('rvm');
-f.querySelectorAll('.stars button').forEach(function(b){b.onclick=function(){n=+b.dataset.n;f.querySelectorAll('.stars button').forEach(function(x){x.classList.toggle('on',+x.dataset.n<=n);});};});
+<script src="/assets/review-tags.js"></script><script>(function(){var n=0,f=document.getElementById('rv'),m=document.getElementById('rvm');
+var tg=window.SirReviewTags?SirReviewTags.mount({anchor:f.querySelector('.stars'),textarea:document.getElementById('rvt'),only:['fast','design','exact','easy','value','results'],question:'What did you order, and how did your customers react?',getStars:function(){return n;}}):null;
+f.querySelectorAll('.stars button').forEach(function(b){b.onclick=function(){n=+b.dataset.n;f.querySelectorAll('.stars button').forEach(function(x){x.classList.toggle('on',+x.dataset.n<=n);x.setAttribute('aria-checked',String(+x.dataset.n===n));});if(tg)tg.refresh();};});
 function shrink(file,cb){if(!file)return cb('');var i=new Image();i.onload=function(){var k=Math.min(1,1400/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.85));};i.onerror=function(){cb('');};i.src=URL.createObjectURL(file);}
-document.getElementById('rvs').onclick=function(e){e.preventDefault();if(!n){m.textContent='Please tap the stars first.';return;}m.textContent='Sending…';
-shrink(document.getElementById('rvp').files[0],function(photo){fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'review',t:${JSON.stringify(t)},stars:n,text:document.getElementById('rvt').value,photo:photo})})
+document.getElementById('rvs').onclick=function(e){e.preventDefault();if(!n){m.textContent='Please tap the stars first.';return;}if(tg&&tg.nudge(m))return;m.textContent='Sending…';
+shrink(document.getElementById('rvp').files[0],function(photo){fetch('/api/order',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'review',t:${JSON.stringify(t)},stars:n,tags:tg?tg.tags():[],text:document.getElementById('rvt').value,photo:photo})})
 .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');});}).then(function(){f.innerHTML='<b>🙏 Thank you!</b><p class=muted>Your review has been sent.</p>'+${JSON.stringify(google ? `<a class="btn btn2" href="${google}">Also leave it on Google (30 seconds)</a>` : "")};}).catch(function(x){m.textContent=x.message;});});};})();</script>`;
 }
 

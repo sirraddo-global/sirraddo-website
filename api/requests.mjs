@@ -1330,7 +1330,8 @@ export default async function handler(req, res) {
       if (body.action === "reviews" || body.action === "review_set") {
         const { listReviews, setReviewStatuses, OUR_ID } = await import("./_lib/reviews.mjs");
         if (body.action === "review_set") await setReviewStatuses(OUR_ID, { [Number(body.reviewId)]: String(body.status || "") });
-        return res.status(200).json({ reviews: await listReviews(OUR_ID, 100) });
+        const { tagsLine } = await import("./_lib/review-tags.mjs");
+        return res.status(200).json({ reviews: (await listReviews(OUR_ID, 100)).map((r) => ({ ...r, tags_line: tagsLine(r.tags) })) });
       }
       if (body.action === "manage_link") {
         const id = Number(body.id);

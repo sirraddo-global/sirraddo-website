@@ -508,6 +508,7 @@
           r.photo ? el('img', { src: r.photo, alt: '', class: 'admin-rv-photo' }) : null,
           el('p', null, [el('b', { text: stars + '  ' + r.name }), r.business ? ' · ' + r.business : '', ' ', badge(st[0], st[1]), r.client_id ? badge('Verified client', 'is-won') : null]),
           r.body ? el('p', { text: r.body }) : null,
+          r.tags_line ? el('p', { class: 'admin-meta', text: r.tags_line }) : null,
           el('p', { class: 'admin-hint', text: new Date(r.created_at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }),
           el('div', { class: 'admin-actions' }, [
             r.status !== 'shown' ? el('button', { class: 'admin-btn', type: 'button', text: 'Show on website', onclick: function (e) { set(r.id, 'shown', e.currentTarget); } }) : null,
@@ -1426,7 +1427,7 @@
         j.reviews.forEach(function (r) {
           box.appendChild(el('div', { class: 'admin-golive' }, [
             r.photo ? el('img', { src: r.photo, alt: '', style: 'width:64px;height:64px;object-fit:cover;border-radius:8px' }) : null,
-            el('div', null, [el('b', { text: '★★★★★'.slice(0, r.stars) + ' ' + r.name + (r.business ? ', ' + r.business : '') }), el('p', { class: 'admin-meta', text: r.service + ' · ' + r.ref + ' · ' + (r.ok ? 'showing on the website' : 'waiting for approval') }), r.text ? el('p', { text: r.text }) : null]),
+            el('div', null, [el('b', { text: '★★★★★'.slice(0, r.stars) + ' ' + r.name + (r.business ? ', ' + r.business : '') }), el('p', { class: 'admin-meta', text: r.service + ' · ' + r.ref + ' · ' + (r.ok ? 'showing on the website' : 'waiting for approval') }), r.text ? el('p', { text: r.text }) : null, r.tags_line ? el('p', { class: 'admin-meta', text: r.tags_line }) : null]),
             el('div', { class: 'admin-actions' }, [
               el('button', { class: 'admin-btn' + (r.ok ? '' : ' admin-btn--primary'), type: 'button', text: r.ok ? 'Hide' : 'Approve', onclick: function () { api('POST', { action: 'sc_review_set', id: r.id, do: r.ok ? 'hide' : 'approve' }).then(load).catch(fail); } }),
               el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: function () { if (confirm('Remove this review?')) api('POST', { action: 'sc_review_set', id: r.id, do: 'remove' }).then(load).catch(fail); } }),

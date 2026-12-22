@@ -381,6 +381,7 @@
       if (r.photo) { var im = mk('img'); im.src = r.photo; im.alt = 'Photo from ' + r.name; im.loading = 'lazy'; c.appendChild(im); }
       c.appendChild(mk('div', 'rv-stars', '★★★★★'.slice(0, r.stars) + '☆☆☆☆☆'.slice(0, 5 - r.stars)));
       if (r.text) c.appendChild(mk('blockquote', '', '“' + r.text + '”'));
+      if (r.liked && r.liked.length) { var ul = mk('ul', 'rv-tags', ''); ul.setAttribute('aria-label', 'What they liked'); r.liked.forEach(function (t) { ul.appendChild(mk('li', '', t)); }); c.appendChild(ul); }
       c.appendChild(mk('figcaption', '', r.name + (r.business ? ', ' + r.business : '') + ' · ' + r.service));
       grid.appendChild(c);
     });

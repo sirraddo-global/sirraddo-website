@@ -376,3 +376,26 @@ test("🔍 delivery check fixes: spelling corrected everywhere the site is built
   const md = PC.setPageSeo("## Page: Home\n**SEO title:** Old\n### Hero\nHi\n## Page: About\n### Us\nText", "Home", "Kassy Treats | Cakes in Ibadan", "Fresh cakes and small chops in Bodija, Ibadan. Order on WhatsApp today.");
   assert.match(md, /^## Page: Home\n\*\*SEO title:\*\* Kassy Treats \| Cakes in Ibadan\n\*\*Meta description:\*\* Fresh cakes/); assert.doesNotMatch(md, /Old/); assert.match(md, /## Page: About\n### Us/);
 });
+
+test("🔍 delivery check for every order: setup steps to tick, designs need files, gaps removed, deliver waits for it", async () => {
+  const maps = (await h.action({ action: "create", name: "Ade", contact: "08031110001", interest: "Google Maps listing" })).json.id;
+  const r1 = (await h.action({ action: "procheck", id: maps })).json.result;
+  assert.equal(r1.kind, "work"); assert.ok(r1.plan.steps.length >= 4); assert.equal(r1.findings[0].key, "steps"); assert.equal(r1.ready, false);
+  const all = Object.fromEntries(r1.plan.steps.map((_, i) => [i, true]));
+  const r2 = (await h.action({ action: "procheck", id: maps, ticks: all })).json.result;
+  assert.equal(r2.counts.must, 0); assert.equal(r2.ready, true);
+  assert.deepEqual(Object.keys((await h.action({ action: "procheck_get", id: maps })).json.result.ticks).length, r1.plan.steps.length, "ticks kept");
+  const flyer = (await h.action({ action: "create", name: "Bisi", contact: "08031110002", interest: "Flyer design" })).json.id;
+  const r3 = (await h.action({ action: "procheck", id: flyer })).json.result;
+  assert.equal(r3.findings[0].key, "no_files"); assert.equal(r3.findings[0].go, "desk");
+  const dom = (await h.action({ action: "create", name: "Chi", contact: "08031110003", interest: "Domain + business email" })).json.id;
+  const r4 = (await h.action({ action: "procheck", id: dom })).json.result;
+  assert.ok(r4.plan.domain); assert.ok(r4.findings.some((f) => f.key === "no_domain"));
+  // [ADD: …] gaps removed in one tap.
+  const site = (await h.action({ action: "create", name: "Dayo", contact: "08031110004", interest: "Business website" })).json.id;
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb, draft_md = $2 WHERE id = $3`, [JSON.stringify({ business_name: "Dayo Prints" }), "## Page: Home\n### About\nWe print fast. We started in [ADD: year]. Call us.", site]);
+  const g = (await h.action({ action: "procheck_fix", id: site, auto: { kind: "gaps" } })).json;
+  assert.equal(g.fixed, 1);
+  const [row] = await h.sql(`SELECT draft_md FROM customer_requests WHERE id = $1`, [site]);
+  assert.doesNotMatch(row.draft_md, /\[ADD/); assert.match(row.draft_md, /We print fast\./);
+});

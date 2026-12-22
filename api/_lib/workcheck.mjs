@@ -1,0 +1,122 @@
+// 🔍 Delivery check for every kind of order (websites have their own, in procheck.mjs):
+//   designs (flyers, cards, logos, social posts, packs, invitations, ads, monthly posts) → the AI looks at the files
+//     about to be delivered and compares every word with the order; CV / cover letter → the AI reads the CV;
+//   domain + email → real DNS checks (the domain opens, email forwarding records are in place);
+//   setup services (Google Maps, WhatsApp Business, catalog, ads, marketing plan, monthly posts) → the service's own
+//     steps as a checklist you tick, so nothing is forgotten.
+// Same report shape as the website check, so the admin shows it the same way and "Deliver" can wait for it.
+import dns from "node:dns";
+
+const DESIGN = new Set(["flyer", "social", "card", "logo", "brand", "custom", "invite", "launch", "xmas", "ramadan", "sallah", "easter", "independence", "ads", "posts", "mplan"]);
+const STEPS = new Set(["maps", "whatsapp", "ads", "catalog", "mplan", "posts", "domain"]);
+const W = { must: 10, should: 4, tip: 1 };
+const cut = (s, n = 120) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
+
+export async function serviceOf(r) {
+  const { QUICK_SERVICES } = await import("./graphics.mjs");
+  return QUICK_SERVICES.find((s) => s.interest === r.interest) || null;
+}
+/** What the Delivery check does for this order. */
+export async function planFor(r) {
+  const s = await serviceOf(r);
+  const key = s?.key || "";
+  if (!s || (r.draft_md && (key === "minisite" || key === "qrmenu"))) return { kind: "website", key }; // website packages, and one-page sites once written
+  return { kind: "work", key, design: DESIGN.has(key), cv: key === "cv" || key === "cvcover", domain: key === "domain", steps: STEPS.has(key) ? (s.guide || []) : [] };
+}
+
+/** Runs the check for a non-website order. ticks: { [stepIndex]: true }, domain: "theirname.com.ng". */
+export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000 } = {}) {
+  const plan = await planFor(r);
+  const findings = [], passes = [];
+  const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
+  const ok = (area, title) => passes.push({ area, title });
+  const D = r.desk || {}, files = D.files || {};
+  let checked = [];
+
+  // ---------- Designs: the AI's eyes on the files about to be sent ----------
+  if (plan.design) {
+    const list = (files.final && files.final.length ? files.final : files.design || []).filter((f) => f.image || /\.(png|jpe?g|webp)$/i.test(f.name || f.url || ""));
+    if (!list.length) add("no_files", "Design", "must", "No design files to check yet", [], "Add the designs (or final files) in Files, approval & delivery, then check again.", "Requests → their card → 📁 Files, approval & delivery", { go: "desk" });
+    else {
+      const images = await asDataUrls(list.slice(0, 4).map((f) => f.url));
+      checked.push(`${images.length} design${images.length === 1 ? "" : "s"}${list === files.final ? " (final files)" : " (designs for approval)"}`);
+      if (images.length) addReview(await review(r, "design", { images }, budgetMs), "Design", "Requests → their card → 📁 Files, approval & delivery → change the design in the studio and upload it again");
+      else add("unreadable", "Design", "should", "The design files couldn't be opened for checking", list.map((f) => f.name), "Open each file to make sure it isn't broken, then check again.", "Requests → their card → 📁 Files, approval & delivery", { go: "desk" });
+    }
+  }
+
+  // ---------- CV / cover letter ----------
+  if (plan.cv) {
+    const { getMeta } = await import("./store.mjs");
+    let cv = null; try { cv = JSON.parse((await getMeta([`cv:${r.id}`]))[`cv:${r.id}`] || "null"); } catch { cv = null; }
+    if (!cv) add("no_cv", "CV", "must", "No CV written yet", [], "Open the CV maker on this order and write or draft it, then check again.", "Requests → their card → CV maker", { go: "cv" });
+    else { checked.push("the CV" + (plan.key === "cvcover" ? " and cover letter" : "")); addReview(await review(r, "cv", { cv }, budgetMs), "CV", "Requests → their card → CV maker → fix the line → Save"); }
+  }
+
+  // ---------- Domain + business email: real DNS checks ----------
+  if (plan.domain) {
+    const d = String(domain || r.hosting?.domain || String(r.website_url || "").replace(/^https?:\/\//, "") || (String(r.details || "").match(/\b([a-z0-9-]+\.(?:com\.ng|ng|com|org|net))\b/i) || [])[1] || "").replace(/^www\./, "").replace(/\/.*$/, "").toLowerCase();
+    if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d)) add("no_domain", "Domain & email", "must", "Which domain? Type it above and check again", [], "Type the customer's domain (e.g. theirname.com.ng) in the box at the top.", "");
+    else {
+      checked.push(d);
+      const [ns, a, mx, txt] = await Promise.all([dns.promises.resolveNs(d).catch(() => []), dns.promises.resolve4(d).catch(() => []), dns.promises.resolveMx(d).catch(() => []), dns.promises.resolveTxt(d).catch(() => [])]);
+      if (!ns.length && !a.length) add("dns", "Domain & email", "must", `${d} doesn't exist yet (no DNS)`, [], "Finish buying it, or wait up to a few hours after buying.", "The domain company (e.g. Whogohost)");
+      else {
+        if (ns.some((n) => /cloudflare\.com$/i.test(n))) ok("Domain & email", "Nameservers point to Cloudflare");
+        else add("ns", "Domain & email", "must", "Nameservers aren't Cloudflare's yet", ns.slice(0, 2), "At the domain company, change the nameservers to the two Cloudflare gives you. It can take up to 24 hours.", "The domain company (e.g. Whogohost)");
+        const cf = mx.filter((m) => /mx\.cloudflare\.net$/i.test(m.exchange));
+        if (cf.length) ok("Domain & email", "Email forwarding (Cloudflare) is set up");
+        else if (mx.length) add("mx_other", "Domain & email", "should", "Email goes to another service, not Cloudflare forwarding", mx.map((m) => m.exchange).slice(0, 3), "Fine if they chose Zoho or Google Workspace on purpose. Otherwise turn on Cloudflare Email Routing.", "Cloudflare → their domain → Email → Email Routing");
+        else add("mx", "Domain & email", "must", "No email records: info@ won't receive anything", [], "Turn on Cloudflare Email Routing and add the addresses they asked for.", "Cloudflare → their domain → Email → Email Routing");
+        const spf = txt.map((t) => t.join("")).find((t) => /^v=spf1/i.test(t));
+        if (cf.length && !(spf && /_spf\.mx\.cloudflare\.net/.test(spf))) add("spf", "Domain & email", "should", "The email security record (SPF) is missing", [spf || "no SPF record"], "Cloudflare adds it when you enable Email Routing: open Email Routing → Settings and add the missing record.", "Cloudflare → their domain → Email → Email Routing → Settings");
+        else if (cf.length) ok("Domain & email", "Email security record (SPF) in place");
+      }
+    }
+  }
+
+  // ---------- Steps of the service (ticked by you) ----------
+  if (plan.steps.length) {
+    const left = plan.steps.map((t, i) => ({ t, i })).filter((x) => !ticks[x.i]);
+    checked.push(`${plan.steps.length} steps`);
+    if (left.length) add("steps", "Steps", "must", `${left.length} of ${plan.steps.length} steps not ticked yet`, left.map((x) => `${x.i + 1}. ${cut(x.t, 110)}`), "Do each step and tick it in the checklist above.", "");
+    else ok("Steps", `All ${plan.steps.length} steps done`);
+  }
+  if (["minisite", "qrmenu"].includes(plan.key) && !r.draft_md) add("no_text", "Website", "must", "The page isn't made yet", [], "Fill the form from the order (one-page builder), write the website text, then check again.", "Requests → their card → 🛠 tools for this job", { go: "desk" });
+  else if (!plan.design && !plan.cv && !plan.domain && !plan.steps.length) add("nothing", "Order", "tip", "No automatic check for this kind of order", [], "Look over the work once more before delivering.", "");
+
+  findings.sort((a, b) => W[b.sev] - W[a.sev]);
+  const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
+  return { at: new Date().toISOString(), kind: "work", plan: { design: plan.design, cv: plan.cv, domain: plan.domain, steps: plan.steps }, ticks,
+    score: Math.max(0, 100 - findings.reduce((n, f) => n + W[f.sev], 0)), verdict: must ? "Not ready: fix the must-fix items first" : should > 2 ? "Nearly ready: fix the should-fix items for a professional finish" : "Ready to deliver",
+    ready: !must && should <= 2, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: plan.design || plan.cv };
+
+  function addReview(res, area, place) {
+    if (!res || !res.ok) { add("ai_off", area, "should", "The AI check couldn't run", [res?.error || ""], "Try again in a minute (Settings → Keys & connections if it keeps failing).", ""); return; }
+    const lv = { fix: "must", check: "should", tip: "tip" };
+    for (const i of res.issues || []) add("ai_" + findings.length, area, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.", place, { go: area === "CV" ? "cv" : "desk" });
+    for (const g of (res.good || []).slice(0, 3)) ok(area, cut(g, 120));
+    if (!(res.issues || []).length) ok(area, cut(res.summary || "Nothing to fix", 140));
+  }
+}
+
+async function review(r, kind, payload, budgetMs) {
+  try { const { reviewWork } = await import("./review.mjs"); return await reviewWork({ r, kind, ...payload }, Math.max(15000, budgetMs - 5000)); }
+  catch (e) { return { ok: false, error: e.message }; }
+}
+/** Our stored pictures as small WebP data URLs for the AI (same look, a fraction of the size). */
+async function asDataUrls(urls) {
+  const { readStoredFile } = await import("./platform.mjs");
+  const { makeCopies } = await import("./menuphotos.mjs");
+  const out = [];
+  for (const u of urls) {
+    try {
+      const raw = await readStoredFile(u); if (!raw) continue;
+      const buf = Buffer.isBuffer(raw) ? raw : Buffer.from(raw.data || raw);
+      const c = await makeCopies(buf).catch(() => null);
+      const b = c ? c.large.buf : buf, type = c ? "image/webp" : /\.png$/i.test(u) ? "image/png" : "image/jpeg";
+      if (b.length < 6 * 1024 * 1024) out.push(`data:${type};base64,${b.toString("base64")}`);
+    } catch { /* skip */ }
+  }
+  return out;
+}

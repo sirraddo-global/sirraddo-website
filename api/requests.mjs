@@ -826,6 +826,25 @@ export default async function handler(req, res) {
         await markSent(id, again ? "preview_resent" : "preview_sent");
         return res.status(200).json({ ok: true, to, row: await getRequest(id) });
       }
+      // 🔍 Delivery check: a professional audit of what we deliver (and the live address), or of any address.
+      if (body.action === "procheck" || body.action === "procheck_get") {
+        const id = Number(body.id);
+        if (!Number.isInteger(id)) throw new Bad("Missing id");
+        const { getMeta, setMeta } = await import("./_lib/store.mjs");
+        if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta(["procheck_" + id]))["procheck_" + id] || "null"); } catch {} return res.status(200).json({ result: saved }); }
+        const row = { ...(await getRequest(id)), ...(await getPreviewById(id)) };
+        if (!row.draft_md) throw new Bad("Write the website text first: the check looks at the finished website.");
+        const { checkRequest } = await import("./_lib/procheck.mjs");
+        const result = await checkRequest(row, { budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+        await setMeta("procheck_" + id, JSON.stringify(result));
+        return res.status(200).json({ result });
+      }
+      if (body.action === "procheck_url") {
+        const { checkUrl } = await import("./_lib/procheck.mjs");
+        const result = await checkUrl(String(body.url || "").slice(0, 300), { budgetMs: FUNCTION_BUDGET_MS() - 3000 }).catch((e) => ({ error: e.message || "That address can't be checked." }));
+        if (result.error) throw new Bad(result.error);
+        return res.status(200).json({ result });
+      }
       if (body.action === "write_draft") {
         const id = Number(body.id);
         if (!Number.isInteger(id)) throw new Bad("Missing id");

@@ -320,3 +320,30 @@ test("🛡️ script protection: policy, admin switch, blocked list, and the one
   assert.equal((await h.call("GET", "/api/order?pv=nope")).status, 404);
   const home = await (await fetch(h.base + "/")).text(); assert.doesNotMatch(home, /<script>\s/, "no inline scripts on our pages");
 });
+
+test("🔍 delivery check: finds placeholders, wrong numbers, dead links and SEO gaps with where and how to fix", async () => {
+  process.env.SITECHECK_NO_PAGESPEED = "1";
+  const PC = await import("../api/_lib/procheck.mjs");
+  const page = (title, body, extra = "") => `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title>${extra}</head><body>${body}</body></html>`;
+  const words = "We bake fresh cakes, small chops and pastries for birthdays, weddings and office parties across Ibadan. ".repeat(6);
+  const r = await PC.proCheck({ ai: false, row: { interest: "Business website", brief: { business_name: "Kassy Treats", phone: "08123456789" } }, files: { "robots.txt": "User-agent: *\nDisallow: /" },
+    pages: [{ name: "index.html", html: page("Kassy Treats", `<h1>Kassy Treats</h1><p>${words} [ADD: opening hours]</p><a href="#">Order now</a><a href="https://wa.me/08000000000">WhatsApp</a><a href="about.html">About</a><img src="a.jpg">`) },
+            { name: "contact.html", html: page("Kassy Treats", `<h1>Contact</h1><p>${words}</p><a href="tel:+234800">Call</a><form><input name="phone" placeholder="Phone"></form>`) }] });
+  const k = new Set(r.findings.map((f) => f.key));
+  for (const key of ["placeholder", "sample_phone", "dead_link", "bad_wa", "bad_tel", "brief_phone", "title_dup", "desc", "broken_page", "robots_block", "alt", "labels", "privacy"]) assert.ok(k.has(key), key);
+  const ph = r.findings.find((f) => f.key === "placeholder");
+  assert.match(ph.where[0], /Home: an \[ADD: …\] note/); assert.match(ph.place, /Website text/);
+  assert.equal(r.ready, false); assert.ok(r.score < 50); assert.match(r.verdict, /Not ready/);
+  // A clean page passes those.
+  const good = await PC.proCheck({ ai: false, pages: [{ name: "index.html", html: page("Kassy Treats | Cakes and small chops in Ibadan", `<h1>Kassy Treats</h1><p>${words} Bodija, Ibadan. Open Mon–Sat 8am–6pm.</p><a href="https://wa.me/2348123456789">WhatsApp</a>`, `<meta name="description" content="Fresh cakes, small chops and pastries for birthdays, weddings and parties in Bodija, Ibadan. Order on WhatsApp."><meta property="og:title" content="Kassy Treats"><meta property="og:image" content="https://x/og.jpg"><link rel="icon" href="/i.png"><script type="application/ld+json">{"@type":"Bakery"}</script>`) }] });
+  assert.equal(good.counts.must, 0, JSON.stringify(good.findings.filter((f) => f.sev === "must")));
+  // Admin: our own job (from what we deliver) and any address.
+  const brief = { business_name: "Tola Fabrics", whatsapp: "08031112222", products: [{ name: "Ankara 6 yards", price: "₦12,500" }] };
+  const id = (await h.action({ action: "create", name: "Tola Ade", contact: "08031112222", interest: "Online Store", email: "tola@gmail.com" })).json.id;
+  assert.match((await h.action({ action: "procheck", id })).json.error, /website text first/);
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb, draft_md = $2 WHERE id = $3`, [JSON.stringify(brief), "# Website text\n## Page: Home\n### Hero\nFabrics [ADD: years in business]\nIbadan.\n## Page: Shop\n### Products\nOur fabrics.", id]);
+  const run = (await h.action({ action: "procheck", id })).json.result;
+  assert.ok(run.findings.some((f) => f.key === "placeholder" && /Website text/.test(f.place)));
+  assert.ok(run.findings.some((f) => f.key === "refunds"), "store without a refund policy");
+  assert.equal((await h.action({ action: "procheck_get", id })).json.result.score, run.score, "saved for next time");
+});

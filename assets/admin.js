@@ -5346,6 +5346,7 @@
       row.appendChild(el('p', { class: 'admin-hint', text: 'Some pages weren\'t written because the AI was busy. Tap "Write missing pages": the rest of the text stays as it is.' }));
     }
     if (r.has_draft) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Edit text', onclick: function () { editDraft(r); } }));
+    if (r.has_draft) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '🔍 Delivery check', onclick: function () { proCheckView({ id: r.id, name: r.name }); } }));
     row.appendChild(acts);
     if (r.has_draft && r.draft_gaps > 0) row.appendChild(el('p', { class: 'admin-hint', text: r.draft_gaps + ' highlighted gap' + (r.draft_gaps === 1 ? '' : 's') + ' ([ADD: …]) still in the text. Fill them with "Edit text", or the customer will see them marked "To be added".' }));
     if (r.has_draft) row.appendChild(previewBlock(r));
@@ -6554,6 +6555,59 @@
     }).catch(function () { window.prompt('Copy this text:', t); });
   }
 
+  // 🔍 Delivery check: a professional audit before handover (or of any address). Shows the last result, with
+  // every finding's page, the exact bit, how to fix it and where to fix it in admin.
+  function proCheckView(o) {
+    var area = $('print-area'); area.innerHTML = '';
+    document.body.classList.add('printing', 'viewing'); window.scrollTo(0, 0);
+    var shut = function () { document.body.classList.remove('printing', 'viewing'); area.innerHTML = ''; };
+    area.appendChild(el('button', { class: 'btn btn--navy admin-view-close', type: 'button', text: 'Close', onclick: shut }));
+    var doc = el('div', { class: 'doc pc-doc' }); area.appendChild(doc);
+    doc.appendChild(el('h1', { text: '🔍 Delivery check' + (o.name ? ': ' + o.name : o.url ? ': ' + o.url : '') }));
+    var body = el('div'); doc.appendChild(body);
+    function run() {
+      body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-hint', text: 'Checking every page, the live address and Google Lighthouse… (up to a minute)' }));
+      api('POST', o.id ? { action: 'procheck', id: o.id } : { action: 'procheck_url', url: o.url }).then(function (j) { draw(j.result); })
+        .catch(function (e) { body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-error', text: e.message })); body.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Try again', onclick: run })); });
+    }
+    function plainReport(x) {
+      var out = ['Delivery check: ' + x.score + '/100 · ' + x.verdict, ''];
+      x.findings.forEach(function (f) { out.push('[' + ({ must: 'MUST FIX', should: 'SHOULD FIX', tip: 'TIP' })[f.sev] + '] ' + f.area + ': ' + f.title); f.where.forEach(function (w) { out.push('  • ' + w); }); out.push('  Fix: ' + f.fix); if (f.place) out.push('  Where: ' + f.place); out.push(''); });
+      return out.join('\n');
+    }
+    function draw(x) {
+      body.innerHTML = '';
+      if (!x) { body.appendChild(el('p', { text: 'Not checked yet.' })); body.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Check now', onclick: run })); return; }
+      var tone = x.counts.must ? 'is-due' : x.ready ? 'is-won' : 'is-new';
+      body.appendChild(el('div', { class: 'pc-top' }, [el('span', { class: 'pc-score ' + tone, text: x.score + '/100' }), el('div', null, [el('p', { class: 'pc-verdict', text: x.verdict }),
+        el('p', { class: 'admin-meta', text: x.counts.must + ' must fix · ' + x.counts.should + ' should fix · ' + x.counts.tip + (x.counts.tip === 1 ? ' tip · ' : ' tips · ') + x.counts.pass + ' passed · checked ' + when(x.at) })])]));
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Checked: ' + (o.id ? 'every page we deliver (' + x.pages.length + ')' : x.pages.length + ' pages') + (x.live ? ' + the live address ' + x.live : ' (no live address yet: security, speed and Google Lighthouse run once it\u2019s live)') + (x.ai ? ' · spelling by AI' : '') + '.' }));
+      if (x.lighthouse) body.appendChild(el('p', { class: 'pc-lh' }, Object.keys(x.lighthouse).map(function (k) { var v = x.lighthouse[k]; return el('span', { class: 'pc-chip ' + (v >= 90 ? 'is-won' : v >= 50 ? 'is-new' : 'is-due'), text: ({ performance: 'Mobile speed', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' })[k] + ' ' + v }); })));
+      [['must', 'Must fix before delivery'], ['should', 'Should fix (professional finish)'], ['tip', 'Tips']].forEach(function (g) {
+        var list = x.findings.filter(function (f) { return f.sev === g[0]; }); if (!list.length) return;
+        body.appendChild(el('h2', { class: 'pc-h pc-h--' + g[0], text: g[1] + ' (' + list.length + ')' }));
+        list.forEach(function (f) {
+          var d = el('details', { class: 'pc-item pc-item--' + f.sev }, [el('summary', null, [el('span', { class: 'pc-area', text: f.area }), ' ' + f.title])]);
+          if (f.where.length) d.appendChild(el('div', null, [el('b', { text: 'Where: ' }), el('ul', null, f.where.map(function (w) { return el('li', { text: w }); }))]));
+          d.appendChild(el('p', null, [el('b', { text: 'How to fix: ' }), f.fix]));
+          if (f.place) d.appendChild(el('p', { class: 'pc-place' }, [el('b', { text: 'Fix it in: ' }), f.place]));
+          body.appendChild(d);
+        });
+      });
+      if (!x.findings.length) body.appendChild(el('p', { class: 'pc-verdict', text: '✅ Nothing to fix. Ready to deliver.' }));
+      if (x.passes.length) body.appendChild(el('details', { class: 'pc-pass' }, [el('summary', { text: '✓ Passed (' + x.passes.length + ')' }), el('ul', null, x.passes.map(function (p) { return el('li', { text: p.area + ': ' + p.title }); }))]));
+      body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Check again', onclick: run }),
+        el('button', { class: 'admin-btn', type: 'button', text: 'Copy report', onclick: function (e) { copyText(plainReport(x), 'Report', e.currentTarget); } })]));
+    }
+    if (o.id) api('POST', { action: 'procheck_get', id: o.id }).then(function (j) { if (j.result) draw(j.result); else run(); }).catch(run); else run();
+  }
+  // Any address (a prospect's site, or one of ours elsewhere): the same professional check.
+  function proCheckUrlCard() {
+    var url = el('input', { type: 'url', inputmode: 'url', placeholder: 'e.g. www.theirbusiness.com.ng', 'aria-label': 'Website address' });
+    return el('section', { class: 'admin-card' }, [el('h3', { text: '🔍 Professional website check (any address)' }),
+      el('p', { class: 'admin-hint', text: 'The same check as Delivery check: content, SEO, phones and speed, security, accessibility, trust pages, Google Lighthouse and spelling. Every finding says where it is and how to fix it.' }),
+      field('Website address', url), el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Check', onclick: function () { if (url.value.trim()) proCheckView({ url: url.value.trim() }); } })]);
+  }
   function viewDraft(r) {
     api('GET', null, '?view=draft&id=' + r.id).then(function (d) {
       if (!d.draft_md) { setError('No draft yet.'); return; }
@@ -7365,6 +7419,7 @@
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }
     if (pick === 'orders') {
       view.appendChild(autopilotCard());
+      view.appendChild(proCheckUrlCard());
       view.appendChild(checkMapCard());
       if (isOwner()) view.appendChild(picSettingsCard());
       if (isOwner()) view.appendChild(animLibCard());

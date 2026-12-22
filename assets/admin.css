@@ -984,3 +984,23 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
   .admin-toolbar > input[type="search"] { grid-column: 1 / -1; }
   .admin-toolbar > .btn, .admin-toolbar > .admin-btn { min-height: 40px; padding: 8px 10px; font-size: .9rem; }
 }
+/* 🔍 Delivery check report */
+.pc-doc { max-width: 760px; }
+.pc-doc h1 { font-size: 1.3rem; margin: 0 0 12px; overflow-wrap: anywhere; }
+.pc-top { display: flex; gap: 14px; align-items: center; margin: 6px 0 10px; }
+.pc-score { font-size: 1.6rem; font-weight: 800; padding: 10px 14px; border-radius: 14px; background: #EEF1F6; white-space: nowrap; }
+.pc-score.is-won { background: #E3F5EA; color: #146C2E; } .pc-score.is-new { background: #FFF4D6; color: #7A5300; } .pc-score.is-due { background: #FDE7E7; color: #A11D1D; }
+.pc-verdict { font-weight: 700; margin: 0 0 2px; }
+.pc-lh { display: flex; flex-wrap: wrap; gap: 6px; }
+.pc-chip { font-size: .85rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: #EEF1F6; }
+.pc-chip.is-won { background: #E3F5EA; color: #146C2E; } .pc-chip.is-new { background: #FFF4D6; color: #7A5300; } .pc-chip.is-due { background: #FDE7E7; color: #A11D1D; }
+.pc-h { font-size: 1.05rem; margin: 18px 0 8px; } .pc-h--must { color: #A11D1D; } .pc-h--should { color: #7A5300; }
+.pc-item { border: 1px solid #DDE3EC; border-left: 4px solid #C8D0DC; border-radius: 10px; padding: 0 12px; margin: 0 0 8px; background: #fff; }
+.pc-item--must { border-left-color: #D93025; } .pc-item--should { border-left-color: #D9A21B; }
+.pc-item summary { cursor: pointer; padding: 12px 0; font-weight: 600; min-height: 44px; box-sizing: border-box; }
+.pc-item ul { margin: 4px 0 8px; padding-left: 18px; font-size: .9rem; overflow-wrap: anywhere; }
+.pc-item p { margin: 6px 0 10px; font-size: .95rem; }
+.pc-area { font-size: .72rem; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #5A6478; background: #EEF1F6; border-radius: 6px; padding: 2px 6px; margin-right: 4px; }
+.pc-place { background: #F4F7FB; border-radius: 8px; padding: 8px 10px; }
+.pc-pass { margin: 14px 0; } .pc-pass summary { cursor: pointer; font-weight: 700; min-height: 40px; }
+@media print { .pc-item { break-inside: avoid; } .pc-item[open] summary ~ * { display: block; } }

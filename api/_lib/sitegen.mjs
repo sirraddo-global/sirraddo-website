@@ -251,10 +251,14 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-10a";
+export const SITE_LOOK = "2026-12-22a";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
+  "2026-12-22a": [
+    "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",
+    "Every page now has its own title and description for Google, so more of your pages can show up in search.",
+  ],
   "2026-12-10a": [
     "Words on your website now always stay easy to read: if any text ever ends up too close in colour to what's behind it (for example after a colour or design change), it switches to dark or white by itself.",
   ],
@@ -377,6 +381,12 @@ export function buildSiteModel(row) {
     // The store's own refund and returns policy page (Admin → client → Online store → Refund policy page).
     refundText: row.desk?.store_refund?.on && row.desk.store_refund.text ? String(row.desk.store_refund.text) : "",
     hideStock: Boolean(row.shop?.hideStock),
+    // For the Privacy page (approved wording, legal-drafts.md §18): which payment services and buyer accounts are on.
+    privacy: {
+      accounts: Boolean(row.shop?.accounts && !row.shop?.accountsOff),
+      pay: [row.shop?.key && !row.shop?.paystackOff ? "Paystack" : "", row.shop?.flwKey && !row.shop?.flwOff ? "Flutterwave" : ""].filter(Boolean),
+      updated: String(row.live_on || row.hosting?.publishedAt || "").slice(0, 10),
+    },
     // Where the site lives (for Google: canonical links, sitemap, share previews). Empty until it has an address.
     baseUrl: domain ? `https://${domain}` : row.hosting?.pagesUrl || (/^https:\/\//.test(row.website_url || "") ? row.website_url.replace(/\/+$/, "") : ""),
     name: b.business_name || row.business || row.name,
@@ -1378,7 +1388,7 @@ function pageBody(site, page, mode, link, img) {
 function footer(site, link) {
   // The same contact block as "Get in touch" (one component), each detail on its own line; then share, © and credit.
   return `<footer><div class="wrap"><strong>${esc(site.name)}</strong>${site.tagline ? `<span>${esc(site.tagline)}</span>` : ""}
-${contactBlock(site, { variant: "foot" })}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
+${contactBlock(site, { variant: "foot" })}${site.refundText ? `<span><a href="${esc(link("refund-policy"))}">Refunds and returns</a></span>` : ""}<span><a href="${esc(link("privacy"))}">Privacy</a></span>${kitButtons()}<span>© ${new Date().getFullYear()} ${esc(site.name)}</span>
 ${site.noCredit ? "" : `<span class="credit">Website by <a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">SIRRADDO</a></span><span class="credit"><a href="https://www.sirraddo.com.ng/websites?utm_source=client-site&amp;utm_campaign=${esc(site.creditTag || "site")}" rel="noopener">Get a website like this</a></span>`}</div></footer>
 ${site.whatsapp ? `<a class="wa" href="${waLink(site, waHello(site))}" aria-label="Chat on WhatsApp">WhatsApp</a>` : ""}`;
 }
@@ -1458,8 +1468,8 @@ export function pageSummary(page) {
 }
 
 // mode: "preview" (served at /preview, with the approval panel) or "export" (plain files for hosting).
-export function renderPage(site, slug, { mode = "export", link, img = (u) => u, row, token, choice, switcher = "", notFound = false, top = null, panel = null, orderPage = false, refundPage = false } = {}) {
-  const page = refundPage ? REFUND_PAGE : orderPage ? ORDER_PAGE : notFound ? NOT_FOUND_PAGE : site.pages.find((p) => p.slug === slug) || site.pages[0];
+export function renderPage(site, slug, { mode = "export", link, img = (u) => u, row, token, choice, switcher = "", notFound = false, top = null, panel = null, orderPage = false, refundPage = false, privacyPage = false } = {}) {
+  const page = privacyPage ? PRIVACY_PAGE : refundPage ? REFUND_PAGE : orderPage ? ORDER_PAGE : notFound ? NOT_FOUND_PAGE : site.pages.find((p) => p.slug === slug) || site.pages[0];
   const title = page.title || (page.kind === "home" ? homeTitle(site) : pageTitle(site, page));
   // No description written for this page: its own first sentences (so each page has a different one), then the tagline.
   const desc = page.meta || pageSummary(page) || site.tagline || "";
@@ -1475,7 +1485,7 @@ ${site.logo ? `<link rel="icon" href="${img(site.logo.url)}">` : ""}${mode === "
 <style id="guard">${GUARD_CSS}${KIT_CSS}${hasCart(site) ? CART_CSS + ACCOUNT_CSS : ""}</style></head>
 <body class="page-${page.kind} kind-${site.kind}${site.theme?.ind ? " ind-" + site.theme.ind : ""} s-${site.theme?.surface || "tinted"}">${preview ? `<div class="pv-top">${top ?? `Preview of your new website. It is not live yet. <a href="#review">Approve or ask for changes</a>${switcher}`}</div>` : ""}
 ${site.notice ? `<div class="site-notice" role="status">${esc(site.notice)}</div>` : ""}${header(site, page, link, img)}
-<main>${refundPage ? `<section class="sec"><div class="wrap" style="max-width:760px">${policyHtml(site.refundText)}</div></section>` : orderPage ? orderBody() : notFound ? notFoundBody(site, link) : pageBody(site, page, mode, link, img)}</main>
+<main>${privacyPage ? `<section class="sec"><div class="wrap" style="max-width:760px">${privacyHtml(site)}</div></section>` : refundPage ? `<section class="sec"><div class="wrap" style="max-width:760px">${policyHtml(site.refundText)}</div></section>` : orderPage ? orderBody() : notFound ? notFoundBody(site, link) : pageBody(site, page, mode, link, img)}</main>
 ${preview ? panel ?? previewPanel(row, token, choice) : ""}
 ${footer(site, link)}
 ${site.products && site.products.length ? PRODUCT_POP : ""}${hasCart(site) ? cartScript(site, mode) + `<script>${ACCOUNT_JS}</script>` : actionBar(site, link, waLink(site))}${kitScript(site, { exportMode: mode === "export" && !notFound })}${mode === "export" && !notFound ? statsScript(site) : ""}
@@ -1486,6 +1496,28 @@ ${site.products && site.products.length ? PRODUCT_POP : ""}${hasCart(site) ? car
 // ---------- Google and share previews ----------
 const NOT_FOUND_PAGE = { slug: "404", kind: "notfound", name: "Page not found", title: "", meta: "", sections: [] };
 const ORDER_PAGE = { slug: "order", kind: "order", name: "Your order", title: "", meta: "", sections: [] };
+const PRIVACY_PAGE = { slug: "privacy", kind: "policy", name: "Privacy", title: "", meta: "What this website collects, why, and how to see, correct or delete your details.", sections: [] };
+// The approved privacy notice (legal-drafts.md §18). Lines only appear when the site has that feature.
+export function privacyHtml(site) {
+  const store = hasCart(site), pv = site.privacy || {};
+  const what = ["your name, phone number and message when you contact us or leave a review"];
+  if (store) what.push("your name, phone number, delivery address and order details when you place an order");
+  if (store && pv.accounts) what.push("your email address if you create an account");
+  const pay = store && pv.pay && pv.pay.length ? pv.pay.join(" or ") : "";
+  const reach = [site.phone || (site.whatsapp ? "+" + site.whatsapp : ""), site.email].filter(Boolean);
+  const d = pv.updated ? new Date(pv.updated + "T12:00:00Z") : new Date();
+  const when = d.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+  return `<h1>Privacy</h1>
+<p>${esc(site.name)} respects your privacy. This page explains what we collect on this website and why.</p>
+<h2>What we collect</h2><p>Only what you choose to send us: ${esc(what.join("; "))}.</p>
+<h2>Why</h2><p>To reply to you, prepare and deliver your order, and show reviews you agree to share. We don't sell your details or use them for anything else.</p>
+${pay ? `<h2>Payments</h2><p>Card and bank payments are handled by ${esc(pay)}; we never see or keep your card details.</p>` : ""}
+<h2>Visits</h2><p>The website counts visits (which pages, and roughly where visitors come from) to see what's popular. It doesn't use advertising cookies.</p>
+<h2>Who else sees it</h2><p>Our website is built and hosted for us by SIRRADDO GLOBAL LIMITED, which stores the details for us and doesn't use them for anything else.</p>
+<h2>How long</h2><p>We keep order and contact details only as long as we need them for your order, our records and the law.</p>
+<h2>Your choices</h2><p>You can ask us to see, correct or delete your details at any time${reach.length ? `: ${esc(reach.join(" or "))}` : "."}</p>
+<p><small>Last updated: ${esc(when)}</small></p>`;
+}
 const REFUND_PAGE = { slug: "refund-policy", kind: "policy", name: "Refunds and returns", title: "", meta: "How refunds and returns work at this store.", sections: [] };
 const jsonLd = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`;
 const pagePath = (slug) => (slug === "index" ? "/" : `/${slug}`);
@@ -1579,6 +1611,7 @@ export function exportFiles(site) {
   pages.push({ name: "404.html", html: renderPage(site, "index", { mode: "export", link: rootLink, img: (u) => "/" + img(u), notFound: true }) });
   if (hasCart(site)) pages.push({ name: "order.html", html: renderPage(site, "index", { mode: "export", link: rootLink, img: (u) => "/" + img(u), orderPage: true }) });
   if (site.refundText) pages.push({ name: "refund-policy.html", html: renderPage(site, "index", { mode: "export", link, img, refundPage: true }) });
+  pages.push({ name: "privacy.html", html: renderPage(site, "index", { mode: "export", link, img, privacyPage: true }) });
   const base = site.baseUrl;
   const today = new Date().toISOString().slice(0, 10);
   // Install as an app: the app's details, its icon and the small helper that keeps pages for a bad network.

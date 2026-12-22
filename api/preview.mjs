@@ -142,7 +142,7 @@ export default async function handler(req, res) {
       const live = Boolean(view.c.plan.applied_at);
       res.statusCode = 200;
       res.setHeader("Content-Type", "text/html; charset=utf-8");
-      return res.end(renderPage(site, String(query.p || "index"), { mode: "preview", link, row: view.row,
+      return res.end(renderPage(site, String(query.p || "index"), { mode: "preview", link, row: view.row, privacyPage: query.p === "privacy",
         top: live ? `These changes are live on your website. <a href="#review">See what changed</a>` : `Preview of your website with the changes you asked for. Not live yet. <a href="#review">Put them live or tell us what's wrong</a>`,
         panel: changePanel(view, ctoken) }));
     }
@@ -161,7 +161,7 @@ export default async function handler(req, res) {
       : "";
     res.statusCode = 200;
     res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.end(renderPage(site, page, { mode: "preview", link, row, token, switcher, choice: chosen ? { id: chosen.id, label: chosen.label, count: opts.length } : null }));
+    res.end(renderPage(site, page, { mode: "preview", link, row, token, switcher, privacyPage: page === "privacy", choice: chosen ? { id: chosen.id, label: chosen.label, count: opts.length } : null }));
   } catch (err) {
     console.error("preview failed", err);
     return message(res, 500, "Something went wrong");

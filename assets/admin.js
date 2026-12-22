@@ -1036,9 +1036,13 @@
       el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
     if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : D.reply.kind === 'chosen' ? '⭐ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
     box.appendChild(fileList('final', 'Final files to deliver'));
+    box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🔍 Delivery check', onclick: function () { proCheckView({ id: r.id, name: r.name }); } })]));
     var days = el('input', { type: 'number', min: '1', max: '365', value: String(state.settings.delivery_days || 7), 'aria-label': 'Link works for (days)', style: 'max-width:80px' });
     var dl = D.delivery || {};
     function deliver(b, extra) {
+      // Delivery check first (once per send): unchecked or must-fix work offers the check before anything goes out.
+      if (!(extra && extra.checked)) { deliveryGate(r, 'Send the download link').then(function (go) { if (go) deliver(b, Object.assign({}, extra || {}, { checked: true })); }); return; }
+      extra = Object.assign({}, extra); delete extra.checked;
       b.disabled = true;
       api('POST', Object.assign({ action: 'desk_deliver', id: r.id, days: days.value }, extra || {})).then(function (j) {
         state.deskLink = { id: r.id, link: j.link, text: 'Hello ' + first + ', your final files are ready 🎉\nDownload them here (the link works for ' + j.days + ' day' + (j.days > 1 ? 's' : '') + '): ' + j.link + '\nThank you for choosing SIRRADDO!' };
@@ -6562,13 +6566,13 @@
 
   // 🔍 Delivery check: a professional audit before handover (or of any address). Shows the last result, with
   // every finding's page, the exact bit, how to fix it and where to fix it in admin.
-  function deliveryGate(r) {
+  function deliveryGate(r, verb) {
     return api('POST', { action: 'procheck_get', id: r.id }).then(function (j) {
       var x = j.result;
       if (x && !x.counts.must) return true;
-      var why = !x ? 'This website hasn\u2019t had a Delivery check yet.' : 'The last Delivery check found ' + x.counts.must + ' must-fix problem' + (x.counts.must === 1 ? '' : 's') + ' (score ' + x.score + '/100).';
+      var why = !x ? 'This work hasn\u2019t had a Delivery check yet.' : 'The last Delivery check found ' + x.counts.must + ' must-fix problem' + (x.counts.must === 1 ? '' : 's') + ' (score ' + x.score + '/100).';
       if (window.confirm(why + '\n\nOpen the Delivery check now? (recommended)')) { proCheckView({ id: r.id, name: r.name }); return false; }
-      return window.confirm('Publish anyway, without fixing?');
+      return window.confirm((verb || 'Publish') + ' anyway, without fixing?');
     }).catch(function () { return true; });
   }
   function reqById(id) { return (state.requests || []).filter(function (x) { return x.id === id; })[0] || null; }
@@ -6584,6 +6588,9 @@
     document.body.classList.remove('printing', 'viewing'); $('print-area').innerHTML = '';
     pcBackPill(o);
     if (f.go === 'text') { editDraft(r); return; }
+    if (f.go === 'cv' && window.SirCV) { window.SirCV.open({ request: r, phone: waNumber(r.contact) || '', api: function (body) { return api('POST', body); } }); return; }
+    if (f.go === 'desk' || f.go === 'cv') { state.deskOpen = r.id; state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; state.open[r.id] = true; setTab('requests');
+      setTimeout(function () { var t = document.querySelector('.desk-block[open]') || document.querySelector('.desk-block'); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 400); return; }
     var key = f.go === 'golive' ? 'golive' : f.go === 'store' ? 'store' : 'brief';
     state.folds = state.folds || {}; state.folds[r.id + ':' + key] = true;
     state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; state.open[r.id] = true; setTab('requests');
@@ -6599,7 +6606,7 @@
     var body = el('div'); doc.appendChild(body);
     function run() {
       body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-hint', text: 'Checking every page, the live address and Google Lighthouse… (up to a minute)' }));
-      api('POST', o.id ? { action: 'procheck', id: o.id } : { action: 'procheck_url', url: o.url }).then(function (j) { if (j.id) { o.id = j.id; o.name = j.name; } draw(j.result); })
+      api('POST', o.id ? { action: 'procheck', id: o.id, ticks: o.ticks, domain: o.domain } : { action: 'procheck_url', url: o.url }).then(function (j) { if (j.id) { o.id = j.id; o.name = j.name; } draw(j.result); })
         .catch(function (e) { body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-error', text: e.message })); body.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Try again', onclick: run })); });
     }
     function plainReport(x) {
@@ -6633,13 +6640,31 @@
       var tone = x.counts.must ? 'is-due' : x.ready ? 'is-won' : 'is-new';
       body.appendChild(el('div', { class: 'pc-top' }, [el('span', { class: 'pc-score ' + tone, text: x.score + '/100' }), el('div', null, [el('p', { class: 'pc-verdict', text: x.verdict }),
         el('p', { class: 'admin-meta', text: x.counts.must + ' must fix · ' + x.counts.should + ' should fix · ' + x.counts.tip + (x.counts.tip === 1 ? ' tip · ' : ' tips · ') + x.counts.pass + ' passed · checked ' + when(x.at) })])]));
+      // Setup services: the service's own steps to tick; domain orders: which domain.
+      if (x.kind === 'work' && x.plan) {
+        if (x.plan.domain) {
+          var dom = el('input', { type: 'text', value: x.domain || '', placeholder: 'theirname.com.ng', 'aria-label': 'Their domain' });
+          body.appendChild(el('div', { class: 'pc-dom' }, [field('Their domain', dom), el('button', { class: 'admin-btn', type: 'button', text: 'Check the domain', onclick: function () { o.domain = dom.value.trim(); o.ticks = x.ticks; run(); } })]));
+        }
+        if (x.plan.steps && x.plan.steps.length) {
+          var tk = Object.assign({}, x.ticks || {});
+          var lst = el('div', { class: 'pc-steps' }, [el('h2', { class: 'pc-h', text: 'Steps (tick each one when done)' })]);
+          x.plan.steps.forEach(function (t, i) {
+            var c = el('input', { type: 'checkbox' }); c.checked = Boolean(tk[i]);
+            c.addEventListener('change', function () { if (c.checked) tk[i] = true; else delete tk[i]; });
+            lst.appendChild(el('label', { class: 'pc-step' }, [c, el('span', { text: t })]));
+          });
+          lst.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save ticks and check again', onclick: function () { o.ticks = tk; o.domain = x.domain; run(); } }));
+          body.appendChild(lst);
+        }
+      }
       var autos = o.id ? x.findings.filter(function (f) { return f.auto; }) : [];
       if (autos.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix the ' + autos.length + ' automatic ones', onclick: function (e) {
         var b = e.currentTarget; b.disabled = true; b.textContent = 'Fixing…';
         var items = Array.prototype.slice.call(body.querySelectorAll('.pc-item')).filter(function (d) { return d._f && d._f.auto; });
         items.reduce(function (p, d) { return p.then(function () { var bt = d.querySelector('.pc-acts .admin-btn--primary'); return bt ? pcFix(d._f, d, bt) : null; }); }, Promise.resolve()).then(function () { b.remove(); });
       } }));
-      body.appendChild(el('p', { class: 'admin-hint', text: 'Checked: ' + (o.id ? 'every page we deliver (' + x.pages.length + ')' : x.pages.length + ' pages') + (x.live ? ' + the live address ' + x.live : ' (no live address yet: security, speed and Google Lighthouse run once it\u2019s live)') + (x.ai ? ' · spelling by AI' : '') + '.' }));
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Checked: ' + (x.kind === 'work' ? (x.pages.join(', ') || 'the order') : o.id ? 'every page we deliver (' + x.pages.length + ')' : x.pages.length + ' pages') + (x.kind === 'work' ? (x.ai ? ' · checked by AI against the order' : '') : (x.live ? ' + the live address ' + x.live : ' (no live address yet: security, speed and Google Lighthouse run once it\u2019s live)') + (x.ai ? ' · spelling by AI' : '')) + '.' }));
       if (x.lighthouse) body.appendChild(el('p', { class: 'pc-lh' }, Object.keys(x.lighthouse).map(function (k) { var v = x.lighthouse[k]; return el('span', { class: 'pc-chip ' + (v >= 90 ? 'is-won' : v >= 50 ? 'is-new' : 'is-due'), text: ({ performance: 'Mobile speed', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' })[k] + ' ' + v }); })));
       [['must', 'Must fix before delivery'], ['should', 'Should fix (professional finish)'], ['tip', 'Tips']].forEach(function (g) {
         var list = x.findings.filter(function (f) { return f.sev === g[0]; }); if (!list.length) return;

@@ -208,7 +208,7 @@ export function priceAmount(p) {
 const isImage = (f) => /^image\//.test(f?.type || "") || /\.(jpe?g|png|webp|gif|svg)$/i.test(f?.name || f?.url || "");
 
 // On a live site a sentence that still has an [ADD: …] gap is left out (the preview still shows it, so it can be filled in).
-function dropTodo(text) {
+export function dropTodo(text) {
   if (!/\[ADD:/.test(text)) return text;
   const parts = String(text).match(/[^.!?]+[.!?]*\s*/g) || [];
   return parts.filter((x) => !/\[ADD:/.test(x)).join("").replace(/\[ADD:[^\]]*\]/g, "").trim();

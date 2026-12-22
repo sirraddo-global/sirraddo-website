@@ -37,7 +37,7 @@ const wholeWords = (t, n) => { if (t.length <= n) return t; const c = t.slice(0,
 const around = (txt, i, n = 70) => cut(txt.slice(Math.max(0, i - n / 2), i + n / 2), n + 2);
 
 /** Runs the audit. pages: [{ name, path, html }]; files: { "robots.txt": text, … } (export) ; live: base URL or "". */
-export async function proCheck({ pages = [], files = {}, live = "", row = null, images = [], ai = true, budgetMs = 60000 } = {}) {
+export async function proCheck({ pages = [], files = {}, live = "", row = null, images = [], ai = true, budgetMs = 60000, look: opts_look = "" } = {}) {
   const started = Date.now();
   const findings = [], passes = [];
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place: place || "",
@@ -59,7 +59,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
     [/\b(TODO|TBD|FIXME)\b/, "a TODO/TBD note"], [/\[your business[^\]]*\]|\bYour Business Name\b|\byourbusiness\.(com|ng)/, "sample \"your business\" text"],
     [/\bexample\.com\b/i, "example.com"], [/\bplaceholder\b/i, "the word \"placeholder\""], [/\bxxx+\b/i, "xxx filler"],
   ];
-  let phHits = [];
+  let phHits = [], gapFix = false;
   for (const p of html) {
     const t = textOf(p.html);
     if (SAMPLE_PAGE.test(p.path || p.name || "")) continue; // sample/demo galleries use sample businesses on purpose
@@ -70,9 +70,9 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   if (row && row.draft_md) {
     const gaps = []; let pg = "Home";
     for (const line of String(row.draft_md).split("\n")) { const m = line.match(/^##\s*Page:\s*(.+)/i); if (m) pg = m[1].trim(); for (const g of line.matchAll(/\[ADD:\s*([^\]]*)\]/g)) gaps.push(`${pg}: ${cut(g[1], 70)}`); }
-    if (gaps.length) phHits.unshift(...gaps.map((g) => `${g} (an [ADD: …] gap: the live site leaves this sentence out)`));
+    if (gaps.length) { phHits.unshift(...gaps.map((g) => `${g} (an [ADD: …] gap: the live site leaves this sentence out)`)); gapFix = true; }
   }
-  if (phHits.length) add("placeholder", "Content", "must", "Placeholder or unfinished text is showing", phHits, "Replace each one with the real wording, or remove it.", P("text"));
+  if (phHits.length) add("placeholder", "Content", "must", "Placeholder or unfinished text is showing", phHits, "Replace each one with the real wording (Go there), or remove it. Removing an [ADD: …] gap deletes that sentence, exactly as the live site already hides it.", P("text"), gapFix ? { auto: { kind: "gaps" }, autoLabel: "✨ Remove the gaps" } : {});
   else ok("Content", "No placeholder, dummy or unfinished text");
 
   const sample = html.filter((p) => !SAMPLE_PAGE.test(p.path || p.name || "") && /0?8000000000|2348000000000/.test(strip(p.html)));
@@ -282,6 +282,10 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
     else if (r) { aiUsed = true; ok("Spelling", "No spelling or grammar mistakes found (AI)"); }
   }
 
+  // The live site was built before our latest builder improvements: republishing applies them.
+  if (row && row.hosting?.publishedAt && !row.hosting?.pausedAt && opts_look && row.hosting.look && row.hosting.look !== opts_look)
+    add("old_build", "Content", "should", "The live site was built with an older version of our website builder", [`Built with ${row.hosting.look}; latest is ${opts_look}`], "Update the live site to get the latest improvements (readable buttons, privacy page, security settings, better Google titles).", PLACE.golive, { auto: { kind: "publish" }, autoLabel: "✨ Update live site" });
+
   // ---------- Score ----------
   findings.sort((a, b) => SEV_W[b.sev] - SEV_W[a.sev] || AREAS.indexOf(a.area) - AREAS.indexOf(b.area));
   const lost = findings.reduce((n, f) => n + SEV_W[f.sev], 0);
@@ -355,13 +359,13 @@ async function proofread(pages, budgetMs) {
 
 /** For our own website jobs: exactly what we deliver (every page, robots, sitemap) + the live address if set. */
 export async function checkRequest(row, opts = {}) {
-  const { buildSiteModel, exportFiles } = await import("./sitegen.mjs");
+  const { buildSiteModel, exportFiles, SITE_LOOK } = await import("./sitegen.mjs");
   const site = buildSiteModel(row);
   const ex = exportFiles(site);
   const pages = ex.pages.filter((p) => /\.html$/.test(p.name));
   const files = Object.fromEntries(ex.pages.filter((p) => !/\.html$/.test(p.name)).map((p) => [p.name, p.html]));
   const live = /^https:\/\//.test(row.website_url || "") && row.site_status !== "down" ? row.website_url.replace(/\/+$/, "") : "";
-  return proCheck({ pages, files, live: opts.live === false ? "" : live, row, images: ex.images.map((i) => i.url), ...opts });
+  return proCheck({ pages, files, live: opts.live === false ? "" : live, row, images: ex.images.map((i) => i.url), look: SITE_LOOK, ...opts });
 }
 
 /** Any address: crawls up to 15 pages of the same site. */
@@ -418,6 +422,20 @@ export async function applyFix(id, auto = {}) {
     return { fixed: n, note: n ? `Made ${n} photo${n === 1 ? "" : "s"} smaller (saved ${Math.round(saved / 1024)} KB). They look the same.` : "Couldn't make those photos smaller (they may not be stored with us)." };
   }
   if (auto.kind === "seo") return writeSeo(id);
+  if (auto.kind === "gaps") {
+    const { getPreviewById, saveDraft } = await import("./store.mjs");
+    const { dropTodo } = await import("./sitegen.mjs");
+    const row = await getPreviewById(id);
+    const md = String(row?.draft_md || ""); const n = (md.match(/\[ADD:[^\]]*\]/g) || []).length;
+    if (!n) return { fixed: 0, note: "No gaps left." };
+    await saveDraft(id, md.split("\n").map((l) => (/\[ADD:/.test(l) ? dropTodo(l) : l)).join("\n"));
+    return { fixed: n, note: `Removed ${n} unfinished sentence${n === 1 ? "" : "s"} from Website text (the live site already hid them).` };
+  }
+  if (auto.kind === "publish") {
+    const { publish } = await import("./golive.mjs");
+    await publish(id);
+    return { fixed: 1, note: "The live site was updated with the latest builder." };
+  }
   throw new Error("That can't be fixed automatically.");
 }
 

@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|onepage_brief|review_work|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -833,9 +833,21 @@ export default async function handler(req, res) {
         const { getMeta, setMeta } = await import("./_lib/store.mjs");
         if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta(["procheck_" + id]))["procheck_" + id] || "null"); } catch {} return res.status(200).json({ result: saved }); }
         const row = { ...(await getRequest(id)), ...(await getPreviewById(id)) };
+        // Designs, CVs, domain + email and setup services have their own check (same report).
+        const WK = await import("./_lib/workcheck.mjs");
+        const plan = await WK.planFor(row);
+        let result;
+        if (plan.kind === "work") {
+          let prev = null; try { prev = JSON.parse((await getMeta(["procheck_" + id]))["procheck_" + id] || "null"); } catch {}
+          const ticks = body.ticks && typeof body.ticks === "object" ? Object.fromEntries(Object.entries(body.ticks).filter(([k, v]) => /^\d{1,2}$/.test(k) && v === true)) : prev?.ticks || {};
+          result = await WK.workCheck(row, { ticks, domain: String(body.domain || prev?.domain || "").slice(0, 80), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+          result.domain = String(body.domain || prev?.domain || "").slice(0, 80);
+          await setMeta("procheck_" + id, JSON.stringify(result));
+          return res.status(200).json({ result });
+        }
         if (!row.draft_md) throw new Bad("Write the website text first: the check looks at the finished website.");
         const { checkRequest } = await import("./_lib/procheck.mjs");
-        const result = await checkRequest(row, { budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+        result = await checkRequest(row, { budgetMs: FUNCTION_BUDGET_MS() - 3000 });
         await setMeta("procheck_" + id, JSON.stringify(result));
         return res.status(200).json({ result });
       }

@@ -1013,3 +1013,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .pc-bar[hidden] { display: none; } .pc-bar p { margin: 0 0 8px; font-weight: 700; color: #146C2E; }
 .pc-all { margin: 0 0 10px; width: 100%; min-height: 48px; }
 .pc-back { white-space: nowrap; position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 80; min-height: 48px; padding: 0 20px; border-radius: 999px; border: 0; background: #13254F; color: #fff; font: inherit; font-weight: 700; box-shadow: 0 10px 28px rgba(11,23,51,.35); cursor: pointer; }
+.pc-steps { margin: 6px 0 14px; } .pc-step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #E5E9F0; min-height: 44px; font-size: .95rem; }
+.pc-step input { width: 22px; height: 22px; flex: 0 0 22px; margin-top: 2px; } .pc-steps .admin-btn { margin-top: 10px; width: 100%; min-height: 48px; }
+.pc-dom { display: grid; gap: 8px; margin: 6px 0 12px; }

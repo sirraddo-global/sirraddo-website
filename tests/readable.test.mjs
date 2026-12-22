@@ -13,7 +13,7 @@ test("contrast guard on every client-site page (all surfaces, with a custom desi
     const html = renderPage(buildSiteModel(row), "index", { mode: "export", link: (s) => "/" + s });
     assert.ok(html.includes(CONTRAST_JS), surface);
   }
-  assert.equal(SITE_LOOK, "2026-12-22a"); assert.match(SITE_LOOK_NOTES["2026-12-10a"][0], /easy to read/); assert.match(SITE_LOOK_NOTES[SITE_LOOK][0], /Privacy page/);
+  assert.equal(SITE_LOOK, "2026-12-22b"); assert.match(SITE_LOOK_NOTES["2026-12-10a"][0], /easy to read/); assert.match(SITE_LOOK_NOTES[SITE_LOOK][1], /Privacy page/);
 });
 
 test("every customer site has the approved Privacy page, linked in the footer, with only the lines that apply", () => {

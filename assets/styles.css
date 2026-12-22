@@ -1499,3 +1499,8 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .ag-statement .ag-linkrow { flex-wrap: wrap; }
 .ag-statement .ag-linkrow select { flex: 1 1 160px; }
 .ag-statement .ag-linkrow .btn { flex: 1 1 140px; }
+
+/* ✨ Suggest chips on the design form */
+.ds-idea--chip { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 0; }
+.ds-swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); flex: none; }
+.ds-slogan-row { margin: 6px 0 0; }

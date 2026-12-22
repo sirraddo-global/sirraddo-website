@@ -243,3 +243,22 @@ test("free address: the form checks a name is free, suggests others, and a taken
   await h.sql(`UPDATE customer_requests SET status = 'lost', hosting = '{}'::jsonb WHERE id = $1`, [Number(first.json.ref.replace(/\D/g, ""))]);
   assert.equal((await chk("brightbakes")).json.ok, true);
 });
+
+test("✨ suggestions: only boxes we allow, need the business first, options cleaned to the right shape", async () => {
+  const SG = await import("../api/_lib/suggest.mjs");
+  assert.ok(SG.SUGGEST.tagline && SG.SUGGEST.colours && SG.SUGGEST.services && !SG.SUGGEST.testimonials, "never suggests reviews");
+  assert.match((await SG.suggestFor("tagline", {})).error, /business name first/);
+  assert.match((await SG.suggestFor("tagline", { business_name: "AB Ventures" })).error, /what your business does/);
+  assert.match((await SG.suggestFor("gbp_area", { business_name: "Kassy Treats" })).error, /address/);
+  assert.match((await SG.suggestFor("description", { business_name: "Kassy Treats" })).error, /few words about what you do/);
+  const ctx = SG.contextFrom({ business_name: "Kassy Treats & More", description: "Cakes and small chops", services: [{ name: "Birthday cakes" }], address: "Bodija, Ibadan" });
+  assert.match(ctx, /Kassy Treats/); assert.match(ctx, /Birthday cakes/); assert.match(ctx, /Bodija/);
+  assert.deepEqual(SG.cleanOptions("domain_ideas", SG.SUGGEST.domain_ideas, [{ value: "https://www.KassyTreats.com.ng" }, { value: "kassy treats.com.ng" }, { value: "kassytreats.com.ng" }]), [{ value: "kassytreats.com.ng" }]);
+  assert.deepEqual(SG.cleanOptions("email_names", SG.SUGGEST.email_names, [{ value: "Orders@kassy.com" }, { value: "info" }]), [{ value: "orders@" }, { value: "info@" }]);
+  assert.deepEqual(SG.cleanOptions("colours", SG.SUGGEST.colours, [{ value: "pink and gold", hex: ["#F4A7B9", "#D4A017", "red"] }])[0].hex, ["#F4A7B9", "#D4A017"]);
+  assert.deepEqual(SG.cleanOptions("services", SG.SUGGEST.services, [{ name: "Birthday cakes", details: "Custom cakes" }, { name: "birthday cakes" }]), [{ name: "Birthday cakes", details: "Custom cakes" }]);
+  // The design order form only offers colours and slogans, rate-limited.
+  const J = { "x-forwarded-for": "198.51.100.140" };
+  assert.equal((await h.call("POST", "/api/order", { action: "suggest", field: "description", business: "X" }, J)).status, 400);
+  assert.match((await h.call("POST", "/api/order", { action: "suggest", field: "colours", business: "" }, J)).json.error, /business name first/);
+});

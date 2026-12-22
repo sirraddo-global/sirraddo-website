@@ -431,13 +431,16 @@
               <input id="ds-socials" type="hidden">
             </div>
             <div class="field">
-              <label for="ds-colours">Colours (optional)</label>
+              <div class="ds-wordshead"><label for="ds-colours">Colours (optional)</label><button type="button" class="ds-ideas-btn" data-suggest="colours" data-target="ds-colours">✨ Suggest colours</button></div>
               <input id="ds-colours" maxlength="200" placeholder="e.g. Your brand colours, or 'red and gold'">
+              <div class="ds-ideas" data-suggest-out="colours" aria-live="polite"></div>
             </div>
           </div>
           <div class="field">
             <div class="ds-wordshead"><label for="ds-words" id="ds-words-label">Words to put on it</label><button type="button" class="ds-ideas-btn" id="ds-ideas">✨ Help me write it</button></div>
             <div class="ds-ideas" id="ds-ideas-list" aria-live="polite"></div>
+            <p class="ds-slogan-row" data-for="card,logo,brand"><button type="button" class="ds-ideas-btn" data-suggest="tagline" data-target="ds-words">✨ No slogan? Suggest one</button></p>
+            <div class="ds-ideas" data-suggest-out="tagline" aria-live="polite"></div>
             <textarea id="ds-words" maxlength="1200" rows="5" required placeholder="e.g. Business name, the offer or event, prices, date and venue, phone/WhatsApp, address, Instagram handle"></textarea>
             <p class="field-hint ds-claims">Labels and packaging: you are responsible for any claims and registration numbers you ask us to print (for example a NAFDAC number, "100% natural" or "no preservatives"). We put them on the design exactly as you give them and don't check them.</p>
           </div>

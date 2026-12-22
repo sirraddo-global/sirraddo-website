@@ -256,10 +256,15 @@ function bizEmail(row) {
 }
 // Bump this whenever the look or layout of customer sites changes: the 7am job then republishes every live site
 // still built with an older version (text the owner hasn't published yet is never pushed).
-export const SITE_LOOK = "2026-12-22b";
+export const SITE_LOOK = "2026-12-22c";
 // What the website owner sees in the "your website was improved" email: plain words, newest look first.
 // Add an entry here every time SITE_LOOK changes.
 export const SITE_LOOK_NOTES = {
+  "2026-12-22c": [
+    "Your website now fits perfectly on phones set to large text: nothing spills off the side of the screen.",
+    "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",
+    "Buttons and the WhatsApp icon on phones are easier to read, and every page has its own title and description for Google.",
+  ],
   "2026-12-22b": [
     "Your website now fits perfectly on phones set to large text: nothing spills off the side of the screen.",
     "Your website now has a Privacy page (linked at the bottom of every page) saying what visitors' details are used for and how to ask for them to be deleted, as Nigeria's data protection law expects.",

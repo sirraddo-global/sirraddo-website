@@ -691,7 +691,7 @@ export async function deleteUnanswered(id) {
 export const SETTING_KEYS = [
   "bank_name", "account_name", "account_number", "invoice_note",
   "tpl_new", "tpl_quoted", "tpl_won", "tpl_payment", "tpl_renewal", "tpl_brief", "tpl_receipt", "tpl_invoice",
-  "tpl_preview", "tpl_handover", "handover_terms", "default_registrar", "vercel_pro_at", "referral_reward", "pkg_build", "pkg_addon", "pkg_renewal_addon", "pkg_rate", "custom_build_from", "custom_monthly", "neon_plan", "owner_whatsapp", "away_until", "free_revisions", "delivery_days", "backup_keep_days", "away_web", "agent_rate", "agent_min", "agent_tiers", "agent_invite_bonus", "svc_visible", "google_review", "google_maps",
+  "tpl_preview", "tpl_handover", "handover_terms", "default_registrar", "vercel_pro_at", "referral_reward", "pkg_build", "pkg_addon", "pkg_renewal_addon", "pkg_rate", "custom_build_from", "custom_monthly", "neon_plan", "owner_whatsapp", "business_phone", "away_until", "free_revisions", "delivery_days", "backup_keep_days", "away_web", "agent_rate", "agent_min", "agent_tiers", "agent_invite_bonus", "svc_visible", "google_review", "google_maps",
 ];
 export async function getSettings() {
   await ensureSchema();
@@ -838,6 +838,7 @@ export async function emailUsage(days = 14) {
 // Send to a customer (needs LEAD_EMAIL_FROM). Replies go to LEAD_EMAIL_TO.
 export async function sendCustomerEmail(to, subject, html, replyTo, fromName, { keep = true, attachments } = {}) {
   if (!customerEmailConfigured()) return null;
+  { const B = await import("./bizphone.mjs"); const p = await B.currentPhone(); html = B.swapPhone(html, p); subject = B.swapPhone(subject, p); }
   const sender = process.env.LEAD_EMAIL_FROM;
   const from = fromName ? `${String(fromName).replace(/[<>"\r\n]/g, "").slice(0, 60)} <${(sender.match(/<([^>]+)>/) || [, sender])[1].trim()}>` : sender;
   const res = await fetch("https://api.resend.com/emails", {

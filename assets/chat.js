@@ -1,6 +1,6 @@
 // SIRRADDO GLOBAL LIMITED — website assistant chat widget. Talks to /api/chat.
 (function () {
-  var WHATSAPP = 'https://wa.me/2348167550937';
+  var WHATSAPP = 'https://wa.me/2349011653172';
   var STORE_KEY = 'sirraddo-chat-v1';
   var GREETING =
     "Hi! I'm the SIRRADDO assistant. I can help you choose a website package, order flyers, logos and other designs, tell you about ZAPPI PAY, or pass a request to our team. What do you need?";

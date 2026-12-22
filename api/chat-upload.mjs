@@ -30,7 +30,7 @@ export default async function handler(req, res) {
   // Design order forms (session "design-…") can take up to 20 photos (Mini website); chat stays as it was.
   const design = session.startsWith("design-");
   if (limited(byIp, ip, design ? 30 : 12, 60 * 60 * 1000) || limited(bySession, session, design ? 24 : 9, 24 * 60 * 60 * 1000)) {
-    return res.status(429).json({ error: "That's the most files for now. Please send more on WhatsApp: https://wa.me/2348167550937" });
+    return res.status(429).json({ error: "That's the most files for now. Please send more on WhatsApp: https://wa.me/2349011653172" });
   }
   try {
     const chunks = [];

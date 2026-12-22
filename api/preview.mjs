@@ -25,7 +25,7 @@ function message(res, code, text) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
 <title>Website preview</title><div style="font-family:system-ui,Arial,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#1B2433">
-<h1 style="color:#13254F">${esc(text)}</h1><p>Please ask SIRRADDO for a new link on <a href="https://wa.me/2348167550937">WhatsApp</a>.</p></div>`);
+<h1 style="color:#13254F">${esc(text)}</h1><p>Please ask SIRRADDO for a new link on <a href="https://wa.me/2349011653172">WhatsApp</a>.</p></div>`);
 }
 
 function readBody(req) {

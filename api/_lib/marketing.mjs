@@ -185,7 +185,7 @@ export async function ourReviews() {
 const FACTS = `SIRRADDO GLOBAL LIMITED (RC 9939920), Ibadan, Nigeria builds websites for small businesses.
 Packages: Starter website ₦50,000 (up to 5 pages); Business website ₦100,000 (up to 10 pages, Google Maps / Business Profile help); Online Store from ₦150,000 (products, basket, buyers pay online with Paystack straight to the owner's account, orders on WhatsApp too, stock counts).
 Every package: free .com.ng domain, hosting, SSL, business email address, works on every phone, live in 7 working days, the customer sees a preview and picks from up to 3 designs before paying the balance (70% to start).
-Demo store anyone can try: sirraddodemo.com.ng. WhatsApp: 0816 755 0937. Website: sirraddo.com.ng`;
+Demo store anyone can try: sirraddodemo.com.ng. WhatsApp: 0901 165 3172. Website: sirraddo.com.ng`;
 export const CAPTION_LANGS = ["English", "Nigerian Pidgin", "Yoruba", "Hausa", "Igbo"];
 export async function writeCaptions({ topic, lang, platform, link }) {
   await ensureAiBackup();

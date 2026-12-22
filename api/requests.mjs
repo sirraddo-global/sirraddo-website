@@ -1893,7 +1893,14 @@ export default async function handler(req, res) {
         } catch (e) { if (e.status === 400) throw new Bad(e.message); throw e; }
       }
       if (body.action === "settings") {
-        return res.status(200).json({ settings: await saveSettings(body.settings || {}) });
+        const sv = { ...(body.settings || {}) };
+        if (sv.business_phone != null && String(sv.business_phone).trim()) {
+          const B = await import("./_lib/bizphone.mjs");
+          const p = B.normPhone(sv.business_phone);
+          if (!p) throw new Bad("That phone number doesn't look right. Use a Nigerian mobile number, e.g. 0901 165 3172.");
+          sv.business_phone = p; B.resetPhoneCache();
+        }
+        return res.status(200).json({ settings: await saveSettings(sv) });
       }
       if (body.action === "question") {
         const id = Number(body.id);

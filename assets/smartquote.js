@@ -4,7 +4,7 @@
   'use strict';
   var form = document.getElementById('sq-form'); if (!form) return;
   var $ = function (id) { return document.getElementById(id); };
-  var WA = 'https://wa.me/2348167550937';
+  var WA = 'https://wa.me/2349011653172';
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     var err = $('sq-err'); err.textContent = '';

@@ -23,7 +23,7 @@ export function showServices(html, on, prices = {}) {
   if (!any) html = html.replace(/(<p class="ds-none" id="ds-none")\shidden>/, "$1>");
   return html;
 }
-const WA = `<a href="https://wa.me/2348167550937" target="_blank" rel="noopener">WhatsApp us</a>`;
+const WA = `<a href="https://wa.me/2349011653172" target="_blank" rel="noopener">WhatsApp us</a>`;
 export function templatesList(list) {
   if (!list.length) return `<p class="lead">New templates are coming soon. Want a design now? <a href="/design">Order one</a> or ${WA}.</p>`;
   return `<ul class="tpl-static">${list.map((t) => `<li><b>${esc(t.title)}</b>${t.cat ? ` · ${esc(t.cat)}` : ""} · ${naira(t.price)}${t.note ? `<br><small>${esc(t.note)}</small>` : ""}</li>`).join("")}</ul>`;

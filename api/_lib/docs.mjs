@@ -31,7 +31,7 @@ export const COMPANY = {
   // CAMA 2020 s.304: business letters show the directors' names (CAC enforcing from 1 Aug 2026).
   directors: "Ridwan ADEYEMO",
   address: "Ibadan, Oyo State, Nigeria",
-  phone: "+234 816 755 0937",
+  phone: "+234 901 165 3172",
   email: "info@sirraddo.com.ng",
   invoiceEmail: "invoices@sirraddo.com.ng", // on invoices and renewal invoices
   receiptEmail: "receipts@sirraddo.com.ng", // on receipts
@@ -317,7 +317,7 @@ export function docPage(doc, r, opts = {}) {
   @media print{body{background:#fff}.bar,.note{display:none}.wrap{padding:0}.sheet{border:0;padding:0}@page{margin:14mm}}
 </style></head>
 <body><div class="wrap">
-  <div class="bar">${opts.payUrl ? `<a class="pay" href="${opts.payUrl}">Pay ${opts.payAmount} online</a>` : ""}<button type="button" onclick="window.print()">Print / Save as PDF</button><a href="https://wa.me/2348167550937">WhatsApp us</a></div>
+  <div class="bar">${opts.payUrl ? `<a class="pay" href="${opts.payUrl}">Pay ${opts.payAmount} online</a>` : ""}<button type="button" onclick="window.print()">Print / Save as PDF</button><a href="https://wa.me/2349011653172">WhatsApp us</a></div>
   <div class="sheet">${doc.html}</div>
   ${opts.confirm ? (opts.confirm.at ? `<p class="note">✓ You confirmed you received your handover on ${esc(String(opts.confirm.at).slice(0, 10))}. Thank you!</p>` : `<div class="bar" id="hc" style="margin-top:12px"><button type="button" id="hcb">✓ I've received my handover</button></div>
   <script>document.getElementById('hcb').onclick=function(){var b=this;b.disabled=true;fetch('/doc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'handover_received',t:${JSON.stringify(String(opts.confirm.t))}})}).then(function(r){return r.json();}).then(function(j){document.getElementById('hc').innerHTML='<p class="note">'+(j.ok?'✓ Thank you! We have noted that you received everything.':'Something went wrong. Please tell us on WhatsApp.')+'</p>';}).catch(function(){b.disabled=false;});};</script>`) : ""}

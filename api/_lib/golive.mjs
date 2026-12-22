@@ -277,7 +277,7 @@ function holdingPage(name) {
 <title>${esc(name)}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,Arial,sans-serif;background:#F5F7FB;color:#1B2433;text-align:center;padding:20px}
 .c{max-width:440px;background:#fff;border:1px solid #E1E6EF;border-radius:16px;padding:28px}h1{color:#13254F;font-size:1.4rem}</style></head>
 <body><div class="c"><h1>${esc(name)}</h1><p>This website is temporarily unavailable.</p>
-<p style="color:#4A5568;font-size:.9rem">If you are the owner, contact SIRRADDO on <a href="https://wa.me/2348167550937">WhatsApp</a> to switch it back on.</p></div></body></html>`;
+<p style="color:#4A5568;font-size:.9rem">If you are the owner, contact SIRRADDO on <a href="https://wa.me/2349011653172">WhatsApp</a> to switch it back on.</p></div></body></html>`;
 }
 
 // 3. Pause (renewal overdue) and restore (paid). Pausing shows a short "temporarily unavailable" page and stops email forwarding.

@@ -364,7 +364,7 @@
         });
         fig.appendChild(box); fig.appendChild(mk('figcaption', '', (g.title ? g.title + ' · ' : '') + g.cat));
         var ord = mk('a', 'pf-order', 'Order a design like this');
-        ord.href = 'https://wa.me/2348167550937?text=' + encodeURIComponent('Hello SIRRADDO, I\'d like a design like "' + (g.title || g.cat) + '" for my business.'); ord.target = '_blank'; ord.rel = 'noopener';
+        ord.href = 'https://wa.me/2349011653172?text=' + encodeURIComponent('Hello SIRRADDO, I\'d like a design like "' + (g.title || g.cat) + '" for my business.'); ord.target = '_blank'; ord.rel = 'noopener';
         fig.appendChild(ord); grid.appendChild(fig);
       });
     }
@@ -777,7 +777,7 @@
         } catch (_) { /* ignore */ }
         if (j.pay) { say('Order saved (' + (j.ref || '') + '). Taking you to payment…'); location.href = j.pay; return; }
         if (j.quote) { form.innerHTML = '<div class="ds-done"><h3>Request received 🎉</h3><p>' + (j.ref ? 'Your reference is <b>' + j.ref + '</b>. ' : '') + 'We\'ll send your price on WhatsApp within a few hours, before you pay anything.</p>' + (j.track ? '<p><a href="' + j.track + '">Track your request</a> (bookmark it)</p>' : '') + '</div>'; return; }
-        var wa = 'https://wa.me/2348167550937?text=' + encodeURIComponent('Hi, I just ordered: ' + body.service + (j.ref ? ' (ref ' + j.ref + ')' : '') + ' on your website.');
+        var wa = 'https://wa.me/2349011653172?text=' + encodeURIComponent('Hi, I just ordered: ' + body.service + (j.ref ? ' (ref ' + j.ref + ')' : '') + ' on your website.');
         form.innerHTML = '<div class="ds-done"><h3>Order received 🎉</h3><p>' + (j.ref ? 'Your reference is <b>' + j.ref + '</b>. ' : '') +
           'We will message you on WhatsApp to confirm and send your payment link.</p><a class="btn btn--gold" target="_blank" rel="noopener" href="' + wa + '">Message us on WhatsApp now</a>' +
           (j.track ? '<p><a href="' + j.track + '">Track your order</a> (bookmark it)</p>' : '') + '</div>';

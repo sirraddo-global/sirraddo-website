@@ -2353,7 +2353,7 @@
     var cf = {
       name: el('input', { value: cd.name, maxlength: '40', placeholder: 'e.g. Adeyemo Ridwan' }),
       title: el('input', { value: cd.title, maxlength: '50', placeholder: 'e.g. Managing Director' }),
-      phones: el('input', { value: cd.phones.join(', '), maxlength: '60', placeholder: 'e.g. 08112999073, 08167550937' }),
+      phones: el('input', { value: cd.phones.join(', '), maxlength: '60', placeholder: 'e.g. 08112999073, 09011653172' }),
       email: el('input', { value: cd.email, maxlength: '60', placeholder: 'e.g. info@business.com' }),
       web: el('input', { value: [cd.web].concat(cd.socials).filter(Boolean).join(', '), maxlength: '120', placeholder: 'e.g. www.business.com, IG @business, TikTok @business' }),
       address: el('textarea', { rows: '2', maxlength: '120', placeholder: 'e.g. No. 12 Atofarati Quarters, Olode, Ibadan' }),

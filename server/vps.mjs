@@ -7,6 +7,7 @@
 import { printService } from "../site.config.mjs";
 import http from "node:http";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { currentPhone, swapPhone, DEFAULT_PHONE } from "../api/_lib/bizphone.mjs";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -86,9 +87,15 @@ async function send(res, response, method) {
   response.headers.forEach((v, k) => { if (k !== "set-cookie") headers[k] = v; });
   const cookies = response.headers.getSetCookie?.() || [];
   if (cookies.length) headers["set-cookie"] = cookies;
+  if (method === "HEAD" || [204, 304].includes(response.status)) { res.writeHead(response.status, headers); return res.end(); }
+  let buf = Buffer.from(await response.arrayBuffer());
+  // The business phone from Admin → Settings, in pages, messages and JSON the website sends.
+  if (/^(text\/|application\/json)/.test(headers["content-type"] || "")) {
+    const p = await currentPhone();
+    if (p !== DEFAULT_PHONE) { buf = Buffer.from(swapPhone(buf.toString("utf8"), p)); delete headers["content-length"]; }
+  }
   res.writeHead(response.status, headers);
-  if (method === "HEAD" || [204, 304].includes(response.status)) return res.end();
-  res.end(Buffer.from(await response.arrayBuffer()));
+  res.end(buf);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -116,7 +123,7 @@ const server = http.createServer(async (req, res) => {
 
     if (!["GET", "HEAD"].includes(req.method)) { res.writeHead(405, { allow: "GET, HEAD" }); return res.end(); }
     // Short addresses for pages that live under another name.
-    const moved = { ...(printService() ? {} : { "/print": "/design", "/print.html": "/design" }), "/earn": "/agents", "/partners": "/agents", "/samples": "/design-samples", "/demos": "/demo", "/about": "/#about", "/compliance": "/#compliance", "/contact": "/#contact" }[url.pathname.replace(/\/$/, "")];
+    const moved = { ...(printService() ? {} : { "/print": "/design", "/print.html": "/design" }), "/earn": "/agents", "/partners": "/agents", "/samples": "/design-samples", "/demos": "/demo", "/compliance": "/about#compliance" }[url.pathname.replace(/\/$/, "")];
     if (moved) { res.writeHead(301, { location: moved + url.search, "cache-control": "public, max-age=3600" }); return res.end(); }
     const file = await staticFile(url.pathname);
     const headers = { "x-content-type-options": "nosniff", "referrer-policy": "strict-origin-when-cross-origin", "x-frame-options": "DENY" };
@@ -128,7 +135,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (!headers["cache-control"]) headers["cache-control"] = file.type.startsWith("text/html") ? "public, max-age=0, must-revalidate" : "public, max-age=3600";
     res.writeHead(200, { ...headers, "content-type": file.type });
-    res.end(req.method === "HEAD" ? undefined : await readFile(file.full));
+    if (req.method === "HEAD") return res.end();
+    let buf = await readFile(file.full);
+    if (/^text\//.test(file.type)) { const p = await currentPhone(); if (p !== DEFAULT_PHONE) buf = Buffer.from(swapPhone(buf.toString("utf8"), p)); }
+    res.end(buf);
   } catch (err) {
     console.error("request failed", req.method, String(req.url || "").split("?")[0], err); // never log query strings: they can hold private links
     if (!res.headersSent) res.writeHead(err.status || 500, { "content-type": "application/json" });

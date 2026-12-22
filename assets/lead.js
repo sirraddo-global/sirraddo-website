@@ -2,7 +2,7 @@
 // Asks for name and number first, saves them (/api/lead), then opens WhatsApp with a reference.
 // If anything fails, the visitor still gets to WhatsApp: the link's own href is the fallback.
 (function () {
-  var WHATSAPP = '2348167550937';
+  var WHATSAPP = '2349011653172';
   var buttons = document.querySelectorAll('a[data-lead]');
   if (!buttons.length || typeof HTMLDialogElement !== 'function') return;
 

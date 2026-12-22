@@ -107,7 +107,7 @@ call({action:'pic_options'}).then(draw).catch(function(){});})();</script>`;
 export async function trackPage(req, res) {
   const t = String((req.query || {}).t || "").slice(0, 100);
   const row = t ? await getByDocToken(t).catch(() => null) : null;
-  if (!row) return page(res, 404, `<h1>Order not found</h1><p class="muted">Please check the link, or <a href="https://wa.me/2348167550937">message us on WhatsApp</a>.</p>`);
+  if (!row) return page(res, 404, `<h1>Order not found</h1><p class="muted">Please check the link, or <a href="https://wa.me/2349011653172">message us on WhatsApp</a>.</p>`);
   const google = String((await getSettings().catch(() => ({}))).google_review || "");
   const stage = stageOf(row);
   const PRINT_KEYS = ["received", "paid", "printing", "ready", "done"];
@@ -127,7 +127,7 @@ export async function trackPage(req, res) {
   const due = dueObj?.amount || 0;
   const pay = due > 0 && paystackConfigured() ? payLink(row, "deposit") : "";
   const ref = reference(row.id);
-  const wa = `https://wa.me/2348167550937?text=${encodeURIComponent(`Hi, I'm asking about my order ${ref} (${row.interest}).`)}`;
+  const wa = `https://wa.me/2349011653172?text=${encodeURIComponent(`Hi, I'm asking about my order ${ref} (${row.interest}).`)}`;
   page(res, 200, `<h1>${esc(row.interest)}</h1><p class="muted">Order ${esc(ref)} · ${esc(row.name)}</p>
 ${row.deliver_by ? `<div class="due${late ? " late" : ""}"><div>📅</div><div>${stage === "done" ? "Promised by" : late ? "Running late. Promised by" : "Promised by"} <b>${esc(nice(row.deliver_by))}</b></div></div>` : (row.payments || []).length ? "" : `<div class="due"><div>💳</div><div>We start as soon as it's paid${due > 0 ? `: <b>${esc(naira(due))}</b>` : ""}.</div></div>`}
 <ol>${steps}</ol>

@@ -80,7 +80,7 @@ async function viewOf(r) {
     can: { manage: !quick && live && !(m.revoked && !m.token) && r.shop?.manageOff !== true, change: site && Boolean(r.live_on || live || r.preview_token), preview: !quick && Boolean(r.preview_token) && !live,
       invoice: r.quote_amount != null, review: live && !rated, track: quick && !live && Boolean(r.doc_token), newManage: !quick && live && Boolean(m.token) },
     revoked: Boolean(m.revoked && !m.token), changes,
-    wa: `https://wa.me/2348167550937?text=${encodeURIComponent(`Hello SIRRADDO, about my order ${reference(r.id)} (${r.interest}).`)}`,
+    wa: `https://wa.me/2349011653172?text=${encodeURIComponent(`Hello SIRRADDO, about my order ${reference(r.id)} (${r.interest}).`)}`,
   };
 }
 const mask = (e) => String(e).replace(/^(.)[^@]*(@.).*(\..+)$/, "$1***$2***$3");

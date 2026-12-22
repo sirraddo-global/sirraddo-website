@@ -1,6 +1,6 @@
 // "Try it with your business name" bar (/websites, /design) and the quote calculator (/websites).
 (function () {
-  var WA = '2348167550937';
+  var WA = '2349011653172';
   var $ = function (id) { return document.getElementById(id); };
   var naira = function (n) { return '₦' + Math.round(n).toLocaleString('en-NG'); };
   var store = { get: function (k) { try { return sessionStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };

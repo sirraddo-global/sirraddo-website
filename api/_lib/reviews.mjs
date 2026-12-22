@@ -6,6 +6,7 @@ import { q, ensureSchema, getRequest, sendCustomerEmail, customerEmailConfigured
 import { siteForKey } from "./stats.mjs";
 import { putFile, filesEnabled } from "./platform.mjs";
 import { greetName } from "./names.mjs";
+import { cleanTags, likesOf, tagsLine } from "./review-tags.mjs";
 
 export const MAX_SHOWN = 60;
 // Reviews of SIRRADDO itself (on www.sirraddo.com.ng) use request_id 0 and are approved in admin → Settings → Reviews.
@@ -32,15 +33,16 @@ export async function addReview(input, { ip, ua }) {
     count(*) FILTER (WHERE status = 'pending')::int AS waiting FROM site_reviews WHERE request_id = $1`, [site.id, who]);
   if (mine >= 3) return { error: "Thank you, we already have your review." };
   if (waiting >= 50) return { error: "Thank you! The business is checking reviews; please try again in a few days." };
-  const [row] = await q(`INSERT INTO site_reviews (request_id, name, stars, body, who) VALUES ($1, $2, $3, $4, $5) RETURNING id`, [site.id, name, stars, text, who]);
-  await tellOwner(site.id, { name, stars, text }).catch((e) => console.error("review email failed", e));
+  const tags = site.id === OUR_ID ? cleanTags(input.tags, stars) : []; // the "What stood out?" chips are on SIRRADDO's own forms
+  const [row] = await q(`INSERT INTO site_reviews (request_id, name, stars, body, who, tags) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [site.id, name, stars, text, who, tags.join(",")]);
+  await tellOwner(site.id, { name, stars, text, tags }).catch((e) => console.error("review email failed", e));
   return { ok: true, id: row.id };
 }
 
 export async function tellOwner(id, rv) {
   if (id === OUR_ID) {
     const { SITE_URL } = await import("../../site.config.mjs");
-    return sendEmail(`New ${rv.stars}-star review for SIRRADDO from ${rv.name}`, `<p><b style="color:#B7791F">${starsText(rv.stars)}</b><br><b>${esc(rv.name)}</b>${rv.text ? `<br>${esc(rv.text)}` : ""}</p>
+    return sendEmail(`New ${rv.stars}-star review for SIRRADDO from ${rv.name}`, `<p><b style="color:#B7791F">${starsText(rv.stars)}</b><br><b>${esc(rv.name)}</b>${rv.text ? `<br>${esc(rv.text)}` : ""}${tagsLine(rv.tags) ? `<br><i>${esc(tagsLine(rv.tags))}</i>` : ""}</p>
 <p>It shows on your website once you choose <b>Show on website</b> in <a href="${SITE_URL}/admin">Admin → Settings → Reviews</a>.</p>`);
   }
   const r = await getRequest(id);
@@ -83,17 +85,17 @@ export async function addProductReview(requestId, buyer, input) {
 // For Manage my store: newest first, waiting ones on top.
 export async function listReviews(id, limit = 40) {
   await ensureSchema();
-  return q(`SELECT id, name, stars, body, status, created_at, product, verified, client_id, business, photo FROM site_reviews WHERE request_id = $1
+  return q(`SELECT id, name, stars, body, status, created_at, product, verified, client_id, business, photo, tags FROM site_reviews WHERE request_id = $1
     ORDER BY (status = 'pending') DESC, created_at DESC LIMIT $2`, [id, limit]);
 }
 
 // What the website shows.
 export async function shownReviews(id) {
   await ensureSchema();
-  const rows = await q(`SELECT name, stars, body, created_at, product_i, product, verified, client_id, business, photo FROM site_reviews WHERE request_id = $1 AND status = 'shown' ORDER BY (client_id IS NOT NULL) DESC, created_at DESC LIMIT $2`, [id, MAX_SHOWN]);
+  const rows = await q(`SELECT name, stars, body, created_at, product_i, product, verified, client_id, business, photo, tags FROM site_reviews WHERE request_id = $1 AND status = 'shown' ORDER BY (client_id IS NOT NULL) DESC, created_at DESC LIMIT $2`, [id, MAX_SHOWN]);
   const [{ n, avg }] = await q(`SELECT count(*)::int AS n, COALESCE(avg(stars), 0)::float AS avg FROM site_reviews WHERE request_id = $1 AND status = 'shown'`, [id]);
   return { list: rows.map((x) => ({ name: x.name, stars: x.stars, text: x.body, date: new Date(x.created_at).toISOString().slice(0, 10), ...(x.product_i !== null && x.product_i !== undefined ? { i: x.product_i, product: x.product || "", verified: Boolean(x.verified) } : {}),
-    ...(x.client_id ? { client: true, business: x.business || "", photo: x.photo || "" } : {}) })), count: n, average: Math.round(avg * 10) / 10 };
+    ...(x.client_id ? { client: true, business: x.business || "", photo: x.photo || "" } : {}), ...(id === OUR_ID && likesOf(x.tags).length ? { liked: likesOf(x.tags) } : {}) })), count: n, average: Math.round(avg * 10) / 10 };
 }
 
 // Removes a review for good (e.g. the person asked us to). Returns true if one was removed.
@@ -146,8 +148,8 @@ export async function clientReviewInfo(token) {
   const r = await getRequest(id);
   if (!r || r.status !== "won") return null;
   await ensureSchema();
-  const [mine] = await q(`SELECT stars, body, business, status FROM site_reviews WHERE request_id = $1 AND client_id = $2 ORDER BY id DESC LIMIT 1`, [OUR_ID, id]);
-  return { name: greetName(r.name || ""), full: String(r.name || ""), business: r.business || "", website: r.website_url || "", done: Boolean(mine), mine: mine ? { stars: mine.stars, text: mine.body, business: mine.business } : null };
+  const [mine] = await q(`SELECT stars, body, business, status, tags FROM site_reviews WHERE request_id = $1 AND client_id = $2 ORDER BY id DESC LIMIT 1`, [OUR_ID, id]);
+  return { name: greetName(r.name || ""), full: String(r.name || ""), business: r.business || "", website: r.website_url || "", done: Boolean(mine), mine: mine ? { stars: mine.stars, text: mine.body, business: mine.business, tags: String(mine.tags || "").split(",").filter(Boolean) } : null };
 }
 
 // Returns { ok } or { error }.
@@ -160,7 +162,9 @@ export async function addClientReview(token, input) {
   const name = clean(input.name || r.name, 50);
   if (name.length < 2) return { error: "Please write your name." };
   const text = clean(input.text, 600);
-  if (text.length < 10) return { error: "Please write a sentence or two about working with us." };
+  const tags = cleanTags(input.tags, stars);
+  // Words or at least one "What stood out?" chip (a few words are always welcome, never required).
+  if (text.length < 10 && !tags.length) return { error: "Please tap what stood out, or write a sentence about working with us." };
   if (/https?:\/\/|www\./i.test(text + " " + name)) return { error: "Please leave out links." };
   if (input.consent !== true) return { error: "Please tick the box to let us show your review." };
   const business = clean(input.business ?? r.business, 80);
@@ -175,12 +179,12 @@ export async function addClientReview(token, input) {
   await ensureSchema();
   const [old] = await q(`SELECT id, photo FROM site_reviews WHERE request_id = $1 AND client_id = $2 ORDER BY id DESC LIMIT 1`, [OUR_ID, id]);
   if (old) {
-    await q(`UPDATE site_reviews SET name = $1, stars = $2, body = $3, business = $4, photo = $5, status = 'pending', created_at = now() WHERE id = $6`,
-      [name, stars, text, business, photo || (input.keepPhoto ? old.photo : null), old.id]);
+    await q(`UPDATE site_reviews SET name = $1, stars = $2, body = $3, business = $4, photo = $5, tags = $7, status = 'pending', created_at = now() WHERE id = $6`,
+      [name, stars, text, business, photo || (input.keepPhoto ? old.photo : null), old.id, tags.join(",")]);
   } else {
-    await q(`INSERT INTO site_reviews (request_id, name, stars, body, who, verified, client_id, business, photo) VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8)`,
-      [OUR_ID, name, stars, text, `client-${id}`, id, business, photo]);
+    await q(`INSERT INTO site_reviews (request_id, name, stars, body, who, verified, client_id, business, photo, tags) VALUES ($1, $2, $3, $4, $5, true, $6, $7, $8, $9)`,
+      [OUR_ID, name, stars, text, `client-${id}`, id, business, photo, tags.join(",")]);
   }
-  await tellOwner(OUR_ID, { name: `${name}${business ? ` (${business})` : ""}, your client ${reference(id)}`, stars, text }).catch((e) => console.error("review email failed", e));
+  await tellOwner(OUR_ID, { name: `${name}${business ? ` (${business})` : ""}, your client ${reference(id)}`, stars, text, tags }).catch((e) => console.error("review email failed", e));
   return { ok: true };
 }

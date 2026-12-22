@@ -1,5 +1,6 @@
 // Reviews (customers rate a finished order on their tracking page; shown on the site once approved in admin)
 // and the portfolio (finished designs with the customer's "before" photo, by category). Kept as small JSON lists.
+import { cleanTags, likesOf, tagsLine } from "./review-tags.mjs";
 import { getMeta, setMeta, getByDocToken, reference } from "./store.mjs";
 import { putFile } from "./platform.mjs";
 import { greetName } from "./names.mjs";
@@ -23,9 +24,9 @@ export async function saveDataImage(dataUrl, folder) {
 // ---------- Reviews ----------
 export async function listReviews({ all = false } = {}) {
   const list = await readList("reviews");
-  return all ? list : list.filter((r) => r.ok).slice(0, 12).map(({ id, name, business, service, stars, text, photo, at }) => ({ id, name, business, service, stars, text, photo, at }));
+  return all ? list.map((r) => ({ ...r, tags_line: tagsLine(r.tags) })) : list.filter((r) => r.ok).slice(0, 12).map(({ id, name, business, service, stars, text, photo, at, tags }) => ({ id, name, business, service, stars, text, photo, at, liked: likesOf(tags) }));
 }
-export async function addReview(token, { stars, text, photo } = {}) {
+export async function addReview(token, { stars, text, photo, tags } = {}) {
   const row = token ? await getByDocToken(String(token).slice(0, 100)).catch(() => null) : null;
   if (!row) throw Object.assign(new Error("Order not found."), { status: 404 });
   const n = Math.round(Number(stars));
@@ -34,7 +35,7 @@ export async function addReview(token, { stars, text, photo } = {}) {
   if (list.some((r) => r.req === row.id)) throw Object.assign(new Error("Thanks! You've already rated this order."), { status: 409 });
   const pic = photo ? await saveDataImage(photo, "reviews") : "";
   list.unshift({ id: newId(), req: row.id, ref: reference(row.id), name: clip(greetName(row.name || ""), 30), business: clip(row.business, 60),
-    service: clip(row.interest, 60), stars: n, text: clip(text, 400), photo: pic, at: new Date().toISOString(), ok: false });
+    service: clip(row.interest, 60), stars: n, text: clip(text, 400), tags: cleanTags(tags, n), photo: pic, at: new Date().toISOString(), ok: false });
   await writeList("reviews", list.slice(0, 200));
   return { ok: true };
 }

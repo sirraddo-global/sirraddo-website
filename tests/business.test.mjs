@@ -1288,6 +1288,21 @@ test("client reviews: emailed review link a week after launch, photo and busines
   pub = (await h.call("GET", "/api/site?reviews=sirraddo")).json;
   const shown = pub.list.find((x) => x.business === "Kemi Bakes");
   assert.ok(shown && shown.client === true && shown.photo && shown.stars === 4);
+  // ⭐ "What stood out?": chips alone are enough; liked chips show publicly, "could be better" ones only in admin.
+  const words = await h.call("POST", `/api/site?client_review=${t}`, { stars: 5, text: "", name: "Kemi Bello", consent: true });
+  assert.match(words.json.error, /tap what stood out/);
+  assert.equal((await h.call("POST", `/api/site?client_review=${t}`, { stars: 5, text: "", tags: ["fast", "design", "slow", "hack"], name: "Kemi Bello", business: "Kemi Bakes", consent: true, keepPhoto: true })).status, 200);
+  assert.deepEqual((await h.call("GET", `/api/site?client_review=${t}`)).json.mine.tags, ["fast", "design"], "only chips that fit 5 stars");
+  const tagged = (await h.action({ action: "reviews" })).json.reviews.find((r) => r.client_id === id);
+  assert.equal(tagged.tags_line, "Liked: ⚡ Fast delivery, 🎨 Beautiful design");
+  await h.action({ action: "review_set", reviewId: tagged.id, status: "shown" });
+  assert.deepEqual((await h.call("GET", "/api/site?reviews=sirraddo")).json.list.find((x) => x.business === "Kemi Bakes").liked, ["⚡ Fast delivery", "🎨 Beautiful design"]);
+  const RT = await import("../api/_lib/review-tags.mjs");
+  assert.deepEqual(RT.cleanTags(["slow", "fast"], 2), ["slow"]); assert.deepEqual(RT.likesOf("slow,price"), [], "complaints never public");
+  // The page script and the server list the same chips.
+  const js = (await h.call("GET", "/assets/review-tags.js")).text;
+  for (const [k, label] of Object.entries(RT.LIKES)) assert.ok(js.includes(`['${k}', '${label}'`), k);
+  for (const [k, label] of Object.entries(RT.BETTER)) assert.ok(js.includes(`['${k}', '${label}']`), k);
   assert.equal(pub.list[0].business, "Kemi Bakes", "client reviews first");
 });
 

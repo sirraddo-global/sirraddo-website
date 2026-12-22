@@ -11,6 +11,7 @@
       var f = document.createElement('figure'); f.className = 'card rv-card';
       var st = document.createElement('span'); st.className = 'rv-stars'; st.setAttribute('aria-label', x.stars + ' out of 5 stars'); st.textContent = '★'.repeat(x.stars) + '☆'.repeat(5 - x.stars); f.appendChild(st);
       if (x.text) { var q = document.createElement('blockquote'); q.textContent = x.text; f.appendChild(q); }
+      if (x.liked && x.liked.length) { var u = document.createElement('ul'); u.className = 'rv-tags'; u.setAttribute('aria-label', 'What they liked'); x.liked.forEach(function (t) { var li = document.createElement('li'); li.textContent = t; u.appendChild(li); }); f.appendChild(u); }
       var c = document.createElement('figcaption'); var b = document.createElement('b'); b.textContent = x.name; c.appendChild(b);
       if (x.business) c.appendChild(document.createTextNode(' · ' + x.business));
       f.appendChild(c); list.appendChild(f);

@@ -5,6 +5,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var form = $('rt-form'), lead = $('rt-lead'), msg = $('rt-msg'), photo = null;
   var api = '/api/site?client_review=' + encodeURIComponent(t);
+  var tags = window.SirReviewTags ? window.SirReviewTags.mount({ anchor: form.querySelector('.rt-stars'), textarea: $('rt-text'), question: 'What did we build for you, and how has it helped your business?',
+    getStars: function () { var s = form.querySelector('input[name=stars]:checked'); return s ? +s.value : 0; } }) : null;
+  if (tags) form.querySelectorAll('input[name=stars]').forEach(function (r) { r.addEventListener('change', tags.refresh); });
 
   function fail(text) { lead.textContent = text; lead.className = 'rt-msg'; }
   if (!t) { fail('This review link is missing its code. Please use the link we sent you.'); return; }
@@ -20,6 +23,7 @@
       lead.textContent += ' You have already sent a review: sending again replaces it.';
       var s = form.querySelector('input[name=stars][value="' + j.mine.stars + '"]'); if (s) s.checked = true;
       $('rt-text').value = j.mine.text || '';
+      if (tags) tags.set(j.mine.tags || []);
       if (j.mine.business) $('rt-business').value = j.mine.business;
     }
     form.hidden = false;
@@ -47,13 +51,15 @@
     var s = form.querySelector('input[name=stars]:checked');
     var text = $('rt-text').value.trim(), name = $('rt-name').value.trim();
     if (!s) { msg.textContent = 'Please tap the stars to give a rating.'; return; }
-    if (text.length < 10) { msg.textContent = 'Please write a sentence or two about working with us.'; return; }
+    var picked = tags ? tags.tags() : [];
+    if (text.length < 10 && !picked.length) { msg.textContent = text ? 'Please write a little more, or tap what stood out.' : 'Please tap what stood out, or write a sentence about working with us.'; return; }
+    if (tags && tags.nudge(msg)) return;
     if (name.length < 2) { msg.textContent = 'Please write your name.'; return; }
     if (!$('rt-consent').checked) { msg.textContent = 'Please tick the box to let us show your review.'; return; }
     var btn = form.querySelector('button[type=submit]'); btn.disabled = true; msg.textContent = '';
     btn.textContent = 'Sending…';
     fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      stars: +s.value, text: text, name: name, business: $('rt-business').value.trim(), photo: photo, keepPhoto: !photo, consent: true }) })
+      stars: +s.value, text: text, tags: picked, name: name, business: $('rt-business').value.trim(), photo: photo, keepPhoto: !photo, consent: true }) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
         if (x.ok) {

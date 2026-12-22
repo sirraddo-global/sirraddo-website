@@ -99,6 +99,16 @@ export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   const query = req.query || Object.fromEntries(new URL(req.url, "http://x").searchParams);
 
+  // 🛡️ What the script protection blocked (sent by browsers; see api/_lib/csp.mjs). Small, rate-limited, never errors.
+  if (query.csp) {
+    if (req.method !== "POST" || !dbConfigured()) return res.status(204).end();
+    try {
+      const { limited } = await import("./_lib/desk-links.mjs");
+      const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+      if (!limited(ip, "csp", 30, 3600000)) await (await import("./_lib/csp.mjs")).recordReport(await readJson(req, 8000));
+    } catch { /* a bad report is ignored */ }
+    return res.status(204).end();
+  }
   if (query.hit) {
     res.setHeader("Access-Control-Allow-Origin", "*");
     res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");

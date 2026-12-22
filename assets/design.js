@@ -661,7 +661,7 @@
       .then(function (r) { return r.json(); }).then(function (j) {
         if (run !== pvRun || !j.html) return;
         var wrap = document.createElement('div'); wrap.className = 'ds-phone';
-        var fr = document.createElement('iframe'); fr.title = 'Preview of your page'; fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('loading', 'lazy'); fr.srcdoc = j.html; wrap.appendChild(fr);
+        var fr = document.createElement('iframe'); fr.title = 'Preview of your page'; fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('loading', 'lazy'); if (j.url) fr.src = j.url; else fr.srcdoc = j.html; wrap.appendChild(fr);
         pvRow.innerHTML = ''; pvRow.appendChild(pvCard(wrap, 'Scroll inside the phone to see the whole page', ''));
         var note = $('ds-pv-note'); if (note) note.textContent = '';
         pvBox.hidden = false;

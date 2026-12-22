@@ -196,3 +196,5 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { scan(); }); else scan();
 })();
+// Contact form quick message pills (home page and /contact): fill the message box; the customer can still edit it.
+document.querySelectorAll('.cf-pill').forEach(function (b) { b.addEventListener('click', function () { var m = document.getElementById('cf-message'); if (!m) return; m.value = b.getAttribute('data-msg'); m.focus(); m.setSelectionRange(m.value.length, m.value.length); }); });

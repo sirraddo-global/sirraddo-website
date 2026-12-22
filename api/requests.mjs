@@ -1893,8 +1893,14 @@ export default async function handler(req, res) {
           return res.status(200).json(await ab.aiBackupStatus());
         } catch (e) { if (e.status === 400) throw new Bad(e.message); throw e; }
       }
+      if (body.action === "csp_reports") {
+        const C = await import("./_lib/csp.mjs");
+        if (body.clear) await C.clearReports();
+        return res.status(200).json({ mode: await C.currentMode(), reports: await C.listReports() });
+      }
       if (body.action === "settings") {
         const sv = { ...(body.settings || {}) };
+        if (sv.csp_mode != null) { const C = await import("./_lib/csp.mjs"); if (!C.MODES.includes(sv.csp_mode)) throw new Bad("Choose on, report or off."); C.resetCspCache(); }
         if (sv.business_phone != null && String(sv.business_phone).trim()) {
           const B = await import("./_lib/bizphone.mjs");
           const p = B.normPhone(sv.business_phone);

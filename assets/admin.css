@@ -1045,3 +1045,17 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .wk-row > .admin-btn { justify-self: start; }
 .wk-link { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 13px; margin: 0; }
 .wk-warn:empty { display: none; }
+.wk-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.wk-chips { display: grid; gap: 6px; }
+.wk-chips:empty { display: none; }
+.wk-chip { text-align: left; font: inherit; font-weight: 400; font-size: 14px; background: rgba(217, 162, 27, .12); border: 1px solid rgba(217, 162, 27, .55); color: inherit; border-radius: 10px; padding: 9px 11px; cursor: pointer; min-height: 44px; overflow-wrap: anywhere; }
+.wk-check { display: grid; gap: 8px; }
+.wk-check:empty { display: none; }
+.wk-score { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.wk-pill { padding: 6px 12px; border-radius: 999px; font-size: 1.05rem; }
+.wk-pill.is-good { background: #DCFCE7; color: #14532D; } .wk-pill.is-mid { background: #FEF3C7; color: #713F12; } .wk-pill.is-bad { background: #FEE2E2; color: #7F1D1D; }
+.wk-finds summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.wk-find { display: grid; gap: 4px; padding: 10px 0; border-top: 1px solid var(--line, #E1E6EF); }
+.wk-find > span { font-size: 14px; }
+.wk-find > .admin-btn { justify-self: start; }
+.wk-cust { display: grid; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(127, 127, 127, .08); }

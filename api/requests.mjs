@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -1256,18 +1256,35 @@ export default async function handler(req, res) {
         return res.status(200).json(result);
       }
       // 💬 WhatsApp Business setup kit: profile, catalogue, greeting/away, quick replies, labels, link (kept per order).
-      if (/^wa_kit(_get|_save)?$/.test(body.action || "")) {
+      if (/^wa_kit(_get|_save|_link|_suggest)?$/.test(body.action || "")) {
         const wk = await import("./_lib/wakit.mjs");
         const r = await getRequest(Number(body.id));
         if (!r) return res.status(404).json({ error: "Not found" });
         const key = `wakit:${r.id}`;
-        if (body.action === "wa_kit_get") { const m = await getMeta([key]); let kit = null; try { kit = m[key] ? JSON.parse(m[key]) : null; } catch { kit = null; } return res.status(200).json({ kit, categories: wk.WA_CATEGORIES, limits: wk.WA_LIMITS }); }
-        if (body.action === "wa_kit_save") { const kit = wk.cleanKit(body.kit); await setMeta(key, JSON.stringify(kit)); return res.status(200).json({ ok: true, kit }); }
-        const result = await wk.waKitDraft(r, FUNCTION_BUDGET_MS() - 2000);
+        const load = async () => { const m = await getMeta([key]); try { return m[key] ? JSON.parse(m[key]) : null; } catch { return null; } };
+        if (body.action === "wa_kit_get") { const kit = await load(); return res.status(200).json({ kit, check: kit ? wk.kitCheck(kit) : null, categories: wk.WA_CATEGORIES, limits: wk.WA_LIMITS, facts: wk.FACTS.map(([k, ph]) => [k, ph]) }); }
+        if (body.action === "wa_kit_save") { const kit = wk.applyFacts(body.kit); await setMeta(key, JSON.stringify(kit)); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
+        if (body.action === "wa_kit_link") {
+          // The customer's own form for what we don't know (hours, prices, payment details…). Sent by you on WhatsApp.
+          const kit = wk.cleanKit((await load()) || {}); kit.customer.sent_at = new Date().toISOString(); await setMeta(key, JSON.stringify(kit));
+          const { SITE_URL } = await import("../site.config.mjs");
+          return res.status(200).json({ url: `${SITE_URL}/wa-details?t=${wk.formToken(r.id)}`, kit });
+        }
+        if (body.action === "wa_kit_suggest") {
+          const field = ["wa_about", "wa_desc", "wa_greeting", "wa_away", "hours"].includes(body.field) ? body.field : "";
+          if (!field) throw new Bad("No suggestions for that box.");
+          const kit = wk.cleanKit((await load()) || {});
+          const { suggestFor } = await import("./_lib/suggest.mjs");
+          const out = await suggestFor(field, { business: kit.profile.name || r.business || (r.chat_ideas || {}).business_name || "", sell: kit.profile.description || kit.profile.about || (r.chat_ideas || {}).what_they_do || "",
+            notes: String(r.details || "").slice(0, 600), services: kit.catalogue.map((x) => ({ name: x.name })), for: "WhatsApp Business setup", [field]: String(body.current || "") }, 20000);
+          if (!out.ok) throw new Bad(out.error);
+          return res.status(200).json({ options: out.options });
+        }
+        const result = await wk.waKitDraft(r, FUNCTION_BUDGET_MS() - 2000, await load());
         if (!result.ok) throw new Bad(result.error);
         await setMeta(key, JSON.stringify(result.kit));
         await logStaff(me, "Drafted a WhatsApp Business setup kit with AI", r.id);
-        return res.status(200).json(result);
+        return res.status(200).json({ ...result, check: wk.kitCheck(result.kit) });
       }
       // Logo ideas for the Design studio: 3 original SVG logos from a short brief (nothing is saved).
       if (body.action === "logo_ideas") {

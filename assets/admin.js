@@ -300,6 +300,7 @@
     state.tab = tab;
     Array.prototype.forEach.call(document.querySelectorAll('.admin-tabs button'), function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-tab') === tab ? 'true' : 'false');
+      if (b.getAttribute('data-tab') === tab && b.scrollIntoView) { try { b.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) { /* old browsers */ } }
     });
     setError('');
     if (tab === 'chats' && state.chats === null) {
@@ -719,7 +720,7 @@
           api('PATCH', { id: r.id, job_stage: st[0] }).then(function (nr) { Object.assign(r, nr); flash('Stage: ' + st[1]); draw(); }).catch(fail);
         } }));
       });
-      box.appendChild(el('p', { class: 'admin-meta', text: 'Stage (the customer sees it on their tracking page): ' + ((state.jobStages.filter(function (x) { return x[0] === stage; })[0] || [0, stage])[1]) }));
+      box.appendChild(el('p', { class: 'admin-meta qs-stage-title', text: 'Stage (shown on their tracking page):' }));
       box.appendChild(row);
       // Tracking link + WhatsApp update
       if (r.doc_token) {
@@ -770,13 +771,14 @@
       }
       // 🔏 What they agreed to on the form: the privacy notice version and the separate marketing opt-in.
       var cs = r.desk && r.desk.consent;
-      box.appendChild(el('p', { class: 'admin-meta' }, ['🔏 ' + (cs ? 'Saw privacy notice v' + cs.notice_v + ' (' + cs.form + ', ' + when(cs.at) + ') · marketing: ' + (cs.marketing ? '✅ yes' : 'no') : 'No consent record (order from before 9 Dec 2026, or added by hand)') + ' ',
+      // Folded: you rarely need it, so it doesn't make every card longer.
+      box.appendChild(el('details', { class: 'admin-more qs-privacy' }, [el('summary', { text: '🔏 Privacy record' + (cs && cs.marketing ? ' · marketing ✅' : '') }), el('p', { class: 'admin-meta' }, [(cs ? 'Saw privacy notice v' + cs.notice_v + ' (' + cs.form + ', ' + when(cs.at) + ') · marketing: ' + (cs.marketing ? '✅ yes' : 'no') : 'No consent record (order from before 9 Dec 2026, or added by hand)') + ' ',
         isOwner() ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: cs && cs.marketing ? 'Stop marketing' : 'They agreed to marketing', onclick: function (e) {
           var on = !(cs && cs.marketing);
           if (on && !window.confirm('Only do this if they agreed (e.g. they asked on WhatsApp to get offers). It is recorded.')) return;
           e.currentTarget.disabled = true;
           api('POST', { action: 'consent_set', id: r.id, on: on }).then(function () { flash('Recorded'); return load(); }).catch(fail);
-        } }) : null]));
+        } }) : null])]));
       // 🖨 Print order: what to print, delivery, who printed/delivered, and the printer-ready order sheet.
       var pr = r.desk && r.desk.print;
       if (pr) box.appendChild(printBox(r));
@@ -1590,7 +1592,8 @@
   // Packages → 🖨 Printing: items, sizes, papers, a price row per size + paper + quantity (your cost and price),
   // delivery areas (fee and extra days), pickup, the fewest working days you allow, and your printer's contacts.
   function printCard() {
-    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🖨 Printing' }),
+    // Printing is switched off, so its settings stay folded away until it comes back.
+    var card = el('details', { class: 'admin-card admin-settings admin-fold' }, [el('summary', null, [el('strong', { text: '🖨 Printing · switched off (kept for later)' })]),
       el('p', { class: 'admin-callout', text: '⛔ Printing is switched off for customers: /print goes to /design and print orders are refused (PRINT_SERVICE in the server settings). Kept here for later.' }), el('p', { class: 'admin-hint', text: 'Customers order on sirraddo.com.ng/print and see the price from this list (never your cost). Only rows with a selling price show. Full payment is needed before printing; the promised date is never fewer working days than you allow.' })]);
     // Existing print orders (read only): nothing is deleted, refunded or sent from here.
     var prints = (state.requests || []).filter(function (r) { return r.desk && r.desk.print; });
@@ -1722,20 +1725,25 @@
     view.appendChild(festiveCard());
     var boxes = {};
     [['design', 'Flyers & graphics (/design)', function (q) { return q.page === 'design' && !q.worth; }], ['packs', 'Packs: bundles and seasonal (/design)', function (q) { return !!q.worth; }], ['services', 'Quick services (/services)', function (q) { return q.page === 'services'; }]].forEach(function (g) {
-      view.appendChild(el('h2', { class: 'admin-h2', text: g[1] }));
-      list.filter(g[2]).forEach(function (q) {
-        var on = el('input', { type: 'checkbox' }); on.checked = vis.indexOf(q.key) !== -1; boxes[q.key] = on;
+      // One compact row per service: switch · name · price · status; the details and the how-to guide fold out.
+      var grp = list.filter(g[2]); if (!grp.length) return;
+      var card = el('div', { class: 'admin-card svc-list' }, [el('h2', { text: g[1] })]);
+      grp.forEach(function (q) {
+        var on = el('input', { type: 'checkbox', 'aria-label': 'Show ' + q.interest + ' on my website' }); on.checked = vis.indexOf(q.key) !== -1; boxes[q.key] = on;
         var orders = (state.requests || []).filter(function (r) { return r.interest === q.interest; });
         var paid = orders.filter(function (r) { return r.status === 'won'; }).length;
-        view.appendChild(el('div', { class: 'admin-card' }, [
-          el('div', { class: 'admin-card-top' }, [el('h3', { text: q.interest }), badge(on.checked ? (q.season ? 'On · shows ' + q.season.label : 'Showing') : 'Hidden', on.checked ? 'is-won' : '')]),
-          el('p', { class: 'admin-meta', text: nN(q.price) + (q.worth ? ' (worth ' + nN(q.worth) + ')' : '') + quickPeriod(q) + ' · ' + q.days + ' · ' + q.what }),
-          (q.extras || []).length ? el('p', { class: 'admin-meta', text: 'Extras customers can add: ' + q.extras.map(function (x) { return (state.quickExtras[x] || {}).label + ' +' + nN((state.quickExtras[x] || {}).price || 0); }).join(', ') }) : null,
-          el('p', { class: 'admin-meta', text: orders.length ? orders.length + ' order(s), ' + paid + ' paid' : 'No orders yet' }),
-          el('label', { class: 'admin-check' }, [on, ' Show on my website']),
-          quickGuide(q)
+        var st = badge(on.checked ? (q.season ? 'On · ' + q.season.label : 'Showing') : 'Hidden', on.checked ? 'is-won' : '');
+        on.addEventListener('change', function () { st.textContent = on.checked ? 'Showing (save below)' : 'Hidden (save below)'; st.className = 'admin-badge' + (on.checked ? ' is-won' : ''); });
+        card.appendChild(el('div', { class: 'svc-row' }, [
+          el('label', { class: 'svc-switch' }, [on, el('span', { class: 'svc-name', text: q.interest }), el('span', { class: 'svc-price', text: q.price ? nN(q.price) + quickPeriod(q) : 'We quote' })]), st,
+          el('details', { class: 'svc-more' }, [el('summary', { text: 'Details' }),
+            el('p', { class: 'admin-meta', text: (q.worth ? 'Worth ' + nN(q.worth) + ' · ' : '') + q.days + ' · ' + q.what }),
+            (q.extras || []).length ? el('p', { class: 'admin-meta', text: 'Extras customers can add: ' + q.extras.map(function (x) { return (state.quickExtras[x] || {}).label + ' +' + nN((state.quickExtras[x] || {}).price || 0); }).join(', ') }) : null,
+            el('p', { class: 'admin-meta', text: orders.length ? orders.length + ' order(s), ' + paid + ' paid' : 'No orders yet' }),
+            quickGuide(q)])
         ]));
       });
+      view.appendChild(card);
     });
     view.appendChild(el('div', { class: 'admin-actions' }, [
       el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save switches', onclick: function () {
@@ -4472,8 +4480,8 @@
     if (problems) d.open = true;
     d.appendChild(el('summary', null, [el('strong', { text: 'Setup status' }), ' ',
       badge(problems ? problems + ' to check' : 'All set', problems ? 'is-due' : 'is-won')]));
-    items = items.filter(function (s) { return !s.ok; }).concat(items.filter(function (s) { return s.ok && s.warn; }), items.filter(function (s) { return s.ok && !s.warn; }));
-    d.appendChild(el('ul', null, items.map(function (s) {
+    // Only what needs a look is listed; the ones already set sit folded underneath.
+    var row = function (s) {
       var mark = !s.ok ? '✗' : s.warn ? '!' : '✓';
       return el('li', { class: !s.ok ? 'is-bad' : s.warn ? 'is-warn' : 'is-ok' }, [
         el('span', { class: 'admin-setup-mark', text: mark, 'aria-label': !s.ok ? 'Not set' : s.warn ? 'Check' : 'Set' }),
@@ -4481,7 +4489,11 @@
           s.note ? el('small', { text: s.note.replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, function (m) { return when(m); }) }) : null,
           !s.ok ? el('small', { class: 'admin-setup-fix', text: 'How to fix: ' + s.fix }) : null])
       ]);
-    })));
+    };
+    var need = items.filter(function (s) { return !s.ok; }).concat(items.filter(function (s) { return s.ok && s.warn; }));
+    var done = items.filter(function (s) { return s.ok && !s.warn; });
+    if (need.length) d.appendChild(el('ul', null, need.map(row)));
+    if (done.length) d.appendChild(el('details', { class: 'admin-setup-done' }, [el('summary', { text: '✓ ' + done.length + ' already set up' }), el('ul', null, done.map(row))]));
     return d;
   }
 

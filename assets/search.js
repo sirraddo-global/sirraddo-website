@@ -4,7 +4,7 @@
   'use strict';
   var P = [
     ['Home', '/', 'start company about sirraddo global limited'],
-    ['Contact us', '/#contact', 'phone whatsapp email address office call reach'],
+    ['Contact us', '/contact', 'phone whatsapp email address office call reach'],
     ['Business websites and prices', '/websites#packages', 'website package price cost starter business online store how much'],
     ['Starter website', '/websites#pkg-starter', 'small website 5 pages cheap'],
     ['Business website', '/websites#pkg-business', 'google maps staff email blog'],

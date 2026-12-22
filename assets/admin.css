@@ -23,7 +23,15 @@
 
 /* Tabs */
 .admin-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
-@media (max-width: 640px) { .admin-tabs { flex-wrap: wrap; overflow-x: visible; } }
+/* Phones: one swipeable row that stays at the top (not 5 rows of buttons on every screen). */
+@media (max-width: 640px) {
+  nav.admin-tabs { position: sticky; top: 0; z-index: 30; }
+  nav.admin-tabs { background: var(--bg-soft); margin: 0 -20px 8px; padding: 8px 20px; border-bottom: 1px solid var(--line); }
+  .admin-tabs { scroll-snap-type: x proximity; }
+  .admin-tabs button { scroll-snap-align: start; padding: 7px 12px; }
+  .admin-tabs::-webkit-scrollbar { display: none; }
+}
+:root[data-theme="dark"] nav.admin-tabs { background: var(--bg-soft); }
 .admin-tabs button {
   flex: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
   border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer;
@@ -942,3 +950,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .store-pic-none { display: grid; place-items: center; background: #F2F4F8; color: #6B7280; font-size: .8rem; text-align: center; }
 :root[data-theme="dark"] .store-pic-none { background: #1C2742; color: #A3AEC2; }
 .store-pic-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Side services: compact switch rows */
+.svc-list h2 { margin-bottom: 4px; }
+.svc-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.svc-switch { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; cursor: pointer; min-width: 0; }
+.svc-switch input { width: 22px; height: 22px; grid-row: span 2; }
+.svc-name { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.svc-price { font-size: .85rem; color: var(--muted, #4A5568); }
+.svc-more { grid-column: 1 / -1; }
+.svc-more > summary { font-size: .85rem; color: var(--muted, #4A5568); cursor: pointer; }

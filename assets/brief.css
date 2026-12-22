@@ -24,7 +24,7 @@
 .brief textarea { min-height: 90px; resize: vertical; }
 .brief input:focus, .brief select:focus, .brief textarea:focus { outline: 2px solid var(--gold); outline-offset: 0; border-color: var(--gold); }
 .brief [aria-invalid="true"] { border-color: #B42318; }
-.brief-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px 12px; }
+.brief-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); gap: 6px 12px; }
 .brief-option { display: flex; align-items: center; gap: 8px; font-weight: 400; color: var(--text); }
 .brief-option input { width: 18px; height: 18px; accent-color: var(--ink); }
 .brief-confirm { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; color: var(--ink); }
@@ -35,7 +35,7 @@
 .brief-row-remove { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: #B42318; font-size: 1.3rem; cursor: pointer; padding: 4px 8px; }
 .brief-row .brief-row-num { font-size: .78rem; font-weight: 700; color: var(--muted); }
 .brief-add { justify-self: start; border: 1px dashed var(--ink); background: var(--surface); color: var(--ink); border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
-.brief-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.brief-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 96px), 1fr)); gap: 8px; }
 .brief-file { position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--bg-soft); aspect-ratio: 1; display: grid; place-items: center; font-size: .75rem; text-align: center; padding: 4px; overflow-wrap: anywhere; }
 .brief-file img { width: 100%; height: 100%; object-fit: cover; position: absolute; inset: 0; }
 .brief-file button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(11,23,51,.75); color: #fff; font-size: 1rem; cursor: pointer; z-index: 1; }
@@ -88,7 +88,7 @@
 .brief-paste textarea { width: 100%; box-sizing: border-box; margin: 8px 0; }
 .brief-file-for { width: 100%; margin-top: 6px; font-size: .85rem; padding: 6px; }
 .brief-remove-all { grid-column: 1 / -1; justify-self: start; width: auto; padding: 8px 14px; border-radius: 10px; }
-.brief-files.is-products { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.brief-files.is-products { grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); }
 .brief-files.is-products .brief-file { aspect-ratio: auto; display: block; padding: 0 0 6px; }
 .brief-files.is-products .brief-file img { position: static; aspect-ratio: 1; height: auto; display: block; }
 .brief-files.is-products .brief-file-for { width: calc(100% - 12px); margin: 6px 6px 0; }
@@ -103,7 +103,7 @@
 .brief-pcard-count { font-size: .88rem; color: var(--muted); margin: 8px 0 4px; }
 .brief-pcard-count.is-warn { color: #B54708; font-weight: 600; }
 .brief-cards { display: grid; gap: 12px; }
-.brief-pcard { position: relative; display: grid; grid-template-columns: 112px 1fr; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 36px 12px 12px; background: var(--bg-soft); }
+.brief-pcard { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 36px 12px 12px; background: var(--bg-soft); }
 .brief-pcard.needs-name { border-color: #F79009; box-shadow: 0 0 0 2px rgba(247,144,9,.18); }
 .brief-pcard-num { position: absolute; left: 6px; top: 6px; z-index: 1; min-width: 22px; height: 22px; border-radius: 11px; background: var(--ink); color: #fff; font-size: .72rem; font-weight: 700; display: grid; place-items: center; padding: 0 5px; }
 .brief-pcard-photo { position: relative; width: 112px; height: 112px; border-radius: 10px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); }
@@ -126,7 +126,7 @@
 .brief-pcard-plus:focus-within, .brief-pcard-add:focus-within, .brief-pcard-change:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
 .brief-products .brief-add[hidden], .brief-upload-big[hidden] { display: none; }
 @media (max-width: 420px) {
-  .brief-pcard { grid-template-columns: 84px 1fr; gap: 10px; padding: 10px 32px 10px 10px; }
+  .brief-pcard { grid-template-columns: 84px minmax(0, 1fr); gap: 10px; padding: 10px 32px 10px 10px; }
   .brief-pcard-photo { width: 84px; height: 84px; }
   .brief-pcard-change { font-size: .7rem; padding: 4px 0; }
   .brief-pcard-x { width: 22px; height: 22px; font-size: .85rem; }
@@ -185,7 +185,7 @@
 .brief-pv-cats { display: flex; gap: 6px; overflow-x: auto; padding: 0 12px 8px; scrollbar-width: none; }
 .brief-pv-cats span { flex: none; border: 1px solid #D8DEE8; border-radius: 999px; padding: 4px 10px; font-weight: 600; }
 .brief-pv-cats span.on { background: var(--pm); border-color: var(--pm); color: #fff; }
-.brief-pv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+.brief-pv-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 0 12px 12px; }
 .brief-pv-card { border: 1px solid #E5E9F0; border-radius: 12px; overflow: hidden; display: grid; gap: 2px; padding-bottom: 8px; }
 .brief-pv-card img, .brief-pv-noimg { width: 100%; aspect-ratio: 1; object-fit: cover; background: #F3F5F9; display: grid; place-items: center; font-size: 22px; }
 .brief-pv-card b { padding: 4px 8px 0; font-size: 12.5px; line-height: 1.3; }

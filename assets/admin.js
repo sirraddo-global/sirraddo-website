@@ -4925,9 +4925,38 @@
       count.textContent = rows.length + ' of ' + state.requests.length;
       list.textContent = '';
       if (!rows.length) list.appendChild(el('p', { class: 'admin-empty', text: state.requests.length ? 'Nothing matches.' : 'No requests yet.' }));
-      rows.forEach(function (r) { list.appendChild(requestCard(r)); });
+      // A short list (name, service, what needs doing, WhatsApp); tap a row for the full card with all its tools.
+      rows.forEach(function (r) { list.appendChild(reqRow(r, rows.length === 1)); });
     }
     drawList();
+  }
+  function reqRow(r, onlyOne) {
+    state.reqOpen = state.reqOpen || {};
+    var ref = 'SGL-' + String(r.id).padStart(4, '0');
+    var item = el('div', { class: 'req-item req-item--' + r.status });
+    var body = el('div', { class: 'req-body' });
+    // The one thing that needs you most, as a badge.
+    var key = null, stage = r.job_stage || '';
+    if (r.deliver_by && stage !== 'done' && todayNg() > r.deliver_by) key = badge('Late: promised ' + niceDay(r.deliver_by), 'is-due');
+    else if (r.follow_up_on && isOpen(r) && daysUntil(r.follow_up_on) <= 0) { var d = daysUntil(r.follow_up_on); key = badge(d < 0 ? 'Follow-up ' + (-d) + 'd overdue' : 'Follow up today', 'is-due'); }
+    else if (r.quote_amount != null && paid(r, 'project') < r.quote_amount && r.status !== 'lost') key = badge(paid(r, 'project') ? 'Part paid ' + naira(paid(r, 'project')) + ' of ' + naira(r.quote_amount) : 'Unpaid ' + naira(r.quote_amount));
+    else if (r.quote_amount != null && paid(r, 'project') >= r.quote_amount) key = badge('Paid ' + naira(r.quote_amount), 'is-won');
+    var head = el('button', { class: 'req-row', type: 'button', 'aria-expanded': 'false' }, [
+      el('span', { class: 'req-main' }, [el('strong', { class: 'req-name', text: r.name }), el('span', { class: 'req-svc', text: r.interest })]),
+      el('span', { class: 'req-sub' }, [badge(cap(r.status), 'is-' + r.status), key, el('small', { class: 'req-ref', text: ref + ' · ' + niceDay(String(r.created_at).slice(0, 10)) })]),
+      el('span', { class: 'req-chev', 'aria-hidden': 'true', text: '›' })
+    ]);
+    var n = waNumber(r.contact);
+    var wa = n ? el('a', { class: 'req-wa', href: 'https://wa.me/' + n, target: '_blank', rel: 'noopener', 'aria-label': 'WhatsApp ' + r.name, text: 'WhatsApp' }) : null;
+    function setOpen(on) {
+      state.reqOpen[r.id] = on; head.setAttribute('aria-expanded', on ? 'true' : 'false'); item.classList.toggle('is-open', on);
+      body.textContent = ''; if (on) body.appendChild(requestCard(r));
+    }
+    head.addEventListener('click', function () { setOpen(!state.reqOpen[r.id]); });
+    item.appendChild(el('div', { class: 'req-head' }, [head, wa]));
+    item.appendChild(body);
+    if (state.reqOpen[r.id] || state.open[r.id] || onlyOne) setOpen(true);
+    return item;
   }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 

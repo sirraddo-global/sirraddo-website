@@ -8,6 +8,7 @@ import { printService } from "../site.config.mjs";
 import http from "node:http";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { currentPhone, swapPhone, DEFAULT_PHONE } from "../api/_lib/bizphone.mjs";
+import { currentMode, cspHeader } from "../api/_lib/csp.mjs";
 import { join, extname, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -136,6 +137,8 @@ const server = http.createServer(async (req, res) => {
     // CSS and JS links carry ?v=<content hash> (scripts/build.mjs), so a changed file gets a new address: keep them a year.
     if (/^\/assets\/[\w.-]+\.(?:css|js)$/.test(url.pathname) && /^\?v=[0-9a-f]{6,}(?:-\d{4})?$/.test(url.search)) headers["cache-control"] = "public, max-age=31536000, immutable";
     if (!headers["cache-control"]) headers["cache-control"] = file.type.startsWith("text/html") ? "public, max-age=0, must-revalidate" : "public, max-age=3600";
+    // 🛡️ Script protection on our own pages (Admin → Settings → Security can switch it to "report" or off).
+    if (file.type.startsWith("text/html")) { const c = cspHeader(await currentMode()); if (c) headers[c[0]] = c[1]; }
     res.writeHead(200, { ...headers, "content-type": file.type });
     if (req.method === "HEAD") return res.end();
     let buf = await readFile(file.full);

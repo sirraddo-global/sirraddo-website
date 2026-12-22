@@ -304,3 +304,19 @@ test("🏁 professional basics: home-screen icons, breadcrumbs, fresh CSS/JS aft
   const m = JSON.parse(await (await fetch(h.base + "/assets/site.webmanifest")).text());
   assert.equal(m.short_name, "SIRRADDO"); assert.ok(m.icons.some((i) => i.purpose === "maskable"));
 });
+
+test("🛡️ script protection: policy, admin switch, blocked list, and the one-page preview from its own address", async () => {
+  const C = await import("../api/_lib/csp.mjs");
+  assert.match(C.POLICY, /script-src 'self' https:\/\/accounts\.google\.com;/); assert.doesNotMatch(C.POLICY, /script-src[^;]*unsafe-inline/);
+  assert.equal(C.cspHeader("off"), null); assert.equal(C.cspHeader("report")[0], "content-security-policy-report-only");
+  assert.match((await h.action({ action: "settings", settings: { csp_mode: "maybe" } })).json.error, /on, report or off/);
+  await h.call("POST", "/api/site?csp=1", { "csp-report": { "violated-directive": "script-src-elem", "blocked-uri": "https://evil.example/x.js?token=secret", "document-uri": "https://www.sirraddo.com.ng/pay?t=private" } });
+  const r = (await h.action({ action: "csp_reports" })).json;
+  assert.equal(r.reports[0].blocked, "https://evil.example/x.js"); assert.equal(r.reports[0].page, "https://www.sirraddo.com.ng/pay", "no query strings kept");
+  assert.equal((await h.action({ action: "csp_reports", clear: true })).json.reports.length, 0);
+  const pv = await h.call("POST", "/api/order", { action: "site_preview", kind: "minisite", business: "Kassy Treats", contact: "08000000000", words: "Cakes\nBirthday cake ₦18,000" });
+  assert.match(pv.json.url, /^\/api\/order\?pv=/);
+  const page = await h.call("GET", pv.json.url); assert.equal(page.status, 200); assert.match(page.text, /Kassy Treats/);
+  assert.equal((await h.call("GET", "/api/order?pv=nope")).status, 404);
+  const home = await (await fetch(h.base + "/")).text(); assert.doesNotMatch(home, /<script>\s/, "no inline scripts on our pages");
+});

@@ -28,6 +28,7 @@ function rateLimited(ip) {
 const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
 
 const PREVIEWS = new Map();
+const PV_PAGES = new Map();
 const IDEAS = new Map();
 export const REFERRAL_OFF = 1000;
 // "Order again" from the tracking page: the service and the details to fill the form with (no personal data beyond their own order).
@@ -45,6 +46,14 @@ export default async function handler(req, res) {
   try { visible = visibleKeys(await getSettings()); } catch { visible = visibleKeys({}); }
   const ip0 = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
   const path = new URL(String(req.url || "/"), "https://x").pathname;
+  // Live one-page preview (Mini website, QR menu), shown in a sandboxed frame on the order form. Kept 10 minutes.
+  if (req.method === "GET" && (req.query || {}).pv) {
+    const hit = PV_PAGES.get(String(req.query.pv));
+    res.setHeader("X-Robots-Tag", "noindex"); res.setHeader("Referrer-Policy", "no-referrer");
+    if (!hit || Date.now() - hit.at > 600000) { res.statusCode = 404; res.setHeader("Content-Type", "text/html; charset=utf-8"); return res.end("<!doctype html><meta charset=utf-8><p style=\"font-family:sans-serif;padding:20px\">This preview has expired. Change a word on the form to see it again.</p>"); }
+    res.statusCode = 200; res.setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.end(hit.html);
+  }
   // "Stop reminders" from a reminder: a page with one button (link previews in chat apps don't stop them by accident).
   if (path === "/stop") {
     const { limited } = await import("./_lib/desk-links.mjs");
@@ -228,7 +237,11 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     const SM = await import("./_lib/samples.mjs");
     const photos = await SM.setPhotos(SM.setFor(`${str(body.business, 80)} ${str(body.words, 2000)}`)).catch(() => []);
     const html = onePagePreview({ words: str(body.words, 2000), business: str(body.business, 80), contact: str(body.contact, 30), kind: body.kind === "qrmenu" ? "qrmenu" : "minisite", photos });
-    return res.status(200).json({ html });
+    // Served from its own address, so the page's own scripts run in the frame and the form page stays protected.
+    const id = (await import("node:crypto")).randomBytes(12).toString("base64url");
+    for (const [k, v] of PV_PAGES) if (now - v.at > 600000 || PV_PAGES.size > 2000) PV_PAGES.delete(k);
+    PV_PAGES.set(id, { html, at: now });
+    return res.status(200).json({ html, url: "/api/order?pv=" + id });
   }
   // ✨ Suggest colours or a slogan on the design order form, fitted to the business they typed (a few per visitor per hour).
   if (body.action === "suggest") {

@@ -6957,6 +6957,29 @@
     draw();
     return card;
   }
+  // 🛡️ Script protection: only the website's own scripts may run on its pages. If something stops working (for
+  // example a payment page), switch to "Report only" at once, then send us the blocked list below.
+  function cspCard() {
+    var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '🛡️ Script protection' }),
+      el('p', { class: 'admin-intro', text: 'Stops harmful scripts (for example one slipped into a page) from running on your website and admin. Browsers tell us anything it blocks; that list shows here.' })]);
+    var body = el('div'); card.appendChild(body);
+    function draw(j) {
+      body.innerHTML = '';
+      var mode = select([['on', 'On: block (recommended)'], ['report', 'Report only: block nothing, just list it'], ['off', 'Off']], j.mode);
+      body.appendChild(field('Protection', mode, 'If anything stops working after an update, choose “Report only” and Save: it takes effect within a minute.'));
+      body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Save', onclick: function () {
+        api('POST', { action: 'settings', settings: { csp_mode: mode.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } })]));
+      body.appendChild(el('h3', { text: 'Blocked recently (' + j.reports.length + ')' }));
+      if (!j.reports.length) body.appendChild(el('p', { class: 'admin-hint', text: 'Nothing blocked. 👍' }));
+      j.reports.slice(0, 15).forEach(function (r) {
+        body.appendChild(el('p', { class: 'admin-meta', text: r.dir + ' · ' + (r.blocked || '(inline)') + ' · on ' + (r.page || '?') + ' · ' + r.n + '× · last ' + new Date(r.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) }));
+      });
+      if (j.reports.length) body.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Clear the list', onclick: function () { api('POST', { action: 'csp_reports', clear: true }).then(draw).catch(fail); } }));
+    }
+    function load() { api('POST', { action: 'csp_reports' }).then(draw).catch(fail); }
+    load();
+    return card;
+  }
   function secSettingsCard() {
     var card = el('div', { class: 'admin-card admin-settings' }, [el('h2', { text: '⏱ Timeout and staff' })]);
     api('POST', { action: 'sec_get' }).then(function (j) {
@@ -7336,7 +7359,7 @@
     if (pick === 'samples') { if (isOwner()) view.appendChild(samplesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change this.' })); }
     if (pick === 'faq') { if (isOwner()) view.appendChild(faqCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change the FAQ.' })); }
     if (pick === 'wa') view.appendChild(waCostCard());
-    if (pick === 'security') { view.appendChild(twofaCard()); view.appendChild(sessionsCard(true)); view.appendChild(secSettingsCard()); }
+    if (pick === 'security') { view.appendChild(twofaCard()); view.appendChild(sessionsCard(true)); view.appendChild(secSettingsCard()); if (isOwner()) view.appendChild(cspCard()); }
     if (pick === 'activity') view.appendChild(activityCard());
     if (pick === 'dataprot') { if (isOwner()) view.appendChild(dataProtCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can see this.' })); }
     if (pick === 'policies') { if (isOwner()) view.appendChild(policiesCard()); else view.appendChild(el('p', { class: 'admin-empty', text: 'Only the owner can change policies.' })); }

@@ -229,6 +229,8 @@
     document.querySelectorAll('.dsx-fig').forEach(function (fig) { var s = byId[fig.getAttribute('data-id')], ok = s && window.SirSamplesLib.match(s, f); fig.hidden = !ok; if (ok) n++; });
     document.querySelectorAll('.dsx-sec').forEach(function (sec) { sec.hidden = !sec.querySelector('.dsx-fig:not([hidden])'); });
     var any = f.biz || f.occ || f.col || f.type;
+    // While filtering, every match shows (not just the best 2), and the "See all" buttons step aside.
+    document.documentElement.classList.toggle('dsx-filtering', !!any);
     count.textContent = any ? n + ' design' + (n === 1 ? '' : 's') + ' match' + (n === 1 ? 'es' : '') : '';
     var q = new URLSearchParams(location.search); ['biz', 'occ', 'col', 'type'].forEach(function (k) { if (f[k]) q.set(k, f[k]); else q.delete(k); });
     try { history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); } catch (e) { /* ignore */ }

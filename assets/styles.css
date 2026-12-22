@@ -1437,3 +1437,29 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 :root[data-theme="dark"] .ds-addr-avail.is-ok { color: #4ADE80; }
 :root[data-theme="dark"] .ds-addr-avail.is-bad { color: #F87171; }
 :root[data-theme="dark"] .ds-addr-try { color: #fff; }
+
+/* Design samples main page: type tiles, then the best 2 of each with "See all" */
+.dsx-tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
+.dsx-tile { display: grid; gap: 2px; align-content: start; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); text-decoration: none; }
+.dsx-tile:hover, .dsx-tile:focus-visible { border-color: var(--gold); }
+.dsx-tile-ico { font-size: 1.6rem; line-height: 1.2; }
+.dsx-tile b { color: var(--ink); font-size: 1rem; line-height: 1.25; }
+.dsx-tile small { color: var(--muted); }
+.dsx-tiles-sec { padding-bottom: 8px; }
+.dsx-best { margin: 24px 0 4px; }
+.dsx-sec--short .dsx-extra { display: none; }
+.dsx-sec--later { display: none; }
+.dsx-filtering .dsx-sec--later:not([hidden]) { display: block; }
+.dsx-filtering .dsx-sec--short .dsx-extra:not([hidden]) { display: flex; }
+.dsx-seasons { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; font-weight: 600; }
+.dsx-seasons a { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; text-decoration: none; color: var(--ink); font-size: .88rem; }
+/* Phones: the best 2 sit side by side, so each type is one short row. */
+@media (max-width: 640px) {
+  .dsx-sec--short .dsx-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .dsx-sec--short .dsx-fig { padding: 6px; gap: 6px; }
+  .dsx-sec--short .dsx-fig figcaption { font-size: .78rem; gap: 4px; }
+  .dsx-sec--short .dsx-order { min-height: 40px; padding: 8px 6px; font-size: .82rem; }
+  .dsx-sec--short.section { padding-top: 28px; padding-bottom: 8px; }
+}
+.dsx-filtering .dsx-seeall { display: none; }
+.dsx-seeall { margin: 16px 0 0; text-align: center; }

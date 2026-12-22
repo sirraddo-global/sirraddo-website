@@ -99,7 +99,7 @@
     var wa = o.phone ? 'https://wa.me/' + o.phone : '';
     var f = {
       link: el('input', { value: kind === 'wa' ? wa : siteUrl, placeholder: kind === 'wa' ? 'https://wa.me/2348012345678' : 'https://theirname.sirraddo.com.ng' }),
-      business: el('input', { value: o.business || r.business || r.name || '', maxlength: '60' }),
+      business: el('input', { value: o.business || r.business || (r.chat_ideas || {}).business_name || '', maxlength: '60', placeholder: 'Business name (not the person\'s name)' }),
       headline: el('input', { value: kind === 'wa' ? 'Scan to chat with us on WhatsApp' : kind === 'menu' ? 'Scan to see our menu' : 'Scan to visit our website', maxlength: '60' }),
       sub: el('input', { value: kind === 'wa' ? 'Ask questions, order and get updates' : kind === 'menu' ? 'Prices, photos and how to order' : 'Prices, photos, directions and WhatsApp', maxlength: '80' }),
       footer: el('input', { maxlength: '80' }),

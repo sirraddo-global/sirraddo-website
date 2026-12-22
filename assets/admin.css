@@ -1028,3 +1028,20 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .pc-notfixed { color: #8A5A00; font-weight: 700; margin: 6px 0 12px; }
 .pc-edit { display: grid; gap: 8px; margin: 6px 0 12px; padding: 10px; border-radius: 10px; background: #F4F7FB; }
 .pc-edit .admin-btn { min-height: 44px; justify-self: start; }
+
+/* 💬 WhatsApp setup kit */
+.wk-scroll { overflow: auto; flex: 1; padding: 16px; display: grid; gap: 12px; align-content: start; max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.wk-body { display: grid; gap: 14px; min-width: 0; }
+.wk-sec { border: 1px solid var(--line, #E1E6EF); border-radius: 12px; padding: 12px 14px; display: grid; gap: 10px; min-width: 0; }
+.wk-sec.is-done { border-color: #15803D; background: rgba(21, 128, 61, .06); }
+.wk-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wk-head h3 { margin: 0; font-size: 1.05rem; }
+.wk-lab { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.wk-copy { min-height: 36px; padding: 4px 12px; font-size: 13px; }
+.wk-count { font-weight: 400; color: var(--muted, #5B6474); justify-self: end; }
+.wk-count.is-over { color: #B91C1C; font-weight: 700; }
+.wk-rows { display: grid; gap: 10px; }
+.wk-row { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(127, 127, 127, .07); min-width: 0; }
+.wk-row > .admin-btn { justify-self: start; }
+.wk-link { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 13px; margin: 0; }
+.wk-warn:empty { display: none; }

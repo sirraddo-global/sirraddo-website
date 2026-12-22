@@ -960,3 +960,27 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .svc-price { font-size: .85rem; color: var(--muted, #4A5568); }
 .svc-more { grid-column: 1 / -1; }
 .svc-more > summary { font-size: .85rem; color: var(--muted, #4A5568); cursor: pointer; }
+
+/* Requests: a short list; tap a row for the full card */
+.req-item { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid #C7CEDB; border-radius: 12px; }
+.req-item--new { border-left-color: var(--gold, #D4A017); }
+.req-item--won { border-left-color: #1F8A4C; }
+.req-item--lost { border-left-color: #9AA3B2; opacity: .85; }
+.req-head { display: flex; align-items: center; gap: 8px; padding-right: 10px; }
+.req-row { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; text-align: left; background: none; border: 0; padding: 12px; font: inherit; color: inherit; cursor: pointer; }
+.req-main { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; min-width: 0; }
+.req-name { color: var(--ink); font-size: 1rem; overflow-wrap: anywhere; }
+.req-svc { color: var(--muted, #4A5568); font-size: .85rem; }
+.req-sub { grid-column: 1; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.req-ref { color: var(--muted, #4A5568); }
+.req-chev { grid-row: 1 / span 2; grid-column: 2; font-size: 1.4rem; color: var(--muted, #4A5568); transition: transform .15s; }
+.is-open .req-chev { transform: rotate(90deg); }
+.req-wa { flex: none; background: #1F8A4C; color: #fff; border-radius: 999px; padding: 8px 12px; font-weight: 700; font-size: .85rem; text-decoration: none; }
+.req-body:empty { display: none; }
+.req-body > .admin-card { border: 0; border-top: 1px solid var(--line); border-radius: 0 0 12px 12px; margin: 0; box-shadow: none; }
+/* Phones: search on its own line, the two filters side by side, then the tick and buttons in one row. */
+@media (max-width: 719px) {
+  .admin-toolbar { grid-template-columns: 1fr 1fr; }
+  .admin-toolbar > input[type="search"] { grid-column: 1 / -1; }
+  .admin-toolbar > .btn, .admin-toolbar > .admin-btn { min-height: 40px; padding: 8px 10px; font-size: .9rem; }
+}

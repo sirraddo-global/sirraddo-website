@@ -5598,9 +5598,14 @@
     }
     var pubActs = el('div', { class: 'admin-actions' });
     if (!h.pausedAt) pubActs.appendChild(el('button', { class: 'btn btn--navy admin-golive-btn', type: 'button', text: h.publishedAt ? 'Update live site' : '2. Publish website', onclick: function (e) {
+      var btn0 = e.currentTarget;
+      // Delivery check first: a site with must-fix problems shouldn't reach the customer (you can still go ahead).
+      deliveryGate(r).then(function (go) { if (go) publishNow(btn0); });
+    } }));
+    function publishNow(btn0) {
       var force = false;
       if (owing) { if (!window.confirm('The balance (' + naira(bal) + ') isn\'t paid yet.\n\nThe site will go only on the free .pages.dev address, not their domain. Their domain connects by itself once the balance is paid. If it\'s still unpaid after 7 days, the site pauses itself.\n\nPublish on .pages.dev now?')) return; force = true; }
-      var btn = e.currentTarget, first = null;
+      var btn = btn0, first = null;
       var msg = function (j) { return (first ? 'Live! Marked Live, renewal date set. ' : 'Updated. ') + (j.owed ? 'On ' + j.url + ' only until the balance is paid.' : j.waitingForDomain ? 'It\'s on ' + j.url + ' until the domain is active, then it connects by itself.' : j.url) + (j.photosLeft ? ' ' + j.photosLeft + ' photos are still uploading: they show from our server until then.' : ''); };
       // Big stores: each publish uploads photos for a few seconds; keep going until all are on the site.
       (function go(n) {
@@ -5608,7 +5613,7 @@
           if (j && j.photosLeft > 0 && n < 60) { btn = document.querySelector('.admin-golive-btn') || btn; btn.disabled = true; btn.textContent = 'Uploading photos: ' + (j.photosTotal - j.photosLeft) + ' of ' + j.photosTotal + '…'; go(n + 1); }
         });
       })(0);
-    } }));
+    }
     // Undo: put the version before the current one back live (e.g. the owner dislikes a new look). Cloudflare keeps them.
     var hist = h.history || [], ci = hist.map(function (v) { return v.id; }).indexOf(h.deploymentId), prevV = hist[ci >= 0 ? ci + 1 : 1];
     if (h.publishedAt && !h.pausedAt && prevV) pubActs.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Restore previous version', onclick: function (e) {
@@ -6557,6 +6562,15 @@
 
   // 🔍 Delivery check: a professional audit before handover (or of any address). Shows the last result, with
   // every finding's page, the exact bit, how to fix it and where to fix it in admin.
+  function deliveryGate(r) {
+    return api('POST', { action: 'procheck_get', id: r.id }).then(function (j) {
+      var x = j.result;
+      if (x && !x.counts.must) return true;
+      var why = !x ? 'This website hasn\u2019t had a Delivery check yet.' : 'The last Delivery check found ' + x.counts.must + ' must-fix problem' + (x.counts.must === 1 ? '' : 's') + ' (score ' + x.score + '/100).';
+      if (window.confirm(why + '\n\nOpen the Delivery check now? (recommended)')) { proCheckView({ id: r.id, name: r.name }); return false; }
+      return window.confirm('Publish anyway, without fixing?');
+    }).catch(function () { return true; });
+  }
   function proCheckView(o) {
     var area = $('print-area'); area.innerHTML = '';
     document.body.classList.add('printing', 'viewing'); window.scrollTo(0, 0);

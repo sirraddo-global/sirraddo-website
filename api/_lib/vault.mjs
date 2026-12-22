@@ -23,6 +23,7 @@ export const VAULT_KEYS = [
   g("R2_ACCESS_KEY_ID", "R2 Access Key ID", "File storage (R2)", "R2 → Overview → API Tokens → Manage → Create Account API token (Object Read & Write, only the sirraddo-files bucket)"),
   g("R2_SECRET_ACCESS_KEY", "R2 Secret Access Key", "File storage (R2)", "Shown once when you create the R2 token: copy it straight away"),
   g("R2_BUCKET", "R2 bucket name", "File storage (R2)", "The bucket you made, e.g. sirraddo-files"),
+  g("PAGESPEED_API_KEY", "Google PageSpeed API key", "Google", "console.cloud.google.com → APIs & Services → Library → \"PageSpeed Insights API\" → Enable → Credentials → Create credentials → API key → restrict it to PageSpeed Insights API"),
   g("NEON_API_KEY", "Neon API key (usage meter)", "Database", "Neon → Organization → Settings → API keys (project-scoped)"),
   g("NEON_PROJECT_ID", "Neon project ID", "Database", "Neon → your project → Settings → Project ID"),
   g("CRON_SECRET", "Internal secret (daily jobs, unsubscribe links)", "Internal", "Made up by the site; no need to change"),

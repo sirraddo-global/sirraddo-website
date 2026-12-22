@@ -1436,11 +1436,33 @@ fetch('/api/preview',{method:'POST',headers:{'Content-Type':'application/json'},
 </div></div>`;
 }
 
+// Professional fallbacks when the website text has no SEO title / description for a page.
+function homeTitle(site) {
+  const extra = String(site.tagline || "").replace(/[.!]+$/, "").trim();
+  const t = extra && !extra.toLowerCase().includes(String(site.name).toLowerCase()) ? `${site.name} | ${extra}` : site.name;
+  return t.length > 65 ? site.name : t;
+}
+// "About us | Adire Lane, Bodija, Ibadan" — the town makes short titles useful (and local) in Google.
+function pageTitle(site, page) {
+  const t = `${page.name} | ${site.name}`;
+  const place = String(site.address || "").split(",").map((x) => x.trim()).filter((x) => x && !/\d/.test(x) && !/state$/i.test(x)).slice(-2).join(", ");
+  return t.length < 30 && place && (t + ", " + place).length <= 65 ? `${t}, ${place}` : t;
+}
+export function pageSummary(page) {
+  const txt = (page.sections || []).flatMap((sec) => [sec.fields?.subheadline, ...(sec.body || [])]).filter(Boolean).join(" ")
+    .replace(/\[ADD:[^\]]*\]/g, "").replace(/[*_#>`]|\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\s+/g, " ").trim();
+  if (txt.length < 40) return "";
+  if (txt.length <= 158) return txt;
+  const cut = txt.slice(0, 158), end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "));
+  return end > 70 ? cut.slice(0, end + 1) : cut.slice(0, cut.lastIndexOf(" ")).replace(/[,;:\-–]+$/, "") + "…";
+}
+
 // mode: "preview" (served at /preview, with the approval panel) or "export" (plain files for hosting).
 export function renderPage(site, slug, { mode = "export", link, img = (u) => u, row, token, choice, switcher = "", notFound = false, top = null, panel = null, orderPage = false, refundPage = false } = {}) {
   const page = refundPage ? REFUND_PAGE : orderPage ? ORDER_PAGE : notFound ? NOT_FOUND_PAGE : site.pages.find((p) => p.slug === slug) || site.pages[0];
-  const title = page.title || (page.kind === "home" ? site.name : `${page.name} | ${site.name}`);
-  const desc = page.meta || site.tagline || "";
+  const title = page.title || (page.kind === "home" ? homeTitle(site) : pageTitle(site, page));
+  // No description written for this page: its own first sentences (so each page has a different one), then the tagline.
+  const desc = page.meta || pageSummary(page) || site.tagline || "";
   const preview = mode === "preview";
   return `<!doctype html>
 <html lang="en-NG"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

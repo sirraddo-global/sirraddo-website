@@ -218,9 +218,9 @@ export async function renderSamples(slug = "", now = new Date()) {
   const nav = [...data.packs.map((p) => [p.id, p.title]), ...TYPES.map((t) => [t.id, t.title])].filter(([id]) => shown.some((s) => s.pack === id || (s.kind !== "pack" && s.type === id)))
     .map(([id, t]) => `<a href="${cat ? "/design-samples" : ""}#${esc(id)}">${esc(t)}</a>`).join("");
   const cats = CATEGORIES.map((c) => `<a href="/design-samples/${c.slug}"${cat && cat.slug === c.slug ? ' aria-current="page"' : ""}>${esc(c.title)}</a>`).join("");
-  const title = cat ? `${cat.title}: sample designs | SIRRADDO` : "Design samples: flyers, menus, business cards, logos and more | SIRRADDO";
+  const title = cat ? `${cat.title}: sample designs | SIRRADDO` : "Flyer, Menu, Logo & Business Card Samples | SIRRADDO";
   const desc = cat ? `${cat.intro} ${shown.length} samples from SIRRADDO's design studio, with prices and delivery times.`.slice(0, 300)
-    : `${data.samples.length} sample designs from SIRRADDO's design studio for ${data.sets.length} kinds of business: flyers, menus, social posts, seasonal packs, invitations, business cards, logos, labels, banners, letterheads and animated status videos.`;
+    : `${data.samples.length} sample flyers, menus, business cards, logos, labels and status videos from SIRRADDO's design studio, for ${data.sets.length} kinds of Nigerian business.`;
   const rows = shown.map((s) => `<tr><td>${s.n}</td><td>${esc(s.kind === "pack" ? PACKS.find((p) => p.id === s.pack)?.title : TYPES.find((t) => t.id === s.type)?.title)}</td><td>${esc(s.business)}</td><td>${esc(lines(s.words).join(" · "))}</td></tr>`).join("");
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: title.replace(/ \| SIRRADDO$/, ""), description: desc, url: `${SITE}/design-samples${cat ? "/" + cat.slug : ""}`,
     isPartOf: { "@type": "WebSite", name: "SIRRADDO GLOBAL LIMITED", url: SITE },

@@ -1004,3 +1004,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .pc-place { background: #F4F7FB; border-radius: 8px; padding: 8px 10px; }
 .pc-pass { margin: 14px 0; } .pc-pass summary { cursor: pointer; font-weight: 700; min-height: 40px; }
 @media print { .pc-item { break-inside: avoid; } .pc-item[open] summary ~ * { display: block; } }
+.pc-doc { color: #1B2433; } .pc-doc h1 { color: #13254F; } .pc-doc .admin-hint, .pc-doc .admin-meta { color: #4A5568; }

@@ -41,7 +41,8 @@ test("the page: live samples with Order this look, details toggle, prices from t
   const r = await h.call("GET", "/design-samples");
   assert.equal(r.status, 200);
   const html = r.text;
-  assert.match(html, /Flyer design<\/b> from ₦6,500/, "price from the admin");
+  assert.match(html, /<b>Flyers<\/b><small>\d+ designs · from ₦6,500/, "price from the admin, on the Flyers tile");
+  assert.match((await h.call("GET", "/design-samples/flyers")).text, /Flyer design<\/b> from ₦6,500/, "type pages keep the price list");
   assert.match(html, /Order this look/); assert.match(html, /<summary>Show details<\/summary>/);
   assert.match(html, /<details class="dsx-sum">/, "summary table behind its toggle");
   assert.match(html, /"@type":"CollectionPage"/);
@@ -164,4 +165,18 @@ test("demo online store: one photo per product from Admin; products without one 
   const rm = (await h.action({ action: "samples_store_remove", idx: 2 })).json;
   assert.equal(rm.store[2].url, "");
   await SM.saveSamplesSettings({ photos: {}, store: {} });
+});
+
+test("main design samples page: type tiles, the best 2 of each with See all; type pages show everything", async () => {
+  const hub = await SM.renderSamples("");
+  assert.match(hub.main, /class="dsx-tiles"/); assert.match(hub.main, /href="\/design-samples\/flyers"/);
+  assert.match(hub.main, /See all \d+ menus and price lists →/);
+  // Every section on the main page shows at most 2 designs without filtering (the rest are marked extra).
+  for (const sec of hub.main.split('<section class="section dsx-sec').slice(1)) {
+    if (/dsx-sec--later/.test(sec.slice(0, 60))) continue;
+    const figs = (sec.match(/<figure class="dsx-fig(?! dsx-extra)/g) || []).length;
+    assert.ok(figs <= 2, "best 2 only: " + sec.slice(0, 80));
+  }
+  const flyers = await SM.renderSamples("flyers");
+  assert.doesNotMatch(flyers.main, /dsx-extra|class="dsx-tiles"/);
 });

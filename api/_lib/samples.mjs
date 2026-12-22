@@ -168,10 +168,21 @@ function fig(s, seenWords) {
   <p class="dsx-meta">Colours: ${esc(s.kind === "pack" && !s.own ? "the season's colours" : s.colours)}${fonts ? ` · Fonts: ${esc(fonts)}` : ""}${s.anim ? ` · Animation: ${esc(s.anim)}` : ""}</p></details>
   </figcaption></figure>`;
 }
-function section(id, title, intro, list, seen, extra = "") {
-  if (!list.length) return "";
-  return `<section class="section dsx-sec" id="${esc(id)}"><div class="container"><h2>${esc(title)}</h2>${intro ? `<p class="lead">${esc(intro)}</p>` : ""}${extra}<div class="dsx-grid">${list.map((s) => fig(s, seen)).join("")}</div></div></section>`;
+// The best 2 of a list for the main page: the first, then the next one from a different business (so the two differ).
+function bestTwo(list) {
+  if (list.length <= 2) return list;
+  const a = list[0], b = list.find((x) => x !== a && x.business !== a.business) || list[1];
+  return [a, b, ...list.filter((x) => x !== a && x !== b)];
 }
+// short: { href, label } → only the best 2 show, with a "See all" button; the rest stay on the page (hidden) for the filters.
+function section(id, title, intro, list, seen, extra = "", short = null) {
+  if (!list.length) return "";
+  const items = short ? bestTwo(list) : list;
+  const figs = items.map((s, i) => { const h = fig(s, seen); return short && i >= 2 ? h.replace('<figure class="dsx-fig', '<figure class="dsx-fig dsx-extra') : h; }).join("");
+  const more = short && list.length > 2 ? `<p class="dsx-seeall"><a class="btn btn--outline" href="${esc(short.href)}">See all ${list.length} ${esc(short.label)} →</a></p>` : "";
+  return `<section class="section dsx-sec${short ? " dsx-sec--short" : ""}" id="${esc(id)}"><div class="container"><h2>${esc(title)}</h2>${intro ? `<p class="lead">${esc(intro)}</p>` : ""}${extra}<div class="dsx-grid">${figs}</div>${more}</div></section>`;
+}
+const TYPE_ICON = { flyer: "📄", menu: "📋", social: "📱", invite: "💌", card: "💳", logo: "✒️", label: "🏷️", banner: "🪧", letterhead: "📝", status: "🎬" };
 const naira = (n) => "₦" + Number(n || 0).toLocaleString("en-NG");
 export async function renderSamples(slug = "", now = new Date()) {
   const data = await samplesData(now);
@@ -181,8 +192,20 @@ export async function renderSamples(slug = "", now = new Date()) {
   const shown = data.samples.filter(pick);
   if (cat && cat.kind === "set") cat = { ...cat, intro: setIntro(cat, shown) };
   const seen = new Map();
-  const packSecs = data.packs.map((p) => section(p.id, p.title, `${p.window?.label ? `On sale ${p.window.label}. ` : ""}${naira(p.price)} · ready in ${p.days}. Most use the season's colours; the last one keeps your own colours.`, shown.filter((s) => s.kind === "pack" && s.pack === p.id), seen)).join("");
-  const typeSecs = TYPES.map((t) => section(t.id, t.title, t.intro, shown.filter((s) => s.kind !== "pack" && s.type === t.id), seen)).join("");
+  // Main page: a tile for each design type, then the best 2 of each with "See all"; a type's own page shows them all.
+  const hub = !cat;
+  // On the main page only the season coming up next gets a section; the other seasons are one tap away.
+  const packsWith = data.packs.filter((p) => shown.some((s) => s.kind === "pack" && s.pack === p.id));
+  const otherSeasons = (p) => { const o = packsWith.filter((x) => x !== p); return o.length ? `<p class="dsx-seasons">Other seasons: ${o.map((x) => `<a href="/design-samples/${esc(x.slug)}">${esc(x.title.replace(/ pack$/, ""))}</a>`).join("")}</p>` : ""; };
+  // (The other seasons stay on the main page hidden, so the filters still find them.)
+  const packSecs = data.packs.map((p) => [p, section(p.id, p.title, `${p.window?.label ? `On sale ${p.window.label}. ` : ""}${naira(p.price)} · ready in ${p.days}. Most use the season's colours; the last one keeps your own colours.`, shown.filter((s) => s.kind === "pack" && s.pack === p.id), seen, hub ? otherSeasons(p) : "", hub ? { href: `/design-samples/${p.slug}`, label: "designs" } : null)])
+    .map(([p, h]) => (hub && packsWith[0] !== p ? h.replace('class="section dsx-sec', 'class="section dsx-sec dsx-sec--later') : h)).join("");
+  const typeSecs = TYPES.map((t) => section(t.id, t.title, t.intro, shown.filter((s) => s.kind !== "pack" && s.type === t.id), seen, "", hub ? { href: `/design-samples/${t.slug}`, label: t.title.toLowerCase() } : null)).join("");
+  const tile = (href, icon, title, list) => { const lo = Math.min(...list.map((x) => (x.price > 0 ? x.price : Infinity))); return `<a class="dsx-tile" href="${esc(href)}"><span class="dsx-tile-ico" aria-hidden="true">${icon}</span><b>${esc(title)}</b><small>${list.length} design${list.length === 1 ? "" : "s"}${lo < Infinity ? ` · from ${naira(lo)}` : ""}</small></a>`; };
+  const tiles = hub ? `<section class="section dsx-tiles-sec" id="types"><div class="container"><h2>Choose a design type</h2><div class="dsx-tiles">${[
+    ...(packsWith.length ? [[`#${packsWith[0].id}`, "🎉", "Seasonal packs", shown.filter((s) => s.kind === "pack")]] : []),
+    ...TYPES.map((t) => [`/design-samples/${t.slug}`, TYPE_ICON[t.id] || "🎨", t.title, shown.filter((s) => s.kind !== "pack" && s.type === t.id)]),
+  ].filter((x) => x[3].length).map((x) => tile(...x)).join("")}</div></div></section>` : "";
   const priceChips = data.prices.map((p) => `<span class="dsx-price"><b>${esc(p.name)}</b> from ${naira(p.price)} · ${esc(p.days)}</span>`).join("");
   const opt = (list) => list.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
   const usedCols = [...new Set(data.samples.map((s) => s.colour))];
@@ -207,11 +230,11 @@ export async function renderSamples(slug = "", now = new Date()) {
       <p class="eyebrow">Design samples</p>
       <h1>${esc(cat ? cat.title : `${data.samples.length} designs from our design studio`)}</h1>
       <p class="lead">${esc(cat ? cat.intro : "Every design is drawn live by the same design tools our customers use, for sample businesses in Ibadan. Tap “Order this look” on any design to start yours with that look already chosen.")}</p>
-      <div class="dsx-prices">${priceChips}</div>
+      ${hub ? "" : `<div class="dsx-prices">${priceChips}</div>`}
       <p><a class="btn btn--gold" href="/design#order">Order your design</a></p>
     </div></section>
-    <nav class="dsx-nav" aria-label="Design types"><div class="container">${nav}<a href="#summary">Summary table</a></div></nav>
-    <div class="container">${filters}</div>
+    ${hub ? tiles : `<nav class="dsx-nav" aria-label="Design types"><div class="container">${nav}<a href="#summary">Summary table</a></div></nav>`}
+    <div class="container">${hub ? `<h2 class="dsx-best">The best of each type</h2><p class="lead">Two of each to start; tap “See all” for the rest, or filter by business, occasion or colour.</p>` : ""}${filters}</div>
     <span id="launch"></span><span id="sizes"></span><span id="more"></span>
     ${packSecs}${typeSecs}
     <section class="section" id="summary"><div class="container"><h2>All ${shown.length} designs at a glance</h2>

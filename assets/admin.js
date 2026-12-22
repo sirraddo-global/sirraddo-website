@@ -16,10 +16,18 @@
   var PACKAGES = ['Starter website', 'Business website', 'Online Store', 'Custom app', 'Business software', 'ZAPPI PAY', 'Flyer design', 'Social media designs', 'Business card design', 'Logo design', 'Brand kit', 'Invitation design', 'Google Maps listing', 'WhatsApp Business setup', 'CV design', 'CV + cover letter', 'Mini website', 'Domain + business email', 'QR menu / price list', 'Monthly social media posts', 'Other'];
   var DEFAULT_QUOTE = { 'Starter website': 50000, 'Business website': 100000, 'Online Store': 150000, 'Flyer design': 5000, 'Social media designs': 15000, 'Business card design': 5000, 'Logo design': 20000, 'Brand kit': 45000, 'Invitation design': 5000, 'Google Maps listing': 7000, 'WhatsApp Business setup': 5000, 'CV design': 3000, 'CV + cover letter': 5000, 'Mini website': 10000, 'Domain + business email': 15000, 'QR menu / price list': 10000, 'Monthly social media posts': 20000 };
   // "Business: wants Google Maps…" (from the chat assistant) -> 'Business website'
+  // What the assistant suggested ("WhatsApp Business setup (₦10,000) for…", "Business: wants Google Maps…"):
+  // a quick service by its exact name first (so "WhatsApp Business setup" is never read as a Business website).
   function recommendedPackage(text) {
-    var t = String(text || '').split(':')[0].toLowerCase();
-    return /store|shop/.test(t) ? 'Online Store' : /business/.test(t) ? 'Business website' : /starter/.test(t) ? 'Starter website' : null;
+    var full = String(text || '').toLowerCase(), t = full.split(/[:(]/)[0].trim();
+    var names = (state.quick || []).map(function (q) { return q.interest; }).concat(Object.keys(DEFAULT_QUOTE)).filter(Boolean)
+      .sort(function (a, b) { return b.length - a.length; });
+    for (var i = 0; i < names.length; i++) if (t.indexOf(names[i].toLowerCase()) === 0 || t === names[i].toLowerCase()) return names[i];
+    for (var j = 0; j < names.length; j++) if (t.indexOf(names[j].toLowerCase()) >= 0) return names[j];
+    return /^(online )?store\b|^shop\b/.test(t) ? 'Online Store' : /^business( website)?$/.test(t) ? 'Business website' : /^starter( website)?$/.test(t) ? 'Starter website' : null;
   }
+  // Today's price: a quick service's price from Settings, else the package price.
+  function priceFor(interest) { var q = (state.quick || []).filter(function (x) { return x.interest === interest; })[0]; return q && q.price ? q.price : DEFAULT_QUOTE[interest]; }
   var DEFAULT_RENEWAL = { 'Starter website': 25000, 'Business website': 40000 };
   var IDEA_LABELS = { recommended: 'Package suggested', business_name: 'Business name', what_they_do: 'What they do', location: 'Location', customers: 'Customers',
     goals: 'Goals', pages: 'Pages wanted', products_services: 'Products / services', style: 'Colours and style', examples: 'Websites they like',
@@ -5041,9 +5049,9 @@
       var rec = recommendedPackage(ideas.recommended);
       if (rec && (r.quote_amount == null || r.interest !== rec) && r.status !== 'won' && r.status !== 'lost') {
         card.appendChild(el('div', { class: 'admin-actions admin-rec' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button',
-          text: 'Use suggested ' + rec.replace(' website', '') + ' · ' + naira(DEFAULT_QUOTE[rec]),
+          text: 'Use suggested: ' + rec + ' · ' + naira(priceFor(rec)),
           onclick: function () {
-            var f = { interest: rec, quote_amount: DEFAULT_QUOTE[rec] };
+            var f = { interest: rec, quote_amount: priceFor(rec) };
             if (r.status === 'new' || r.status === 'contacted') f.status = 'quoted';
             update(r, f, 'Package and quote set. Send the invoice from the card.');
           } })]));
@@ -5215,7 +5223,7 @@
     status.addEventListener('change', function () {
       var f = { status: status.value };
       if (status.value === 'won') {
-        if (r.quote_amount == null && DEFAULT_QUOTE[r.interest]) f.quote_amount = DEFAULT_QUOTE[r.interest];
+        if (r.quote_amount == null && priceFor(r.interest)) f.quote_amount = priceFor(r.interest);
         if (!isQuickRow(r) && r.renewal_amount == null && DEFAULT_RENEWAL[r.interest]) f.renewal_amount = DEFAULT_RENEWAL[r.interest];
         if (!isQuickRow(r) && !r.project_stage) f.project_stage = 'content';
         f.follow_up_on = null;
@@ -5236,7 +5244,7 @@
 
     // Quote and payments (staff without Money don't see them)
     if (canDo('money')) {
-    var quote = el('input', { type: 'number', min: 0, step: 1000, inputmode: 'numeric', value: r.quote_amount == null ? '' : r.quote_amount, placeholder: DEFAULT_QUOTE[r.interest] || '' });
+    var quote = el('input', { type: 'number', min: 0, step: 1000, inputmode: 'numeric', value: r.quote_amount == null ? '' : r.quote_amount, placeholder: priceFor(r.interest) || '' });
     quote.addEventListener('change', function () { update(r, { quote_amount: quote.value }, 'Quote saved'); });
     var bal = balance(r);
     // Instalments (Playbook): the deposit share to start, and an optional next instalment (e.g. 30% at preview approval).
@@ -5245,7 +5253,7 @@
     var nextPay = el('input', { type: 'number', min: 0, step: 1000, inputmode: 'numeric', value: r.next_payment == null ? '' : r.next_payment, placeholder: 'Optional' });
     nextPay.addEventListener('change', function () { update(r, { next_payment: nextPay.value }, nextPay.value ? 'Next instalment saved: their invoice and pay link ask for ' + naira(Number(nextPay.value)) : 'Next instalment cleared: they pay the whole balance'); });
     wrap.appendChild(el('div', { class: 'admin-grid' }, [
-      field('Quote (₦)', quote, r.quote_amount ? depositPct(r) + '% deposit: ' + naira(depositAmount(r)) : 'Package price, e.g. ' + naira(DEFAULT_QUOTE[r.interest] || 50000)),
+      field('Quote (₦)', quote, r.quote_amount ? depositPct(r) + '% deposit: ' + naira(depositAmount(r)) : 'Package price, e.g. ' + naira(priceFor(r.interest) || 50000)),
       el('div', { class: 'admin-field' }, [el('span', { text: 'Balance' }), el('strong', { class: bal ? 'admin-owed' : '', text: naira(bal) })]),
       field('Deposit to start', dpct, 'Instalments: 50% for ₦150,000+ (Playbook)'),
       field('Next instalment (₦)', nextPay, 'e.g. 30% when they approve the preview. Empty = the whole balance.')

@@ -5971,7 +5971,7 @@
     if (FOLD_PERM[key] && !canDo(FOLD_PERM[key])) return document.createTextNode('');
     state.folds = state.folds || {};
     var id = r.id + ':' + key;
-    var d = el('details', { class: 'admin-fold' });
+    var d = el('details', { class: 'admin-fold', 'data-fold': id });
     d.open = state.folds[id] !== undefined ? state.folds[id] : Boolean(attention);
     d.addEventListener('toggle', function () { state.folds[id] = d.open; });
     var label = block.querySelector(':scope > .admin-label');
@@ -6571,6 +6571,24 @@
       return window.confirm('Publish anyway, without fixing?');
     }).catch(function () { return true; });
   }
+  function reqById(id) { return (state.requests || []).filter(function (x) { return x.id === id; })[0] || null; }
+  // Leave the report to fix something, with a way back.
+  function pcBackPill(o) {
+    var old = document.querySelector('.pc-back'); if (old) old.remove();
+    var b = el('button', { class: 'pc-back', type: 'button', text: '← Back to Delivery check', onclick: function () { b.remove(); proCheckView(o); } });
+    document.body.appendChild(b);
+  }
+  function pcGo(o, f) {
+    var r = reqById(o.id); if (!r) { setError('Open the job in Requests first.'); return; }
+    if (f.go === 'form' || f.go === 'photos') { window.open(briefUrl(r), '_blank', 'noopener'); flash('Their project form opened in a new tab: change it, Save, then come back and tap Check again'); return; }
+    document.body.classList.remove('printing', 'viewing'); $('print-area').innerHTML = '';
+    pcBackPill(o);
+    if (f.go === 'text') { editDraft(r); return; }
+    var key = f.go === 'golive' ? 'golive' : f.go === 'store' ? 'store' : 'brief';
+    state.folds = state.folds || {}; state.folds[r.id + ':' + key] = true;
+    state.filters = { q: String(r.contact || r.name), status: '', interest: '', due: false }; state.open[r.id] = true; setTab('requests');
+    setTimeout(function () { var t = document.querySelector('[data-fold="' + r.id + ':' + key + '"]'); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 400);
+  }
   function proCheckView(o) {
     var area = $('print-area'); area.innerHTML = '';
     document.body.classList.add('printing', 'viewing'); window.scrollTo(0, 0);
@@ -6581,7 +6599,7 @@
     var body = el('div'); doc.appendChild(body);
     function run() {
       body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-hint', text: 'Checking every page, the live address and Google Lighthouse… (up to a minute)' }));
-      api('POST', o.id ? { action: 'procheck', id: o.id } : { action: 'procheck_url', url: o.url }).then(function (j) { draw(j.result); })
+      api('POST', o.id ? { action: 'procheck', id: o.id } : { action: 'procheck_url', url: o.url }).then(function (j) { if (j.id) { o.id = j.id; o.name = j.name; } draw(j.result); })
         .catch(function (e) { body.innerHTML = ''; body.appendChild(el('p', { class: 'admin-error', text: e.message })); body.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Try again', onclick: run })); });
     }
     function plainReport(x) {
@@ -6589,22 +6607,52 @@
       x.findings.forEach(function (f) { out.push('[' + ({ must: 'MUST FIX', should: 'SHOULD FIX', tip: 'TIP' })[f.sev] + '] ' + f.area + ': ' + f.title); f.where.forEach(function (w) { out.push('  • ' + w); }); out.push('  Fix: ' + f.fix); if (f.place) out.push('  Where: ' + f.place); out.push(''); });
       return out.join('\n');
     }
+    var fixedNotes = [];
+    function pcFix(f, d, btn) {
+      btn.disabled = true; btn.textContent = 'Fixing…';
+      return api('POST', { action: 'procheck_fix', id: o.id, auto: f.auto }).then(function (j) {
+        if (j.row) replaceRequest(j.row);
+        d.classList.add('pc-done'); btn.replaceWith(el('p', { class: 'pc-fixed', text: '✓ ' + j.note }));
+        if (j.fixed) { fixedNotes.push(j.note); showFixedBar(); }
+      }).catch(function (e) { btn.disabled = false; btn.textContent = 'Try again'; setError(e.message); });
+    }
+    var bar = el('div', { class: 'pc-bar', hidden: true }); doc.insertBefore(bar, body);
+    function showFixedBar() {
+      var r = reqById(o.id), live = r && r.hosting && r.hosting.publishedAt;
+      bar.hidden = false; bar.innerHTML = '';
+      bar.appendChild(el('p', { text: '✓ ' + fixedNotes.length + ' fixed. ' + (live ? 'Put the fixes on the live website, then check again.' : 'Check again to see the new score.') }));
+      bar.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: live ? 'Update live site and check again' : 'Check again', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true; b.textContent = live ? 'Updating the live site…' : 'Checking…';
+        (live ? api('POST', { action: 'host_publish', id: o.id }) : Promise.resolve()).then(function (j) { if (j && j.row) replaceRequest(j.row); fixedNotes = []; bar.hidden = true; run(); })
+          .catch(function (er) { b.disabled = false; b.textContent = 'Try again'; setError(er.message); });
+      } }));
+    }
     function draw(x) {
       body.innerHTML = '';
       if (!x) { body.appendChild(el('p', { text: 'Not checked yet.' })); body.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Check now', onclick: run })); return; }
       var tone = x.counts.must ? 'is-due' : x.ready ? 'is-won' : 'is-new';
       body.appendChild(el('div', { class: 'pc-top' }, [el('span', { class: 'pc-score ' + tone, text: x.score + '/100' }), el('div', null, [el('p', { class: 'pc-verdict', text: x.verdict }),
         el('p', { class: 'admin-meta', text: x.counts.must + ' must fix · ' + x.counts.should + ' should fix · ' + x.counts.tip + (x.counts.tip === 1 ? ' tip · ' : ' tips · ') + x.counts.pass + ' passed · checked ' + when(x.at) })])]));
+      var autos = o.id ? x.findings.filter(function (f) { return f.auto; }) : [];
+      if (autos.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix the ' + autos.length + ' automatic ones', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true; b.textContent = 'Fixing…';
+        var items = Array.prototype.slice.call(body.querySelectorAll('.pc-item')).filter(function (d) { return d._f && d._f.auto; });
+        items.reduce(function (p, d) { return p.then(function () { var bt = d.querySelector('.pc-acts .admin-btn--primary'); return bt ? pcFix(d._f, d, bt) : null; }); }, Promise.resolve()).then(function () { b.remove(); });
+      } }));
       body.appendChild(el('p', { class: 'admin-hint', text: 'Checked: ' + (o.id ? 'every page we deliver (' + x.pages.length + ')' : x.pages.length + ' pages') + (x.live ? ' + the live address ' + x.live : ' (no live address yet: security, speed and Google Lighthouse run once it\u2019s live)') + (x.ai ? ' · spelling by AI' : '') + '.' }));
       if (x.lighthouse) body.appendChild(el('p', { class: 'pc-lh' }, Object.keys(x.lighthouse).map(function (k) { var v = x.lighthouse[k]; return el('span', { class: 'pc-chip ' + (v >= 90 ? 'is-won' : v >= 50 ? 'is-new' : 'is-due'), text: ({ performance: 'Mobile speed', accessibility: 'Accessibility', 'best-practices': 'Best practices', seo: 'SEO' })[k] + ' ' + v }); })));
       [['must', 'Must fix before delivery'], ['should', 'Should fix (professional finish)'], ['tip', 'Tips']].forEach(function (g) {
         var list = x.findings.filter(function (f) { return f.sev === g[0]; }); if (!list.length) return;
         body.appendChild(el('h2', { class: 'pc-h pc-h--' + g[0], text: g[1] + ' (' + list.length + ')' }));
         list.forEach(function (f) {
-          var d = el('details', { class: 'pc-item pc-item--' + f.sev }, [el('summary', null, [el('span', { class: 'pc-area', text: f.area }), ' ' + f.title])]);
+          var d = el('details', { class: 'pc-item pc-item--' + f.sev }, [el('summary', null, [el('span', { class: 'pc-area', text: f.area }), ' ' + f.title, f.auto && o.id ? el('span', { class: 'pc-tag', text: '✨ auto-fix' }) : null])]); d._f = f;
           if (f.where.length) d.appendChild(el('div', null, [el('b', { text: 'Where: ' }), el('ul', null, f.where.map(function (w) { return el('li', { text: w }); }))]));
           d.appendChild(el('p', null, [el('b', { text: 'How to fix: ' }), f.fix]));
           if (f.place) d.appendChild(el('p', { class: 'pc-place' }, [el('b', { text: 'Fix it in: ' }), f.place]));
+          var acts = el('div', { class: 'admin-actions pc-acts' });
+          if (f.auto && o.id) acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: f.autoLabel || '✨ Fix it', onclick: function (e) { pcFix(f, d, e.currentTarget); } }));
+          if (f.go && f.go !== 'builder' && f.go !== 'host' && o.id) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: f.go === 'form' || f.go === 'photos' ? 'Open their form ↗' : 'Go there →', onclick: function () { pcGo(o, f); } }));
+          if (acts.childNodes.length) d.appendChild(acts);
           body.appendChild(d);
         });
       });

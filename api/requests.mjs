@@ -839,7 +839,28 @@ export default async function handler(req, res) {
         await setMeta("procheck_" + id, JSON.stringify(result));
         return res.status(200).json({ result });
       }
+      if (body.action === "procheck_fix") {
+        const id = Number(body.id);
+        if (!Number.isInteger(id)) throw new Bad("Missing id");
+        const { applyFix } = await import("./_lib/procheck.mjs");
+        const out = await applyFix(id, body.auto || {}).catch((e) => { throw new Bad(e.message); });
+        return res.status(200).json({ ...out, row: await getRequest(id) });
+      }
       if (body.action === "procheck_url") {
+        // One of our own websites (its live address or free address)? Check it as a job: every fix then works.
+        try {
+          const host = new URL(/^https?:\/\//i.test(String(body.url || "")) ? String(body.url) : "https://" + String(body.url || "")).hostname.replace(/^www\./, "").toLowerCase();
+          const { q } = await import("./_lib/store.mjs");
+          const [own] = host ? await q(`SELECT id FROM customer_requests WHERE draft_md IS NOT NULL AND (lower(website_url) LIKE $1 OR lower(website_url) LIKE $2 OR lower(hosting->>'domain') = $3 OR lower(hosting->>'pagesUrl') LIKE $1) ORDER BY id DESC LIMIT 1`, ["https://" + host + "%", "https://www." + host + "%", host]) : [];
+          if (own) {
+            const row = { ...(await getRequest(own.id)), ...(await getPreviewById(own.id)) };
+            const { checkRequest } = await import("./_lib/procheck.mjs");
+            const { setMeta } = await import("./_lib/store.mjs");
+            const result = await checkRequest(row, { budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+            await setMeta("procheck_" + own.id, JSON.stringify(result));
+            return res.status(200).json({ result, id: own.id, name: row.name });
+          }
+        } catch { /* not one of ours: check it as any address */ }
         const { checkUrl } = await import("./_lib/procheck.mjs");
         const result = await checkUrl(String(body.url || "").slice(0, 300), { budgetMs: FUNCTION_BUDGET_MS() - 3000 }).catch((e) => ({ error: e.message || "That address can't be checked." }));
         if (result.error) throw new Bad(result.error);

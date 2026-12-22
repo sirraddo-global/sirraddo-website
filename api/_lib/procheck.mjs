@@ -40,7 +40,8 @@ const around = (txt, i, n = 70) => cut(txt.slice(Math.max(0, i - n / 2), i + n /
 export async function proCheck({ pages = [], files = {}, live = "", row = null, images = [], ai = true, budgetMs = 60000 } = {}) {
   const started = Date.now();
   const findings = [], passes = [];
-  const add = (key, area, sev, title, where, fix, place) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place: place || "" });
+  const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place: place || "",
+    go: ours ? Object.keys(PLACE).find((k) => PLACE[k] === place) || "" : "", ...extra });
   const ok = (area, title) => passes.push({ area, title });
   const ours = !!row;
   // The slow parts run alongside everything else: Google Lighthouse (up to 45 s) and the AI proofreading.
@@ -149,14 +150,14 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
     const vp = (s.match(/<meta[^>]+name=["']viewport["'][^>]*>/i) || [])[0];
     if (!vp) noVp.push(label(p)); else if (/user-scalable\s*=\s*(no|0)|maximum-scale\s*=\s*1(\.0)?\b/i.test(vp)) zoomOff.push(label(p));
   }
-  if (noTitle.length) add("title", "SEO", "must", "Pages without a title", noTitle, "Give every page a title: \"What it is | Business name\" (30–65 characters).", P("text"));
-  if (longT.length) add("title_len", "SEO", "should", "Titles too short or too long for Google", longT, "Aim for 30–65 characters so Google shows it in full.", P("text"));
+  if (noTitle.length) add("title", "SEO", "must", "Pages without a title", noTitle, "Give every page a title: \"What it is | Business name\" (30–65 characters).", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
+  if (longT.length) add("title_len", "SEO", "should", "Titles too short or too long for Google", longT, "Aim for 30–65 characters so Google shows it in full.", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
   const dupT = [...titles.entries()].filter(([, v]) => v.length > 1).map(([k, v]) => `"${cut(k, 60)}" on ${v.join(", ")}`);
-  if (dupT.length) add("title_dup", "SEO", "should", "Several pages share the same title", dupT, "Each page needs its own title (Google treats copies as one page).", P("text"));
-  if (noDesc.length) add("desc", "SEO", "must", "Pages without a Google description", noDesc, "Add a meta description (70–160 characters) that says what the page offers and where.", P("text"));
-  if (longD.length) add("desc_len", "SEO", "should", "Descriptions too short or too long", longD, "Aim for 70–160 characters.", P("text"));
+  if (dupT.length) add("title_dup", "SEO", "should", "Several pages share the same title", dupT, "Each page needs its own title (Google treats copies as one page).", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
+  if (noDesc.length) add("desc", "SEO", "must", "Pages without a Google description", noDesc, "Add a meta description (70–160 characters) that says what the page offers and where.", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
+  if (longD.length) add("desc_len", "SEO", "should", "Descriptions too short or too long", longD, "Aim for 70–160 characters.", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
   const dupD = [...descs.entries()].filter(([, v]) => v.length > 1).map(([, v]) => v.join(", "));
-  if (dupD.length) add("desc_dup", "SEO", "should", "Several pages share the same description", dupD, "Write a different description for each page.", P("text"));
+  if (dupD.length) add("desc_dup", "SEO", "should", "Several pages share the same description", dupD, "Write a different description for each page.", P("text"), ours ? { auto: { kind: "seo" }, autoLabel: "✨ Write them for me" } : {});
   if (!noTitle.length && !longT.length && !dupT.length) ok("SEO", "Every page has its own title of a good length");
   if (!noDesc.length && !longD.length && !dupD.length) ok("SEO", "Every page has its own description of a good length");
   if (h1s.length) add("h1", "SEO", "should", "Pages without exactly one main heading (H1)", h1s, "Each page should have one main heading that says what the page is about.", P("builder")); else ok("SEO", "One main heading per page");
@@ -204,9 +205,9 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   // Picture files: missing or too big.
   if (images.length) {
     const list = images.slice(0, 40), heavyImg = [], missing = [];
-    await Promise.all(list.map(async (u) => { const r = await safeGet(u, { maxBytes: 3 * 1024 * 1024 }); if (r.error || r.status >= 400) missing.push(cut(u, 70)); else if (r.bytes > 400 * 1024 || r.cut) heavyImg.push(`${cut(u.split("/").pop(), 40)}: ${r.cut ? "over 3 MB" : Math.round(r.bytes / 1024) + " KB"}`); }));
+    await Promise.all(list.map(async (u) => { const r = await safeGet(u, { maxBytes: 3 * 1024 * 1024 }); if (r.error || r.status >= 400) missing.push(cut(u, 70)); else if (r.bytes > 400 * 1024 || r.cut) heavyImg.push({ url: u, label: `${cut(u.split("/").pop(), 40)}: ${r.cut ? "over 3 MB" : Math.round(r.bytes / 1024) + " KB"}` }); }));
     if (missing.length) add("img_missing", "Content", "must", "Pictures that don't load", missing, "Upload the picture again.", P("photos"));
-    if (heavyImg.length) add("img_heavy", "Phones & speed", "should", "Very large picture files (over 400 KB)", heavyImg, "Upload smaller photos (under 400 KB; 1600 px wide is plenty). Big photos are slow on mobile data.", P("photos"));
+    if (heavyImg.length) add("img_heavy", "Phones & speed", "should", "Very large picture files (over 400 KB)", heavyImg.map((x) => x.label), "Upload smaller photos (under 400 KB; 1600 px wide is plenty). Big photos are slow on mobile data.", P("photos"), ours ? { auto: { kind: "shrink", urls: heavyImg.map((x) => x.url) }, autoLabel: "✨ Make them smaller" } : {});
     if (!missing.length && !heavyImg.length) ok("Phones & speed", `All ${list.length} pictures load and are a sensible size`);
   }
 
@@ -251,7 +252,8 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
       const plain = await safeGet("http://" + u.host + "/", { maxBytes: 64 * 1024 });
       if (!plain.error && plain.url && !plain.url.startsWith("https://")) add("http_redirect", "Security", "must", "http:// doesn't move to https://", ["http://" + u.host], "Turn on Always Use HTTPS (Cloudflare → SSL/TLS → Edge Certificates).", P("golive"));
       const other = u.host.startsWith("www.") ? u.host.slice(4) : "www." + u.host;
-      if (u.host.split(".").length <= 4) { const alt = await safeGet("https://" + other + "/", { maxBytes: 64 * 1024 }); if (alt.error || alt.status >= 400) add("www", "Security", "should", `${other} doesn't open`, [], `Add a DNS record for ${other} that redirects to ${u.host} (people type both).`, P("golive")); }
+      const bare = u.hostname.replace(/^www\./, ""), labels = bare.split(".").length, reg = /\.(com|org|net|gov|edu|sch|name)\.ng$/.test(bare) ? 3 : 2;
+      if (labels <= reg) { const alt = await safeGet("https://" + other + "/", { maxBytes: 64 * 1024 }); if (alt.error || alt.status >= 400) add("www", "Security", "should", `${other} doesn't open`, [], `Add a DNS record for ${other} that redirects to ${u.host} (people type both).`, P("golive")); }
       const cert = await certDays(u.hostname);
       if (cert != null) { if (cert < 14) add("ssl", "Security", "must", `The SSL certificate ends in ${cert} days`, [], "Renew it (Cloudflare renews automatically when the proxy is on).", P("golive")); else ok("Security", `SSL certificate valid for ${cert} more days`); }
       for (const f of ["/.env", "/.git/config"]) { const r = await safeGet(base + f, { maxBytes: 16 * 1024 }); if (r.status === 200 && /=|\[core\]/.test(r.body) && !/<html/i.test(r.body)) add("exposed", "Security", "must", `A private file is public: ${f}`, [base + f], "Delete it from the server or block it. It can contain passwords.", P("host")); }
@@ -276,7 +278,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   let aiUsed = false;
   if (aiP) {
     const r = await aiP;
-    if (r && r.length) { aiUsed = true; add("spelling", "Spelling", "should", "Spelling, grammar or unclear wording (AI suggestions: check each one)", r.map((x) => `${x.page}: "${x.wrong}" → "${x.right}"`), "Correct the wording.", P("text")); }
+    if (r && r.length) { aiUsed = true; const pairs = [...new Map(r.map((x) => [x.wrong, x])).values()]; add("spelling", "Spelling", "should", "Spelling, grammar or unclear wording (AI suggestions: check each one)", pairs.map((x) => `${x.page}: "${x.wrong}" → "${x.right}"`), "Correct the wording.", P("text"), ours ? { auto: { kind: "spelling", pairs: pairs.map((x) => ({ wrong: x.wrong, right: x.right })) }, autoLabel: "✨ Correct all" } : {}); }
     else if (r) { aiUsed = true; ok("Spelling", "No spelling or grammar mistakes found (AI)"); }
   }
 
@@ -368,8 +370,8 @@ export async function checkUrl(url, opts = {}) {
   const start = cleanUrl(url);
   const first = await safeGet(start);
   if (first.error || !first.status || first.status >= 400) return { error: first.error === "private" ? "That address points to a private network." : "The website didn't open." };
-  const origin = new URL(first.url).origin, seen = new Set([new URL(first.url).pathname]), pages = [{ name: new URL(first.url).pathname, path: new URL(first.url).pathname, html: first.body }];
-  const queue = [...first.body.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => { try { return new URL(m[1], first.url); } catch { return null; } })
+  const origin = new URL(first.url).origin, seen = new Set([new URL(first.url).pathname, "/", "/index"]), pages = [{ name: new URL(first.url).pathname, path: new URL(first.url).pathname, html: first.body }];
+  const queue = [...first.body.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => { try { const x = new URL(m[1], first.url); x.pathname = x.pathname.replace(/\/index\.html$/, "/").replace(/\.html$/, ""); return x; } catch { return null; } })
     .filter((x) => x && x.origin === origin && !/\.(png|jpe?g|webp|gif|svg|pdf|zip|xml|txt|css|js|ico)$/i.test(x.pathname));
   for (const u of queue) { if (pages.length >= 15) break; if (seen.has(u.pathname)) continue; seen.add(u.pathname); const r = await safeGet(u.origin + u.pathname); if (!r.error && r.status < 400 && /<html/i.test(r.body)) pages.push({ name: u.pathname, path: u.pathname, html: r.body }); else if (r.status >= 400) pages.push({ name: u.pathname, path: u.pathname, html: "", broken: r.status }); }
   const broken = pages.filter((p) => p.broken);
@@ -377,4 +379,93 @@ export async function checkUrl(url, opts = {}) {
   const res = await proCheck({ pages: pages.filter((p) => !p.broken).map((p) => ({ ...p, label: p.path === "/" ? "Home" : p.path })), live: origin, images: imgs, ...opts });
   if (broken.length) { res.findings.unshift({ key: "broken_live", area: "SEO", sev: "must", title: "Links to pages that don't open", where: broken.map((p) => `${p.path} (${p.broken})`), fix: "Fix or remove those links.", place: "" }); res.counts.must++; res.score = Math.max(0, res.score - 10); res.ready = false; res.verdict = "Not ready: fix the must-fix items first"; }
   return res;
+}
+
+
+// ---------- One-tap fixes (our own websites) ----------
+const jsonSafe = (t) => !/["\\\u0000-\u001f]/.test(t);
+/** Replaces text everywhere the website is built from (website text, project form answers, design notes). */
+async function replaceEverywhere(id, from, to) {
+  const { q } = await import("./store.mjs");
+  const rows = await q(`UPDATE customer_requests SET draft_md = replace(draft_md, $2, $3), brief = replace(brief::text, $2, $3)::jsonb,
+    desk = replace(desk::text, $2, $3)::jsonb, draft_at = now(), updated_at = now()
+    WHERE id = $1 AND (strpos(coalesce(draft_md, ''), $2) > 0 OR strpos(brief::text, $2) > 0 OR strpos(desk::text, $2) > 0) RETURNING id`, [id, from, to]);
+  return rows.length > 0;
+}
+export async function applyFix(id, auto = {}) {
+  if (auto.kind === "spelling") {
+    let n = 0;
+    for (const p of (auto.pairs || []).slice(0, 20)) {
+      const w = String(p.wrong || "").slice(0, 120), r = String(p.right || "").slice(0, 160);
+      if (w.length < 3 || !r || w === r || !jsonSafe(w) || !jsonSafe(r)) continue;
+      if (await replaceEverywhere(id, w, r)) n++;
+    }
+    return { fixed: n, note: n ? `Corrected ${n} wording mistake${n === 1 ? "" : "s"}.` : "Nothing to correct: the words may have changed already." };
+  }
+  if (auto.kind === "shrink") {
+    const { readStoredFile, putFile } = await import("./platform.mjs");
+    const { makeCopies } = await import("./menuphotos.mjs");
+    let n = 0, saved = 0;
+    for (const url of (auto.urls || []).slice(0, 20)) {
+      if (!/\/files\/|\/__blob\//.test(String(url))) continue; // only photos we store
+      const data = await readStoredFile(url).catch(() => null); if (!data) continue;
+      const buf = Buffer.isBuffer(data) ? data : Buffer.from(data.data || data);
+      const c = await makeCopies(buf).catch(() => null); if (!c || c.large.buf.length >= buf.length) continue;
+      const { url: fresh } = await putFile(`brief/${id}/photo.webp`, c.large.buf, { contentType: "image/webp" });
+      const path = (u) => u.replace(/^https?:\/\/[^/]+/, "");
+      if (await replaceEverywhere(id, url, fresh) || await replaceEverywhere(id, path(url), fresh)) { n++; saved += buf.length - c.large.buf.length; }
+    }
+    return { fixed: n, note: n ? `Made ${n} photo${n === 1 ? "" : "s"} smaller (saved ${Math.round(saved / 1024)} KB). They look the same.` : "Couldn't make those photos smaller (they may not be stored with us)." };
+  }
+  if (auto.kind === "seo") return writeSeo(id);
+  throw new Error("That can't be fixed automatically.");
+}
+
+/** AI writes a Google title and description for every page that lacks a good one, in the website text. */
+async function writeSeo(id) {
+  const { getPreviewById } = await import("./store.mjs");
+  const { parseDraft } = await import("./sitegen.mjs");
+  const { saveDraft } = await import("./store.mjs");
+  const row = await getPreviewById(id);
+  if (!row?.draft_md) throw new Error("Write the website text first.");
+  const { pages } = parseDraft(row.draft_md);
+  const titles = pages.map((p) => p.title);
+  const need = pages.filter((p) => !p.title || p.title.length < 25 || p.title.length > 65 || !p.meta || p.meta.length < 70 || p.meta.length > 165 || titles.filter((t) => t && t === p.title).length > 1);
+  if (!need.length) return { fixed: 0, note: "Every page already has a good title and description." };
+  const PV = await import("./providers.mjs");
+  const providers = PV.chatProviders();
+  if (!providers.length) throw new Error("No AI is set up (Settings → Keys & connections).");
+  const b = row.brief || {};
+  const text = need.map((p) => `PAGE: ${p.name}\n${p.sections.flatMap((s) => [s.name, ...Object.values(s.fields || {}), ...(s.body || [])]).join(" ").replace(/\[ADD:[^\]]*\]/g, "").slice(0, 700)}`).join("\n\n");
+  const prompt = `Business: ${b.business_name || row.name}\nWhat they do: ${String(b.description || b.tagline || "").slice(0, 300)}\nArea: ${String(b.address || "").slice(0, 120)}\n\n${text}\n\nFor EACH page above write a Google title (30–60 characters, ends with " | ${b.business_name || row.name}" when it fits, says what the page offers, different for every page) and a meta description (120–155 characters, plain Nigerian English, what the page offers and where, a gentle call to action). Use ONLY facts given; no prices or claims not in the text. Reply JSON only: {"pages":[{"page":"<page name exactly>","title":"","description":""}]}`;
+  for (const pr of providers) {
+    try {
+      const out = await pr.call(pr.start([{ role: "user", content: prompt }]), "You write search titles and descriptions for small Nigerian business websites. JSON only.", [], 30000, { maxTokens: 1500, models: pr.name === "gemini" ? PV.CHAT_MODELS?.gemini : undefined, model: pr.name === "anthropic" ? PV.CHAT_MODELS?.anthropic : undefined });
+      const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+      let md = row.draft_md, n = 0;
+      for (const x of j.pages || []) {
+        const pg = need.find((p) => p.name.toLowerCase() === String(x.page || "").toLowerCase().trim());
+        const title = String(x.title || "").replace(/\s+/g, " ").trim().slice(0, 70), desc = String(x.description || "").replace(/\s+/g, " ").trim().slice(0, 165);
+        if (!pg || title.length < 20 || desc.length < 60) continue;
+        md = setPageSeo(md, pg.name, title, desc); n++;
+      }
+      if (!n) continue;
+      await saveDraft(id, md);
+      return { fixed: n, note: `Wrote a Google title and description for ${n} page${n === 1 ? "" : "s"} (in Website text; edit them any time).` };
+    } catch { /* next provider */ }
+  }
+  throw new Error("The AI couldn't write them right now. Try again in a minute.");
+}
+/** Puts "**SEO title:**" / "**Meta description:**" right under "## Page: <name>", replacing old ones. */
+export function setPageSeo(md, name, title, desc) {
+  const lines = String(md).split("\n"); const out = [];
+  let inPage = false;
+  for (const line of lines) {
+    const m = line.match(/^##\s+Page:\s*(.+)/i);
+    if (m) { inPage = m[1].trim().toLowerCase() === name.toLowerCase(); out.push(line); if (inPage) out.push(`**SEO title:** ${title}`, `**Meta description:** ${desc}`); continue; }
+    if (/^##\s/.test(line)) inPage = false;
+    if (inPage && /^(?:\*\*)?(SEO title|Meta description):?(?:\*\*)?:?/i.test(line)) continue;
+    out.push(line);
+  }
+  return out.join("\n");
 }

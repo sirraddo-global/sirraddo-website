@@ -121,6 +121,43 @@
   }
   function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('[data-consent]'), mount); }
   window.SirConsent = { mount: mount, value: value, scan: scan };
+  // 📑 Long pages of text (privacy, terms, refunds): an "On this page" list of the headings before the first one.
+  (function () {
+    var art = document.querySelector('article.prose'); if (!art) return;
+    var hs = art.querySelectorAll('h2'); if (hs.length < 6) return;
+    var used = {};
+    var nav = document.createElement('details'); nav.className = 'toc'; nav.open = window.innerWidth >= 720;
+    var sum = document.createElement('summary'); sum.textContent = 'On this page (' + hs.length + ' sections)'; nav.appendChild(sum);
+    var ol = document.createElement('ol');
+    Array.prototype.forEach.call(hs, function (h) {
+      if (!h.id) { var base = h.textContent.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'section', id = base, n = 2; while (used[id] || document.getElementById(id)) id = base + '-' + n++; h.id = id; }
+      used[h.id] = 1;
+      var li = document.createElement('li'), a = document.createElement('a'); a.href = '#' + h.id; a.textContent = h.textContent; li.appendChild(a); ol.appendChild(li);
+    });
+    nav.appendChild(ol); hs[0].parentNode.insertBefore(nav, hs[0]);
+  })();
+  // 📦 Package cards on phones: the first 5 features, then "See all N features" (all of them show on wider screens).
+  if (window.matchMedia && window.matchMedia('(max-width: 719px)').matches) Array.prototype.forEach.call(document.querySelectorAll('.package ul.ticks'), function (ul) {
+    var lis = ul.querySelectorAll(':scope > li'); if (lis.length <= 6) return;
+    Array.prototype.forEach.call(lis, function (li, i) { if (i >= 5) li.hidden = true; });
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'ticks-more'; b.textContent = 'See all ' + lis.length + ' features';
+    b.addEventListener('click', function () { Array.prototype.forEach.call(lis, function (li) { li.hidden = false; }); b.remove(); });
+    ul.parentNode.insertBefore(b, ul.nextSibling);
+  });
+  // ❓ Long FAQ lists show the first 8 questions and a "Show all N questions" button (the rest stay in the page for Google).
+  function trimFaq(box) {
+    if (box.hasAttribute('data-faq-full')) return; // the Help page lists every answer
+    var items = box.querySelectorAll(':scope > details'), old = box.querySelector(':scope > .faq-more');
+    if (old) old.remove();
+    if (items.length <= 8) return;
+    Array.prototype.forEach.call(items, function (d, i) { d.hidden = i >= 8; });
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn--outline faq-more'; b.textContent = 'Show all ' + items.length + ' questions';
+    b.addEventListener('click', function () { Array.prototype.forEach.call(items, function (d) { d.hidden = false; }); b.remove(); });
+    box.appendChild(b);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.faq'), trimFaq);
+  // A question link (#something inside a hidden one) still opens it.
+  if (location.hash) { try { var tgt = document.querySelector(location.hash); var dd = tgt && tgt.closest('.faq details'); if (dd && dd.hidden) { dd.closest('.faq').querySelectorAll('details').forEach(function (d) { d.hidden = false; }); var mb = dd.closest('.faq').querySelector('.faq-more'); if (mb) mb.remove(); } } catch (e) { /* ignore */ } }
   // The websites page FAQ shows your edited FAQ (Admin → Settings → FAQ) once you've saved your own list.
   (function () {
     var box = document.querySelector('[data-faq-all]');
@@ -132,12 +169,15 @@
         var d = document.createElement('details'), s = document.createElement('summary'), p = document.createElement('p');
         s.textContent = x.q; p.textContent = x.a; d.appendChild(s); d.appendChild(p); box.appendChild(d);
       });
+      trimFaq(box);
     }).catch(function () {});
   })();
   // ❓ Common questions under the order forms (the ones ticked "Common" in Admin → Settings → FAQ).
   (function () {
     var boxes = document.querySelectorAll('[data-faq-common]');
     if (!boxes.length || !window.fetch) return;
+    // A page that already has its own FAQ section doesn't repeat the same questions under the form.
+    if (document.querySelector('.faq')) return;
     fetch('/api/policy?faq=1').then(function (r) { return r.json(); }).then(function (j) {
       var qs = (j && j.questions) || [];
       if (!qs.length) return;

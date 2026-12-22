@@ -180,3 +180,12 @@ test("main design samples page: type tiles, the best 2 of each with See all; typ
   const flyers = await SM.renderSamples("flyers");
   assert.doesNotMatch(flyers.main, /dsx-extra|class="dsx-tiles"/);
 });
+
+test("about and contact pages: real pages with the menu, footer, facts and the contact form; links point to them", async () => {
+  const a = await h.call("GET", "/about"), c = await h.call("GET", "/contact");
+  assert.equal(a.status, 200); assert.equal(c.status, 200);
+  assert.match(a.text, /RC 9939920/); assert.match(a.text, /id="compliance"/); assert.match(a.text, /"@type":"AboutPage"/); assert.match(a.text, /Adeyemo Ridwan/);
+  assert.match(c.text, /id="contact-form"/); assert.match(c.text, /info@sirraddo\.com\.ng/); assert.match(c.text, /"@type":"ContactPage"/);
+  const home = (await h.call("GET", "/")).text;
+  assert.match(home, /href="\/about"/); assert.match(home, /href="\/contact"/);
+});

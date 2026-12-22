@@ -1463,3 +1463,33 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 }
 .dsx-filtering .dsx-seeall { display: none; }
 .dsx-seeall { margin: 16px 0 0; text-align: center; }
+
+/* About and Contact pages */
+.hero-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.about-links { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.about-link { display: grid; gap: 4px; text-decoration: none; color: var(--text); border-top: 4px solid var(--gold); }
+.about-link b { color: var(--ink); font-size: 1.05rem; }
+.about-link span { color: var(--muted); font-size: .95rem; }
+.about-link:hover, .about-link:focus-visible { border-color: var(--gold); }
+.about-points { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+.about-points li { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.about-points b { display: block; color: var(--ink); margin-bottom: 4px; }
+.cta-band .lead + p { margin-top: 20px; }
+/* Phones: footer links in two columns (Services | Website templates, then Company & legal), not one long list. */
+@media (max-width: 719px) {
+  .footer-cols { grid-template-columns: 1fr 1fr; gap: 20px 16px; }
+  .footer-cols > div:nth-child(3) { grid-column: 1 / -1; }
+  .footer-cols > div:nth-child(3) .footer-links { columns: 2; column-gap: 16px; }
+  .footer-cols .footer-links a { padding: 4px 0; font-size: .92rem; }
+}
+
+.hero-links { margin: 14px 0 0; color: #DCE3F1; font-size: .95rem; }
+.hero-links a { color: #fff; font-weight: 600; }
+.faq-more { display: block; margin: 16px auto 0; }
+
+/* "On this page" list on long text pages */
+.toc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 16px 0 24px; background: var(--surface); }
+.toc > summary { font-weight: 700; color: var(--ink); cursor: pointer; }
+.toc ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+.toc a { text-decoration: none; }
+.ticks-more { background: none; border: 0; padding: 4px 0 8px; color: var(--ink); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; text-align: left; }

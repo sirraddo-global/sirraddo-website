@@ -32,6 +32,8 @@ const attr = (tag, name) => { const m = tag.match(new RegExp(`\\b${name}\\s*=\\s
 const cut = (s, n = 90) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
 const digits = (s) => String(s || "").replace(/\D/g, "");
 const last10 = (s) => digits(s).slice(-10);
+// Text cut to a limit at a word boundary (never mid-word, or the AI "corrects" the cut).
+const wholeWords = (t, n) => { if (t.length <= n) return t; const c = t.slice(0, n); return c.slice(0, c.lastIndexOf(" ")) + " …"; };
 const around = (txt, i, n = 70) => cut(txt.slice(Math.max(0, i - n / 2), i + n / 2), n + 2);
 
 /** Runs the audit. pages: [{ name, path, html }]; files: { "robots.txt": text, … } (export) ; live: base URL or "". */
@@ -48,7 +50,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   const main = html.filter((p) => !/404|order\.html/.test(p.name || ""));
   const home = main.find((p) => /^(index\.html|\/)$/.test(p.name || p.path)) || main[0];
   const label = (p) => p.label || (p.name === "index.html" || p.path === "/" ? "Home" : (p.name || p.path).replace(/\.html$/, ""));
-  const aiP = ai && main.length ? proofread(main.map((p) => ({ page: label(p), text: textOf(p.html).slice(0, 2500) })), Math.min(30000, budgetMs - 10000)) : null;
+  const aiP = ai && main.length ? proofread(main.map((p) => ({ page: label(p), text: wholeWords(textOf(p.html), 2500) })), Math.min(30000, budgetMs - 10000)) : null;
 
   // ---------- Content ----------
   const PH = [
@@ -330,7 +332,7 @@ async function proofread(pages, budgetMs) {
   let CM = {};
   try { const PV = await import("./providers.mjs"); providers = PV.chatProviders(); CM = PV.CHAT_MODELS || {}; } catch { return null; }
   if (!providers.length || budgetMs < 5000) return null;
-  const system = "You proofread Nigerian business websites before delivery. Find ONLY clear spelling mistakes, grammar mistakes, wrong words and confusing sentences in the text. Nigerian and British English are correct (colour, programme, ₦ prices, local names and Yoruba/Igbo/Hausa words are fine). Never rewrite style, never comment on facts. Return JSON only: {\"items\":[{\"page\":\"<page name>\",\"wrong\":\"<exact words copied from the text, max 8 words>\",\"right\":\"<corrected words>\"}]} with at most 12 items, or {\"items\":[]}.";
+  const system = "You proofread Nigerian business websites before delivery. Find ONLY clear spelling mistakes, grammar mistakes, wrong words and confusing sentences in the text. Nigerian and British English are correct (colour, programme, ₦ prices, local names and Yoruba/Igbo/Hausa words are fine). Never rewrite style, never comment on facts. A page's text may stop mid-sentence where it was shortened (marked …): that is not a mistake. Return JSON only: {\"items\":[{\"page\":\"<page name>\",\"wrong\":\"<exact words copied from the text, max 8 words>\",\"right\":\"<corrected words>\"}]} with at most 12 items, or {\"items\":[]}.";
   const user = pages.map((p) => `PAGE: ${p.page}\n${p.text}`).join("\n\n").slice(0, 9000);
   for (const pr of providers) {
     try {
@@ -338,7 +340,11 @@ async function proofread(pages, budgetMs) {
       const txt = typeof out === "string" ? out : out?.text || "";
       const j = JSON.parse((txt.match(/\{[\s\S]*\}/) || ["{}"])[0]);
       const all = pages.map((p) => p.text).join(" ").toLowerCase();
-      return (Array.isArray(j.items) ? j.items : []).filter((x) => x && x.wrong && x.right && x.wrong !== x.right && all.includes(String(x.wrong).toLowerCase()))
+      // Not a mistake: a suggestion that only adds words after the quote (the text was cut there), or the quote is the
+      // last words of a cut page.
+      const cutEnds = pages.map((p) => p.text.replace(/ …$/, "").slice(-60).toLowerCase());
+      return (Array.isArray(j.items) ? j.items : []).filter((x) => x && x.wrong && x.right && x.wrong !== x.right && all.includes(String(x.wrong).toLowerCase())
+        && !String(x.right).toLowerCase().startsWith(String(x.wrong).toLowerCase()) && !cutEnds.some((e) => e.endsWith(String(x.wrong).toLowerCase())))
         .slice(0, 12).map((x) => ({ page: cut(x.page, 30), wrong: cut(x.wrong, 80), right: cut(x.right, 80) }));
     } catch { /* next provider */ }
   }

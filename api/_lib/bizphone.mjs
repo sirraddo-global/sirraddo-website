@@ -22,7 +22,8 @@ export function swapPhone(text, to) {
   const p = normPhone(to);
   if (!p || p === DEFAULT_PHONE || typeof text !== "string") return text;
   const TO = forms(p);
-  return text.replace(FIND, (m) => TO[FROM.indexOf(m)]);
+  // Pages also point at fresh copies of their CSS/JS (those are cached for a year by their ?v= address).
+  return text.replace(FIND, (m) => TO[FROM.indexOf(m)]).replace(/(\/assets\/[\w.-]+\.(?:css|js)\?v=[0-9a-f]+)(?=["'])/g, `$1-${p.slice(-4)}`);
 }
 
 let cache = { v: DEFAULT_PHONE, at: 0 };

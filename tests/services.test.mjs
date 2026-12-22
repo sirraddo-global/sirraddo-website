@@ -292,3 +292,15 @@ test("📞 business phone: new number everywhere, and Admin → Settings can cha
   B.resetPhoneCache(); assert.equal(await B.currentPhone(), "08123456789");
   await h.action({ action: "settings", settings: { business_phone: "" } }); B.resetPhoneCache();
 });
+
+test("🏁 professional basics: home-screen icons, breadcrumbs, fresh CSS/JS after a phone change", async () => {
+  const B = await import("../api/_lib/bizphone.mjs");
+  assert.equal(B.swapPhone('<script src="/assets/chat.js?v=abc123ef" defer>', "08123456789"), '<script src="/assets/chat.js?v=abc123ef-6789" defer>');
+  const help = await (await fetch(h.base + "/help")).text();
+  assert.match(help, /rel="manifest" href="\/assets\/site\.webmanifest"/); assert.match(help, /apple-touch-icon/);
+  assert.match(help, /"@type":"BreadcrumbList"/);
+  const admin = await (await fetch(h.base + "/admin")).text();
+  assert.match(admin, /admin\.webmanifest/); assert.doesNotMatch(admin, /site\.webmanifest/);
+  const m = JSON.parse(await (await fetch(h.base + "/assets/site.webmanifest")).text());
+  assert.equal(m.short_name, "SIRRADDO"); assert.ok(m.icons.some((i) => i.purpose === "maskable"));
+});

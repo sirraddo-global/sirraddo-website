@@ -78,6 +78,13 @@ export default async function handler(req, res) {
       const b = await (await import("./_lib/bulk.mjs")).publicBulk().catch(() => null);
       if (b) html = html.replace(/<p class="lead">Loading packages…<\/p>/, () => bulkList(b.packages || []));
     }
+    // Empty sections: no links to them, and their own page stays out of Google until something is added.
+    const E = await import("./_lib/emptylinks.mjs");
+    const empty = await E.emptySections();
+    if (empty.length) {
+      html = E.hideLinks(html, empty);
+      if (empty.some((k) => path === "/" + k) && !/name="robots" content="noindex"/.test(html)) html = html.replace("<head>", '<head>\n  <meta name="robots" content="noindex">');
+    }
   } catch (e) { console.error("page fill failed", path, e); }
   res.statusCode = 200;
   res.setHeader("Content-Type", type);

@@ -143,6 +143,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "HEAD") return res.end();
     let buf = await readFile(file.full);
     if (/^text\//.test(file.type)) { const p = await currentPhone(); if (p !== DEFAULT_PHONE) buf = Buffer.from(swapPhone(buf.toString("utf8"), p)); }
+    if (file.type.startsWith("text/html")) { const E = await import("../api/_lib/emptylinks.mjs"); const empty = await E.emptySections().catch(() => []); if (empty.length) buf = Buffer.from(E.hideLinks(buf.toString("utf8"), empty)); }
     res.end(buf);
   } catch (err) {
     console.error("request failed", req.method, String(req.url || "").split("?")[0], err); // never log query strings: they can hold private links

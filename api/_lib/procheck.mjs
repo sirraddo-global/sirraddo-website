@@ -12,6 +12,7 @@ import { safeGet, privateIp } from "./sitecheck.mjs";
 
 export const AREAS = ["Content", "SEO", "Phones & speed", "Security", "Accessibility", "Trust & legal", "Google Lighthouse", "Spelling"];
 const SEV_W = { must: 10, should: 4, tip: 1 };
+const SAMPLE_PAGE = /(^|\/)(design-samples|samples?|demos?|templates?|examples?)(\/|\.html|$)/i;
 
 // Where to fix it in admin, for websites we build.
 export const PLACE = {
@@ -23,7 +24,9 @@ export const PLACE = {
   host: "Their hosting / Cloudflare settings (not something in our admin)",
 };
 
-const strip = (h) => String(h || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, " ");
+// Scripts, styles, comments and anything marked hidden (not shown to visitors) are left out.
+const strip = (h) => String(h || "").replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, " ")
+  .replace(/<(p|div|span|section|li|small|aside)\b[^>]*\shidden(?=[\s=>])[^>]*>[\s\S]*?<\/\1>/gi, " ");
 const textOf = (h) => strip(h).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&[a-z]+;/g, " ").replace(/\s+/g, " ").trim();
 const attr = (tag, name) => { const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i")); return m ? (m[2] ?? m[3] ?? m[4] ?? "") : null; };
 const cut = (s, n = 90) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1) + "…" : t; };
@@ -50,13 +53,14 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   // ---------- Content ----------
   const PH = [
     [/\[ADD:[^\]]*\]/i, "an [ADD: …] note from the AI draft"], [/lorem ipsum/i, "\"lorem ipsum\" dummy text"], [/\{\{[^}]*\}\}/, "a {{ }} template code"],
-    [/\b(TODO|TBD|FIXME)\b/, "a TODO/TBD note"], [/\byour business name\b|\byourbusiness\.(com|ng)/i, "sample \"your business\" text"],
+    [/\b(TODO|TBD|FIXME)\b/, "a TODO/TBD note"], [/\[your business[^\]]*\]|\bYour Business Name\b|\byourbusiness\.(com|ng)/, "sample \"your business\" text"],
     [/\bexample\.com\b/i, "example.com"], [/\bplaceholder\b/i, "the word \"placeholder\""], [/\bxxx+\b/i, "xxx filler"],
   ];
   let phHits = [];
   for (const p of html) {
     const t = textOf(p.html);
-    for (const [re, what] of PH) { const m = t.match(re); if (m) phHits.push(`${label(p)}: ${what}: "${around(t, m.index)}"`); }
+    if (SAMPLE_PAGE.test(p.path || p.name || "")) continue; // sample/demo galleries use sample businesses on purpose
+    for (const [re, what] of PH) { const m = t.match(re); if (m && !/(^|\W)(e\.g\.|eg|like|such as|example|for instance)(\W|$)/i.test(t.slice(Math.max(0, m.index - 28), m.index))) phHits.push(`${label(p)}: ${what}: "${around(t, m.index)}"`); }
     const raw = p.html.match(/(?:href|src)=["'][^"']*(?:\[ADD|\{\{)/i); if (raw) phHits.push(`${label(p)}: a link with a placeholder: ${cut(raw[0], 80)}`);
   }
   // Gaps the AI left in the website text ([ADD: …]): the live site hides those sentences, so the info is missing.
@@ -68,7 +72,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   if (phHits.length) add("placeholder", "Content", "must", "Placeholder or unfinished text is showing", phHits, "Replace each one with the real wording, or remove it.", P("text"));
   else ok("Content", "No placeholder, dummy or unfinished text");
 
-  const sample = html.filter((p) => /0?8000000000|2348000000000/.test(p.html));
+  const sample = html.filter((p) => !SAMPLE_PAGE.test(p.path || p.name || "") && /0?8000000000|2348000000000/.test(strip(p.html)));
   if (sample.length) add("sample_phone", "Content", "must", "The sample phone number 0800 000 0000 is on the site", sample.map(label), "Put the business's real phone/WhatsApp number in.", P("form"));
 
   const soon = html.filter((p) => /\bcoming soon\b|\bunder construction\b/i.test(textOf(p.html)));
@@ -77,7 +81,7 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   const thin = main.filter((p) => textOf(p.html).split(" ").length < 80);
   if (thin.length) add("thin", "Content", "should", "Pages with very little text (under 80 words)", thin.map((p) => `${label(p)} (${textOf(p.html).split(" ").length} words)`), "Add a few useful sentences (what you offer, for whom, why choose you). Google ranks thin pages lower.", P("text"));
 
-  const priceZero = html.filter((p) => /₦\s?0(?![\d,.])/.test(textOf(p.html)));
+  const priceZero = html.filter((p) => /₦\s?0(?![\d,.])/.test(textOf(p.html).replace(/\bfree\W{0,12}₦\s?0(?![\d,.])/gi, "")));
   if (priceZero.length) add("price_zero", "Content", "should", "A price shows as ₦0", priceZero.map((p) => { const t = textOf(p.html), i = t.search(/₦\s?0(?![\d,.])/); return `${label(p)}: "${around(t, i)}"`; }), "Put the real price, or leave the price out (\"Ask for price\").", P("form"));
 
   const dbl = []; for (const p of main) { const m = strip(p.html).replace(/<[^>]+>/g, "¦").replace(/&nbsp;/g, " ").match(/\b([A-Za-z]{2,})[ \t]+\1\b/i); if (m && !/^(bye|ha|no|very|so|knock|tut)$/i.test(m[1])) dbl.push(`${label(p)}: "${m[0]}"`); }
@@ -182,13 +186,13 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   if (noAlt.length) add("alt", "Accessibility", "should", "Pictures without a description (alt text)", [...new Set(noAlt)], "Describe each picture in a few words (alt text). Screen readers and Google read it.", P("builder")); else if (imgs.length) ok("Accessibility", "Every picture has a description");
   const unlabeled = []; for (const p of html) { const sh = strip(p.html); for (const m of sh.matchAll(/<(input|select|textarea)\b[^>]*>/gi)) { const t = m[0]; const before = sh.slice(0, m.index); if ((before.match(/<label\b/gi) || []).length > (before.match(/<\/label>/gi) || []).length) continue; if (/type=["']?(hidden|submit|button|checkbox|radio)/i.test(t) || /tabindex=["']?-1/.test(t)) continue; const id = attr(t, "id"); if (!/aria-label|aria-labelledby/i.test(t) && !(id && new RegExp(`for=["']${id}["']`).test(p.html)) && !new RegExp(`for=["']${id}["']`).test(sh)) unlabeled.push(`${label(p)}: ${cut(attr(t, "name") || attr(t, "placeholder") || t, 50)}`); } }
   if (unlabeled.length) add("labels", "Accessibility", "should", "Form boxes without a label", [...new Set(unlabeled)], "Give each box a visible label (placeholder text alone disappears when typing).", P("builder"));
-  const emptyBtn = []; for (const p of html) for (const m of strip(p.html).matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) { if (!textOf(m[2]) && !/aria-label|title=/i.test(m[0]) && !/<img[^>]+alt=["'][^"']+/i.test(m[2])) emptyBtn.push(`${label(p)}: ${cut(m[0], 60)}`); }
+  const emptyBtn = []; for (const p of html) for (const m of strip(p.html).matchAll(/<(a|button)\b[^>]*>([\s\S]*?)<\/\1>/gi)) { if (!textOf(m[2]) && !/aria-label|title=|aria-hidden=["']true|tabindex=["']-1/i.test(m[0]) && !/<img[^>]+alt=["'][^"']+/i.test(m[2])) emptyBtn.push(`${label(p)}: ${cut(m[0], 60)}`); }
   if (emptyBtn.length) add("link_name", "Accessibility", "should", "Buttons or links with no words (icon only, no label)", [...new Set(emptyBtn)].slice(0, 6), "Add aria-label (e.g. \"Chat on WhatsApp\") to icon-only buttons.", P("builder"));
 
   // ---------- Phones & speed (HTML) ----------
   const heavy = main.filter((p) => Buffer.byteLength(p.html) > 300 * 1024).map((p) => `${label(p)}: ${Math.round(Buffer.byteLength(p.html) / 1024)} KB`);
   if (heavy.length) add("html_size", "Phones & speed", "should", "Heavy pages (over 300 KB of HTML)", heavy, "Move big inline pictures/data out of the page.", P("builder"));
-  const blocking = main.filter((p) => /<head[\s\S]*<script\b(?![^>]*\b(defer|async|type=["']application\/ld\+json["']|type=["']module["']))[^>]*\bsrc=/i.test((p.html.match(/<head[\s\S]*?<\/head>/i) || [""])[0])).map(label);
+  const blocking = main.filter((p) => ((p.html.match(/<head[\s\S]*?<\/head>/i) || [""])[0].match(/<script\b(?![^>]*\b(defer|async|type=["']application\/ld\+json["']|type=["']module["']))[^>]*\bsrc=/gi) || []).length >= 2).map(label);
   if (blocking.length) add("blocking_js", "Phones & speed", "tip", "Scripts that stop the page showing until they load", blocking, "Add defer to scripts in <head>.", P("builder"));
   const lazyMiss = imgs.filter((i, k) => k > 2 && !/loading=["']lazy/i.test(i.tag)).length;
   if (lazyMiss > 3) add("lazy", "Phones & speed", "tip", `${lazyMiss} pictures load before they're needed`, [], "Add loading=\"lazy\" to pictures below the first screen (saves data).", P("builder"));
@@ -233,7 +237,8 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
       const hd = first.headers || {};
       if (!first.url.startsWith("https://")) add("https", "Security", "must", "Not on https (browsers show \"Not secure\")", [first.url], "Turn on SSL / Always Use HTTPS in Cloudflare.", P("golive")); else ok("Security", "Opens on https (padlock)");
       if (first.ms > 1500) add("ttfb", "Phones & speed", "should", `Slow first answer (${(first.ms / 1000).toFixed(1)} s)`, [], "Use a CDN/caching (Cloudflare proxy on) and a closer server.", P("host")); else ok("Phones & speed", `Fast first answer (${(first.ms / 1000).toFixed(1)} s)`);
-      if (!/gzip|br|zstd/.test(String(hd["content-encoding"] || "")) && first.bytes > 20000) add("compress", "Phones & speed", "should", "Pages aren't compressed", [], "Turn on gzip/Brotli (Cloudflare does this when the proxy is on).", P("host"));
+      const enc = await encodingOf(first.url);
+      if (enc !== null && !/gzip|br|zstd|deflate/.test(enc) && first.bytes > 20000) add("compress", "Phones & speed", "should", "Pages aren't compressed", [], "Turn on gzip/Brotli (Cloudflare does this when the proxy is on).", P("host"));
       if (/noindex/i.test(String(hd["x-robots-tag"] || "")) || /<meta[^>]+name=["']robots["'][^>]+noindex/i.test(first.body)) add("noindex", "SEO", "must", "The live site tells Google not to list it (noindex)", [base], "Remove noindex before delivery (it's only for previews).", P("builder"));
       const secH = [["strict-transport-security", "HSTS"], ["x-content-type-options", "X-Content-Type-Options"], ["referrer-policy", "Referrer-Policy"]].filter(([k]) => !hd[k]).map(([, n]) => n);
       if (!hd["x-frame-options"] && !/frame-ancestors/.test(String(hd["content-security-policy"] || ""))) secH.push("X-Frame-Options");
@@ -282,6 +287,10 @@ export async function proCheck({ pages = [], files = {}, live = "", row = null, 
   return { at: new Date().toISOString(), score, verdict, ready: !must && should <= 2, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: main.map(label), live: live || "", lighthouse: lighthouse && lighthouse.scores ? lighthouse.scores : null, ai: aiUsed, ms: Date.now() - started };
 }
 
+// What compression the site uses when the browser says it accepts it ("" = none, null = couldn't tell).
+async function encodingOf(url) {
+  try { const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000); const r = await fetch(url, { headers: { "accept-encoding": "br, gzip", "user-agent": "Mozilla/5.0 SIRRADDO-DeliveryCheck" }, signal: ctl.signal, redirect: "follow" }); clearTimeout(t); r.body?.cancel?.(); return String(r.headers.get("content-encoding") || ""); } catch { return null; }
+}
 const LH_NAMES = { performance: "Mobile speed", accessibility: "Accessibility", "best-practices": "Best practices", seo: "SEO" };
 async function certDays(host) {
   try {

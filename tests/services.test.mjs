@@ -347,3 +347,16 @@ test("🔍 delivery check: finds placeholders, wrong numbers, dead links and SEO
   assert.ok(run.findings.some((f) => f.key === "refunds"), "store without a refund policy");
   assert.equal((await h.action({ action: "procheck_get", id })).json.result.score, run.score, "saved for next time");
 });
+
+test("🔍 delivery check: no false alarms for normal wording, examples, free plans or hidden notes; empty sections unlinked", async () => {
+  const PC = await import("../api/_lib/procheck.mjs");
+  const words = "We design flyers, menus and websites for businesses across Ibadan and all of Nigeria, fast and at fair prices. ".repeat(6);
+  const html = `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><title>Websites and flyers in Ibadan | SIRRADDO</title></head><body><h1>Hi</h1><p>${words} We use your business name in the design. Addresses like info@yourbusiness.com.ng forward to you. Pricing: Free ₦0, Pro ₦2,000.</p><p class="x" hidden>New services are coming soon.</p></body></html>`;
+  const r = await PC.proCheck({ ai: false, pages: [{ name: "index.html", html }, { name: "/design-samples", path: "/design-samples", html: html.replace("Hi", "Samples").replace("</p>", " Call 08000000000.</p>") }] });
+  const keys = r.findings.map((f) => f.key);
+  for (const k of ["placeholder", "sample_phone", "price_zero", "coming_soon"]) assert.ok(!keys.includes(k), k);
+  const E = await import("../api/_lib/emptylinks.mjs");
+  const page = `<ul><li><a href="/templates">Template shop</a></li><li><a href="/tools">Tools</a></li></ul><p>More: <a href="/templates">Template shop</a> · <a href="/bulk">Bulk packages</a> · <a href="/tools">Free tools</a></p><url><loc>https://x/templates</loc><priority>0.5</priority></url>`;
+  const out = E.hideLinks(page, ["templates"]);
+  assert.doesNotMatch(out, /templates/); assert.match(out, /<a href="\/bulk">Bulk packages<\/a> · <a href="\/tools">/);
+});

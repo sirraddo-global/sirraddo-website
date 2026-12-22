@@ -185,7 +185,7 @@ Today's text says: "Your yearly renewal keeps your domain, hosting, SSL certific
 
 Nothing else in the paragraph changes, and websites on their own domain keep today's sentence. Once you approve it, the pack picks the right sentence by itself.
 
-## 18. Privacy notice for CUSTOMER websites (every site we build) ⏳ AWAITING YOUR APPROVAL
+## 18. Privacy notice for CUSTOMER websites (every site we build) ✅ APPROVED 22 Dec 2026 and added to the builder (payments line names the store's own payment service: Paystack and/or Flutterwave)
 Why: the Delivery check (and any outside checker) flags customer sites that collect details (review, enquiry and order forms) without a privacy notice. Nigeria's data protection law (NDPA 2023) expects one. Once approved, the builder adds it as a "Privacy" page linked in every site's footer, filled in automatically. Lines in [brackets] only appear when the site has that feature.
 
 > **Privacy**

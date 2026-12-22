@@ -1016,3 +1016,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .pc-steps { margin: 6px 0 14px; } .pc-step { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid #E5E9F0; min-height: 44px; font-size: .95rem; }
 .pc-step input { width: 22px; height: 22px; flex: 0 0 22px; margin-top: 2px; } .pc-steps .admin-btn { margin-top: 10px; width: 100%; min-height: 48px; }
 .pc-dom { display: grid; gap: 8px; margin: 6px 0 12px; }
+/* A request card can never be wider than the screen (a long link or a wide picture inside used to push the page sideways). */
+.admin-list { grid-template-columns: minmax(0, 1fr); }
+.req-item, .req-body, .req-body > .admin-card { min-width: 0; max-width: 100%; }
+.req-body > .admin-card img, .req-body > .admin-card canvas, .req-body > .admin-card video, .req-body > .admin-card iframe { max-width: 100%; }
+.req-body > .admin-card { overflow-wrap: anywhere; }

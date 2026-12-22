@@ -233,10 +233,11 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   // ✨ Suggest colours or a slogan on the design order form, fitted to the business they typed (a few per visitor per hour).
   if (body.action === "suggest") {
     if ((await import("./_lib/desk-links.mjs")).limited(ip, "suggest", 20, 3600000)) return res.status(429).json({ error: "That's enough ideas for now. Pick one or type your own." });
-    const field = ["colours", "tagline"].includes(body.field) ? body.field : "";
+    // Design form: colours, slogan. Services form (Mini website, QR menu, Google Maps, WhatsApp, domain, posts): the rest.
+    const field = ["colours", "tagline", "hours", "gbp_category", "gbp_area", "wa_about", "domain_ideas_any", "email_names_5", "post_ideas"].includes(body.field) ? body.field : "";
     if (!field) return res.status(400).json({ error: "No suggestions for that box." });
     const { suggestFor } = await import("./_lib/suggest.mjs");
-    const r = await suggestFor(field, { business: str(body.business, 80), sell: str(body.sell, 200), kind: str(body.service, 60), colours: str(body.colours, 120) }, 15000);
+    const r = await suggestFor(field, { business: str(body.business, 80), sell: str(body.sell, 200), notes: str(body.words, 600), for: str(body.service, 60), colours: str(body.colours, 120) }, 15000);
     return res.status(r.ok ? 200 : 400).json(r.ok ? { options: r.options } : { error: r.error });
   }
   if (body.action === "ideas") {

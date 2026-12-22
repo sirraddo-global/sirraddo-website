@@ -56,6 +56,7 @@
   var scrollTimer;
   window.addEventListener('scroll', function () {
     launcher.classList.add('is-scrolling');
+    if (peek && !peek.hidden) peek.hidden = true; // the reply preview steps aside while they read (the number stays)
     clearTimeout(scrollTimer);
     scrollTimer = setTimeout(function () { launcher.classList.remove('is-scrolling'); }, 700);
   }, { passive: true });
@@ -78,8 +79,9 @@
   title.appendChild(el('span', null, 'AI · replies in seconds'));
   var close = el('button', 'chat-close');
   close.type = 'button';
-  close.setAttribute('aria-label', 'Close chat');
-  close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  close.setAttribute('aria-label', 'Minimise chat (your conversation stays)');
+  close.title = 'Minimise';
+  close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   var priceBtn = el('button', 'chat-price-btn', '₦ Prices');
   priceBtn.type = 'button';
   priceBtn.setAttribute('aria-label', 'Find my package and price');
@@ -190,6 +192,14 @@
   var pLink = el('a', null, 'Privacy');
   pLink.href = '/privacy#assistant';
   foot.appendChild(pLink);
+  // Start again: clears this conversation on this device (a fresh chat; the old one isn't sent again).
+  foot.appendChild(document.createTextNode(' · '));
+  var newLink = el('button', 'chat-new', 'New chat'); newLink.type = 'button';
+  newLink.addEventListener('click', function () {
+    if (state.messages.length && !confirm('Start a new chat? This conversation will be cleared from this screen.')) return;
+    state = { sessionId: newId(), messages: [], lang: state.lang || '' }; save(); render(); markUnread(); input.focus();
+  });
+  foot.appendChild(newLink);
 
   var langRow = el('div', 'chat-langs');
   langRow.appendChild(el('span', null, 'Chat in:'));
@@ -211,8 +221,33 @@
   panel.appendChild(tray);
   panel.appendChild(form);
   panel.appendChild(foot);
+  // Phones: the chat opens as a sheet with the page still showing above it; tap the page (or swipe the sheet
+  // down, or the ⌄ button) to minimise. The conversation stays for the whole visit, across pages.
+  var scrim = el('div', 'chat-scrim'); scrim.hidden = true; scrim.setAttribute('aria-hidden', 'true');
+  scrim.addEventListener('click', function () { setOpen(false); });
+  var grab = el('span', 'chat-grab'); grab.setAttribute('aria-hidden', 'true'); head.insertBefore(grab, head.firstChild);
+  var y0 = null;
+  head.addEventListener('touchstart', function (e) { y0 = e.touches[0].clientY; }, { passive: true });
+  head.addEventListener('touchend', function (e) { if (y0 != null && e.changedTouches[0].clientY - y0 > 60) setOpen(false); y0 = null; }, { passive: true });
+  // New reply while minimised: a number on the button and, on bigger screens, a short preview to tap.
+  var badge = el('span', 'chat-badge'); badge.hidden = true; launcher.appendChild(badge);
+  var peek = el('button', 'chat-peek'); peek.type = 'button'; peek.hidden = true;
+  peek.addEventListener('click', function () { setOpen(true); });
+  function markUnread() {
+    var n = state.unread || 0;
+    badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n);
+    var has = state.messages.length > 0;
+    launcher.setAttribute('aria-label', n ? 'Open chat: ' + n + ' new repl' + (n === 1 ? 'y' : 'ies') : has ? 'Continue your chat with SIRRADDO' : 'Ask SIRRADDO: chat with our assistant, any time');
+    var t = launcher.querySelector('.chat-launcher-text'); if (t) t.innerHTML = has ? 'Continue <b>chat</b>' : 'Ask <b>SIRRADDO</b>';
+    var last = n ? state.messages.filter(function (m) { return m.role === 'assistant'; }).pop() : null;
+    peek.hidden = !last;
+    if (last) { var txt = last.content.replace(/\bGO:\s*\/.*$/gm, '').trim(); peek.textContent = txt.length > 110 ? txt.slice(0, 110).replace(/\s+\S*$/, '') + '…' : txt; }
+  }
+  document.body.appendChild(scrim);
   document.body.appendChild(panel);
   document.body.appendChild(launcher);
+  document.body.appendChild(peek);
+  markUnread();
 
   function addBubble(role, text) {
     var b = el('div', 'chat-msg chat-msg--' + (role === 'user' ? 'user' : 'bot'));
@@ -268,7 +303,9 @@
   }
 
   function setOpen(open) {
-    panel.hidden = !open;
+    panel.hidden = !open; scrim.hidden = !open;
+    if (open && state.unread) { state.unread = 0; save(); }
+    markUnread();
     launcher.setAttribute('aria-expanded', open ? 'true' : 'false');
     launcher.classList.toggle('is-open', open);
     document.documentElement.classList.toggle('chat-open', open);
@@ -276,7 +313,7 @@
       render();
       setTimeout(function () { input.focus(); }, 50);
     } else {
-      launcher.focus();
+      if (!matchMedia('(pointer: coarse)').matches) launcher.focus();
     }
   }
 
@@ -312,6 +349,7 @@
       .then(function (data) {
         var reply = (data && data.reply) || ('Sorry, something went wrong. Please chat with us on WhatsApp: ' + WHATSAPP);
         state.messages.push({ role: 'assistant', content: reply });
+        if (panel.hidden) { state.unread = (state.unread || 0) + 1; markUnread(); }
         save();
         typing.remove();
         var bub = addBubble('assistant', reply);
@@ -513,6 +551,6 @@
     if (e.key === 'Enter' && !e.shiftKey && !touch && !e.isComposing) { e.preventDefault(); send(input.value); }
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && !panel.hidden) setOpen(false);
+    if (e.key === 'Escape' && !panel.hidden) setOpen(false); // minimises; the chat stays
   });
 })();

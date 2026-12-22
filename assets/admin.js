@@ -682,12 +682,21 @@
       box.appendChild(el('div', { class: 'admin-actions' }, [opBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Open in Clients', onclick: function () { state.open[r.id] = true; setTab('clients'); } })]));
       box.appendChild(opMsg);
     }
-    if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
-      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () {
-        var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
-        var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
-        window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: waNumber(orderField(det, 'Phone on design') || r.contact) || '', business: orderField(det, 'Business name') || r.business || '', files: files, main: hex[0], accent: hex[1] });
+    // The business name: from the order form, the request, or what they told the assistant; never the person's name.
+    function bizName() { return orderField(String(r.details || ''), 'Business name') || r.business || (r.chat_ideas || {}).business_name || ''; }
+    function openQr(over) {
+      var det = String(r.details || ''), files = []; det.replace(/^• (.+?): (https?:\/\/\S+)$/gm, function (_, name, url) { files.push({ name: name, url: url }); return _; });
+      var hex = (orderField(det, 'Colours').match(/#[0-9a-f]{6}/gi) || []);
+      var phone = (over && over.link && (over.link.match(/wa\.me\/(\d{10,15})/) || [])[1]) || waNumber(orderField(det, 'Phone on design') || r.contact) || '';
+      window.SirQR.open({ api: function (body) { return api('POST', body); }, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, request: r, phone: phone, business: (over && over.business) || bizName(), files: files, main: hex[0], accent: hex[1] });
+    }
+    if (q.key === 'whatsapp' && window.SirWaKit) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '💬 WhatsApp setup kit (profile, catalogue, messages)', onclick: function () {
+        window.SirWaKit.open({ api: function (body) { return api('POST', body); }, request: r, business: bizName(), phone: waNumber(orderField(String(r.details || ''), 'Phone on design') || r.contact) || '', qr: window.SirQR ? openQr : null });
       } })]));
+    }
+    if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: q.key === 'whatsapp' ? 'admin-btn' : 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () { openQr(); } })]));
     }
     if ((q.key === 'cv' || q.key === 'cvcover') && window.SirCV) {
       box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📄 CV maker: AI draft, 2 layouts, PDF + Word', onclick: function () {

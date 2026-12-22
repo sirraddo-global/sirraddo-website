@@ -175,10 +175,10 @@ export const SAVE_TOOL = {
       name: { type: "string", description: "Visitor's name" },
       contact: { type: "string", description: "Phone number (WhatsApp preferred) or email address" },
       email: { type: "string", description: "Email address, if the visitor gave one (used for receipts)" },
-      business: { type: "string", description: "Type or name of the visitor's business, if given" },
+      business: { type: "string", description: "The NAME of the visitor's business or company (e.g. \"Kassy Treats & More\"), exactly as they wrote it. Never the person's own name; leave empty if they gave no business name (put the kind of business in ideas.what_they_do)." },
       interest: {
         type: "string",
-        enum: ["Starter website", "Business website", "Online Store", "Custom app", "Business software", "ZAPPI PAY", "Flyer design", "Social media designs", "Business card design", "Logo design", "Brand kit", "Other"],
+        enum: ["Starter website", "Business website", "Online Store", "Custom app", "Business software", "ZAPPI PAY", "Flyer design", "Social media designs", "Business card design", "Logo design", "Brand kit", "Invitation design", "Launch pack", "Google Maps listing", "WhatsApp Business setup", "Social media ad setup", "WhatsApp catalog setup", "Monthly marketing plan", "CV design", "CV + cover letter", "Mini website", "Domain + business email", "QR menu / price list", "Monthly social media posts", "Other"],
         description: "What the visitor is most interested in",
       },
       details: {

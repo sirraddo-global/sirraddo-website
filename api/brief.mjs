@@ -6,6 +6,8 @@ import { isQuick } from "./_lib/graphics.mjs";
 import { getBrief, saveBrief, removeBriefFile, sendEmail, emailConfigured, esc } from "./_lib/store.mjs";
 import { kindFor, KIND_LABEL, schemaFor, cleanAnswers, missingRequired, fileField } from "./_lib/brief-schema.mjs";
 import { IDEA_LABELS } from "./_lib/ideas.mjs";
+import { SUGGEST } from "./_lib/suggest.mjs";
+const SUGGEST_KEYS = Object.keys(SUGGEST);
 import { chatProviders as chatProvidersSync } from "./_lib/providers.mjs";
 import { waitUntil, filesEnabled, deleteFiles } from "./_lib/platform.mjs";
 import { generateDraft } from "./_lib/drafts.mjs";
@@ -47,6 +49,7 @@ function publicView(row) {
     keep_files: row.desk?.keep_files?.on === true,
     uploads_enabled: uploadsEnabled(),
     ai_writer: chatProvidersSync().length > 0, // "✨ Write it for me" needs an AI key
+    suggest: chatProvidersSync().length > 0 ? SUGGEST_KEYS : [], // boxes with a "✨ Suggest" button
     chat_ideas: Object.entries(IDEA_LABELS).filter(([k]) => k !== "recommended" && row.chat_ideas?.[k]).map(([k, label]) => ({ label, value: row.chat_ideas[k] })),
   };
 }
@@ -151,6 +154,18 @@ export default async function handler(req, res) {
 
       // "✨ Write it for me": the AI looks at a product photo and suggests its name, category and description.
       if (body.ai_product) return res.status(200).json(await writeProduct(row, body.ai_product, req));
+      // "✨ Suggest": options for a box they may not have an answer for (slogan, colours, hours…), fitted to their business.
+      if (body.suggest) {
+        const used = (aiUses.get("s" + row.id) || []).filter((t) => Date.now() - t < 3600_000);
+        if (used.length >= 60) return res.status(429).json({ error: "That's a lot of suggestions for one hour. Please pick one or type your own." });
+        used.push(Date.now()); aiUses.set("s" + row.id, used);
+        const SG = await import("./_lib/suggest.mjs");
+        const field = String(body.suggest.field || "");
+        if (!SG.SUGGEST[field] || !schemaFor(kind).some((sec) => sec.fields.some((f) => f.key === field))) return res.status(400).json({ error: "No suggestions for that box." });
+        const merged = { ...(row.brief || {}), ...cleanAnswers(kind, body.suggest.answers || {}) };
+        const r = await SG.suggestFor(field, merged);
+        return res.status(r.ok ? 200 : 400).json(r.ok ? { mode: r.mode, options: r.options } : { error: r.error });
+      }
 
       const answers = cleanAnswers(kind, body.answers);
       // Keep what the owner set in their Manage link (stock counts, sold out) when the form is saved again

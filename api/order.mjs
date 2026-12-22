@@ -230,6 +230,15 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     const html = onePagePreview({ words: str(body.words, 2000), business: str(body.business, 80), contact: str(body.contact, 30), kind: body.kind === "qrmenu" ? "qrmenu" : "minisite", photos });
     return res.status(200).json({ html });
   }
+  // ✨ Suggest colours or a slogan on the design order form, fitted to the business they typed (a few per visitor per hour).
+  if (body.action === "suggest") {
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "suggest", 20, 3600000)) return res.status(429).json({ error: "That's enough ideas for now. Pick one or type your own." });
+    const field = ["colours", "tagline"].includes(body.field) ? body.field : "";
+    if (!field) return res.status(400).json({ error: "No suggestions for that box." });
+    const { suggestFor } = await import("./_lib/suggest.mjs");
+    const r = await suggestFor(field, { business: str(body.business, 80), sell: str(body.sell, 200), kind: str(body.service, 60), colours: str(body.colours, 120) }, 15000);
+    return res.status(r.ok ? 200 : 400).json(r.ok ? { options: r.options } : { error: r.error });
+  }
   if (body.action === "ideas") {
     const now = Date.now(), list = (IDEAS.get(ip) || []).filter((t) => now - t < 3600000);
     if (list.length >= 6) return res.status(429).json({ error: "That's enough ideas for now. Pick one or write your own." });

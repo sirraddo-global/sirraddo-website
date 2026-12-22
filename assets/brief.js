@@ -69,6 +69,32 @@
   }
   function hint(f) { return f.hint ? el('p', { class: 'brief-hint', id: fieldId(f) + '-hint', text: f.hint }) : null; }
 
+  // ✨ Suggest: options fitted to THEIR business for boxes they may not have an answer for (slogan, colours, hours…).
+  var SUGGEST_LABEL = { tagline: '✨ Suggest slogans', description: '✨ Help me write it', colours: '✨ Suggest colours', hours: '✨ Suggest hours',
+    domain_ideas: '✨ Suggest names', domain_ideas_any: '✨ Suggest names', email_names: '✨ Suggest', email_names_5: '✨ Suggest',
+    gbp_category: '✨ Suggest', gbp_area: '✨ Suggest', blog_topics: '✨ Suggest topics', services: '✨ Suggest services' };
+  function canSuggest(f) { return (data.suggest || []).indexOf(f.key) !== -1; }
+  function suggestBox(f, apply) {
+    var btn = el('button', { type: 'button', class: 'brief-suggest', text: SUGGEST_LABEL[f.key] || '✨ Suggest' });
+    var out = el('div', { class: 'brief-sugg', 'aria-live': 'polite' });
+    btn.addEventListener('click', function () {
+      btn.disabled = true; out.textContent = 'Thinking of ideas for your business…';
+      api('POST', { t: token, suggest: { field: f.key, answers: answers } }).then(function (j) {
+        out.textContent = '';
+        out.appendChild(el('p', { class: 'brief-hint', text: j.mode === 'row' ? 'Tap one to add it to your list (you can edit it after).' : j.mode === 'add' ? 'Tap to add (you can pick more than one, and edit after).' : 'Tap one to use it. You can still change it.' }));
+        var row = el('div', { class: 'brief-sugg-list' });
+        (j.options || []).forEach(function (o) {
+          var b = el('button', { type: 'button', class: 'brief-sugg-opt' + (f.key === 'description' ? ' is-long' : '') });
+          if (o.hex && o.hex.length) o.hex.forEach(function (hx) { b.appendChild(el('span', { class: 'brief-swatch', style: 'background:' + hx, 'aria-hidden': 'true' })); });
+          b.appendChild(el('span', { text: o.name ? o.name + (o.details ? ' · ' + o.details : '') : o.value }));
+          b.addEventListener('click', function () { apply(o, j.mode); b.classList.add('is-used'); if (j.mode === 'set') out.textContent = ''; changed(); });
+          row.appendChild(b);
+        });
+        out.appendChild(row);
+      }).catch(function (e) { out.textContent = e.message; }).then(function () { btn.disabled = false; btn.textContent = '✨ More ideas'; });
+    });
+    return [btn, out];
+  }
   function renderField(f) {
     if (f.hidden) return el('div', { hidden: true });
     var v = answers[f.key];
@@ -77,11 +103,27 @@
       var inp = el('input', { id: fieldId(f), type: f.type, value: v || '', 'aria-describedby': describedBy, 'aria-required': f.required ? 'true' : null,
         autocomplete: f.type === 'email' ? 'email' : f.type === 'tel' ? 'tel' : 'off', inputmode: f.type === 'tel' ? 'tel' : null });
       inp.addEventListener('input', function () { answers[f.key] = inp.value; changed(); });
+      if (canSuggest(f)) {
+        var sb = suggestBox(f, function (o, mode) {
+          if (mode === 'add' && inp.value.trim()) { var have = inp.value.split(/[,\s]+/).filter(Boolean); if (have.indexOf(o.value) === -1) have.push(o.value); inp.value = have.join(', '); }
+          else inp.value = o.value;
+          answers[f.key] = inp.value;
+        });
+        return el('div', { class: 'brief-field' }, [label(f), hint(f), inp, sb[0], sb[1]]);
+      }
       return el('div', { class: 'brief-field' }, [label(f), hint(f), inp]);
     }
     if (f.type === 'textarea') {
       var ta = el('textarea', { id: fieldId(f), rows: 3, value: v || '', 'aria-describedby': describedBy, 'aria-required': f.required ? 'true' : null });
       ta.addEventListener('input', function () { answers[f.key] = ta.value; changed(); });
+      if (canSuggest(f)) {
+        var sb2 = suggestBox(f, function (o, mode) {
+          if (mode === 'add' && ta.value.trim()) { if (ta.value.indexOf(o.value) === -1) ta.value = ta.value.replace(/\s+$/, '') + '\n' + o.value; }
+          else ta.value = o.value;
+          answers[f.key] = ta.value;
+        });
+        return el('div', { class: 'brief-field' }, [label(f), hint(f), ta, sb2[0], sb2[1]]);
+      }
       return el('div', { class: 'brief-field' }, [label(f), hint(f), ta]);
     }
     if (f.type === 'select') {
@@ -204,6 +246,12 @@
     draw();
     wrap.appendChild(list);
     wrap.appendChild(add);
+    if (canSuggest(f)) suggestBox(f, function (o) {
+      var empty = rows.filter(function (r) { return !String(r.name || '').trim(); })[0];
+      if (rows.some(function (r) { return String(r.name || '').trim().toLowerCase() === o.name.toLowerCase(); })) return;
+      if (empty) { empty.name = o.name; empty.details = o.details || ''; } else if (rows.length < (f.max || 50)) rows.push({ name: o.name, details: o.details || '' });
+      answers[f.key] = rows; draw();
+    }).forEach(function (n) { wrap.appendChild(n); });
     if (f.paste) wrap.appendChild(pasteBox(f, rows, draw));
     return wrap;
   }

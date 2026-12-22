@@ -399,3 +399,22 @@ test("🔍 delivery check for every order: setup steps to tick, designs need fil
   const [row] = await h.sql(`SELECT draft_md FROM customer_requests WHERE id = $1`, [site]);
   assert.doesNotMatch(row.draft_md, /\[ADD/); assert.match(row.draft_md, /We print fast\./);
 });
+
+test("🔍 delivery check: big photos made smaller and swapped everywhere; reasons shown when it can't", async () => {
+  const { putFile } = await import("../api/_lib/platform.mjs");
+  const { execFileSync } = await import("node:child_process");
+  let bin = ""; try { bin = (await import("ffmpeg-static")).default; } catch {}
+  const id = (await h.action({ action: "create", name: "Photo Test", contact: "08031119999", interest: "Business website" })).json.id;
+  const none = (await h.action({ action: "procheck_fix", id, auto: { kind: "shrink", urls: ["https://elsewhere.com/x/a.png"] } })).json;
+  assert.equal(none.fixed, 0); assert.match(none.note, /a\.png: couldn.t be opened/);
+  if (!bin) return;
+  const fs = await import("node:fs"), os = await import("node:os"), path = await import("node:path");
+  const f = path.join(os.tmpdir(), "big-" + Date.now() + ".png");
+  execFileSync(bin, ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=1800x1200:d=1", "-frames:v", "1", f]);
+  const { url } = await putFile(`brief/${id}/big.png`, fs.readFileSync(f), { contentType: "image/png" });
+  await h.sql(`UPDATE customer_requests SET brief = $1::jsonb, draft_md = 'x' WHERE id = $2`, [JSON.stringify({ business_name: "P", photos: [{ url }] }), id]);
+  const r = (await h.action({ action: "procheck_fix", id, auto: { kind: "shrink", urls: [url] } })).json;
+  assert.equal(r.fixed, 1, r.note); assert.match(r.note, /Made 1 photo smaller/);
+  const [row] = await h.sql(`SELECT brief FROM customer_requests WHERE id = $1`, [id]);
+  assert.notEqual(row.brief.photos[0].url, url, "every reference now points to the smaller copy");
+});

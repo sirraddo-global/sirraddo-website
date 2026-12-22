@@ -387,13 +387,24 @@ export async function checkUrl(url, opts = {}) {
 
 
 // ---------- One-tap fixes (our own websites) ----------
+async function fetchPublicImage(url) {
+  try {
+    const u = new URL(url); if (u.protocol !== "https:") return null;
+    const addrs = await dns.promises.lookup(u.hostname, { all: true });
+    if (!addrs.length || addrs.some((a) => privateIp(a.address))) return null;
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(u, { signal: ctl.signal, redirect: "error" }); clearTimeout(t);
+    if (!r.ok || !/^image\//.test(r.headers.get("content-type") || "")) return null;
+    const b = Buffer.from(await r.arrayBuffer()); return b.length <= 8 * 1024 * 1024 ? b : null;
+  } catch { return null; }
+}
 const jsonSafe = (t) => !/["\\\u0000-\u001f]/.test(t);
 /** Replaces text everywhere the website is built from (website text, project form answers, design notes). */
 async function replaceEverywhere(id, from, to) {
   const { q } = await import("./store.mjs");
   const rows = await q(`UPDATE customer_requests SET draft_md = replace(draft_md, $2, $3), brief = replace(brief::text, $2, $3)::jsonb,
-    desk = replace(desk::text, $2, $3)::jsonb, draft_at = now(), updated_at = now()
-    WHERE id = $1 AND (strpos(coalesce(draft_md, ''), $2) > 0 OR strpos(brief::text, $2) > 0 OR strpos(desk::text, $2) > 0) RETURNING id`, [id, from, to]);
+    desk = replace(desk::text, $2, $3)::jsonb, shop = CASE WHEN shop IS NULL THEN NULL ELSE replace(shop::text, $2, $3)::jsonb END, draft_at = now(), updated_at = now()
+    WHERE id = $1 AND (strpos(coalesce(draft_md, ''), $2) > 0 OR strpos(brief::text, $2) > 0 OR strpos(desk::text, $2) > 0 OR strpos(coalesce(shop::text, ''), $2) > 0) RETURNING id`, [id, from, to]);
   return rows.length > 0;
 }
 export async function applyFix(id, auto = {}) {
@@ -409,17 +420,21 @@ export async function applyFix(id, auto = {}) {
   if (auto.kind === "shrink") {
     const { readStoredFile, putFile } = await import("./platform.mjs");
     const { makeCopies } = await import("./menuphotos.mjs");
-    let n = 0, saved = 0;
+    let n = 0, saved = 0; const why = [];
     for (const url of (auto.urls || []).slice(0, 20)) {
-      if (!/\/files\/|\/__blob\//.test(String(url))) continue; // only photos we store
-      const data = await readStoredFile(url).catch(() => null); if (!data) continue;
+      const name = String(url).split("/").pop().slice(0, 40);
+      // Ours, or (older uploads kept elsewhere) downloaded from its public address; the smaller copy is stored with us.
+      const data = await readStoredFile(url).catch((e) => { console.error("shrink read", url, e); return null; }) || await fetchPublicImage(url);
+      if (!data) { why.push(`${name}: couldn't be opened (upload it again in their form)`); continue; }
       const buf = Buffer.isBuffer(data) ? data : Buffer.from(data.data || data);
-      const c = await makeCopies(buf).catch(() => null); if (!c || c.large.buf.length >= buf.length) continue;
+      let c = null; try { c = await makeCopies(buf); } catch (e) { console.error("shrink convert", url, e); why.push(`${name}: ${e.message || "couldn't be converted"}`); continue; }
+      if (!c || c.large.buf.length >= buf.length) { why.push(`${name}: already as small as it can be`); continue; }
       const { url: fresh } = await putFile(`brief/${id}/photo.webp`, c.large.buf, { contentType: "image/webp" });
       const path = (u) => u.replace(/^https?:\/\/[^/]+/, "");
       if (await replaceEverywhere(id, url, fresh) || await replaceEverywhere(id, path(url), fresh)) { n++; saved += buf.length - c.large.buf.length; }
+      else why.push(`${name}: made smaller, but it isn't in this job's form or text (it may come from the design or store settings)`);
     }
-    return { fixed: n, note: n ? `Made ${n} photo${n === 1 ? "" : "s"} smaller (saved ${Math.round(saved / 1024)} KB). They look the same.` : "Couldn't make those photos smaller (they may not be stored with us)." };
+    return { fixed: n, note: (n ? `Made ${n} photo${n === 1 ? "" : "s"} smaller (saved ${Math.round(saved / 1024)} KB). They look the same.` : "Couldn't make the photos smaller.") + (why.length ? " " + why.join(" · ") : "") };
   }
   if (auto.kind === "seo") return writeSeo(id);
   if (auto.kind === "gaps") {

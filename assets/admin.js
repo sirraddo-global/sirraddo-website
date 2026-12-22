@@ -6619,7 +6619,7 @@
       btn.disabled = true; btn.textContent = 'Fixing…';
       return api('POST', { action: 'procheck_fix', id: o.id, auto: f.auto }).then(function (j) {
         if (j.row) replaceRequest(j.row);
-        d.classList.add('pc-done'); btn.replaceWith(el('p', { class: 'pc-fixed', text: '✓ ' + j.note }));
+        if (j.fixed) d.classList.add('pc-done'); btn.replaceWith(el('p', { class: j.fixed ? 'pc-fixed' : 'pc-notfixed', text: (j.fixed ? '✓ ' : '⚠️ ') + j.note }));
         if (j.fixed) { fixedNotes.push(j.note); showFixedBar(); }
       }).catch(function (e) { btn.disabled = false; btn.textContent = 'Try again'; setError(e.message); });
     }

@@ -1024,3 +1024,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 /* Long links, codes or emails anywhere in admin (and the studio/editor windows) wrap instead of pushing the page sideways. */
 .admin-main, .admin-card { overflow-wrap: break-word; }
 .admin-hint, .admin-meta, .admin-callout, .admin-card p { overflow-wrap: anywhere; }
+
+.pc-notfixed { color: #8A5A00; font-weight: 700; margin: 6px 0 12px; }

@@ -18,6 +18,8 @@ export const SUGGEST = {
   gbp_category: { mode: "set", need: "name", ask: "3 Google Business Profile categories (the real category names Google uses, e.g. \"Bakery\", \"Hair salon\", \"Law firm\") that match this business, best first." },
   gbp_area: { mode: "set", need: "place", ask: "3 ways to write the areas this business serves, based ONLY on the city or address given (e.g. \"Ibadan\", \"Ibadan and Oyo State\", \"Bodija, UI and Agodi, Ibadan\")." },
   blog_topics: { mode: "add", need: "name", ask: "5 blog post topics their customers would actually search for, specific to what this business sells (helpful, not salesy), one short title each." },
+  wa_about: { mode: "set", need: "name", ask: "3 short WhatsApp Business \"About\" lines (under 130 characters each) saying what this business offers. Only what the details say; no prices or claims." },
+  post_ideas: { mode: "add", need: "name", ask: "5 social media post ideas for this exact business (one short line each, e.g. \"Behind the scenes: how we bake a 3-tier cake\"). Helpful and varied; no made-up offers, prices or dates." },
   services: { mode: "row", need: "name", ask: "6 services or products this kind of business commonly offers, each with a short description (max 12 words). Only typical offerings for this exact business; no prices." },
 };
 
@@ -31,6 +33,8 @@ export function contextFrom(a = {}) {
     ["What they do, in their words", clip(a.description || a.sell, 500)],
     ["Services", s.join(", ")], ["Products", p.join(", ")],
     ["Area or address", clip(a.gbp_area || a.address, 160)],
+    ["Other details they gave", clip(a.notes, 600)],
+    ["This is for their order of", clip(a.for, 60)],
     ["Slogan they have", clip(a.tagline, 100)],
     ["Style they like", clip(a.style, 40)],
   ].filter((x) => x[1]);
@@ -38,10 +42,10 @@ export function contextFrom(a = {}) {
 }
 
 function enough(spec, a) {
-  if (spec.need === "place") return clip(a.gbp_area || a.address, 160) ? "" : "Add your business address (or the city you work in) first, then tap again.";
+  if (spec.need === "place") return clip(a.gbp_area || a.address || a.notes, 160) ? "" : "Add your business address (or the city you work in) first, then tap again.";
   if (!clip(a.business_name || a.business, 80)) return "Type your business name first, then tap again.";
   if (spec.need === "about" && !(clip(a.description || a.sell, 500) || (Array.isArray(a.services) && a.services.some((x) => clip(x?.name, 40))))) return "Write a few words about what you do (or add your services), then tap again. We'll turn them into polished versions.";
-  if (!clip(a.description || a.sell, 500) && !clip(a.gbp_category || a.kind, 60) && !(Array.isArray(a.services) && a.services.some((x) => clip(x?.name, 40)))) {
+  if (!clip(a.description || a.sell || a.notes, 500) && !clip(a.gbp_category || a.kind, 60) && !(Array.isArray(a.services) && a.services.some((x) => clip(x?.name, 40)))) {
     // The name alone often says the trade ("Kassy Treats & More"); otherwise ask for one line about the business.
     if (!/(bak|cake|treat|food|kitchen|salon|hair|beauty|church|ministr|school|academ|college|clinic|pharm|hospital|hotel|suites|law|legal|chambers|propert|homes|estate|realt|fuel|gas|oil|energy|fashion|stitch|tailor|wear|boutique|phone|gadget|electron|event|dj|photo|print|logist|travel|auto|motor|farm|agro|spa|gym|fitness|consult|tech|cafe|restaurant|bar|lounge|store|shop|mart|supermarket)/i.test(String(a.business_name || a.business)))
       return "Tell us what your business does first (one line in \"What do you do\"), then tap again, so the ideas fit your business.";
@@ -87,7 +91,7 @@ export function cleanOptions(field, spec, list) {
       if (!name || seen.has(name.toLowerCase())) continue; seen.add(name.toLowerCase()); out.push({ name, details });
       continue;
     }
-    let value = clip(typeof x === "string" ? x : x?.value, field === "description" ? 700 : 120).replace(/^["“]|["”]$/g, "");
+    let value = clip(typeof x === "string" ? x : x?.value, field === "description" ? 700 : field === "wa_about" ? 139 : 120).replace(/^["“]|["”]$/g, "");
     if (/^domain_ideas/.test(field)) { value = value.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, ""); if (!/^[a-z0-9-]{2,30}\.(com\.ng|com)$/.test(value)) continue; }
     if (/^email_names/.test(field)) { value = value.toLowerCase().replace(/@.*$/, "").replace(/[^a-z0-9._-]/g, ""); if (!value) continue; value += "@"; }
     if (!value || seen.has(value.toLowerCase())) continue; seen.add(value.toLowerCase());
@@ -95,5 +99,5 @@ export function cleanOptions(field, spec, list) {
     if (spec.hex && Array.isArray(x?.hex)) o.hex = x.hex.filter((hx) => /^#[0-9a-f]{6}$/i.test(String(hx))).slice(0, 2);
     out.push(o);
   }
-  return out.slice(0, spec.mode === "row" ? 6 : field === "blog_topics" || field === "email_names_5" ? 5 : 4);
+  return out.slice(0, spec.mode === "row" ? 6 : ["blog_topics", "email_names_5", "post_ideas"].includes(field) ? 5 : 4);
 }

@@ -262,3 +262,17 @@ test("✨ suggestions: only boxes we allow, need the business first, options cle
   assert.equal((await h.call("POST", "/api/order", { action: "suggest", field: "description", business: "X" }, J)).status, 400);
   assert.match((await h.call("POST", "/api/order", { action: "suggest", field: "colours", business: "" }, J)).json.error, /business name first/);
 });
+
+test("✨ services form ideas: allowed boxes only, and the service is never mistaken for the business type", async () => {
+  const SG = await import("../api/_lib/suggest.mjs");
+  assert.ok(SG.SUGGEST.wa_about && SG.SUGGEST.post_ideas);
+  const ctx = SG.contextFrom({ business: "Kassy Treats", notes: "Cakes and small chops in Bodija", for: "Mini website" });
+  assert.match(ctx, /This is for their order of: Mini website/); assert.doesNotMatch(ctx, /Type of business: Mini website/);
+  assert.match((await SG.suggestFor("tagline", { business: "AB Ventures", for: "Mini website" })).error, /what your business does/);
+  assert.equal(SG.cleanOptions("wa_about", SG.SUGGEST.wa_about, [{ value: "x".repeat(200) }])[0].value.length, 139);
+  const J = { "x-forwarded-for": "198.51.100.141" };
+  assert.equal((await h.call("POST", "/api/order", { action: "suggest", field: "services", business: "X" }, J)).status, 400);
+  assert.match((await h.call("POST", "/api/order", { action: "suggest", field: "gbp_category", business: "" }, J)).json.error, /business name first/);
+  const page = await (await fetch(h.base + "/services")).text();
+  for (const f of ["tagline", "hours", "gbp_category", "wa_about", "domain_ideas_any", "post_ideas"]) assert.match(page, new RegExp(`data-suggest="${f}"`));
+});

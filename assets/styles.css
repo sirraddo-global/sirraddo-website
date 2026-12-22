@@ -1504,3 +1504,9 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color])
 .ds-idea--chip { display: inline-flex; align-items: center; gap: 6px; margin: 4px 6px 0 0; }
 .ds-swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); flex: none; }
 .ds-slogan-row { margin: 6px 0 0; }
+
+/* ✨ ideas row on the services order form */
+.ds-sugg-row{display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center;margin:8px 0 2px}
+.ds-sugg-row .ds-tip{flex-basis:100%;margin:0}
+.ds-sugg-row .ds-ideas-btn{min-height:36px}
+.ds-sugg-row[hidden]{display:none}

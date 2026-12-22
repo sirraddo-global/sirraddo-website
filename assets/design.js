@@ -148,7 +148,9 @@
     $('ds-words').placeholder = ph || firstPh;
     // Separate boxes for business name, what they sell, phone, address… shown only where that design needs them.
     var key = (o && o.getAttribute('data-svc')) || '';
-    document.querySelectorAll('#ds-info [data-for], .ds-slogan-row[data-for]').forEach(function (f) { f.hidden = !!key && f.getAttribute('data-for').split(',').indexOf(key) === -1; });
+    document.querySelectorAll('#ds-info [data-for], .ds-slogan-row[data-for], .ds-sugg-btn[data-for]').forEach(function (f) { f.hidden = !!key && f.getAttribute('data-for').split(',').indexOf(key) === -1; });
+    // Services form: the ✨ row shows only the ideas that suit the chosen service (none chosen → hidden).
+    document.querySelectorAll('.ds-sugg-row').forEach(function (r) { r.hidden = !key || !r.querySelector('.ds-sugg-btn:not([hidden])'); var o = r.nextElementSibling; if (o && r.hidden) o.innerHTML = ''; });
     $('ds-words').required = !(o && o.getAttribute('data-optional'));
     // "Where will you use it?": not asked where the size is fixed; a sensible default and a plain explanation otherwise.
     var sz = $('ds-size'), szField = sz && sz.closest('.field');
@@ -719,12 +721,13 @@
 
   // ---------- ✨ Suggest colours / a slogan that fit THIS business (from its name and what it sells) ----------
   Array.prototype.forEach.call(document.querySelectorAll('[data-suggest]'), function (b) {
-    var field = b.getAttribute('data-suggest'), target = $(b.getAttribute('data-target')), out = document.querySelector('[data-suggest-out="' + field + '"]');
+    var field = b.getAttribute('data-suggest'), target = $(b.getAttribute('data-target')), label = b.getAttribute('data-label');
+    var out = b.getAttribute('data-out') ? $(b.getAttribute('data-out')) : document.querySelector('[data-suggest-out="' + field + '"]');
     b.addEventListener('click', function () {
       var biz = $('ds-business').value.trim(), sell = $('ds-sell') ? $('ds-sell').value.trim() : '';
-      if (!biz) { out.textContent = 'Type your business name first (and what you sell), then tap again.'; $('ds-business').focus(); return; }
+      if (!biz) { out.textContent = $('ds-sell') ? 'Type your business name first (and what you sell), then tap again.' : 'Type your business name first (in "Business name" below), then tap again.'; $('ds-business').focus(); return; }
       b.disabled = true; out.textContent = 'Thinking of ideas for ' + biz + '…';
-      fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'suggest', field: field, business: biz, sell: sell, service: sel.value, colours: $('ds-colours') ? $('ds-colours').value : '' }) })
+      fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'suggest', field: field, business: biz, sell: sell, words: $('ds-words').value, service: sel.value, colours: $('ds-colours') ? $('ds-colours').value : '' }) })
         .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Could not get ideas.'); return j; }); })
         .then(function (j) {
           out.innerHTML = '<p class="ds-tip">Tap one to use it. You can still change it.</p>';
@@ -733,7 +736,9 @@
             (o.hex || []).forEach(function (hx) { var sw = document.createElement('span'); sw.className = 'ds-swatch'; sw.style.background = hx; x.appendChild(sw); });
             x.appendChild(document.createTextNode(o.value));
             x.addEventListener('click', function () {
-              if (field === 'tagline') { var cur = target.value.replace(/\s+$/, ''); target.value = cur ? cur + '\n' + o.value : o.value; }
+              // Services form: added to "Tell us what you need" as a labelled line ("Slogan: …").
+              if (label) { var c0 = target.value.replace(/\s+$/, ''), line = label + ': ' + o.value; if (c0.indexOf(line) === -1) target.value = c0 ? c0 + '\n' + line : line; }
+              else if (field === 'tagline') { var cur = target.value.replace(/\s+$/, ''); target.value = cur ? cur + '\n' + o.value : o.value; }
               else target.value = o.value;
               out.innerHTML = ''; target.dispatchEvent(new Event('input', { bubbles: true })); previewSoon();
             });

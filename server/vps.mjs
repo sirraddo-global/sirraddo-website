@@ -133,6 +133,8 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(404, { ...headers, "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       return res.end(req.method === "HEAD" ? undefined : nf);
     }
+    // CSS and JS links carry ?v=<content hash> (scripts/build.mjs), so a changed file gets a new address: keep them a year.
+    if (/^\/assets\/[\w.-]+\.(?:css|js)$/.test(url.pathname) && /^\?v=[0-9a-f]{6,}(?:-\d{4})?$/.test(url.search)) headers["cache-control"] = "public, max-age=31536000, immutable";
     if (!headers["cache-control"]) headers["cache-control"] = file.type.startsWith("text/html") ? "public, max-age=0, must-revalidate" : "public, max-age=3600";
     res.writeHead(200, { ...headers, "content-type": file.type });
     if (req.method === "HEAD") return res.end();

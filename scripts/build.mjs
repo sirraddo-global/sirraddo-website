@@ -34,6 +34,8 @@ for (const page of pages) {
   // One shared footer on every public page (partials/footer.html).
   html = html.replace(/<footer class="site-footer">[\s\S]*?<\/footer>/, () => FOOTER);
   html = SHOW_DEMO_CARDS ? html.replace(DEMO_MARKERS, "") : html.replace(DEMO_BLOCK, "");
+  // Home-screen icons for every public page (pages with their own app manifest, like admin, keep theirs).
+  if (!/rel="manifest"/.test(html)) html = html.replace(/(<link rel="icon"[^>]*>)/, '$1\n  <link rel="icon" href="/assets/favicon-32.png" sizes="32x32" type="image/png">\n  <link rel="manifest" href="/assets/site.webmanifest">' + (/apple-touch-icon/.test(html) ? "" : '\n  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">'));
   // Add ?v=<content hash> to CSS and JS links, so browsers fetch new files after every change
   // instead of using an old cached copy.
   html = html.replace(/((?:href|src)="\/assets\/[\w.-]+\.(?:css|js))"/g, (m, url) => {
@@ -41,6 +43,13 @@ for (const page of pages) {
     const hash = createHash("sha256").update(readFileSync(file)).digest("hex").slice(0, 10);
     return `${url}?v=${hash}"`;
   });
+  // Breadcrumbs for search results (Home › Page) on every page Google may show, unless the page has its own.
+  if (page !== "index.html" && !/noindex/.test(html) && !/BreadcrumbList/.test(html)) {
+    const name = ((html.match(/<title>([^<|·]+)/) || [])[1] || "").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "'").trim();
+    const path = "/" + page.replace(/\.html$/, "");
+    if (name) html = html.replace("</head>", `  <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Home", item: SITE_URL + "/" }, { "@type": "ListItem", position: 2, name, item: SITE_URL + path }] })}</script>\n</head>`);
+  }
   const left = html.match(/\{\{[A-Z_]+\}\}/);
   if (left) throw new Error(`${page}: unknown placeholder ${left[0]}`);
   writeFileSync(join(out, page), html);

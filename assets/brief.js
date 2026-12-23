@@ -55,6 +55,21 @@
     $('brief-bar').style.width = Math.round(100 * done / all.length) + '%';
     $('brief-progress-text').textContent = done + ' of ' + all.length + ' answered' + (reqLeft ? ' · ' + reqLeft + ' required still empty' : ' · all required answers done');
     if (typeof drawDots === 'function' && $('brief-steps') && $('brief-steps').children.length) drawDots();
+    // Send stays grey until every * answer is in; the list says which, and each jumps to its question.
+    var sb = $('brief-submit'), left = $('brief-left');
+    if (sb) sb.disabled = reqLeft > 0 && !saving;
+    if (left) {
+      left.innerHTML = ''; left.className = 'fk-left';
+      if (reqLeft && sb && !sb.hidden) {
+        left.className = 'fk-left is-todo';
+        left.appendChild(el('span', { class: 'fk-must', text: 'To send, answer the questions marked *:' }));
+        left.appendChild(el('ul', null, req.filter(isEmpty).slice(0, 8).map(function (f) {
+          var b = el('button', { type: 'button', class: 'fk-jump', text: String(f.label).replace(/\s*\(.*?\)\s*/g, ' ').trim() });
+          b.addEventListener('click', function () { jumpTo(f); });
+          return el('li', null, [b]);
+        })));
+      }
+    }
   }
   function changed() {
     dirty = true;
@@ -854,6 +869,12 @@
       if (e.missing) highlightMissing();
     }).then(function () { saving = false; });
   }
+  function jumpTo(f) {
+    var node = $(fieldId(f)); if (!node) return;
+    var sec = node.closest ? node.closest('.brief-step') : null;
+    if (sec && sec.hidden) show(Number(sec.getAttribute('data-step')), true);
+    node.scrollIntoView({ behavior: 'smooth', block: 'center' }); if (node.focus) setTimeout(function () { node.focus({ preventScroll: true }); }, 300);
+  }
   function highlightMissing() {
     var first = null;
     data.sections.forEach(function (s) { s.fields.forEach(function (f) {
@@ -960,7 +981,7 @@
     var last = cur === secs.length - 1;
     $('brief-back').hidden = cur === 0;
     $('brief-next').hidden = last;
-    $('brief-submit').hidden = !last;
+    $('brief-submit').hidden = !last; progress();
     if ($('brief-keep-wrap')) $('brief-keep-wrap').hidden = !last;
     if (!last) { var nt = data.sections[cur + 1].title.split(/ \(| and /)[0]; $('brief-next').textContent = nt.length <= 18 ? 'Next: ' + nt + ' →' : 'Next →'; $('brief-next').title = 'Next: ' + data.sections[cur + 1].title; }
     $('brief-step-title').textContent = data.sections[cur].title;
@@ -983,6 +1004,17 @@
     });
     $('brief-back').addEventListener('click', function () { message(''); show(cur - 1); });
     show(start, true);
+    // ✨ Check and improve my answers: every written answer (not names, numbers or links), on any step.
+    if (window.SirImprove) window.SirImprove.mount({ anchor: $('brief-left'), all: true,
+      fields: function () {
+        var out = [];
+        data.sections.forEach(function (sec) { sec.fields.forEach(function (f) {
+          if ((f.type !== 'text' && f.type !== 'textarea') || /phone|whats|email|cac|link|url|address|started|price|handle|insta|facebook|tiktok|domain|name$|giving/.test(f.key)) return;
+          var i = $(fieldId(f)); if (i && i.matches('input, textarea')) out.push({ key: f.key, label: String(f.label).replace(/\s*\(.*?\)\s*/g, ' ').trim(), input: i });
+        }); });
+        return out;
+      },
+      context: function () { return { service: data.service || data.package || 'Website', business: answers.business || answers.name || '' }; } });
   }
 
   // ---------- Start ----------

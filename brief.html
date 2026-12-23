@@ -13,6 +13,7 @@
   <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/styles.css">
   <link rel="stylesheet" href="/assets/brief.css">
+  <script src="/assets/formkit.js" defer></script>
   <script src="/assets/brief.js" defer></script>
 </head>
 <body class="brief">
@@ -47,6 +48,7 @@
       <form id="brief-form" novalidate></form>
       <div class="brief-actions">
         <label class="brief-keep" id="brief-keep-wrap" hidden><input type="checkbox" id="brief-keep"> <span><b>Save my files for future work:</b> keep my logos, photos, design files and project details saved securely for up to 24 months so I can easily request future edits, reprints or new projects. You can ask us to delete them anytime. See our <a href="/privacy">privacy notice</a>.</span></label>
+        <div id="brief-left" class="fk-left" role="status" aria-live="polite"></div>
         <p id="brief-message" class="brief-message" role="status" aria-live="polite"></p>
         <div class="brief-nav">
           <button type="button" id="brief-back" class="btn btn--outline brief-back" hidden>← Back</button>

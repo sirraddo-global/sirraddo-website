@@ -767,7 +767,7 @@
     };
     if (!body.service) { $('ds-service').focus(); return say('Please choose a service.', true); }
     var addrErr = addr ? addr.check() : ''; if (addrErr) { addr.box.scrollIntoView({ block: 'center' }); return say(addrErr, true); }
-    btn.disabled = true; say('Sending your order…');
+    btn.disabled = true; btn.dataset.sending = '1'; say('Sending your order…');
     fetch('/api/order', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j; }); })
       .then(function (j) {
@@ -783,6 +783,12 @@
           'We will message you on WhatsApp to confirm and send your payment link.</p><a class="btn btn--gold" target="_blank" rel="noopener" href="' + wa + '">Message us on WhatsApp now</a>' +
           (j.track ? '<p><a href="' + j.track + '">Track your order</a> (bookmark it)</p>' : '') + '</div>';
       })
-      .catch(function (err) { btn.disabled = false; say(err.message, true); });
+      .catch(function (err) { delete btn.dataset.sending; btn.disabled = false; say(err.message, true); if (req) req.check(); });
   });
+
+  // * boxes must be filled (Send stays grey until they are), and ✨ Check and improve my answers.
+  var req = window.SirRequired ? window.SirRequired.mount(form, btn) : null;
+  if (window.SirImprove) window.SirImprove.mount({ anchor: msg.previousElementSibling === btn ? btn : btn,
+    fields: function () { return Array.prototype.slice.call(form.querySelectorAll('textarea, #ds-sell, #ds-style')).map(function (i) { return { key: i.id || i.name, label: window.SirImprove.labelText(form, i), input: i }; }); },
+    context: function () { return { service: sel.value, business: $('ds-business') ? $('ds-business').value : '' }; } });
 })();

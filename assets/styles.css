@@ -1534,3 +1534,27 @@ html.dark .rv-tags li,[data-theme=dark] .rv-tags li{color:#F3D58A;background:rgb
 }
 /* Long words, links and emails wrap on small screens instead of pushing the page sideways. */
 body { overflow-wrap: anywhere; }
+
+/* Order forms: * required boxes, the grey Send, and ✨ Check and improve my answers (formkit.js) */
+.fk-req { color: #B3261E; text-decoration: none; font-weight: 800; }
+.fk-legend { margin: 0 0 14px; font-size: .92rem; background: var(--bg-soft); color: inherit; border-radius: 10px; padding: 10px 12px; }
+.fk-left:empty { display: none; }
+.fk-left.is-todo { border-radius: 12px; padding: 12px 14px; margin: 0 0 12px; background: var(--bg-soft); font-size: .95rem; }
+.fk-left .fk-must { font-weight: 700; color: #B3261E; }
+html[data-theme="dark"] .fk-left .fk-must, html[data-theme="dark"] .fk-req { color: #FCA5A5; }
+.fk-left ul { margin: 6px 0 0; padding-left: 20px; }
+.fk-left li { margin: 6px 0; }
+.fk-jump { display: inline; background: none; border: 0; padding: 4px 0; line-height: 1.5; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; text-align: left; }
+button[type=submit][disabled].btn--gold, #brief-submit[disabled] { background: #D5DCEA !important; color: #4A5466 !important; cursor: not-allowed; opacity: 1; box-shadow: none; }
+.fk-improve { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 14px; }
+.fk-improve-btn { align-self: flex-start; min-height: 44px; }
+.fk-hint { margin: 0; font-size: .92rem; }
+.fk-hint:empty, .fk-suggs:empty { display: none; }
+.fk-suggs { display: flex; flex-direction: column; gap: 10px; }
+.fk-sugg { border: 1px solid #E8C25A; background: rgba(217, 162, 27, .08); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fk-sugg b { font-size: .92rem; }
+.fk-was { margin: 0; font-size: .86rem; opacity: .8; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fk-new { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fk-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.fk-row .btn { min-height: 44px; padding: 10px 16px; }
+.fk-tips { margin: 0; padding-left: 20px; font-size: .92rem; }

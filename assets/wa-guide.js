@@ -30,6 +30,15 @@
   }
   // WhatsApp's price box takes a number: the first amount, digits only ("₦10,000 (then ₦5,000/year)" → 10000).
   function amount(p) { var m = String(p || '').replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? m[0] : String(p || ''); }
+  // "₦10,000 (then ₦5,000/year)" → "Then ₦5,000/year."; "from ₦5,000" → "Prices from ₦5,000."
+  function priceExtra(p) {
+    p = String(p || '').trim(); if (!p) return '';
+    var rest = p.replace(/^[^\d]*[\d,.]+/, '').replace(/^[\s(]+|[)\s]+$/g, '');
+    if (/^from\b/i.test(p)) return 'Prices from ' + p.replace(/^from\s*/i, '') + '.';
+    if (!rest) return '';
+    if (rest.charAt(0) === '/') return 'Price is per ' + rest.slice(1).replace(/[.]?$/, '.');
+    return rest.charAt(0).toUpperCase() + rest.slice(1).replace(/[.]?$/, '.');
+  }
   function note(text) { return el('p', { class: 'wg-note', text: text }); }
   // A numbered card (one catalogue item, one quick reply): clearly apart from the next one.
   function card(title, kids) { return el('section', { class: 'wg-card' }, [el('h3', { text: title })].concat(kids)); }
@@ -51,7 +60,14 @@
       field('Email', p.email), field('Website', p.website)] });
     if (p.about) S.push({ title: 'About', where: 'Still in Settings: tap your name at the top → About. Paste the line, set how long it shows to the longest choice (so it doesn\'t disappear), and who sees it to Everyone, then tap ✓.', kids: [field('About', p.about, p.about.length > 50 ? 'WhatsApp allows 50 characters: shorten it if the app shows a minus number.' : 'WhatsApp allows up to 50 characters.')] });
     if ((g.catalogue || []).length) S.push({ title: 'Catalogue', where: 'Business tools → Catalogue → Add new item. Do one item at a time, then tap Save before the next.', kids:
-      g.catalogue.map(function (it, i) { return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, [note('Add images: a photo for this item.'), field('Item name', it.name), field('Price', it.price, 'Copy gives just the amount' + (/then|\/|year|month|from/i.test(it.price) ? ' (' + amount(it.price) + '); the rest is in the description.' : ', ready for WhatsApp\'s price box.'), amount(it.price)), field('Description', it.description)]); }) });
+      g.catalogue.map(function (it, i) {
+        // WhatsApp's price box takes digits only, so it shows just the amount; anything else in the price
+        // ("then ₦5,000/year", "from") goes at the end of the description.
+        var extra = priceExtra(it.price), desc = [it.description, extra].filter(Boolean).join(' ');
+        return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, [note('Add images: a photo for this item.'), field('Item name', it.name),
+          field('Price (numbers only)', amount(it.price), 'Paste with the Copy button, or type it. Don\'t select the text by hand: WhatsApp drops the letters and joins the numbers.' + (extra ? ' "' + extra + '" is added to the description below.' : '')),
+          field('Description', desc)]);
+      }) });
     if (g.greeting) S.push({ title: 'Greeting message', where: 'Business tools → Greeting message → turn on Send greeting message → tap the message → paste → OK. Recipients: Everyone → Save.', kids: [field('Greeting message', g.greeting)] });
     if (g.away) S.push({ title: 'Away message', where: 'Business tools → Away message → turn on Send away message → tap the message → paste → OK. Schedule: Outside of business hours → Save.', kids: [field('Away message', g.away)] });
     if ((g.quick || []).length) S.push({ title: 'Quick replies', where: 'Business tools → Quick replies → + . WhatsApp asks for the message first, then the shortcut. Save, then + for the next. In any chat, type / to use one.', kids:

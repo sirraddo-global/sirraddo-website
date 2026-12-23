@@ -70,3 +70,13 @@ test("Delivery check on a WhatsApp setup includes the kit's check", async () => 
   r = (await h.action({ action: "procheck", id })).json.result;
   assert.ok(r.findings.some((f) => /No category/.test(f.title) && f.spot === "profile.category"));
 });
+
+test("gaps in other words are filled by meaning; the check points at the text holding the gap", async () => {
+  const { applyFacts, kitCheck } = await import("../api/_lib/wakit.mjs");
+  const k = applyFacts({ quick: [{ shortcut: "hours", message: "Open [opening time] to [closing time], [days of the week]." }, { shortcut: "pay", message: "[Bank Name], [Account Number], [account name] [delivery fee]" }],
+    facts: { hours: "Mon–Sat 8am–6pm", bank: "Any Bank", account_number: "0123456789", account_name: "Ada Foods" } });
+  assert.equal(k.quick[0].message, "Open Mon–Sat 8am–6pm.");
+  assert.equal(k.quick[1].message, "Any Bank, 0123456789, Ada Foods [delivery fee]");
+  assert.equal(k.profile.hours, "Mon–Sat 8am–6pm");
+  assert.equal(kitCheck(k).findings.find((f) => /gap/.test(f.title)).where, "quick.1");
+});

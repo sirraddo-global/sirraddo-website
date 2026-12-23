@@ -19,6 +19,17 @@
     <p id="wd-lead">Loading…</p>
 
     <form id="wd-form" hidden novalidate>
+      <section class="wd-help">
+        <h2>✨ Not sure what to put?</h2>
+        <p class="wd-hint">Tell us about your business in your own words. We'll suggest what goes in each box; you check it before sending.</p>
+        <label class="rt-field">About your business
+          <textarea id="wd-said" rows="4" maxlength="1500" placeholder="e.g. I sell cakes and small chops in Ibadan. Birthday cakes from ₦15,000, small chops ₦5,000 a pack. Open Mon–Sat 9am–7pm. Delivery ₦1,500 within Ibadan."></textarea>
+        </label>
+        <button class="rt-btn" type="button" id="wd-fill">✨ Fill the boxes for me</button>
+        <p id="wd-help-msg" class="wd-hint" role="status"></p>
+        <ul id="wd-questions" class="wd-questions" hidden></ul>
+        <p class="wd-hint">Still confused? <a id="wd-wa" href="https://wa.me/2349011653172?text=Hello%2C%20I%20need%20help%20with%20my%20WhatsApp%20Business%20form." target="_blank" rel="noopener">Chat with us on WhatsApp</a>.</p>
+      </section>
       <section class="wd-sec">
         <h2>1. Opening hours</h2>
         <label class="rt-field">When are you open?
@@ -61,6 +72,7 @@
         <label class="rt-field">Website or Instagram <small>(optional)</small> <input id="wd-website" maxlength="160"></label>
       </section>
 
+      <div id="wd-ready" class="wd-ready" role="status"></div>
       <p id="wd-msg" class="rt-msg" role="alert"></p>
       <button class="rt-btn" type="submit">Send my details</button>
       <p class="wd-hint">Not sure about something? Leave it empty and we'll go through it on our call.</p>

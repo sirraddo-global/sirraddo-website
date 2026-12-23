@@ -62,6 +62,20 @@
     Referrer-Policy = "no-referrer"
 
 [[headers]]
+  for = "/wa-guide"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
+  for = "/wa-guide.html"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+    Cache-Control = "no-store"
+    Referrer-Policy = "no-referrer"
+
+[[headers]]
   for = "/wa-details"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"

@@ -88,3 +88,19 @@ test("the check warns about an ALL CAPS business name (WhatsApp's naming rules),
   assert.ok(!kitCheck({ profile: { name: "SGL Prints NG" } }).findings.some((x) => /CAPITALS/.test(x.title)));
   assert.ok(kitCheck({ profile: { name: "Kassy Treats 🎂" } }).findings.some((x) => /emoji/.test(x.title)));
 });
+
+test("the do-it-yourself guide shows the finished texts (gaps filled); ✨ help needs a few words; guide link from admin", async () => {
+  const { formToken } = await import("../api/_lib/wakit.mjs");
+  const id = (await h.action({ action: "create", name: "bola ade", contact: "08031114444", business: "Bola Prints", interest: "WhatsApp Business setup" })).json.id;
+  const t = formToken(id);
+  assert.equal((await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json.ready, false);
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Bola Prints", about: "Prints" }, greeting: "Hi", quick: [{ shortcut: "hours", message: "Open [opening hours]" }], facts: { hours: "Mon–Fri 9am–5pm" } } });
+  const g = (await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json;
+  assert.equal(g.ready, true); assert.equal(g.first, "Bola"); assert.equal(g.quick[0].message, "Open Mon–Fri 9am–5pm"); assert.equal(g.profile.hours, "Mon–Fri 9am–5pm");
+  assert.ok(!("facts" in g) && !("customer" in g));
+  const short = await h.call("POST", `/api/site?wa_form=${t}&help=1`, { said: "hi" });
+  assert.equal(short.status, 400); assert.match(short.json.error, /little about your business|isn't available/);
+  const link = (await h.action({ action: "wa_kit_link", id, guide: true })).json;
+  assert.match(link.url, /\/wa-guide\?t=/); assert.ok(link.kit.customer.guide_at);
+  assert.equal((await h.call("GET", "/wa-guide?t=" + t)).status, 200);
+});

@@ -253,6 +253,13 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
     const r = await suggestFor(field, { business: str(body.business, 80), sell: str(body.sell, 200), notes: str(body.words, 600), for: str(body.service, 60), colours: str(body.colours, 120) }, 15000);
     return res.status(r.ok ? 200 : 400).json(r.ok ? { options: r.options } : { error: r.error });
   }
+  // ✨ Check and improve my answers (design/services order forms and the website brief): suggestions only.
+  if (body.action === "improve") {
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, "improve", 10, 3600000)) return res.status(429).json({ error: "The assistant needs a short break. Please try again in a few minutes, or send your answers as they are." });
+    const { improveAnswers } = await import("./_lib/improve.mjs");
+    const r = await improveAnswers(body.fields, { service: str(body.service, 60), business: str(body.business, 80) }, 20000);
+    return res.status(r.ok ? 200 : 400).json(r.ok ? { suggest: r.suggest, tips: r.tips } : { error: r.error });
+  }
   if (body.action === "ideas") {
     const now = Date.now(), list = (IDEAS.get(ip) || []).filter((t) => now - t < 3600000);
     if (list.length >= 6) return res.status(429).json({ error: "That's enough ideas for now. Pick one or write your own." });

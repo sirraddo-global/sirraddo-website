@@ -128,3 +128,9 @@ test("✨ improve answers: endpoint answers (suggestions, or a friendly 'send as
   assert.ok(r.status === 200 || r.status === 400, r.text);
   if (r.status === 400) assert.match(r.json.error, /sent as they are|isn't available|muddled|busy|try/i); else assert.ok(r.json.improve);
 });
+
+test("order forms: ✨ improve endpoint needs answers; design, services and brief pages load the form helpers", async () => {
+  const r = await h.call("POST", "/api/order", { action: "improve", fields: [{ key: "ds-words", label: "Words", value: "" }] });
+  assert.equal(r.status, 400); assert.match(r.json.error, /Fill in some answers/);
+  for (const p of ["/design", "/services", "/brief"]) assert.match((await h.call("GET", p)).text, /\/assets\/formkit\.js/);
+});

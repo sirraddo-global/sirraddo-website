@@ -273,3 +273,34 @@ export async function autoComplete(kit, r = {}, budgetMs = 20000) {
   } catch (err) { console.error("wa auto-complete failed", err.code, err.message); }
   return k;
 }
+
+const IMPROVE_SYSTEM = `You review a Nigerian small business's answers for their WhatsApp Business profile and suggest better wording, like a professional setting it up would.
+Keep every fact exactly (prices, hours, places, item names); never add facts, prices, years or claims they didn't give. Plain, warm, professional Nigerian English; never name other companies.
+Only suggest a change where it is clearly better (clearer, more inviting, fixes spelling or capitals, fits WhatsApp's limits). Leave out anything already good.
+Reply with JSON only:
+{"about":"better line under 139 characters, or \"\"","description":"better 2–4 sentences under 500 characters, or \"\"",
+"items":[{"name":"exactly as given","description":"better one-line description, or omit the item"}],
+"tips":["up to 3 short tips for facts only they can add, e.g. 'Add the size of each cake'"]}`;
+
+/** ✨ Check and improve my answers: better wording for what they wrote, shown for them to accept or not. */
+export async function formImprove(b = {}, budgetMs = 25000) {
+  const provider = pickProvider();
+  if (!provider) return { ok: false, error: "The assistant isn't available right now. Your answers can still be sent as they are." };
+  const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null);
+  const text = `Business: ${clip(b.business, 75)}\nHours: ${clip(b.hours, 160)}\nAbout: ${clip(b.about, 200)}\nDescription: ${clip(b.description, 600)}\nDelivery: ${clip(b.delivery, 160)} ${clip(b.area, 200)}\nItems:\n${items.map((x) => `- ${x.name} | ${x.price} | ${x.description}`).join("\n")}`;
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: text }]), IMPROVE_SYSTEM, [], budgetMs, { maxTokens: 1800, attemptMs: budgetMs - 1500, model });
+    const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    const same = (a, c) => String(a || "").trim().toLowerCase() === String(c || "").trim().toLowerCase();
+    const about = clip(j.about, WA_LIMITS.about), description = clip(j.description, WA_LIMITS.description);
+    return { ok: true, improve: {
+      about: about && !same(about, b.about) ? about : "", description: description && !same(description, b.description) ? description : "",
+      items: list(j.items, 30, (x) => { const it = items.find((i) => same(i.name, x && x.name)); const d = clip(x && x.description, WA_LIMITS.item_desc); return it && d && !same(d, it.description) ? { name: it.name, description: d } : null; }),
+      tips: list(j.tips, 3, (q) => clip(q, 160) || null),
+    } };
+  } catch (err) {
+    console.error("wa form improve failed", err.code, err.message);
+    return { ok: false, error: "The assistant got muddled. Your answers can still be sent as they are." };
+  }
+}

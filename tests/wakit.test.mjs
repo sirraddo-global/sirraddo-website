@@ -31,7 +31,7 @@ test("kit saved and read back per order", async () => {
   const s = (await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "SIRRADDO GLOBAL LIMITED" }, greeting: "Welcome" } })).json;
   assert.equal(s.ok, true);
   const g = (await h.action({ action: "wa_kit_get", id })).json;
-  assert.equal(g.kit.profile.name, "SIRRADDO GLOBAL LIMITED"); assert.equal(g.kit.greeting, "Welcome"); assert.ok(g.categories.includes("Professional services"));
+  assert.equal(g.kit.profile.name, "SIRRADDO GLOBAL LIMITED"); assert.equal(g.kit.greeting, "Welcome"); assert.ok(g.categories.includes("Web Designer"));
 });
 
 test("facts fill their [gaps] everywhere; placeholder prices are dropped; the check lists what's missing", async () => {

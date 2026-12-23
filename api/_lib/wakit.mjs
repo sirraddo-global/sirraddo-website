@@ -10,9 +10,12 @@ const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
 const list = (v, n, f) => (Array.isArray(v) ? v : []).slice(0, n).map(f).filter(Boolean);
 
 // WhatsApp Business's own categories (Business tools → Profile → Category).
-export const WA_CATEGORIES = ["Automotive service", "Beauty, cosmetic & personal care", "Clothing and apparel", "Education", "Entertainment", "Event planning and service",
-  "Finance and banking", "Food and grocery", "Public service", "Hotel and lodging", "Medical and health", "Non-profit", "Professional services", "Shopping and retail",
-  "Travel and transportation", "Restaurant", "Other"];
+// WhatsApp Business lets owners search a long category list (it changes between app versions), so these are
+// suggestions in WhatsApp's own wording, not a fixed list.
+export const WA_CATEGORIES = ["Web Designer", "Graphic Designer", "Information Technology Company", "Advertising/Marketing", "Bakery", "Caterer", "Restaurant",
+  "Food & Beverage", "Grocery Store", "Clothing Store", "Fashion Designer", "Tailor/Seamstress", "Beauty Salon", "Hair Salon", "Barber Shop", "Cosmetics Store", "Event Planner",
+  "Photographer", "School", "Education", "Hotel", "Real Estate", "Pharmacy / Drugstore", "Medical & Health", "Car Dealership", "Automotive Repair Shop", "Church", "Mosque",
+  "Nonprofit Organization", "Shopping & Retail", "Professional Service", "Other Business"];
 // WhatsApp's limits, shown as counters in the kit.
 export const WA_LIMITS = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
 
@@ -35,7 +38,7 @@ export function cleanKit(k = {}) {
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, key === "account_number" ? String(f[key] || "").replace(/\D/g, "").slice(0, 10) : clip(f[key], n)])),
     customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at), guide_at: iso(cu.guide_at), auto: (Array.isArray(cu.auto) ? cu.auto : []).filter((x) => ["about", "description", "item descriptions"].includes(x)) },
     profile: {
-      name: clip(p.name, 75), category: WA_CATEGORIES.includes(p.category) ? p.category : clip(p.category, 60),
+      name: clip(p.name, 75), category: clip(p.category, 60),
       about: clip(p.about, WA_LIMITS.about), description: clip(p.description, WA_LIMITS.description),
       hours: clip(p.hours, 160), address: clip(p.address, 200), email: clip(p.email, 120), website: clip(p.website, 160),
     },
@@ -53,7 +56,7 @@ Use ONLY facts from the order: never invent prices, addresses, years, awards, st
 The BUSINESS name is the name of the company or shop (e.g. "Kassy Treats & More"), never the person who placed the order, unless the order says they trade under their own name. Write it in normal capitals (e.g. "Sirraddo Global Limited", not ALL CAPS), keeping short abbreviations like "SGL" or "NG" in capitals.
 Plain, warm, professional Nigerian English, no slang. Never name other companies.
 Reply with JSON only:
-{"profile":{"name":"business name","category":"one of: CATS","about":"under 139 characters: what they offer","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
+{"profile":{"name":"business name","category":"the closest category as WhatsApp Business lists it, e.g. one of: CATS","about":"under 139 characters: what they offer","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
 "catalogue":[{"name":"","price":"₦…","description":"one or two short lines"}],
 "greeting":"welcome message for a first-time chat (2–4 short lines; may invite them to see the catalogue)",
 "away":"message outside opening hours (say when they will reply)",

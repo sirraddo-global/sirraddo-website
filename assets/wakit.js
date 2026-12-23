@@ -21,6 +21,7 @@
   var LIM = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
   var CATS = ['Automotive service', 'Beauty, cosmetic & personal care', 'Clothing and apparel', 'Education', 'Entertainment', 'Event planning and service', 'Finance and banking', 'Food and grocery', 'Public service', 'Hotel and lodging', 'Medical and health', 'Non-profit', 'Professional services', 'Shopping and retail', 'Travel and transportation', 'Restaurant', 'Other'];
   var FACTS = [['hours', '[opening hours]'], ['bank', '[bank name]'], ['account_name', '[account name]'], ['account_number', '[account number]'], ['delivery', '[delivery fee]'], ['area', '[delivery areas]'], ['address', '[address]']];
+  var FACT_EG = { hours: 'e.g. Mon–Sat 8am–6pm', bank: 'e.g. the bank\'s name', account_name: 'as the bank shows it', account_number: '10 digits', delivery: 'e.g. ₦1,500 within the city, or No delivery fee', area: 'e.g. All over Nigeria', address: 'Or leave empty' };
   var FACT_LABEL = { hours: 'Opening hours', bank: 'Bank', account_name: 'Account name', account_number: 'Account number (10 digits)', delivery: 'Delivery fee', area: 'Areas they deliver to', address: 'Address or area' };
   var STEPS = [['facts', 'Facts (fill once, used everywhere)', 'Each fact fills its [gap] in every text below. Not sure? Send the customer the form to fill.'],
     ['profile', '1. Business profile', 'WhatsApp Business → ⋮ → Settings → Business tools → Business profile. Add the logo as the profile photo.'],
@@ -104,7 +105,7 @@
     function goTo(where) {
       var w = String(where || ''), t = body.querySelector('[data-where="' + w + '"]') || body.querySelector('[data-where="' + w.split('.')[0] + '"]');
       if (!t) return; t.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      var f = t.querySelector ? (t.matches('input,textarea,select') ? t : t.querySelector('input:not([type=checkbox]),textarea,select')) : null;
+      var f = t.matches('input,textarea,select') ? t : (/^(quick|catalogue)\./.test(w) && t.querySelector('textarea')) || t.querySelector('input:not([type=checkbox]),textarea,select');
       if (f) setTimeout(function () { f.focus({ preventScroll: true }); }, 350);
     }
     function drawCheck() {
@@ -151,7 +152,7 @@
       drawCust(); body.appendChild(custBox);
       // Facts: a change is put into every text when you leave the box (the server fills the [gaps]).
       body.appendChild(section(STEPS[0], FACTS.map(function (f) {
-        var key = f[0], i = el('input', { value: kit.facts[key] || '', maxlength: key === 'account_number' ? '10' : '200', inputmode: key === 'account_number' ? 'numeric' : null, placeholder: f[1] });
+        var key = f[0], i = el('input', { value: kit.facts[key] || '', maxlength: key === 'account_number' ? '10' : '200', inputmode: key === 'account_number' ? 'numeric' : null, placeholder: FACT_EG[key] || '' });
         var old = kit.facts[key] || '';
         i.addEventListener('change', function () {
           var v = key === 'account_number' ? i.value.replace(/\D/g, '').slice(0, 10) : i.value.trim();
@@ -160,18 +161,18 @@
           kit.facts[key] = v; old = v; save(true);
         });
         var idea = key === 'hours' ? ideas('hours', i) : null;
-        return el('label', { class: 'st-field', 'data-where': 'facts.' + key }, [el('span', { class: 'wk-lab' }, [FACT_LABEL[key], idea ? el('span', { class: 'wk-btns' }, [idea.button]) : null]), i, idea ? idea.chips : null]);
+        return el('label', { class: 'st-field', 'data-where': 'facts.' + key }, [el('span', { class: 'wk-lab' }, [FACT_LABEL[key] + ' (just the fact)', idea ? el('span', { class: 'wk-btns' }, [idea.button]) : null]), i, idea ? idea.chips : null]);
       })));
       body.appendChild(section(STEPS[1], [box('Business name (exactly as on their sign)', p, 'name', 75, 0, 'profile.name'), el('label', { class: 'st-field', 'data-where': 'profile.category' }, [el('span', { text: 'Category' }), cat]),
         box('About', p, 'about', LIM.about, 2, 'profile.about', 'wa_about'), box('Description', p, 'description', LIM.description, 5, 'profile.description', 'wa_desc'), box('Business hours', p, 'hours', 160, 0, 'profile.hours'),
         box('Address (or leave empty)', p, 'address', 200, 0, 'profile.address'), box('Email', p, 'email', 120, 0, 'profile.email'), box('Website or Instagram', p, 'website', 160, 0, 'profile.website')]));
       body.appendChild(section(STEPS[2], rows('catalogue', function (x, i, del) {
-        return el('div', { class: 'wk-row' }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: del })]);
+        return el('div', { class: 'wk-row', 'data-where': 'catalogue.' + i }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: del })]);
       }, function () { return { name: '', price: '', description: '' }; }, '+ Add item')));
       body.appendChild(section(STEPS[3], [box('Greeting message', kit, 'greeting', LIM.greeting, 4, 'greeting', 'wa_greeting')]));
       body.appendChild(section(STEPS[4], [box('Away message', kit, 'away', LIM.away, 3, 'away', 'wa_away')]));
       body.appendChild(section(STEPS[5], rows('quick', function (x, i, del) {
-        return el('div', { class: 'wk-row' }, [box('Shortcut (/' + (x.shortcut || '…') + ')', x, 'shortcut', LIM.shortcut), box('Message', x, 'message', LIM.reply, 3), el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: del })]);
+        return el('div', { class: 'wk-row', 'data-where': 'quick.' + i }, [box('Shortcut (/' + (x.shortcut || '…') + ')', x, 'shortcut', LIM.shortcut), box('Message', x, 'message', LIM.reply, 3), el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: del })]);
       }, function () { return { shortcut: '', message: '' }; }, '+ Add quick reply')));
       var labs = el('input', { value: kit.labels.join(', ') }); labs.addEventListener('input', function () { kit.labels = labs.value.split(',').map(function (s) { return s.trim().slice(0, LIM.label); }).filter(Boolean).slice(0, 10); save(); refreshHand(); });
       body.appendChild(section(STEPS[6], [el('label', { class: 'st-field' }, [el('span', { text: 'Labels (comma between them)' }), labs])]));

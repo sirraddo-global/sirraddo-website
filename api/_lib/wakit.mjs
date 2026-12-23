@@ -91,6 +91,10 @@ const TEXT_PATHS = (k) => [[k.profile, "about"], [k.profile, "description"], [k,
   .concat(k.quick.map((q) => [q, "message"]), k.catalogue.map((x) => [x, "description"]));
 
 /** Puts every filled fact into its [placeholder] in all texts, and into the profile (hours, address). */
+// Gaps written in other words ("[opening time] to [closing time], [days of the week]", "[Account No]") are
+// matched by meaning, so a fact fills them too; a run of hour gaps becomes the hours once.
+const HOUR_GAP = String.raw`\[[^\]]*(?:open|clos|hour|time|day|week)[^\]]*\]`;
+const FACT_WORDS = { bank: /bank/i, account_name: /account\s*name/i, account_number: /account\s*(?:no|num)/i, delivery: /deliver[^\]]*fee|fee/i, area: /area|location|cover/i, address: /address/i };
 export function applyFacts(kit) {
   const k = cleanKit(kit);
   for (const [key, ph] of FACTS) {
@@ -98,7 +102,14 @@ export function applyFacts(kit) {
     const re = new RegExp(ph.replace(/[[\]]/g, "\\$&"), "gi");
     for (const [o, f] of TEXT_PATHS(k)) if (o[f]) o[f] = o[f].replace(re, v);
   }
-  if (k.facts.hours && !k.profile.hours) k.profile.hours = k.facts.hours;
+  const hourRun = new RegExp(`${HOUR_GAP}(?:\\s*(?:,|to|-|–|and|from|on|every)?\\s*${HOUR_GAP})*`, "gi");
+  for (const [o, f] of TEXT_PATHS(k)) {
+    if (!o[f]) continue;
+    if (k.facts.hours) o[f] = o[f].replace(hourRun, k.facts.hours);
+    o[f] = o[f].replace(/\[[^\]]{2,40}\]/g, (m) => { for (const [key, re] of Object.entries(FACT_WORDS)) if (k.facts[key] && re.test(m) && !(key === "bank" && /account/i.test(m))) return k.facts[key]; return m; });
+  }
+  // The facts are where hours and address are kept: the profile shows the same.
+  if (k.facts.hours) k.profile.hours = k.facts.hours;
   if (k.facts.address && !k.profile.address) k.profile.address = k.facts.address;
   return k;
 }
@@ -129,9 +140,10 @@ export function kitCheck(kit) {
   const noCut = k.quick.filter((q) => !q.shortcut);
   if (noCut.length) add("must", "quick", `${noCut.length} quick repl${noCut.length > 1 ? "ies have" : "y has"} no shortcut`, "Give each one a short word (e.g. price, pay).");
   if (!k.labels.length) add("tip", "labels", "No labels", "Labels (New customer, Paid, Delivered) keep chats sorted.");
-  const brackets = [];
-  for (const [o, f] of TEXT_PATHS(k)) for (const m of String(o[f] || "").match(/\[[^\]]{2,40}\]/g) || []) if (!brackets.includes(m)) brackets.push(m);
-  if (brackets.length) add("must", "facts", `${brackets.length} gap${brackets.length > 1 ? "s" : ""} still in [brackets]`, `Fill ${brackets.slice(0, 5).join(", ")} in "Facts" (used everywhere), or send the customer the form.`);
+  const brackets = []; let firstAt = "";
+  const where = [["profile.about"], ["profile.description"], ["greeting"], ["away"], ["link"]].concat(k.quick.map((_, i) => ["quick." + i]), k.catalogue.map((_, i) => ["catalogue." + i]));
+  TEXT_PATHS(k).forEach(([o, f], i) => { for (const m of String(o[f] || "").match(/\[[^\]]{2,40}\]/g) || []) { if (!firstAt) firstAt = where[i][0]; if (!brackets.includes(m)) brackets.push(m); } });
+  if (brackets.length) add("must", firstAt || "facts", `${brackets.length} gap${brackets.length > 1 ? "s" : ""} still in [brackets]`, `Fill ${brackets.slice(0, 5).join(", ")}: add the fact in "Facts" (used everywhere), or type over the gap in the text. Go there opens the first one.`);
   if (!k.link_text) add("tip", "link", "The chat link has no starting message", "A ready message (e.g. \"Hello, I'd like to order\") gets more people to send the first message.");
   for (const [o, f, max] of [[p, "about", WA_LIMITS.about], [p, "description", WA_LIMITS.description]]) if ((o[f] || "").length > max) add("must", "profile." + f, `${f} is too long for WhatsApp`, `Keep it under ${max} characters.`);
   const W = { must: 10, should: 4, tip: 1 };

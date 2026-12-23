@@ -141,14 +141,21 @@ export default async function handler(req, res) {
     const id = wk.formId(String(query.wa_form));
     if (!id) return res.status(404).json({ error: "This link isn't valid. Please ask us for a new one on WhatsApp." });
     const ip = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "unknown";
-    if ((await import("./_lib/desk-links.mjs")).limited(ip, "wa-form", 40, 3600000)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
+    if ((await import("./_lib/desk-links.mjs")).limited(ip, query.draft ? "wa-form-draft" : "wa-form", query.draft ? 400 : 60, 3600000)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
     try {
       const { getMeta, setMeta, getRequest } = await import("./_lib/store.mjs");
       const r = await getRequest(id); if (!r) return res.status(404).json({ error: "This link isn't valid. Please ask us for a new one on WhatsApp." });
       const key = `wakit:${id}`; let kit = null; try { kit = JSON.parse((await getMeta([key]))[key] || "null"); } catch { kit = null; }
-      if (req.method === "GET") return res.status(200).json(query.guide ? wk.guideView(kit || {}, r) : wk.customerView(kit || {}, r));
+      const dk = `wakitdraft:${id}`;
+      if (req.method === "GET") {
+        if (query.guide) return res.status(200).json(wk.guideView(kit || {}, r));
+        let draft = null; try { draft = JSON.parse((await getMeta([dk]))[dk] || "null"); } catch { draft = null; }
+        return res.status(200).json({ ...wk.customerView(kit || {}, r), draft });
+      }
       if (req.method !== "POST") return res.status(405).json({ error: "Not allowed" });
       const b = await readJson(req, 40000);
+      // Saved as they type, so they can leave and come back with the same link (nothing reaches the kit until Send).
+      if (query.draft) { await setMeta(dk, JSON.stringify(wk.cleanFormDraft(b))); return res.status(200).json({ ok: true, at: new Date().toISOString() }); }
       // ✨ "Not sure what to put?": suggestions only, nothing is saved until they send the form.
       if (query.help) {
         if ((await import("./_lib/desk-links.mjs")).limited(ip, "wa-form-help", 12, 3600000)) return res.status(429).json({ error: "The assistant needs a short break. Please try again in a few minutes." });
@@ -160,7 +167,8 @@ export default async function handler(req, res) {
       const missing = wk.formMissing(merged);
       if (missing) return res.status(400).json({ error: missing });
       merged = wk.applyFacts(await wk.autoComplete(merged, r, 20000));
-      await setMeta(key, JSON.stringify(merged));
+      await wk.saveKit(id, merged, "customer", kit);
+      await setMeta(dk, "null");
       try { await (await import("./_lib/desk.mjs")).addHistory(id, { what: "note", by: "Customer", text: "Filled their WhatsApp setup details (hours, prices, payment…)" + (merged.customer.auto.length ? `; the assistant wrote ${merged.customer.auto.join(", ")}` : "") }); } catch {}
       return res.status(200).json({ ok: true });
     } catch (e) {

@@ -52,3 +52,5 @@
 .wd-tips { margin: 0; padding-left: 20px; color: #13254F; font-size: .92rem; }
 #wd-improve-list { display: flex; flex-direction: column; gap: 10px; }
 #wd-improve-list:empty { display: none; }
+.wd-saved { margin: 0; font-size: .85rem; color: #1B6B3A; }
+.wd-saved:empty { display: none; }

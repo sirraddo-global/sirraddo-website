@@ -198,22 +198,51 @@
         } })])]));
       refreshHand();
     }
-    var aiBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Write it all from the order', onclick: function () {
-      if (kit && (kit.profile.about || kit.greeting) && !confirm('Write every part again from the order? Your changes will be replaced (facts and ticks are kept).')) return;
-      aiBtn.disabled = true; msg.textContent = 'Writing the profile, catalogue and messages… up to a minute';
-      o.api({ action: 'wa_kit', id: r.id }).then(function (j) { kit = j.kit; check = j.check; if (!kit.labels.length) kit.labels = blank().labels; draw(); drawCheck(); msg.textContent = '✅ Drafted from the order. Nothing is invented: fill the Facts (or send the customer the form), then follow the check.'; })
-        .catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { aiBtn.disabled = false; });
+    // ✨ The AI never replaces what's filled: "Fill the empty parts" writes only the gaps; "Rewrite the wording"
+    // rewrites the texts but keeps items, prices, hours, payment and contact details. Either can be undone.
+    function hasContent() { return kit && ((kit.catalogue || []).length || kit.profile.about || kit.greeting || (kit.quick || []).length); }
+    function draft(mode) {
+      aiBtn.disabled = rwBtn.disabled = true; msg.textContent = mode === 'rewrite' ? 'Rewriting the wording (your items, prices and details stay)… up to a minute' : 'Writing the empty parts from the order… up to a minute';
+      o.api({ action: 'wa_kit', id: r.id, mode: mode }).then(function (j) {
+        kit = j.kit; check = j.check; if (!kit.labels.length) kit.labels = blank().labels; draw(); drawCheck();
+        msg.textContent = '✅ Done. Items, prices, hours, payment and contact details were kept. Not what you wanted? Tap ↶ Undo.';
+        undoBtn.hidden = false;
+      }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { aiBtn.disabled = rwBtn.disabled = false; labels(); });
+    }
+    var aiBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Write it from the order', onclick: function () { draft('fill'); } });
+    var rwBtn = el('button', { class: 'admin-btn', type: 'button', text: '✍️ Rewrite the wording', hidden: '', onclick: function () {
+      if (!confirm('Rewrite the About, description, messages and item descriptions? Items, prices, hours, payment and contact details stay, and you can undo it.')) return;
+      draft('rewrite');
+    } });
+    function labels() { var c = hasContent(); aiBtn.textContent = c ? '✨ Fill the empty parts from the order' : '✨ Write it from the order'; rwBtn.hidden = !c; }
+    function restore(n, why) {
+      return o.api({ action: 'wa_kit_restore', id: r.id, n: n }).then(function (j) { kit = j.kit; check = j.check; draw(); drawCheck(); labels(); msg.textContent = '↶ Put back: ' + why + '. (What was there is kept in 🕘 Earlier versions.)'; undoBtn.hidden = true; verBox.innerHTML = ''; })
+        .catch(function (e) { msg.textContent = e.message || String(e); });
+    }
+    var undoBtn = el('button', { class: 'admin-btn', type: 'button', text: '↶ Undo', hidden: '', onclick: function () { restore(0, 'the version from before the AI'); } });
+    var verBox = el('div', { class: 'wk-vers' });
+    var verBtn = el('button', { class: 'admin-btn', type: 'button', text: '🕘 Earlier versions', onclick: function () {
+      if (verBox.firstChild) { verBox.innerHTML = ''; return; }
+      verBox.textContent = 'Loading…';
+      o.api({ action: 'wa_kit_history', id: r.id }).then(function (j) {
+        verBox.innerHTML = '';
+        if (!(j.versions || []).length) { verBox.appendChild(el('p', { class: 'admin-hint', text: 'No earlier versions yet. One is kept before every ✨ AI change, every time the customer sends the form, and every 15 minutes of editing.' })); return; }
+        j.versions.forEach(function (v) {
+          verBox.appendChild(el('div', { class: 'wk-ver' }, [el('span', { text: nice(v.at) + ' · ' + v.why + ' · ' + v.items + ' items (' + v.priced + ' priced) · ' + v.score + '/100' }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Put this back', onclick: function () { if (confirm('Put back the version from ' + nice(v.at) + '? The current one is kept as a version too.')) restore(v.n, 'the version from ' + nice(v.at)); } })]));
+        });
+      }).catch(function (e) { verBox.textContent = e.message || String(e); });
     } });
     wrap.appendChild(el('div', { class: 'st-box' }, [
       el('div', { class: 'st-top' }, [el('strong', { text: '💬 WhatsApp setup · ' + (o.business || r.name || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
-      el('div', { class: 'wk-scroll' }, [el('div', { class: 'admin-actions' }, [aiBtn]), msg, checkBox, body]),
+      el('div', { class: 'wk-scroll' }, [el('div', { class: 'admin-actions' }, [aiBtn, rwBtn, undoBtn, verBtn]), verBox, msg, checkBox, body]),
     ]));
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';
     function load() {
       msg.textContent = 'Loading…';
       return o.api({ action: 'wa_kit_get', id: r.id }).then(function (j) {
         if (j.categories) CATS = j.categories; if (j.limits) LIM = j.limits; if (j.facts) FACTS = j.facts;
-        kit = j.kit || blank(); check = j.check; draw(); drawCheck(); msg.textContent = j.kit ? '' : 'Tap ✨ to draft every part from the order, or fill it in on the call.';
+        kit = j.kit || blank(); check = j.check; draw(); drawCheck(); labels(); msg.textContent = j.kit ? '' : 'Tap ✨ to draft every part from the order, or fill it in on the call.';
       }).catch(function (e) { kit = kit || blank(); draw(); msg.textContent = e.message || String(e); });
     }
     load();

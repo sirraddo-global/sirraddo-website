@@ -19,7 +19,7 @@
   function nice(iso) { try { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function title(s) { return String(s || '').toLowerCase().replace(/(^|[\s'-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
   var LIM = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
-  var CATS = ['Automotive service', 'Beauty, cosmetic & personal care', 'Clothing and apparel', 'Education', 'Entertainment', 'Event planning and service', 'Finance and banking', 'Food and grocery', 'Public service', 'Hotel and lodging', 'Medical and health', 'Non-profit', 'Professional services', 'Shopping and retail', 'Travel and transportation', 'Restaurant', 'Other'];
+  var CATS = ['Web Designer', 'Beauty, cosmetic & personal care', 'Clothing and apparel', 'Education', 'Entertainment', 'Event planning and service', 'Finance and banking', 'Food and grocery', 'Public service', 'Hotel and lodging', 'Medical and health', 'Non-profit', 'Professional services', 'Shopping and retail', 'Travel and transportation', 'Restaurant', 'Other'];
   var FACTS = [['hours', '[opening hours]'], ['bank', '[bank name]'], ['account_name', '[account name]'], ['account_number', '[account number]'], ['delivery', '[delivery fee]'], ['area', '[delivery areas]'], ['address', '[address]']];
   var FACT_EG = { hours: 'e.g. Mon–Sat 8am–6pm', bank: 'e.g. the bank\'s name', account_name: 'as the bank shows it', account_number: '10 digits', delivery: 'e.g. ₦1,500 within the city, or No delivery fee', area: 'e.g. All over Nigeria', address: 'Or leave empty' };
   var FACT_LABEL = { hours: 'Opening hours', bank: 'Bank', account_name: 'Account name', account_number: 'Account number (10 digits)', delivery: 'Delivery fee', area: 'Areas they deliver to', address: 'Address or area' };
@@ -157,8 +157,8 @@
     function draw() {
       body.innerHTML = ''; handBox.dataset.edited = '';
       kit.facts = kit.facts || {}; kit.customer = kit.customer || {};
-      var p = kit.profile, cat = el('select', null, [el('option', { value: '', text: 'Choose…' })].concat(CATS.map(function (c) { return el('option', { value: c, text: c }); })));
-      cat.value = p.category || ''; cat.addEventListener('change', function () { p.category = cat.value; save(); refreshHand(); });
+      var p = kit.profile, cat = el('input', { list: 'wk-cats', maxlength: '60', placeholder: 'Type to search, e.g. Web Designer', value: p.category || '' }), catList = el('datalist', { id: 'wk-cats' }, CATS.map(function (c) { return el('option', { value: c }); }));
+      cat.addEventListener('input', function () { p.category = cat.value.trim(); save(); refreshHand(); });
       var ph = el('input', { value: phone, inputmode: 'tel', placeholder: '2348012345678' }); ph.addEventListener('input', function () { var d = ph.value.replace(/\D/g, ''); phone = d.charAt(0) === '0' ? '234' + d.slice(1) : d; refreshHand(); });
       handBox.addEventListener('input', function () { handBox.dataset.edited = '1'; });
       drawCust(); body.appendChild(custBox);
@@ -175,7 +175,7 @@
         var idea = key === 'hours' ? ideas('hours', i) : null;
         return el('label', { class: 'st-field', 'data-where': 'facts.' + key }, [el('span', { class: 'wk-lab' }, [FACT_LABEL[key] + ' (just the fact)', idea ? el('span', { class: 'wk-btns' }, [idea.button]) : null]), i, idea ? idea.chips : null]);
       })));
-      body.appendChild(section(STEPS[1], [box('Business name (exactly as on their sign)', p, 'name', 75, 0, 'profile.name'), el('label', { class: 'st-field', 'data-where': 'profile.category' }, [el('span', { text: 'Category' }), cat]),
+      body.appendChild(section(STEPS[1], [box('Business name (exactly as on their sign)', p, 'name', 75, 0, 'profile.name'), el('label', { class: 'st-field', 'data-where': 'profile.category' }, [el('span', { text: 'Category (search it in WhatsApp; it can pick up to 3)' }), cat, catList]),
         box('About', p, 'about', LIM.about, 2, 'profile.about', 'wa_about'), box('Description', p, 'description', LIM.description, 5, 'profile.description', 'wa_desc'), box('Business hours', p, 'hours', 160, 0, 'profile.hours'),
         box('Address (or leave empty)', p, 'address', 200, 0, 'profile.address'), box('Email', p, 'email', 120, 0, 'profile.email'), box('Website or Instagram', p, 'website', 160, 0, 'profile.website')]));
       body.appendChild(section(STEPS[2], rows('catalogue', function (x, i, del) {

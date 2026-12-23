@@ -46,7 +46,7 @@
     var S = [];
     S.push({ title: 'Business profile', where: 'In WhatsApp Business: ⋮ (top right) → Settings → Business tools → Business profile. Fill the boxes from top to bottom:', kids: [
       note('Profile photo: tap the photo at the top and choose your logo.'),
-      field('Business name', p.name), field('Category', p.category, 'Choose it from WhatsApp\'s list, don\'t type it.'), field('Description', p.description),
+      field('Business name', p.name), field('Category', p.category, 'Tap Category, search for it and choose it from WhatsApp\'s list. If it isn\'t there, pick the closest one (you can choose up to 3).'), field('Description', p.description),
       field('Address', p.address, 'You can also tap the map to put a pin.'), field('Business hours', p.hours, 'Tap Business hours → Open for selected hours, then set the days and times.'),
       field('Email', p.email), field('Website', p.website)] });
     if (p.about) S.push({ title: 'About', where: 'Still in Settings: tap your name at the top → About → the pencil.', kids: [field('About', p.about)] });

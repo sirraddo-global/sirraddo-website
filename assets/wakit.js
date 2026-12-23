@@ -139,8 +139,19 @@
         }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { send.disabled = false; });
       } });
       var reload = c.sent_at ? el('button', { class: 'admin-btn', type: 'button', text: '↻ Load what they sent', onclick: function () { load(); } }) : null;
-      custBox.appendChild(el('p', { class: 'admin-hint', text: status }));
-      custBox.appendChild(el('div', { class: 'admin-actions' }, [send, reload]));
+      // 📲 They set it up themselves: every finished text with Copy buttons, and "Stuck?" opens a chat with us.
+      var guide = el('button', { class: 'admin-btn', type: 'button', text: c.guide_at ? '📲 Send the do-it-yourself guide again' : '📲 Send the do-it-yourself guide', onclick: function () {
+        if (check && check.must && !confirm('The professional check still has ' + check.must + ' must-fix item(s). Send the guide anyway?')) return;
+        guide.disabled = true;
+        o.api({ action: 'wa_kit_link', id: r.id, guide: true }).then(function (j) {
+          kit.customer = j.kit.customer; drawCust();
+          var text = 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + ', everything for your WhatsApp Business is ready. Open this on your phone and follow the steps: each part has a Copy button and shows where to paste it in WhatsApp Business (about 15 minutes):\n' + j.url + '\nStuck on any step? Tap "Stuck on this step?" and we\'ll help you right away.';
+          if (phone) window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
+          else copy(text, guide);
+        }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { guide.disabled = false; });
+      } });
+      custBox.appendChild(el('p', { class: 'admin-hint', text: status + (c.guide_at ? ' 📲 Guide sent ' + nice(c.guide_at) + '.' : '') }));
+      custBox.appendChild(el('div', { class: 'admin-actions' }, [send, reload, guide]));
     }
     function draw() {
       body.innerHTML = ''; handBox.dataset.edited = '';

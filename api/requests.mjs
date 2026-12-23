@@ -1266,9 +1266,12 @@ export default async function handler(req, res) {
         if (body.action === "wa_kit_save") { const kit = wk.applyFacts(body.kit); await setMeta(key, JSON.stringify(kit)); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
         if (body.action === "wa_kit_link") {
           // The customer's own form for what we don't know (hours, prices, payment details…). Sent by you on WhatsApp.
-          const kit = wk.cleanKit((await load()) || {}); kit.customer.sent_at = new Date().toISOString(); await setMeta(key, JSON.stringify(kit));
+          // body.guide: the do-it-yourself guide (every finished text with Copy buttons) instead of the details form.
+          const kit = wk.cleanKit((await load()) || {});
+          if (body.guide) kit.customer.guide_at = new Date().toISOString(); else kit.customer.sent_at = new Date().toISOString();
+          await setMeta(key, JSON.stringify(kit));
           const { SITE_URL } = await import("../site.config.mjs");
-          return res.status(200).json({ url: `${SITE_URL}/wa-details?t=${wk.formToken(r.id)}`, kit });
+          return res.status(200).json({ url: `${SITE_URL}/${body.guide ? "wa-guide" : "wa-details"}?t=${wk.formToken(r.id)}`, kit: wk.cleanKit(kit) });
         }
         if (body.action === "wa_kit_suggest") {
           const field = ["wa_about", "wa_desc", "wa_greeting", "wa_away", "hours"].includes(body.field) ? body.field : "";

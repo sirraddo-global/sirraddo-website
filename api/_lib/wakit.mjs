@@ -33,7 +33,7 @@ export function cleanKit(k = {}) {
   const iso = (v) => (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || "")) ? String(v) : null);
   return {
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, key === "account_number" ? String(f[key] || "").replace(/\D/g, "").slice(0, 10) : clip(f[key], n)])),
-    customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at) },
+    customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at), guide_at: iso(cu.guide_at) },
     profile: {
       name: clip(p.name, 75), category: WA_CATEGORIES.includes(p.category) ? p.category : clip(p.category, 60),
       about: clip(p.about, WA_LIMITS.about), description: clip(p.description, WA_LIMITS.description),
@@ -192,4 +192,46 @@ export function applyCustomer(kit, b = {}) {
   if (k.facts.address) k.profile.address = k.facts.address;
   k.customer.filled_at = new Date().toISOString();
   return applyFacts(k);
+}
+
+// ---------- ✨ The form's helper: the customer says a little about their business, the AI fills the boxes ----------
+const HELP_SYSTEM = `You help a Nigerian small-business owner fill the form for setting up their WhatsApp Business.
+From what they wrote (and what is already in the form), suggest what to put in each box. Use ONLY what they said: never invent prices, opening hours, places, years or claims. Plain, warm, professional Nigerian English; never name other companies.
+Reply with JSON only:
+{"hours":"e.g. Mon–Sat 8am–6pm, only if they said when they open, else \"\"",
+"items":[{"name":"product or service","price":"₦… only if they gave it, else \"\"","description":"one short line: what it is, size or what's included"}],
+"about":"one line under 139 characters: what they offer",
+"description":"2–4 sentences under 500 characters: what they do, who for, how to order on WhatsApp",
+"delivery":"their delivery fee in their words, or \"\"","area":"where they deliver or serve, or \"\"",
+"questions":["up to 3 short, friendly questions for what is still missing and matters most (e.g. a price, opening hours)"]}
+Keep items they already listed (same names), improve their descriptions, and add others they mention. At most 12 items.`;
+
+/** { ok, fill } or { ok:false, error } — suggestions only; the customer checks them before sending. */
+export async function formHelp(kit, said, budgetMs = 25000) {
+  const provider = pickProvider();
+  if (!provider) return { ok: false, error: "The assistant isn't available right now. Please fill in what you can; we'll go through the rest on our call." };
+  const k = cleanKit(kit), words = clip(said, 1500);
+  if (words.length < 8) return { ok: false, error: "Tell us a little about your business first (what you sell, where, when you open)." };
+  const now = `Business: ${k.profile.name}\nAbout now: ${k.profile.about}\nHours now: ${k.facts.hours}\nItems now: ${k.catalogue.map((x) => `${x.name}${x.price ? ` (${x.price})` : ""}`).join("; ")}`;
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: `${now}\n\nWhat the owner wrote:\n${words}` }]), HELP_SYSTEM, [], budgetMs, { maxTokens: 1800, attemptMs: budgetMs - 1500, model });
+    const t = String(out.text || ""); let j;
+    try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return { ok: false, error: "The assistant got muddled. Please try again." }; }
+    return { ok: true, fill: {
+      hours: clip(j.hours, 160), about: clip(j.about, WA_LIMITS.about), description: clip(j.description, WA_LIMITS.description), delivery: clip(j.delivery, 160), area: clip(j.area, 200),
+      items: list(j.items, 12, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc) } : null),
+      questions: list(j.questions, 3, (q) => clip(q, 160) || null),
+    } };
+  } catch (err) {
+    console.error("wa form help failed", err.code, err.message);
+    return { ok: false, error: friendlyAiError(err) };
+  }
+}
+
+/** The do-it-yourself guide (/wa-guide?t=…): every finished text for the customer to paste into their own app. */
+export function guideView(kit, r = {}) {
+  const k = applyFacts(kit || {});
+  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue,
+    greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text, ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) };
 }

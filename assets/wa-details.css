@@ -12,3 +12,28 @@
 .wd-item .rt-btn--light { align-self: flex-start; min-height: 44px; }
 .wd-count { font-weight: 400; color: #5B6474; align-self: flex-end; font-size: .8rem; }
 #wd-form { margin-top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.wd-help { background: #FFF8E6; border: 1px solid #E8C25A; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.wd-help h2 { font-size: 1.05rem; margin: 0; color: #13254F; }
+.wd-help .rt-btn { align-self: flex-start; min-height: 44px; }
+.wd-help a { color: #13254F; font-weight: 700; }
+.wd-questions { margin: 0; padding-left: 20px; color: #13254F; display: flex; flex-direction: column; gap: 4px; }
+.wd-filled { outline: 2px solid #D9A21B; outline-offset: 1px; background: #FFFBEF !important; }
+.wd-ready { border-radius: 12px; padding: 12px 14px; font-size: .95rem; line-height: 1.45; }
+.wd-ready:empty { display: none; }
+.wd-ready.is-done { background: #E7F6EC; color: #14532D; font-weight: 700; }
+.wd-ready.is-todo { background: #F5F7FB; color: #13254F; }
+.wd-ready ul { margin: 6px 0 0; padding-left: 20px; }
+/* The do-it-yourself guide (/wa-guide) */
+.wg-step { border-top: 1px solid #E3E8F0; padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.wg-step h2 { font-size: 1.05rem; margin: 0; color: #13254F; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wg-where { background: #F5F7FB; border-radius: 10px; padding: 10px 12px; font-size: .9rem; color: #13254F; margin: 0; }
+.wg-part { display: flex; flex-direction: column; gap: 6px; }
+.wg-part b { color: #13254F; font-size: .9rem; }
+.wg-text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid #C9D2E6; border-radius: 10px; padding: 10px 12px; margin: 0; color: #1B2433; font: inherit; }
+.wg-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wg-row .rt-btn--light { min-height: 44px; }
+.wg-done { display: flex; gap: 8px; align-items: center; font-size: .9rem; font-weight: 600; color: #1B6B3A; }
+.wg-done input { width: 22px; height: 22px; }
+.wg-help { display: flex; gap: 10px; flex-wrap: wrap; }
+.wg-help a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.wd-qhead { list-style: none; margin-left: -20px; font-weight: 600; }

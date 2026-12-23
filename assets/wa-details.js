@@ -38,6 +38,54 @@
     });
   });
 
+  // What the professional check will still ask for, shown as they type.
+  var ready = $('wd-ready');
+  function readyCheck() {
+    var miss = [], rowsNow = Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name; });
+    if (!$('wd-hours').value.trim()) miss.push('Opening hours');
+    if (!rowsNow.length) miss.push('At least one product or service');
+    var np = rowsNow.filter(function (x) { return !/\d/.test(x.price); }).map(function (x) { return x.name; });
+    if (np.length) miss.push('A price for: ' + np.slice(0, 4).join(', ') + (np.length > 4 ? '…' : ''));
+    var nd = rowsNow.filter(function (x) { return !x.description; }).map(function (x) { return x.name; });
+    if (nd.length) miss.push('A short description for: ' + nd.slice(0, 4).join(', ') + (nd.length > 4 ? '…' : ''));
+    if (!$('wd-about').value.trim()) miss.push('One line about you');
+    if (!$('wd-description').value.trim()) miss.push('A few more words about your business');
+    ready.innerHTML = '';
+    if (!miss.length) { ready.className = 'wd-ready is-done'; ready.textContent = '✅ Everything we need is here. Tap Send my details.'; return; }
+    ready.className = 'wd-ready is-todo';
+    ready.appendChild(el('span', { text: 'To make your WhatsApp look complete, add if you can:' }));
+    ready.appendChild(el('ul', {}, miss.map(function (m) { return el('li', { text: m }); })));
+  }
+  form.addEventListener('input', readyCheck);
+  form.addEventListener('click', function (e) { if (e.target && /Remove|Add a product/.test(e.target.textContent || '')) setTimeout(readyCheck, 0); });
+
+  // ✨ Fill the boxes for me: suggestions from what they wrote; empty boxes are filled, changed boxes are highlighted.
+  function mark(input) { input.classList.add('wd-filled'); input.addEventListener('input', function () { input.classList.remove('wd-filled'); }, { once: true }); }
+  function put(input, v, force) { if (!v) return 0; if (input.value.trim() && !force) return 0; if (input.value === v) return 0; input.value = v; if (input.up) input.up(); mark(input); return 1; }
+  $('wd-fill').addEventListener('click', function () {
+    var b = $('wd-fill'), hm = $('wd-help-msg'), qs = $('wd-questions');
+    var said = $('wd-said').value.trim();
+    if (said.length < 8) { hm.textContent = 'Write a few words about your business first.'; $('wd-said').focus(); return; }
+    b.disabled = true; hm.textContent = 'Reading what you wrote…'; qs.hidden = true; qs.innerHTML = '';
+    fetch(api + '&help=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ said: said }) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { hm.textContent = (x.j && x.j.error) || 'The assistant isn\'t available right now.'; return; }
+        var f = x.j.fill || {}, n = 0;
+        n += put($('wd-hours'), f.hours); n += put($('wd-delivery'), f.delivery); n += put($('wd-area'), f.area);
+        n += put($('wd-about'), f.about, true); n += put($('wd-description'), f.description, true);
+        (f.items || []).forEach(function (it) {
+          var row = Array.prototype.filter.call(items.children, function (r) { return r.read().name.toLowerCase() === it.name.toLowerCase(); })[0];
+          if (!row) { var blank = Array.prototype.filter.call(items.children, function (r) { return !r.read().name; })[0]; row = blank || itemRow({}); if (!blank) items.appendChild(row); n += put(row.querySelectorAll('input')[0], it.name); }
+          var ins = row.querySelectorAll('input'); n += put(ins[1], it.price); n += put(ins[2], it.description);
+        });
+        hm.textContent = n ? '✅ We filled ' + n + ' box' + (n > 1 ? 'es' : '') + ' (highlighted in gold). Check them, change anything that isn\'t right, then send.' : 'Nothing new to add from that. Tell us more (prices, hours, what you sell).';
+        if ((f.questions || []).length) { qs.hidden = false; qs.appendChild(el('li', { class: 'wd-qhead', text: 'To finish, tell us (add it to your words above and tap ✨ again):' })); f.questions.forEach(function (q) { qs.appendChild(el('li', { text: q })); }); }
+        readyCheck();
+      }).catch(function () { hm.textContent = 'No connection. Please try again.'; })
+      .then(function () { b.disabled = false; });
+  });
+
   fetch(api).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
     if (!x.ok) { fail((x.j && x.j.error) || 'This link isn\'t valid.'); return; }
     data = x.j; var f = data.facts || {};
@@ -47,7 +95,7 @@
     $('wd-about').value = data.about || ''; $('wd-description').value = data.description || ''; $('wd-email').value = data.email || ''; $('wd-website').value = data.website || '';
     $('wd-about').up(); $('wd-description').up();
     (data.catalogue && data.catalogue.length ? data.catalogue : [{}]).forEach(function (it) { items.appendChild(itemRow(it)); });
-    form.hidden = false;
+    form.hidden = false; readyCheck();
   }).catch(function () { fail('No connection. Please check your internet and reload.'); });
 
   form.addEventListener('submit', function (e) {

@@ -30,7 +30,7 @@
       return el('li', null, [el('b', { text: ICON[x.level] + (x.where ? ' · ' + x.where : '') + ': ' }), x.problem, x.fix ? el('span', { class: 'admin-hint', text: ' → ' + x.fix }) : null]);
     })));
     if ((j.good || []).length) box.appendChild(el('p', { class: 'admin-hint', text: '👍 ' + j.good.join(' · ') }));
-    box.appendChild(el('p', { class: 'admin-hint', text: 'The AI can miss things or be wrong: you decide. It never changes the work.' }));
+    box.appendChild(el('p', { class: 'admin-hint', text: 'The AI can miss things or be wrong: you decide. It changes nothing by itself.' }));
   }
   function button(label, getPayload, call) {
     var box = el('div', { class: 'admin-card', style: 'display:none;margin-top:8px' });

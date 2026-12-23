@@ -348,6 +348,47 @@
       }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } });
       var shown = [], attempt = 0, last = null;
       function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value }; }
+      // 🔍 AI check of one design: a score, what to fix, the words corrected (one tap to use them and remake),
+      // and steps to make it 100.
+      function aiCheck(ready, j) {
+        var box = el('div', { class: 'ed-aichk' });
+        var b = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🔍 AI check', onclick: function () {
+          b.disabled = true; box.textContent = '🔍 Checking this design against the order… (up to a minute)';
+          bigPic(ready.data, j.width, j.height).then(function (img) {
+            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value } });
+          }).then(function (r) {
+            window.SirReview.show(box, r);
+            if (r.score) box.insertBefore(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (r.score >= 90 ? 'is-good' : r.score >= 70 ? 'is-mid' : 'is-bad'), text: r.score + '/100' }), ' ' + (r.score >= 90 ? 'Ready for the customer' : 'Not yet: see below')]), box.firstChild);
+            var c = r.corrected || {};
+            if (c.words || c.business) {
+              var fixBox = el('div', { class: 'ed-fixwords' }, [el('b', { text: '✨ Corrected words' })]);
+              if (c.business) fixBox.appendChild(el('p', { class: 'admin-hint', text: 'Business name: ' + c.business }));
+              if (c.words) fixBox.appendChild(el('pre', { class: 'ed-words-new', text: c.words }));
+              fixBox.appendChild(el('button', { class: 'admin-btn admin-btn--primary admin-btn--small', type: 'button', text: 'Use these words and remake the designs', onclick: function () {
+                if (c.business) business.value = c.business; if (c.words) words.value = c.words; run(null, false);
+              } }));
+              box.appendChild(fixBox);
+            }
+            if ((r.directions || []).length) box.appendChild(el('div', { class: 'ed-dirs' }, [el('b', { text: 'To make it 100:' }), el('ol', null, r.directions.map(function (x) { return el('li', { text: x }); }))]));
+          }).catch(function (e) { box.textContent = '⚠ ' + (e.message || e); }).then(function () { b.disabled = false; });
+        } });
+        return el('div', { class: 'ed-aichk-wrap' }, [b, box]);
+      }
+      // Too few words leave the designs half empty: say so, and offer fuller words built from what they gave.
+      function fewWordsNote() {
+        var lines = words.value.split('\n').filter(function (x) { return x.trim(); });
+        if (words.value.trim().length >= 70 && lines.length >= 3) return null;
+        var p = el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '⚠️ Only a few words: the designs will have empty space and small text. Add a headline, what they sell and a call to action.' })]);
+        var w = el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✨ Write fuller words', onclick: function () {
+          w.disabled = true; w.textContent = '✨ Writing…';
+          api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value }).then(function (r) {
+            p.appendChild(el('pre', { class: 'ed-words-new', text: r.words }));
+            p.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words and remake the designs', onclick: function () { words.value = r.words; run(null, false); } }));
+            w.remove();
+          }).catch(function (e) { w.disabled = false; w.textContent = '✨ Write fuller words'; p.appendChild(el('p', { class: 'admin-error', text: e.message })); });
+        } });
+        p.appendChild(w); return p;
+      }
       function run(opts, append) {
         go.disabled = true; note.textContent = '🧩 Making the designs…';
         if (!append) { out.textContent = ''; shown = []; }
@@ -376,6 +417,7 @@
               }).catch(function () {});
               if (d.reference) tile.querySelector('small').textContent += ' · style of their reference';
               tile.appendChild(rateRow(d, j));
+              if (od && od.id && window.SirReview) tile.appendChild(aiCheck(ready, j));
               drawn.push({ d: d, tile: tile, thumb: ready.thumb });
               tile.appendChild(el('div', { class: 'admin-actions' }, [
                 el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
@@ -394,6 +436,7 @@
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
           })(0);
           more.textContent = '';
+          var few = fewWordsNote(); if (few) more.appendChild(few);
           if (j.shorter && j.shorter !== words.value.trim()) more.appendChild(el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '✂ Shorter words that fit better (optional lines left out; prices, phone numbers, names and dates unchanged):' }), el('pre', { class: 'ed-short-pre', text: j.shorter }),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words', onclick: function () { words.value = j.shorter; run(null, false); } })]));
           if (!j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '⭐ Best ' + Number(count.value) + ' from the whole library', title: 'Tries every layout with your looks, scores them all and shows only the best', onclick: function () { shown = []; run({ whole: true, exclude: [] }, false); } }));
@@ -416,7 +459,7 @@
           var x = top[b.n - 1]; if (!x) return;
           var rank = r.best.length - k;
           x.tile.classList.add('is-rec');
-          x.tile.insertBefore(el('span', { class: 'ed-rec', text: '🤖 AI pick ' + rank + (b.why ? ' · ' + b.why : '') }), x.tile.firstChild);
+          x.tile.insertBefore(el('span', { class: 'ed-rec ed-rec--small', text: '🤖 AI pick ' + rank, title: b.why || null }), x.tile.firstChild); // short: the 🔍 AI check on each design says the rest
           if (x.tile.parentNode) x.tile.parentNode.insertBefore(x.tile, x.tile.parentNode.firstChild);
         });
         note.textContent = '🤖 The AI compared the top ' + top.length + ' and picked ' + r.best.length + ' (shown first)' + (r.usage ? ' · AI comparisons today: ' + r.usage.used + ' of ' + r.usage.limit : '') + '.';
@@ -495,6 +538,12 @@
         var res = { data: sc.toObject(PROPS), thumb: sc.toDataURL({ format: 'jpeg', quality: 0.8 }) };
         sc.dispose(); return res;
       });
+    }
+    // A sharper picture of a design for the AI check (the gallery thumbnails are too small to read).
+    function bigPic(data, W, H) {
+      var k = Math.min(1, 1200 / Math.max(W, H)), c2 = document.createElement('canvas');
+      var sc = new fabric.StaticCanvas(c2, { width: Math.round(W * k), height: Math.round(H * k), renderOnAddRemove: false, enableRetinaScaling: false });
+      return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () { sc.setZoom(k); sc.renderAll(); var u = sc.toDataURL({ format: 'jpeg', quality: 0.85 }); sc.dispose(); return u; });
     }
     // Circles and badges must sit fully on the page and not be cut by a box drawn over them: they shrink about their
     // middle (down to half) until they fit. Their words are fitted afterwards.

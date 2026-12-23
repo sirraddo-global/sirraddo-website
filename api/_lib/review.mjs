@@ -21,7 +21,7 @@ const KIND = {
   poster: `The work is a QR code poster. Also check: the business name and the words are right and readable; the link printed at the bottom matches what the QR code should open (their WhatsApp number or website); nothing is cut off. You can't scan the code: remind staff to test it with 2 phones.`,
 };
 
-export async function reviewWork({ r, kind = "design", cv, images = [], link }, budgetMs = 50000) {
+export async function reviewWork({ r, kind = "design", cv, images = [], link, fields }, budgetMs = 50000) {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   if (!KIND[kind]) return { ok: false, error: "Unknown kind of work." };
@@ -34,7 +34,13 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link }, 
   const order = r ? `THE ORDER\nService: ${clip(r.interest, 60)}\nCustomer: ${clip(r.name, 80)}${r.business ? ` (${clip(r.business, 80)})` : ""}\nContact on the order: ${clip(r.contact, 80)}${r.email ? `, ${clip(r.email, 100)}` : ""}\nWhat they wrote:\n${src.text || "(nothing)"}${src.texts.length ? `\n\n${src.texts.join("\n\n")}` : ""}`
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
   const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.`;
-  const prompt = `${order}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
+  // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
+  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900) } : null;
+  const fixAsk = fx ? `\n\nTHE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
+"score": 0–100, how professional this design is as it stands (100 = ready for a paying customer: correct, readable, nothing empty or cramped, clear headline and call to action);
+"corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
+"directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].` : "";
+  const prompt = `${order}${fixAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt, images: [...src.files, ...pics] }]), `${COMMON}\n\n${KIND[kind]}`, [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model });
@@ -45,9 +51,31 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link }, 
     })).filter((x) => x.problem);
     const order2 = { fix: 0, check: 1, tip: 2 }; issues.sort((a, b) => order2[a.level] - order2[b.level]);
     const verdict = issues.some((x) => x.level === "fix") ? "fix first" : "ready";
-    return { ok: true, verdict, summary: clip(j.summary, 240), issues, good: (Array.isArray(j.good) ? j.good : []).slice(0, 3).map((g) => clip(g, 160)).filter(Boolean) };
+    const extra = fx ? {
+      score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))) || null,
+      corrected: { business: clip(j.corrected && j.corrected.business, 80), words: clip(j.corrected && j.corrected.words, 900) },
+      directions: (Array.isArray(j.directions) ? j.directions : []).slice(0, 5).map((d) => clip(d, 200)).filter(Boolean),
+    } : {};
+    if (fx) { if (extra.corrected.business === fx.business) extra.corrected.business = ""; if (extra.corrected.words === fx.words) extra.corrected.words = ""; }
+    return { ok: true, verdict, summary: clip(j.summary, 240), issues, ...extra, good: (Array.isArray(j.good) ? j.good : []).slice(0, 3).map((g) => clip(g, 160)).filter(Boolean) };
   } catch (err) {
     console.error("review failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
   }
+}
+
+// ✨ Too few words: the design fills its space badly. Fuller words built only from what the customer gave.
+export async function fullerWords({ business = "", what = "", words = "" }, budgetMs = 20000) {
+  const provider = pickProvider();
+  if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
+  const system = `You write the words for a Nigerian small business's flyer. Use ONLY the facts given: never invent prices, dates, places, discounts or claims.
+Write: a short headline (what they offer, inviting), then one line per product or service they mentioned, then a call to action line ("Order now on WhatsApp" or similar), then the phone number(s) written like 0810 838 3146 (two separated by " · "). Keep every fact, price and number exactly. Normal capitals for the business name. 5–9 lines in all.
+Reply with JSON only: {"words":"the lines, separated by \\n"}`;
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: `Business: ${clip(business, 80)}\nWhat they sell or do: ${clip(what, 300)}\nTheir words now:\n${clip(words, 900)}` }]), system, [], budgetMs, { maxTokens: 800, attemptMs: budgetMs - 1500, model });
+    const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    const w = clip(j.words, 900);
+    return w ? { ok: true, words: w } : { ok: false, error: "The AI didn't return any words. Please try again." };
+  } catch (err) { return { ok: false, error: err instanceof SyntaxError ? "The AI got muddled. Please try again." : friendlyAiError(err) }; }
 }

@@ -134,3 +134,13 @@ test("order forms: ✨ improve endpoint needs answers; design, services and brie
   assert.equal(r.status, 400); assert.match(r.json.error, /Fill in some answers/);
   for (const p of ["/design", "/services", "/brief"]) assert.match((await h.call("GET", p)).text, /\/assets\/formkit\.js/);
 });
+
+test("design gallery: AI check accepts the design's words; ✨ fuller words answers (or says the AI isn't set up)", async () => {
+  const { permFor } = await import("../api/_lib/staff.mjs");
+  assert.equal(permFor("engine_words"), "build");
+  const id = (await h.action({ action: "create", name: "Kassy", contact: "08108383146", business: "Kassy Treats", interest: "Flyer design" })).json.id;
+  const w = await h.action({ action: "engine_words", id, business: "Kassy Treats", what: "cakes", words: "Money bouquet" });
+  assert.ok(w.json.words || /AI|muddled|set up|try/i.test(w.json.error || ""), JSON.stringify(w.json));
+  const r = await h.action({ action: "review_work", id, kind: "design", images: [], fields: { business: "Kassy", words: "Cakes" } });
+  assert.ok(r.json.error, "no pictures → a clear error, not a crash");
+});

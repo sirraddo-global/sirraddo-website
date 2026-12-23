@@ -19,7 +19,7 @@
     <p id="wd-lead">Loading…</p>
 
     <form id="wd-form" hidden novalidate>
-      <p class="wd-legend">Boxes marked <abbr class="wd-req" title="required">*</abbr> are the only ones you must fill. Leave the rest empty if you like: we write them for you from your answers.</p>
+      <p class="wd-legend">Boxes marked <abbr class="wd-req" title="required">*</abbr> must be filled before you can send. Fill the others too: they make your WhatsApp look complete to customers.</p>
       <section class="wd-help">
         <h2>✨ Not sure what to put?</h2>
         <p class="wd-hint">Tell us about your business in your own words. We'll suggest what goes in each box; you check it before sending.</p>
@@ -42,13 +42,13 @@
 
       <section class="wd-sec">
         <h2>2. What you sell, and prices <abbr class="wd-req" title="required">*</abbr></h2>
-        <p class="wd-hint">At least one product or service, each with a price ("From ₦5,000" is fine). Descriptions are optional: we write them if you leave them empty.</p>
+        <p class="wd-hint">Add each product or service with its price ("From ₦5,000" is fine) and a short description.</p>
         <div id="wd-items"></div>
         <button class="rt-btn rt-btn--light" type="button" id="wd-add">+ Add a product or service</button>
       </section>
 
       <section class="wd-sec">
-        <h2>3. How customers pay you <small>(optional)</small></h2>
+        <h2>3. How customers pay you</h2>
         <p class="wd-hint">Used only in the message you send customers when they ask how to pay. Never send card numbers, PINs or your BVN.</p>
         <label class="rt-field">Bank <input id="wd-bank" maxlength="60" autocomplete="off"></label>
         <label class="rt-field">Account name <input id="wd-account_name" maxlength="80" autocomplete="off"></label>
@@ -56,27 +56,32 @@
       </section>
 
       <section class="wd-sec">
-        <h2>4. Delivery and location <small>(optional)</small></h2>
+        <h2>4. Delivery and location</h2>
         <label class="rt-field">Delivery fee <input id="wd-delivery" maxlength="160" placeholder="e.g. ₦1,500 within Ibadan"></label>
         <label class="rt-field">Areas you deliver to <input id="wd-area" maxlength="200" placeholder="e.g. Ibadan and Oyo State"></label>
         <label class="rt-field">Address or area for your profile <input id="wd-address" maxlength="200" placeholder="Leave empty if you'd rather not show it"></label>
       </section>
 
       <section class="wd-sec">
-        <h2>5. About your business <small>(optional: we write it for you)</small></h2>
-        <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right, or leave them.</p>
+        <h2>5. About your business</h2>
+        <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right.</p>
         <label class="rt-field">One line about you <textarea id="wd-about" maxlength="139" rows="2"></textarea><small class="wd-count" data-for="wd-about"></small></label>
         <button class="rt-btn rt-btn--light wd-idea" type="button" data-field="wa_about">✨ Other ideas</button>
         <div class="wd-chips" data-for="wa_about"></div>
         <label class="rt-field">A few more words <textarea id="wd-description" maxlength="512" rows="4"></textarea><small class="wd-count" data-for="wd-description"></small></label>
-        <label class="rt-field">Business email <small>(optional)</small> <input id="wd-email" type="email" maxlength="120" autocomplete="email"></label>
-        <label class="rt-field">Website or Instagram <small>(optional)</small> <input id="wd-website" maxlength="160"></label>
+        <label class="rt-field">Business email <input id="wd-email" type="email" maxlength="120" autocomplete="email"></label>
+        <label class="rt-field">Website or Instagram <input id="wd-website" maxlength="160"></label>
       </section>
 
+      <section class="wd-improve">
+        <button class="rt-btn rt-btn--light" type="button" id="wd-improve">✨ Check and improve my answers</button>
+        <p id="wd-improve-msg" class="wd-hint" role="status"></p>
+        <div id="wd-improve-list"></div>
+      </section>
       <div id="wd-ready" class="wd-ready" role="status"></div>
       <p id="wd-msg" class="rt-msg" role="alert"></p>
       <button class="rt-btn" type="submit">Send my details</button>
-      <p class="wd-hint" id="wd-send-hint">Fill the boxes marked * to send. Anything else you leave empty, we write for you or go through it with you.</p>
+      <p class="wd-hint" id="wd-send-hint">Fill the boxes marked * to send.</p>
     </form>
 
     <p class="rt-small">We use these details only to set up your WhatsApp Business. See our <a href="/privacy">Privacy Policy</a>. Questions? <a href="https://wa.me/2349011653172">WhatsApp us</a>.</p>

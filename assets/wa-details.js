@@ -15,7 +15,7 @@
     var price = el('input', { maxlength: '40', value: x.price || '', placeholder: '₦', inputmode: 'text', 'aria-label': 'Price' });
     var desc = el('input', { maxlength: '300', value: x.description || '', placeholder: 'One line: size, what\'s included…', 'aria-label': 'Short description' });
     var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove' });
-    var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service ', req(), name]), el('label', { class: 'rt-field' }, ['Price ', req(), price])]), el('label', { class: 'rt-field' }, ['Short description (optional)', desc]), rm]);
+    var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service ', req(), name]), el('label', { class: 'rt-field' }, ['Price ', req(), price])]), el('label', { class: 'rt-field' }, ['Short description', desc]), rm]);
     rm.addEventListener('click', function () { row.remove(); });
     row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim() }; };
     return row;
@@ -65,8 +65,15 @@
       ready.appendChild(el('ul', {}, miss.map(function (m) { return el('li', { text: m }); })));
       return;
     }
+    // Not required, but asked for like the rest: we don't say the assistant fills them.
+    if (later.length) {
+      ready.className = 'wd-ready is-todo';
+      ready.appendChild(el('span', { text: '✅ You can send now. To finish your profile, also fill:' }));
+      ready.appendChild(el('ul', {}, later.map(function (m) { return el('li', { text: m.charAt(0).toUpperCase() + m.slice(1) }); })));
+      return;
+    }
     ready.className = 'wd-ready is-done';
-    ready.textContent = '✅ Ready to send.' + (later.length ? ' We\'ll write ' + (later.length > 1 ? later.slice(0, -1).join(', ') + ' and ' + later[later.length - 1] : later[0]) + ' for you; you can check it all on our call.' : '');
+    ready.textContent = '✅ Everything is filled. Tap Send my details.';
   }
   form.addEventListener('input', readyCheck);
   $('wd-send-hint').addEventListener('click', function () { ready.dataset.tried = '1'; readyCheck(); var first = form.querySelector('.wd-missing'); if (first) first.focus(); });
@@ -96,6 +103,38 @@
         if ((f.questions || []).length) { qs.hidden = false; qs.appendChild(el('li', { class: 'wd-qhead', text: 'To finish, tell us (add it to your words above and tap ✨ again):' })); f.questions.forEach(function (q) { qs.appendChild(el('li', { text: q })); }); }
         readyCheck();
       }).catch(function () { hm.textContent = 'No connection. Please try again.'; })
+      .then(function () { b.disabled = false; });
+  });
+
+  // ✨ Check and improve my answers: better wording for what they wrote; they choose "Use this" or keep theirs.
+  $('wd-improve').addEventListener('click', function () {
+    var b = $('wd-improve'), m = $('wd-improve-msg'), box = $('wd-improve-list');
+    var rs = Array.prototype.map.call(items.children, function (r) { return r; }).filter(function (r) { return r.read().name; });
+    var body = { business: data.business || '', hours: $('wd-hours').value, about: $('wd-about').value, description: $('wd-description').value, delivery: $('wd-delivery').value, area: $('wd-area').value, catalogue: rs.map(function (r) { return r.read(); }) };
+    b.disabled = true; m.textContent = 'Checking your answers…'; box.innerHTML = '';
+    fetch(api + '&help=improve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (x) {
+        if (!x.ok) { m.textContent = (x.j && x.j.error) || 'The assistant isn\'t available right now.'; return; }
+        var g = x.j.improve || {}, n = 0;
+        function card(label, was, now, apply) {
+          n++;
+          var c = el('div', { class: 'wd-sugg' }, [el('b', { text: label }), was ? el('p', { class: 'wd-was', text: 'Yours: ' + was }) : null, el('p', { class: 'wd-new', text: 'Suggested: ' + now })]);
+          var use = el('button', { class: 'rt-btn', type: 'button', text: 'Use this' }), keep = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Keep mine' });
+          use.addEventListener('click', function () { apply(); c.remove(); readyCheck(); left(); });
+          keep.addEventListener('click', function () { c.remove(); left(); });
+          c.appendChild(el('div', { class: 'wg-row' }, [use, keep])); box.appendChild(c);
+        }
+        function left() { if (!box.querySelector('.wd-sugg')) m.textContent = '✅ Done. Your answers are ready to send.'; }
+        if (g.about) card('One line about you', $('wd-about').value, g.about, function () { put($('wd-about'), g.about, true); });
+        if (g.description) card('A few more words', $('wd-description').value, g.description, function () { put($('wd-description'), g.description, true); });
+        (g.items || []).forEach(function (it) {
+          var row = rs.filter(function (r) { return r.read().name.toLowerCase() === it.name.toLowerCase(); })[0]; if (!row) return;
+          card('Description: ' + it.name, row.read().description, it.description, function () { put(row.querySelectorAll('input')[2], it.description, true); });
+        });
+        if ((g.tips || []).length) box.appendChild(el('div', { class: 'wd-sugg' }, [el('b', { text: 'Also worth adding' }), el('ul', { class: 'wd-tips' }, g.tips.map(function (t2) { return el('li', { text: t2 }); }))]));
+        m.textContent = n ? n + ' suggestion' + (n > 1 ? 's' : '') + ' to make your profile stronger. Tap "Use this" or keep yours.' : ((g.tips || []).length ? 'Your wording is good. A few things you could add:' : '✅ Your answers look good. Ready to send.');
+      }).catch(function () { m.textContent = 'No connection. Please try again.'; })
       .then(function () { b.disabled = false; });
   });
 

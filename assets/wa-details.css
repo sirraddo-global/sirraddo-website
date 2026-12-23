@@ -42,3 +42,13 @@
 .wd-missing { outline: 2px solid #B3261E; outline-offset: 1px; }
 #wd-form .rt-btn[type=submit][disabled] { background: #D5DCEA; color: #4A5466; opacity: 1; cursor: not-allowed; }
 .wd-ready .wd-must { color: #8F1D16; font-weight: 700; }
+.wd-improve { display: flex; flex-direction: column; gap: 10px; }
+.wd-improve > .rt-btn { align-self: flex-start; min-height: 44px; }
+.wd-sugg { border: 1px solid #E8C25A; background: #FFFBEF; border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.wd-sugg b { color: #13254F; font-size: .9rem; }
+.wd-sugg .wd-was { color: #5B6474; font-size: .85rem; margin: 0; overflow-wrap: anywhere; }
+.wd-sugg .wd-new { color: #1B2433; margin: 0; overflow-wrap: anywhere; }
+.wd-sugg .wg-row .rt-btn { min-height: 44px; padding: 10px 14px; }
+.wd-tips { margin: 0; padding-left: 20px; color: #13254F; font-size: .92rem; }
+#wd-improve-list { display: flex; flex-direction: column; gap: 10px; }
+#wd-improve-list:empty { display: none; }

@@ -120,3 +120,11 @@ test("the form can't be sent without the * boxes (hours, a price for every item)
   const kit = (await h.action({ action: "wa_kit_get", id })).json.kit;
   assert.equal(kit.catalogue[0].price, "₦25,000"); assert.ok(Array.isArray(kit.customer.auto));
 });
+
+test("✨ improve answers: endpoint answers (suggestions, or a friendly 'send as they are' when no AI)", async () => {
+  const { formToken } = await import("../api/_lib/wakit.mjs");
+  const id = (await h.action({ action: "create", name: "Ngozi", contact: "08031116666", business: "Ngozi Hair", interest: "WhatsApp Business setup" })).json.id;
+  const r = await h.call("POST", `/api/site?wa_form=${formToken(id)}&help=improve`, { about: "we do hair", catalogue: [{ name: "Braids", price: "₦8,000" }] });
+  assert.ok(r.status === 200 || r.status === 400, r.text);
+  if (r.status === 400) assert.match(r.json.error, /sent as they are|isn't available|muddled|busy|try/i); else assert.ok(r.json.improve);
+});

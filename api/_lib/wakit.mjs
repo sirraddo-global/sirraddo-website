@@ -17,7 +17,10 @@ export const WA_CATEGORIES = ["Web Designer", "Graphic Designer", "Information T
   "Photographer", "School", "Education", "Hotel", "Real Estate", "Pharmacy / Drugstore", "Medical & Health", "Car Dealership", "Automotive Repair Shop", "Church", "Mosque",
   "Nonprofit Organization", "Shopping & Retail", "Professional Service", "Other Business"];
 // WhatsApp's limits, shown as counters in the kit.
-export const WA_LIMITS = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
+// About: WhatsApp now counts it down from 50 characters (it shows in chats). Older texts up to 139 are kept
+// so nothing is cut mid-word; the check asks for a shorter one.
+export const ABOUT_KEEP = 139;
+export const WA_LIMITS = { about: 50, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
 
 // Facts filled once and used everywhere: the AI writes these exact [placeholders] where a fact is missing,
 // and each fact replaces its placeholder in every text (profile, messages, quick replies, catalogue).
@@ -39,7 +42,7 @@ export function cleanKit(k = {}) {
     customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at), guide_at: iso(cu.guide_at), auto: (Array.isArray(cu.auto) ? cu.auto : []).filter((x) => ["about", "description", "item descriptions"].includes(x)) },
     profile: {
       name: clip(p.name, 75), category: clip(p.category, 60),
-      about: clip(p.about, WA_LIMITS.about), description: clip(p.description, WA_LIMITS.description),
+      about: clip(p.about, ABOUT_KEEP), description: clip(p.description, WA_LIMITS.description),
       hours: clip(p.hours, 160), address: clip(p.address, 200), email: clip(p.email, 120), website: clip(p.website, 160),
     },
     catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc) } : null),
@@ -56,7 +59,7 @@ Use ONLY facts from the order: never invent prices, addresses, years, awards, st
 The BUSINESS name is the name of the company or shop (e.g. "Kassy Treats & More"), never the person who placed the order, unless the order says they trade under their own name. Write it in normal capitals (e.g. "Sirraddo Global Limited", not ALL CAPS), keeping short abbreviations like "SGL" or "NG" in capitals.
 Plain, warm, professional Nigerian English, no slang. Never name other companies.
 Reply with JSON only:
-{"profile":{"name":"business name","category":"the closest category as WhatsApp Business lists it, e.g. one of: CATS","about":"under 139 characters: what they offer","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
+{"profile":{"name":"business name","category":"the closest category as WhatsApp Business lists it, e.g. one of: CATS","about":"at most 50 characters (WhatsApp's limit), e.g. \"Websites, online stores & flyers\"","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
 "catalogue":[{"name":"","price":"₦…","description":"one or two short lines"}],
 "greeting":"welcome message for a first-time chat (2–4 short lines; may invite them to see the catalogue)",
 "away":"message outside opening hours (say when they will reply)",
@@ -157,7 +160,8 @@ export function kitCheck(kit) {
   TEXT_PATHS(k).forEach(([o, f], i) => { for (const m of String(o[f] || "").match(/\[[^\]]{2,40}\]/g) || []) { if (!firstAt) firstAt = where[i][0]; if (!brackets.includes(m)) brackets.push(m); } });
   if (brackets.length) add("must", firstAt || "facts", `${brackets.length} gap${brackets.length > 1 ? "s" : ""} still in [brackets]`, `Fill ${brackets.slice(0, 5).join(", ")}: add the fact in "Facts" (used everywhere), or type over the gap in the text. Go there opens the first one.`);
   if (!k.link_text) add("tip", "link", "The chat link has no starting message", "A ready message (e.g. \"Hello, I'd like to order\") gets more people to send the first message.");
-  for (const [o, f, max] of [[p, "about", WA_LIMITS.about], [p, "description", WA_LIMITS.description]]) if ((o[f] || "").length > max) add("must", "profile." + f, `${f} is too long for WhatsApp`, `Keep it under ${max} characters.`);
+  if ((p.about || "").length > WA_LIMITS.about) add("must", "profile.about", `About is ${p.about.length} characters: WhatsApp allows ${WA_LIMITS.about}`, "Shorten it (e.g. \"Websites, online stores & flyers\"), or tap ✨ Ideas for short ones.");
+  if ((p.description || "").length > WA_LIMITS.description) add("must", "profile.description", `Description is too long for WhatsApp`, `Keep it under ${WA_LIMITS.description} characters.`);
   const W = { must: 10, should: 4, tip: 1 };
   const score = Math.max(0, 100 - out.reduce((s, x) => s + W[x.sev], 0));
   return { score, must: out.filter((x) => x.sev === "must").length, findings: out };
@@ -186,7 +190,7 @@ export function applyCustomer(kit, b = {}) {
   const k = cleanKit(kit);
   const f = b.facts && typeof b.facts === "object" ? b.facts : {};
   for (const [key, , n] of FACTS) if (typeof f[key] === "string" && f[key].trim()) k.facts[key] = key === "account_number" ? f[key].replace(/\D/g, "").slice(0, 10) : clip(f[key], n);
-  if (typeof b.about === "string" && b.about.trim()) k.profile.about = clip(b.about, WA_LIMITS.about);
+  if (typeof b.about === "string" && b.about.trim()) k.profile.about = clip(b.about, ABOUT_KEEP);
   if (typeof b.description === "string" && b.description.trim()) k.profile.description = clip(b.description, WA_LIMITS.description);
   if (typeof b.email === "string") { const e = clip(b.email, 120).toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) k.profile.email = e; }
   if (typeof b.website === "string" && b.website.trim()) k.profile.website = clip(b.website, 160);
@@ -206,7 +210,7 @@ From what they wrote (and what is already in the form), suggest what to put in e
 Reply with JSON only:
 {"hours":"e.g. Mon–Sat 8am–6pm, only if they said when they open, else \"\"",
 "items":[{"name":"product or service","price":"₦… only if they gave it, else \"\"","description":"one short line: what it is, size or what's included"}],
-"about":"one line under 139 characters: what they offer",
+"about":"one line of at most 50 characters (WhatsApp's limit): what they offer",
 "description":"2–4 sentences under 500 characters: what they do, who for, how to order on WhatsApp",
 "delivery":"their delivery fee in their words, or \"\"","area":"where they deliver or serve, or \"\"",
 "questions":["up to 3 short, friendly questions for what is still missing and matters most (e.g. a price, opening hours)"]}
@@ -253,7 +257,7 @@ export function formMissing(kit) {
 
 const AUTO_SYSTEM = `You finish a Nigerian small business's WhatsApp Business profile from the facts they gave.
 Write only what is asked, from the facts given; never invent prices, hours, places, years, awards or claims. Plain, warm, professional Nigerian English; never name other companies.
-Reply with JSON only: {"about":"under 139 characters","description":"2–4 sentences under 500 characters: what they do, who for, how to order on WhatsApp","items":[{"name":"exactly as given","description":"one short line: what it is, size or what's included, without the price"}]}`;
+Reply with JSON only: {"about":"at most 50 characters (WhatsApp's limit)","description":"2–4 sentences under 500 characters: what they do, who for, how to order on WhatsApp","items":[{"name":"exactly as given","description":"one short line: what it is, size or what's included, without the price"}]}`;
 
 /** After the customer sends: the assistant writes what they left empty (item descriptions, About, description).
  *  Prices and hours are never touched. Returns the kit, with customer.auto listing what was written. */
@@ -284,7 +288,7 @@ const IMPROVE_SYSTEM = `You review a Nigerian small business's answers for their
 Keep every fact exactly (prices, hours, places, item names); never add facts, prices, years or claims they didn't give. Plain, warm, professional Nigerian English; never name other companies.
 Only suggest a change where it is clearly better (clearer, more inviting, fixes spelling or capitals, fits WhatsApp's limits). Leave out anything already good.
 Reply with JSON only:
-{"about":"better line under 139 characters, or \"\"","description":"better 2–4 sentences under 500 characters, or \"\"",
+{"about":"better line of at most 50 characters (WhatsApp's limit; shorten it if theirs is longer), or \"\"","description":"better 2–4 sentences under 500 characters, or \"\"",
 "items":[{"name":"exactly as given","description":"better one-line description, or omit the item"}],
 "tips":["up to 3 short tips for facts only they can add, e.g. 'Add the size of each cake'"]}`;
 
@@ -362,6 +366,6 @@ export function cleanFormDraft(b = {}) {
   const f = b.facts && typeof b.facts === "object" ? b.facts : {};
   return { at: new Date().toISOString(), said: clip(b.said, 1500),
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, clip(f[key], n)])),
-    about: clip(b.about, WA_LIMITS.about + 50), description: clip(b.description, WA_LIMITS.description + 50), email: clip(b.email, 120), website: clip(b.website, 160),
+    about: clip(b.about, ABOUT_KEEP), description: clip(b.description, WA_LIMITS.description + 50), email: clip(b.email, 120), website: clip(b.website, 160),
     catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null) };
 }

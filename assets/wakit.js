@@ -18,7 +18,7 @@
   }
   function nice(iso) { try { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; } }
   function title(s) { return String(s || '').toLowerCase().replace(/(^|[\s'-])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); }); }
-  var LIM = { about: 139, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
+  var LIM = { about: 50, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
   var CATS = ['Web Designer', 'Beauty, cosmetic & personal care', 'Clothing and apparel', 'Education', 'Entertainment', 'Event planning and service', 'Finance and banking', 'Food and grocery', 'Public service', 'Hotel and lodging', 'Medical and health', 'Non-profit', 'Professional services', 'Shopping and retail', 'Travel and transportation', 'Restaurant', 'Other'];
   var FACTS = [['hours', '[opening hours]'], ['bank', '[bank name]'], ['account_name', '[account name]'], ['account_number', '[account number]'], ['delivery', '[delivery fee]'], ['area', '[delivery areas]'], ['address', '[address]']];
   var FACT_EG = { hours: 'e.g. Mon–Sat 8am–6pm', bank: 'e.g. the bank\'s name', account_name: 'as the bank shows it', account_number: '10 digits', delivery: 'e.g. ₦1,500 within the city, or No delivery fee', area: 'e.g. All over Nigeria', address: 'Or leave empty' };

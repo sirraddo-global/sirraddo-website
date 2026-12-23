@@ -37,3 +37,8 @@
 .wg-help { display: flex; gap: 10px; flex-wrap: wrap; }
 .wg-help a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
 .wd-qhead { list-style: none; margin-left: -20px; font-weight: 600; }
+.wd-req { color: #B3261E; text-decoration: none; font-weight: 800; margin-left: 2px; }
+.wd-legend { margin: 0; font-size: .92rem; color: #13254F; background: #F5F7FB; border-radius: 10px; padding: 10px 12px; }
+.wd-missing { outline: 2px solid #B3261E; outline-offset: 1px; }
+#wd-form .rt-btn[type=submit][disabled] { background: #D5DCEA; color: #4A5466; opacity: 1; cursor: not-allowed; }
+.wd-ready .wd-must { color: #8F1D16; font-weight: 700; }

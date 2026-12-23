@@ -19,6 +19,7 @@
     <p id="wd-lead">Loading…</p>
 
     <form id="wd-form" hidden novalidate>
+      <p class="wd-legend">Boxes marked <abbr class="wd-req" title="required">*</abbr> are the only ones you must fill. Leave the rest empty if you like: we write them for you from your answers.</p>
       <section class="wd-help">
         <h2>✨ Not sure what to put?</h2>
         <p class="wd-hint">Tell us about your business in your own words. We'll suggest what goes in each box; you check it before sending.</p>
@@ -31,17 +32,17 @@
         <p class="wd-hint">Still confused? <a id="wd-wa" href="https://wa.me/2349011653172?text=Hello%2C%20I%20need%20help%20with%20my%20WhatsApp%20Business%20form." target="_blank" rel="noopener">Chat with us on WhatsApp</a>.</p>
       </section>
       <section class="wd-sec">
-        <h2>1. Opening hours</h2>
-        <label class="rt-field">When are you open?
-          <input id="wd-hours" maxlength="160" placeholder="e.g. Mon–Sat 8am–6pm">
+        <h2>1. Opening hours <abbr class="wd-req" title="required">*</abbr></h2>
+        <label class="rt-field">When are you open? <abbr class="wd-req" title="required">*</abbr>
+          <input id="wd-hours" maxlength="160" placeholder="e.g. Mon–Sat 8am–6pm" required aria-required="true">
         </label>
         <button class="rt-btn rt-btn--light wd-idea" type="button" data-field="hours">✨ Suggest</button>
         <div class="wd-chips" data-for="hours"></div>
       </section>
 
       <section class="wd-sec">
-        <h2>2. What you sell, and prices</h2>
-        <p class="wd-hint">These go in your WhatsApp catalogue. Prices help customers order; "From ₦5,000" is fine.</p>
+        <h2>2. What you sell, and prices <abbr class="wd-req" title="required">*</abbr></h2>
+        <p class="wd-hint">At least one product or service, each with a price ("From ₦5,000" is fine). Descriptions are optional: we write them if you leave them empty.</p>
         <div id="wd-items"></div>
         <button class="rt-btn rt-btn--light" type="button" id="wd-add">+ Add a product or service</button>
       </section>
@@ -62,8 +63,8 @@
       </section>
 
       <section class="wd-sec">
-        <h2>5. About your business</h2>
-        <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right.</p>
+        <h2>5. About your business <small>(optional: we write it for you)</small></h2>
+        <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right, or leave them.</p>
         <label class="rt-field">One line about you <textarea id="wd-about" maxlength="139" rows="2"></textarea><small class="wd-count" data-for="wd-about"></small></label>
         <button class="rt-btn rt-btn--light wd-idea" type="button" data-field="wa_about">✨ Other ideas</button>
         <div class="wd-chips" data-for="wa_about"></div>
@@ -75,7 +76,7 @@
       <div id="wd-ready" class="wd-ready" role="status"></div>
       <p id="wd-msg" class="rt-msg" role="alert"></p>
       <button class="rt-btn" type="submit">Send my details</button>
-      <p class="wd-hint">Not sure about something? Leave it empty and we'll go through it on our call.</p>
+      <p class="wd-hint" id="wd-send-hint">Fill the boxes marked * to send. Anything else you leave empty, we write for you or go through it with you.</p>
     </form>
 
     <p class="rt-small">We use these details only to set up your WhatsApp Business. See our <a href="/privacy">Privacy Policy</a>. Questions? <a href="https://wa.me/2349011653172">WhatsApp us</a>.</p>

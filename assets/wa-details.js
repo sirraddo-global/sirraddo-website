@@ -6,6 +6,7 @@
   var form = $('wd-form'), lead = $('wd-lead'), msg = $('wd-msg'), items = $('wd-items'), data = {};
   var api = '/api/site?wa_form=' + encodeURIComponent(t);
   function el(tag, attrs, kids) { var e = document.createElement(tag); for (var k in attrs || {}) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+  function req() { return el('abbr', { class: 'wd-req', title: 'required', text: '*' }); }
   function fail(text) { lead.textContent = text; lead.className = 'rt-msg'; }
   if (!t) { fail('This link is missing its code. Please use the link we sent you on WhatsApp.'); return; }
 
@@ -14,7 +15,7 @@
     var price = el('input', { maxlength: '40', value: x.price || '', placeholder: '₦', inputmode: 'text', 'aria-label': 'Price' });
     var desc = el('input', { maxlength: '300', value: x.description || '', placeholder: 'One line: size, what\'s included…', 'aria-label': 'Short description' });
     var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove' });
-    var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service', name]), el('label', { class: 'rt-field' }, ['Price', price])]), el('label', { class: 'rt-field' }, ['Short description', desc]), rm]);
+    var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service ', req(), name]), el('label', { class: 'rt-field' }, ['Price ', req(), price])]), el('label', { class: 'rt-field' }, ['Short description (optional)', desc]), rm]);
     rm.addEventListener('click', function () { row.remove(); });
     row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim() }; };
     return row;
@@ -38,25 +39,37 @@
     });
   });
 
-  // What the professional check will still ask for, shown as they type.
-  var ready = $('wd-ready');
-  function readyCheck() {
-    var miss = [], rowsNow = Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name; });
+  // Must fill (only they know it): hours, and every listed item with a price. Everything else we write for them.
+  var ready = $('wd-ready'), sendBtn = form.querySelector('button[type=submit]');
+  function rowsNow() { return Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name || x.price; }); }
+  function mustList() {
+    var miss = [], rs = rowsNow();
     if (!$('wd-hours').value.trim()) miss.push('Opening hours');
-    if (!rowsNow.length) miss.push('At least one product or service');
-    var np = rowsNow.filter(function (x) { return !/\d/.test(x.price); }).map(function (x) { return x.name; });
-    if (np.length) miss.push('A price for: ' + np.slice(0, 4).join(', ') + (np.length > 4 ? '…' : ''));
-    var nd = rowsNow.filter(function (x) { return !x.description; }).map(function (x) { return x.name; });
-    if (nd.length) miss.push('A short description for: ' + nd.slice(0, 4).join(', ') + (nd.length > 4 ? '…' : ''));
-    if (!$('wd-about').value.trim()) miss.push('One line about you');
-    if (!$('wd-description').value.trim()) miss.push('A few more words about your business');
+    if (!rs.filter(function (x) { return x.name; }).length) miss.push('At least one product or service');
+    var np = rs.filter(function (x) { return x.name && !/\d/.test(x.price); }).map(function (x) { return x.name; });
+    if (np.length) miss.push('A price for: ' + np.slice(0, 4).join(', ') + (np.length > 4 ? '…' : '') + ' (or remove it)');
+    if (rs.some(function (x) { return x.price && !x.name; })) miss.push('A name for each price you typed');
+    return miss;
+  }
+  function readyCheck() {
+    var miss = mustList(), rs = rowsNow(), later = [];
+    if (rs.some(function (x) { return x.name && !x.description; })) later.push('item descriptions');
+    if (!$('wd-about').value.trim()) later.push('the line about you');
+    if (!$('wd-description').value.trim()) later.push('the longer description');
+    sendBtn.disabled = miss.length > 0;
+    $('wd-hours').classList.toggle('wd-missing', !$('wd-hours').value.trim() && ready.dataset.tried === '1');
     ready.innerHTML = '';
-    if (!miss.length) { ready.className = 'wd-ready is-done'; ready.textContent = '✅ Everything we need is here. Tap Send my details.'; return; }
-    ready.className = 'wd-ready is-todo';
-    ready.appendChild(el('span', { text: 'To make your WhatsApp look complete, add if you can:' }));
-    ready.appendChild(el('ul', {}, miss.map(function (m) { return el('li', { text: m }); })));
+    if (miss.length) {
+      ready.className = 'wd-ready is-todo';
+      ready.appendChild(el('span', { class: 'wd-must', text: 'To send, fill the boxes marked *:' }));
+      ready.appendChild(el('ul', {}, miss.map(function (m) { return el('li', { text: m }); })));
+      return;
+    }
+    ready.className = 'wd-ready is-done';
+    ready.textContent = '✅ Ready to send.' + (later.length ? ' We\'ll write ' + (later.length > 1 ? later.slice(0, -1).join(', ') + ' and ' + later[later.length - 1] : later[0]) + ' for you; you can check it all on our call.' : '');
   }
   form.addEventListener('input', readyCheck);
+  $('wd-send-hint').addEventListener('click', function () { ready.dataset.tried = '1'; readyCheck(); var first = form.querySelector('.wd-missing'); if (first) first.focus(); });
   form.addEventListener('click', function (e) { if (e.target && /Remove|Add a product/.test(e.target.textContent || '')) setTimeout(readyCheck, 0); });
 
   // ✨ Fill the boxes for me: suggestions from what they wrote; empty boxes are filled, changed boxes are highlighted.
@@ -107,7 +120,8 @@
     var facts = {}; ['hours', 'bank', 'account_name', 'delivery', 'area', 'address'].forEach(function (k) { facts[k] = $('wd-' + k).value.trim(); }); facts.account_number = acct;
     var body = { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: email, website: $('wd-website').value,
       catalogue: Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name; }) };
-    var btn = form.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
+    if (mustList().length) { readyCheck(); return; }
+    var btn = sendBtn; btn.disabled = true; btn.textContent = 'Sending… finishing your profile';
     fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (x) {
@@ -116,6 +130,6 @@
         lead.textContent = '✅ Thank you! We have your details and will use them to set up your WhatsApp Business. We\'ll message you on WhatsApp for the setup call.';
         window.scrollTo(0, 0);
       }).catch(function () { msg.textContent = 'No connection. Please try again.'; })
-      .then(function () { btn.disabled = false; btn.textContent = 'Send my details'; });
+      .then(function () { btn.textContent = 'Send my details'; readyCheck(); });
   });
 })();

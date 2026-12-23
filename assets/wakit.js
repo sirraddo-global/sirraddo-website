@@ -150,7 +150,8 @@
           else copy(text, guide);
         }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { guide.disabled = false; });
       } });
-      custBox.appendChild(el('p', { class: 'admin-hint', text: status + (c.guide_at ? ' 📲 Guide sent ' + nice(c.guide_at) + '.' : '') }));
+      var auto = (c.auto || []).length ? ' ✍️ The assistant wrote ' + c.auto.join(', ') + ' from their answers: read it before you set it up.' : '';
+      custBox.appendChild(el('p', { class: 'admin-hint', text: status + auto + (c.guide_at ? ' 📲 Guide sent ' + nice(c.guide_at) + '.' : '') }));
       custBox.appendChild(el('div', { class: 'admin-actions' }, [send, reload, guide]));
     }
     function draw() {

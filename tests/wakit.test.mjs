@@ -104,3 +104,19 @@ test("the do-it-yourself guide shows the finished texts (gaps filled); ✨ help 
   assert.match(link.url, /\/wa-guide\?t=/); assert.ok(link.kit.customer.guide_at);
   assert.equal((await h.call("GET", "/wa-guide?t=" + t)).status, 200);
 });
+
+test("the form can't be sent without the * boxes (hours, a price for every item)", async () => {
+  const { formToken, formMissing } = await import("../api/_lib/wakit.mjs");
+  assert.match(formMissing({ catalogue: [{ name: "Cake", price: "₦5,000" }] }), /opening hours/);
+  assert.match(formMissing({ facts: { hours: "Mon–Sat 9am–6pm" }, catalogue: [{ name: "Cake" }] }), /price for: Cake/);
+  assert.equal(formMissing({ facts: { hours: "Mon–Sat 9am–6pm" }, catalogue: [{ name: "Cake", price: "From ₦5,000" }] }), "");
+  const id = (await h.action({ action: "create", name: "Femi", contact: "08031115555", business: "Femi Shoes", interest: "WhatsApp Business setup" })).json.id;
+  const t = formToken(id);
+  const bad = await h.call("POST", `/api/site?wa_form=${t}`, { facts: { hours: "Mon–Sat 9am–6pm" }, catalogue: [{ name: "Sneakers" }] });
+  assert.equal(bad.status, 400); assert.match(bad.json.error, /price for: Sneakers/);
+  assert.equal((await h.action({ action: "wa_kit_get", id })).json.kit, null);
+  const ok = await h.call("POST", `/api/site?wa_form=${t}`, { facts: { hours: "Mon–Sat 9am–6pm" }, catalogue: [{ name: "Sneakers", price: "₦25,000" }] });
+  assert.equal(ok.status, 200, ok.text);
+  const kit = (await h.action({ action: "wa_kit_get", id })).json.kit;
+  assert.equal(kit.catalogue[0].price, "₦25,000"); assert.ok(Array.isArray(kit.customer.auto));
+});

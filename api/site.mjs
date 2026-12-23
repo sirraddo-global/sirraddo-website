@@ -155,8 +155,13 @@ export default async function handler(req, res) {
         const out = await wk.formHelp(kit || {}, b.said, 25000);
         return out.ok ? res.status(200).json(out) : res.status(400).json({ error: out.error });
       }
-      await setMeta(key, JSON.stringify(wk.applyCustomer(kit || {}, b)));
-      try { await (await import("./_lib/desk.mjs")).addHistory(id, { what: "note", by: "Customer", text: "Filled their WhatsApp setup details (hours, prices, payment…)" }); } catch {}
+      // The boxes marked * are theirs to fill; the assistant writes what they left empty (never prices or hours).
+      let merged = wk.applyCustomer(kit || {}, b);
+      const missing = wk.formMissing(merged);
+      if (missing) return res.status(400).json({ error: missing });
+      merged = wk.applyFacts(await wk.autoComplete(merged, r, 20000));
+      await setMeta(key, JSON.stringify(merged));
+      try { await (await import("./_lib/desk.mjs")).addHistory(id, { what: "note", by: "Customer", text: "Filled their WhatsApp setup details (hours, prices, payment…)" + (merged.customer.auto.length ? `; the assistant wrote ${merged.customer.auto.join(", ")}` : "") }); } catch {}
       return res.status(200).json({ ok: true });
     } catch (e) {
       if (e.tooBig) return res.status(413).json({ error: "That's too much text. Please shorten it." });

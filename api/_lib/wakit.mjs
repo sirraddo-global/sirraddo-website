@@ -33,7 +33,7 @@ export function cleanKit(k = {}) {
   const iso = (v) => (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(v || "")) ? String(v) : null);
   return {
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, key === "account_number" ? String(f[key] || "").replace(/\D/g, "").slice(0, 10) : clip(f[key], n)])),
-    customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at), guide_at: iso(cu.guide_at) },
+    customer: { sent_at: iso(cu.sent_at), filled_at: iso(cu.filled_at), guide_at: iso(cu.guide_at), auto: (Array.isArray(cu.auto) ? cu.auto : []).filter((x) => ["about", "description", "item descriptions"].includes(x)) },
     profile: {
       name: clip(p.name, 75), category: WA_CATEGORIES.includes(p.category) ? p.category : clip(p.category, 60),
       about: clip(p.about, WA_LIMITS.about), description: clip(p.description, WA_LIMITS.description),
@@ -234,4 +234,42 @@ export function guideView(kit, r = {}) {
   const k = applyFacts(kit || {});
   return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue,
     greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text, ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) };
+}
+
+/** What the customer must give (only they know it): hours, and a price for every item. "" when complete. */
+export function formMissing(kit) {
+  const k = cleanKit(kit);
+  if (!k.facts.hours) return "Please add your opening hours.";
+  if (!k.catalogue.length) return "Please add at least one product or service with its price.";
+  const np = k.catalogue.filter((x) => !x.price).map((x) => x.name);
+  return np.length ? `Please add a price for: ${np.slice(0, 4).join(", ")} (or remove it).` : "";
+}
+
+const AUTO_SYSTEM = `You finish a Nigerian small business's WhatsApp Business profile from the facts they gave.
+Write only what is asked, from the facts given; never invent prices, hours, places, years, awards or claims. Plain, warm, professional Nigerian English; never name other companies.
+Reply with JSON only: {"about":"under 139 characters","description":"2–4 sentences under 500 characters: what they do, who for, how to order on WhatsApp","items":[{"name":"exactly as given","description":"one short line: what it is, size or what's included, without the price"}]}`;
+
+/** After the customer sends: the assistant writes what they left empty (item descriptions, About, description).
+ *  Prices and hours are never touched. Returns the kit, with customer.auto listing what was written. */
+export async function autoComplete(kit, r = {}, budgetMs = 20000) {
+  const k = cleanKit(kit);
+  const needItems = k.catalogue.filter((x) => !x.description), needAbout = !k.profile.about, needDesc = !k.profile.description;
+  if (!needItems.length && !needAbout && !needDesc) return k;
+  const provider = pickProvider(); if (!provider) return k;
+  const facts = `Business: ${k.profile.name || r.business || ""}\nCategory: ${k.profile.category}\nAbout: ${k.profile.about}\nDescription: ${k.profile.description}\nHours: ${k.facts.hours}\nArea: ${k.facts.area || k.profile.address}\nDelivery: ${k.facts.delivery}\nItems: ${k.catalogue.map((x) => `${x.name} (${x.price})${x.description ? ": " + x.description : ""}`).join("; ")}\nOrder notes: ${clip(r.details, 800)}`;
+  const ask = [needAbout ? "about" : "", needDesc ? "description" : "", needItems.length ? `item descriptions for: ${needItems.map((x) => x.name).join(", ")}` : ""].filter(Boolean).join("; ");
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: `${facts}\n\nWrite: ${ask}` }]), AUTO_SYSTEM, [], budgetMs, { maxTokens: 1500, attemptMs: budgetMs - 1500, model });
+    const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    const auto = [];
+    if (needAbout && clip(j.about, WA_LIMITS.about)) { k.profile.about = clip(j.about, WA_LIMITS.about); auto.push("about"); }
+    if (needDesc && clip(j.description, WA_LIMITS.description)) { k.profile.description = clip(j.description, WA_LIMITS.description); auto.push("description"); }
+    for (const it of Array.isArray(j.items) ? j.items : []) {
+      const row = k.catalogue.find((x) => !x.description && x.name.toLowerCase() === String(it && it.name || "").toLowerCase());
+      if (row && clip(it.description, WA_LIMITS.item_desc)) { row.description = clip(it.description, WA_LIMITS.item_desc); if (!auto.includes("item descriptions")) auto.push("item descriptions"); }
+    }
+    k.customer.auto = auto;
+  } catch (err) { console.error("wa auto-complete failed", err.code, err.message); }
+  return k;
 }

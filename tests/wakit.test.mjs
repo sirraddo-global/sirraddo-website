@@ -3,7 +3,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startHarness } from "./harness.mjs";
-import { cleanKit, WA_LIMITS } from "../api/_lib/wakit.mjs";
+import { cleanKit, WA_LIMITS, ABOUT_KEEP } from "../api/_lib/wakit.mjs";
 import { permFor } from "../api/_lib/staff.mjs";
 import { SAVE_TOOL } from "../api/_lib/knowledge.mjs";
 
@@ -13,7 +13,7 @@ after(async () => { await h.close(); });
 
 test("the kit is kept to WhatsApp's limits", () => {
   const k = cleanKit({ profile: { name: "Kassy Treats", about: "a".repeat(300), category: "Food and grocery" }, quick: [{ shortcut: "/Price List", message: "Our prices" }, { shortcut: "x" }], labels: ["Paid", "", "x".repeat(40)], evil: 1, done: { profile: true, "<b>": true } });
-  assert.equal(k.profile.about.length, WA_LIMITS.about);
+  assert.equal(k.profile.about.length, ABOUT_KEEP); // kept whole; the check asks for 50
   assert.equal(k.quick.length, 1); assert.equal(k.quick[0].shortcut, "pricelist");
   assert.equal(k.labels[1].length, WA_LIMITS.label);
   assert.deepEqual(k.done, { profile: true }); assert.ok(!("evil" in k));
@@ -180,4 +180,12 @@ test("the check catches quick replies written as the customer's question", async
   const { kitCheck } = await import("../api/_lib/wakit.mjs");
   const f = kitCheck({ quick: [{ shortcut: "payment", message: "Hello, how do I make payment for my order?" }, { shortcut: "thanks", message: "Thank you for your payment. Please send my receipt." }, { shortcut: "hours", message: "We're open Mon–Sat 8am–6pm." }] }).findings.find((x) => /customer's question/.test(x.title));
   assert.ok(f); assert.match(f.title, /^2 quick replies/); assert.equal(f.where, "quick.0");
+});
+
+test("About: WhatsApp's 50 characters; a longer one is kept but flagged with a short example", async () => {
+  const { kitCheck, WA_LIMITS } = await import("../api/_lib/wakit.mjs");
+  assert.equal(WA_LIMITS.about, 50);
+  const f = kitCheck({ profile: { name: "Sirraddo Global Limited", about: "We build professional websites and design flyers for your business." } }).findings.find((x) => x.where === "profile.about");
+  assert.ok(f); assert.match(f.title, /67 characters: WhatsApp allows 50/);
+  assert.ok(!kitCheck({ profile: { about: "Websites, online stores & flyers" } }).findings.some((x) => x.where === "profile.about"));
 });

@@ -141,7 +141,7 @@
       var reload = c.sent_at ? el('button', { class: 'admin-btn', type: 'button', text: '↻ Load what they sent', onclick: function () { load(); } }) : null;
       // 📲 They set it up themselves: every finished text with Copy buttons, and "Stuck?" opens a chat with us.
       var guide = el('button', { class: 'admin-btn', type: 'button', text: c.guide_at ? '📲 Send the do-it-yourself guide again' : '📲 Send the do-it-yourself guide', onclick: function () {
-        if (check && check.must && !confirm('The professional check still has ' + check.must + ' must-fix item(s). Send the guide anyway?')) return;
+        if (check && check.must) { msg.textContent = '🔴 Fix the ' + check.must + ' must-fix item(s) in the professional check first: the guide only opens for the customer when nothing needs fixing, so they never copy a wrong text.'; return; }
         guide.disabled = true;
         o.api({ action: 'wa_kit_link', id: r.id, guide: true }).then(function (j) {
           kit.customer = j.kit.customer; drawCust();

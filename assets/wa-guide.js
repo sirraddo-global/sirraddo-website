@@ -46,7 +46,7 @@
   fetch(api).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
     if (!x.ok) { fail((x.j && x.j.error) || 'This link isn\'t valid.'); return; }
     var g = x.j, p = g.profile || {};
-    if (!g.ready) { fail('Your setup isn\'t ready yet. We\'ll send you this link again when it is.'); return; }
+    if (!g.ready) { fail('We\'re finishing a few parts of your setup. We\'ll send you this link again when it\'s ready: it will then show everything to copy.'); return; }
     $('wg-title').textContent = 'Set up your WhatsApp Business' + (g.first ? ', ' + g.first : '');
     lead.textContent = 'Everything for ' + (g.business || 'your business') + ' is written for you. Keep WhatsApp Business open beside this page: one step at a time, tap Copy and paste into the same box in the app. About 15 minutes.';
     help.hidden = false;

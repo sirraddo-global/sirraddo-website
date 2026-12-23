@@ -410,8 +410,9 @@ test("monthly/yearly services: invoice, pay online, next due moves on, reminders
   // Recorded by hand (transfer)
   row = (await h.action({ action: "mk_svc_paid", id, service_id: sid, payment: { amount: "30000" } })).json;
   assert.equal(row.payments.length, 2);
-  const next2 = new Date(next.toISOString().slice(0, 10) + "T12:00:00Z"); next2.setUTCMonth(next2.getUTCMonth() + 1);
-  assert.equal(row.services[0].next_due, next2.toISOString().slice(0, 10));
+  // A month on, kept to the month's last day (29 Jan → 28 Feb), as the billing code does.
+  const { addPeriod } = await import("../api/_lib/services.mjs");
+  assert.equal(row.services[0].next_due, addPeriod(next.toISOString().slice(0, 10), "monthly"));
   // Reminder: due in 5 days → email with a pay link; daily summary lists it
   await h.admin("PATCH", "/api/requests", { id, services: [{ ...row.services[0], next_due: in5 }] });
   const { runDaily } = await import("../api/_lib/automation.mjs");

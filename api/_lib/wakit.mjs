@@ -50,7 +50,7 @@ export function cleanKit(k = {}) {
 
 const SYSTEM = `You write the texts for setting up a Nigerian small business's WhatsApp Business app.
 Use ONLY facts from the order: never invent prices, addresses, years, awards, staff names or opening hours. Where a fact is missing, leave that field empty ("") rather than guess; for catalogue items with no price given, leave price "".
-The BUSINESS name is the name of the company or shop (e.g. "Kassy Treats & More"), never the person who placed the order, unless the order says they trade under their own name.
+The BUSINESS name is the name of the company or shop (e.g. "Kassy Treats & More"), never the person who placed the order, unless the order says they trade under their own name. Write it in normal capitals (e.g. "Sirraddo Global Limited", not ALL CAPS), keeping short abbreviations like "SGL" or "NG" in capitals.
 Plain, warm, professional Nigerian English, no slang. Never name other companies.
 Reply with JSON only:
 {"profile":{"name":"business name","category":"one of: CATS","about":"under 139 characters: what they offer","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
@@ -120,6 +120,12 @@ export function kitCheck(kit) {
   const add = (sev, where, title, fix) => out.push({ sev, where, title, fix });
   const p = k.profile;
   if (!p.name) add("must", "profile.name", "Business name is empty", "Type the business name exactly as on their sign or CAC papers.");
+  // WhatsApp's naming rules: normal capitals (not ALL CAPS, unless a short abbreviation like SGL), no emoji or symbols.
+  else {
+    const words = p.name.split(/\s+/), shout = words.filter((w) => /[A-Z]{2}/.test(w) && w === w.toUpperCase() && w.replace(/[^A-Za-z]/g, "").length > 4);
+    if (shout.length) add("should", "profile.name", "Business name is in CAPITALS", `WhatsApp warns about names in all capitals and may not mark the account as official. Write it as "${words.map((w) => (shout.includes(w) ? titleCase(w) : w)).join(" ")}"; CAC papers can stay in capitals.`);
+    if (/[\p{Extended_Pictographic}!*#@$%^~|<>]/u.test(p.name)) add("should", "profile.name", "Business name has emoji or symbols", "WhatsApp's naming rules allow only the real name: remove emoji and symbols.");
+  }
   if (!p.category) add("must", "profile.category", "No category chosen", "Pick the category customers would expect.");
   if (!p.about) add("must", "profile.about", "About line is empty", "Tap ✨ for ideas, or write one line about what they offer.");
   if (!p.description) add("should", "profile.description", "Description is empty", "Tap ✨ for ideas: what they do, who for, how to order.");

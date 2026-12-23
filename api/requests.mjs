@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|wa_kit_history|wa_kit_restore|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -1282,14 +1282,23 @@ export default async function handler(req, res) {
         return res.status(200).json(result);
       }
       // 💬 WhatsApp Business setup kit: profile, catalogue, greeting/away, quick replies, labels, link (kept per order).
-      if (/^wa_kit(_get|_save|_link|_suggest)?$/.test(body.action || "")) {
+      if (/^wa_kit(_get|_save|_link|_suggest|_history|_restore)?$/.test(body.action || "")) {
         const wk = await import("./_lib/wakit.mjs");
         const r = await getRequest(Number(body.id));
         if (!r) return res.status(404).json({ error: "Not found" });
         const key = `wakit:${r.id}`;
         const load = async () => { const m = await getMeta([key]); try { return m[key] ? JSON.parse(m[key]) : null; } catch { return null; } };
         if (body.action === "wa_kit_get") { const kit = await load(); return res.status(200).json({ kit, check: kit ? wk.kitCheck(kit) : null, categories: wk.WA_CATEGORIES, limits: wk.WA_LIMITS, facts: wk.FACTS.map(([k, ph]) => [k, ph]) }); }
-        if (body.action === "wa_kit_save") { const kit = wk.applyFacts(body.kit); await setMeta(key, JSON.stringify(kit)); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
+        if (body.action === "wa_kit_save") { const kit = await wk.saveKit(r.id, wk.applyFacts(body.kit), "edit"); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
+        // 🕘 Earlier versions: list, and put one back (the current one is kept as a version too).
+        if (body.action === "wa_kit_history") return res.status(200).json({ versions: wk.historyList(await wk.kitHistory(r.id)) });
+        if (body.action === "wa_kit_restore") {
+          const hist = await wk.kitHistory(r.id), v = hist[Number(body.n)];
+          if (!v) throw new Bad("That version isn't there any more.");
+          const kit = await wk.saveKit(r.id, wk.applyFacts(v.kit), "restore");
+          await logStaff(me, "Restored an earlier WhatsApp kit version", r.id);
+          return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit), versions: wk.historyList(await wk.kitHistory(r.id)) });
+        }
         if (body.action === "wa_kit_link") {
           // The customer's own form for what we don't know (hours, prices, payment details…). Sent by you on WhatsApp.
           // body.guide: the do-it-yourself guide (every finished text with Copy buttons) instead of the details form.
@@ -1309,9 +1318,11 @@ export default async function handler(req, res) {
           if (!out.ok) throw new Bad(out.error);
           return res.status(200).json({ options: out.options });
         }
-        const result = await wk.waKitDraft(r, FUNCTION_BUDGET_MS() - 2000, await load());
+        const mode = body.mode === "rewrite" ? "rewrite" : "fill";
+        const prevKit = await load();
+        const result = await wk.waKitDraft(r, FUNCTION_BUDGET_MS() - 2000, prevKit, mode);
         if (!result.ok) throw new Bad(result.error);
-        await setMeta(key, JSON.stringify(result.kit));
+        await wk.saveKit(r.id, result.kit, mode === "rewrite" ? "rewrite" : "ai", prevKit);
         await logStaff(me, "Drafted a WhatsApp Business setup kit with AI", r.id);
         return res.status(200).json({ ...result, check: wk.kitCheck(result.kit) });
       }

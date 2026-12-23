@@ -64,7 +64,7 @@ Write 6–8 quick replies for the questions this kind of business gets most (pri
 Where a text needs a fact the order doesn't give, write EXACTLY one of these placeholders (they are filled in once, everywhere): [opening hours], [bank name], [account name], [account number], [delivery fee], [delivery areas], [address]. Use no other square brackets.`;
 
 /** { ok, kit } or { ok:false, error } */
-export async function waKitDraft(r, budgetMs = 45000, prev = null) {
+export async function waKitDraft(r, budgetMs = 45000, prev = null, mode = "fill") {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   const { text } = await orderSources(r, 0).catch(() => ({ text: String(r.details || "") }));
@@ -80,7 +80,7 @@ export async function waKitDraft(r, budgetMs = 45000, prev = null) {
     if (!clean.profile.name) clean.profile.name = clip(r.business || r.chat_ideas?.business_name, 75);
     if (!clean.profile.email && r.email) clean.profile.email = clip(r.email, 120);
     if (prev) { clean.facts = cleanKit(prev).facts; clean.customer = cleanKit(prev).customer; clean.done = cleanKit(prev).done; }
-    return { ok: true, kit: applyFacts(clean), by: out.provider || provider.name };
+    return { ok: true, kit: applyFacts(mergeDraft(prev, clean, mode)), by: out.provider || provider.name };
   } catch (err) {
     console.error("wa kit failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
@@ -303,4 +303,59 @@ export async function formImprove(b = {}, budgetMs = 25000) {
     console.error("wa form improve failed", err.code, err.message);
     return { ok: false, error: "The assistant got muddled. Your answers can still be sent as they are." };
   }
+}
+
+// ---------- Versions: nothing the customer or you filled is ever lost ----------
+// A copy is kept before every AI redraft, every customer send and every restore, and otherwise at most
+// every 15 minutes of editing. The last 10 can be restored from the kit (🕘 Earlier versions).
+const WHY = { ai: "Before ✨ the AI wrote it", rewrite: "Before ✨ the AI rewrote the wording", customer: "Before the customer sent the form", edit: "Your edits", restore: "Before a restore" };
+export async function saveKit(id, kit, why = "edit", prev) {
+  const { getMeta, setMeta } = await import("./store.mjs");
+  const key = `wakit:${id}`, hk = `wakithist:${id}`;
+  const m = await getMeta([key, hk]);
+  const before = prev !== undefined ? prev : (() => { try { return JSON.parse(m[key] || "null"); } catch { return null; } })();
+  let hist = []; try { hist = JSON.parse(m[hk] || "[]"); } catch { hist = []; }
+  const last = hist[0] ? Date.parse(hist[0].at) : 0;
+  const filled = (k) => k && ((k.catalogue || []).length || (k.profile && (k.profile.about || k.profile.name)) || (k.quick || []).length);
+  if (filled(before) && (why !== "edit" || Date.now() - last > 15 * 60000)) {
+    hist = [{ at: new Date().toISOString(), why: WHY[why] || WHY.edit, kit: cleanKit(before) }, ...hist].slice(0, 10);
+    await setMeta(hk, JSON.stringify(hist));
+  }
+  await setMeta(key, JSON.stringify(kit));
+  return kit;
+}
+export async function kitHistory(id) {
+  const { getMeta } = await import("./store.mjs"); const hk = `wakithist:${id}`;
+  let hist = []; try { hist = JSON.parse((await getMeta([hk]))[hk] || "[]"); } catch { hist = []; }
+  return hist;
+}
+export const historyList = (hist) => hist.map((h, i) => ({ n: i, at: h.at, why: h.why, items: (h.kit.catalogue || []).length, priced: (h.kit.catalogue || []).filter((x) => x.price).length, score: kitCheck(h.kit).score }));
+
+/** ✨ AI draft merged onto what's there: prices, items, hours, payment and contact details are never replaced.
+ *  mode "fill": only empty parts are written. mode "rewrite": the wording is rewritten, facts kept. */
+export function mergeDraft(prev, ai, mode = "fill") {
+  if (!prev) return cleanKit(ai);
+  const p = cleanKit(prev), a = cleanKit(ai), out = cleanKit(prev);
+  const words = mode === "rewrite";
+  for (const f of ["name", "category", "hours", "address", "email", "website"]) if (!p.profile[f]) out.profile[f] = a.profile[f];
+  for (const f of ["about", "description"]) if (!p.profile[f] || (words && a.profile[f])) out.profile[f] = a.profile[f] || p.profile[f];
+  for (const f of ["greeting", "away", "link_text"]) if (!p[f] || (words && a[f])) out[f] = a[f] || p[f];
+  if (!p.catalogue.length) out.catalogue = a.catalogue;
+  else out.catalogue = p.catalogue.map((x) => { const m = a.catalogue.find((y) => y.name.toLowerCase() === x.name.toLowerCase()); return { ...x, description: (!x.description || words) && m && m.description ? m.description : x.description }; });
+  if (!p.quick.length || words) {
+    // Their own replies (shortcuts the AI didn't write) stay.
+    const mine = p.quick.filter((q) => !a.quick.some((y) => y.shortcut === q.shortcut));
+    out.quick = (p.quick.length && !words ? p.quick : a.quick).concat(words ? mine : []).slice(0, 12);
+  }
+  if (!p.labels.length) out.labels = a.labels;
+  return out;
+}
+
+// The customer's form saves as they type (/wa-details): they can leave and come back with the same link.
+export function cleanFormDraft(b = {}) {
+  const f = b.facts && typeof b.facts === "object" ? b.facts : {};
+  return { at: new Date().toISOString(), said: clip(b.said, 1500),
+    facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, clip(f[key], n)])),
+    about: clip(b.about, WA_LIMITS.about + 50), description: clip(b.description, WA_LIMITS.description + 50), email: clip(b.email, 120), website: clip(b.website, 160),
+    catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null) };
 }

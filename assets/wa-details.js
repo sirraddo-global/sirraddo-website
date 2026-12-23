@@ -106,6 +106,28 @@
       .then(function () { b.disabled = false; });
   });
 
+  // Saves as they type (every couple of seconds), so nothing is lost if they leave midway.
+  var saved = el('p', { class: 'wd-saved', role: 'status' }); form.insertBefore(saved, form.firstChild);
+  function when(iso) { try { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return 'earlier'; } }
+  function snapshot() {
+    var facts = {}; ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { facts[k] = $('wd-' + k).value; });
+    return { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: $('wd-email').value, website: $('wd-website').value, said: $('wd-said').value,
+      catalogue: Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name || x.price; }) };
+  }
+  var saveT = null, sending = false;
+  function autosave() {
+    if (form.hidden || sending) return;
+    clearTimeout(saveT); saved.textContent = 'Saving…';
+    saveT = setTimeout(function () {
+      fetch(api + '&draft=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(snapshot()) })
+        .then(function (r) { saved.textContent = r.ok ? '✓ Saved ' + when(new Date().toISOString()) + '. You can leave and come back with the same link.' : 'Not saved just now; keep going, we\'ll try again.'; })
+        .catch(function () { saved.textContent = 'No connection: your answers will save when you\'re back online.'; });
+    }, 1500);
+  }
+  form.addEventListener('input', autosave);
+  form.addEventListener('click', function (e) { if (e.target && /Remove|Add a product|Use this|Keep mine|Fill the boxes/.test(e.target.textContent || '')) setTimeout(autosave, 50); });
+  window.addEventListener('pagehide', function () { if (!form.hidden && !sending && navigator.sendBeacon) navigator.sendBeacon(api + '&draft=1', new Blob([JSON.stringify(snapshot())], { type: 'application/json' })); });
+
   // ✨ Check and improve my answers: better wording for what they wrote; they choose "Use this" or keep theirs.
   $('wd-improve').addEventListener('click', function () {
     var b = $('wd-improve'), m = $('wd-improve-msg'), box = $('wd-improve-list');
@@ -146,8 +168,17 @@
     ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { if (f[k]) $('wd-' + k).value = f[k]; });
     $('wd-about').value = data.about || ''; $('wd-description').value = data.description || ''; $('wd-email').value = data.email || ''; $('wd-website').value = data.website || '';
     $('wd-about').up(); $('wd-description').up();
-    (data.catalogue && data.catalogue.length ? data.catalogue : [{}]).forEach(function (it) { items.appendChild(itemRow(it)); });
+    // Saved earlier and not sent yet: carry on where they left off.
+    var d = data.draft, resumed = d && (!data.filled_at || d.at > data.filled_at);
+    if (resumed) {
+      var df = d.facts || {}; ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { if (df[k]) $('wd-' + k).value = df[k]; });
+      ['about', 'description', 'email', 'website', 'said'].forEach(function (k) { if (d[k]) $('wd-' + k).value = d[k]; });
+      $('wd-about').up(); $('wd-description').up();
+    }
+    var startItems = resumed && (d.catalogue || []).length ? d.catalogue : (data.catalogue && data.catalogue.length ? data.catalogue : [{}]);
+    startItems.forEach(function (it) { items.appendChild(itemRow(it)); });
     form.hidden = false; readyCheck();
+    saved.textContent = resumed ? '↻ Welcome back: your answers from ' + when(d.at) + ' are filled in. Carry on and tap Send when ready.' : 'Your answers save as you type: you can leave and come back with the same link.';
   }).catch(function () { fail('No connection. Please check your internet and reload.'); });
 
   form.addEventListener('submit', function (e) {
@@ -160,6 +191,7 @@
     var body = { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: email, website: $('wd-website').value,
       catalogue: Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name; }) };
     if (mustList().length) { readyCheck(); return; }
+    sending = true; clearTimeout(saveT);
     var btn = sendBtn; btn.disabled = true; btn.textContent = 'Sending… finishing your profile';
     fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -169,6 +201,6 @@
         lead.textContent = '✅ Thank you! We have your details and will use them to set up your WhatsApp Business. We\'ll message you on WhatsApp for the setup call.';
         window.scrollTo(0, 0);
       }).catch(function () { msg.textContent = 'No connection. Please try again.'; })
-      .then(function () { btn.textContent = 'Send my details'; readyCheck(); });
+      .then(function () { sending = false; btn.textContent = 'Send my details'; readyCheck(); });
   });
 })();

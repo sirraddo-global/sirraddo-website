@@ -144,3 +144,34 @@ test("design gallery: AI check accepts the design's words; ✨ fuller words answ
   const r = await h.action({ action: "review_work", id, kind: "design", images: [], fields: { business: "Kassy", words: "Cakes" } });
   assert.ok(r.json.error, "no pictures → a clear error, not a crash");
 });
+
+test("✨ AI redraft keeps items, prices, hours and contacts; 'fill' writes only gaps; 'rewrite' only wording", async () => {
+  const { mergeDraft } = await import("../api/_lib/wakit.mjs");
+  const prev = { profile: { name: "Ada Cakes", about: "Our cakes", email: "ada@example.com" }, catalogue: [{ name: "Cake", price: "₦15,000", description: "" }, { name: "Chops", price: "₦5,000", description: "Mine" }], quick: [{ shortcut: "mine", message: "My own reply" }], facts: { hours: "Mon–Sat 9am–6pm" } };
+  const ai = { profile: { name: "ADA CAKES LTD", about: "AI about", description: "AI desc", email: "x@y.z" }, catalogue: [{ name: "Cake", price: "", description: "AI cake" }, { name: "Chops", description: "AI chops" }, { name: "Invented", price: "₦1" }], greeting: "Hi", quick: [{ shortcut: "price", message: "Prices" }] };
+  const f = mergeDraft(prev, ai, "fill");
+  assert.equal(f.profile.name, "Ada Cakes"); assert.equal(f.profile.about, "Our cakes"); assert.equal(f.profile.description, "AI desc"); assert.equal(f.profile.email, "ada@example.com");
+  assert.deepEqual(f.catalogue.map((x) => [x.name, x.price, x.description]), [["Cake", "₦15,000", "AI cake"], ["Chops", "₦5,000", "Mine"]]);
+  assert.equal(f.quick[0].shortcut, "mine"); assert.equal(f.greeting, "Hi");
+  const w = mergeDraft(prev, ai, "rewrite");
+  assert.equal(w.profile.about, "AI about"); assert.equal(w.catalogue[1].description, "AI chops"); assert.equal(w.catalogue[1].price, "₦5,000");
+  assert.ok(w.quick.some((q) => q.shortcut === "price") && w.quick.some((q) => q.shortcut === "mine"));
+});
+
+test("versions: kept before the customer's send, can be put back; the customer's form saves as they type", async () => {
+  const { formToken } = await import("../api/_lib/wakit.mjs");
+  const id = (await h.action({ action: "create", name: "Yemi", contact: "08031117777", business: "Yemi Prints", interest: "WhatsApp Business setup" })).json.id;
+  const t = formToken(id);
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Yemi Prints", about: "Prints" }, catalogue: [{ name: "Banner", price: "₦8,000" }] } });
+  // Draft: saved, returned on load, cleared after sending.
+  assert.equal((await h.call("POST", `/api/site?wa_form=${t}&draft=1`, { facts: { hours: "Mon–Fri 9–5" }, catalogue: [{ name: "Banner", price: "₦9,000" }], said: "we print" })).status, 200);
+  const v = (await h.call("GET", `/api/site?wa_form=${t}`)).json;
+  assert.equal(v.draft.facts.hours, "Mon–Fri 9–5"); assert.equal(v.draft.catalogue[0].price, "₦9,000"); assert.equal(v.draft.said, "we print");
+  assert.equal((await h.call("POST", `/api/site?wa_form=${t}`, { facts: { hours: "Mon–Fri 9am–5pm" }, catalogue: [{ name: "Banner", price: "₦9,000" }] })).status, 200);
+  assert.equal((await h.call("GET", `/api/site?wa_form=${t}`)).json.draft, null);
+  const vs = (await h.action({ action: "wa_kit_history", id })).json.versions;
+  assert.ok(vs.length >= 1 && /customer sent/.test(vs[0].why), JSON.stringify(vs));
+  const back = (await h.action({ action: "wa_kit_restore", id, n: 0 })).json;
+  assert.equal(back.kit.catalogue[0].price, "₦8,000");
+  assert.ok(back.versions.some((x) => /restore/i.test(x.why)), "the replaced version is kept too");
+});

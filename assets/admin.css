@@ -1091,3 +1091,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .sp-badge.is-ai { background: #8A6410; }
 .sp-acts { display: flex; flex-wrap: wrap; gap: 6px; }
 .sp-acts .admin-btn { min-height: 40px; }
+.wk-vers { display: grid; gap: 6px; }
+.wk-vers:empty { display: none; }
+.wk-ver { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); font-size: 14px; }

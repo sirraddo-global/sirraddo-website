@@ -23,20 +23,34 @@
 .wd-ready.is-done { background: #E7F6EC; color: #14532D; font-weight: 700; }
 .wd-ready.is-todo { background: #F5F7FB; color: #13254F; }
 .wd-ready ul { margin: 6px 0 0; padding-left: 20px; }
-/* The do-it-yourself guide (/wa-guide) */
-.wg-step { border-top: 1px solid #E3E8F0; padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
-.wg-step h2 { font-size: 1.05rem; margin: 0; color: #13254F; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.wg-where { background: #F5F7FB; border-radius: 10px; padding: 10px 12px; font-size: .9rem; color: #13254F; margin: 0; }
-.wg-part { display: flex; flex-direction: column; gap: 6px; }
-.wg-part b { color: #13254F; font-size: .9rem; }
-.wg-text { white-space: pre-wrap; overflow-wrap: anywhere; background: #fff; border: 1px solid #C9D2E6; border-radius: 10px; padding: 10px 12px; margin: 0; color: #1B2433; font: inherit; }
-.wg-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.wg-row .rt-btn--light { min-height: 44px; }
-.wg-done { display: flex; gap: 8px; align-items: center; font-size: .9rem; font-weight: 600; color: #1B6B3A; }
-.wg-done input { width: 22px; height: 22px; }
+/* The do-it-yourself guide (/wa-guide): one step per screen */
+.wg-prog { font-weight: 700; color: #13254F; margin-top: 8px; }
+.wg-dots { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; }
+.wg-dots button { width: 40px; height: 40px; border-radius: 50%; border: 2px solid #C9D2E6; background: #fff; color: #13254F; font: inherit; font-weight: 700; cursor: pointer; }
+.wg-dots button.is-done { background: #E7F6EC; border-color: #1B6B3A; color: #14532D; }
+.wg-dots button.is-on { border-color: #13254F; background: #13254F; color: #fff; }
+.wg-page { margin-top: 16px; }
+.wg-step { display: flex; flex-direction: column; gap: 18px; }
+.wg-step h2 { font-size: 1.25rem; margin: 0; color: #13254F; }
+.wg-where { background: #FFF8E6; border: 1px solid #E8C25A; border-radius: 12px; padding: 12px 14px; font-size: .95rem; color: #13254F; margin: 0; line-height: 1.5; }
+.wg-note { margin: 0; color: #13254F; font-size: .95rem; }
+.wg-field { display: flex; flex-direction: column; gap: 6px; }
+.wg-flab { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wg-flab b { color: #13254F; }
+.wg-copy { min-height: 40px; padding: 8px 16px; flex: none; }
+.wg-copy.is-done { background: #E7F6EC; color: #14532D; }
+.wg-text { white-space: pre-wrap; overflow-wrap: anywhere; background: #F5F7FB; border: 1px solid #C9D2E6; border-radius: 10px; padding: 12px 14px; margin: 0; color: #1B2433; font: inherit; }
+.wg-hint { color: #4A5466; font-size: .85rem; }
+.wg-card { border: 2px solid #13254F; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.wg-card h3 { margin: 0; font-size: 1rem; color: #fff; background: #13254F; border-radius: 10px; padding: 8px 12px; align-self: flex-start; }
+.wg-done { display: flex; gap: 10px; align-items: center; font-weight: 600; color: #1B6B3A; min-height: 44px; }
+.wg-done input { width: 24px; height: 24px; }
+.wg-stuck { color: #13254F; font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; }
+.wg-nav { position: sticky; bottom: 0; display: flex; gap: 10px; justify-content: space-between; background: #fff; padding: 12px 0; margin-top: 18px; border-top: 1px solid #E3E8F0; }
+.wg-nav .rt-btn { min-height: 48px; }
+.wg-nav .rt-btn:last-child { margin-left: auto; }
 .wg-help { display: flex; gap: 10px; flex-wrap: wrap; }
 .wg-help a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
-.wd-qhead { list-style: none; margin-left: -20px; font-weight: 600; }
 .wd-req { color: #B3261E; text-decoration: none; font-weight: 800; margin-left: 2px; }
 .wd-legend { margin: 0; font-size: .92rem; color: #13254F; background: #F5F7FB; border-radius: 10px; padding: 10px 12px; }
 .wd-missing { outline: 2px solid #B3261E; outline-offset: 1px; }

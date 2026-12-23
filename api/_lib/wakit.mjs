@@ -60,7 +60,7 @@ Reply with JSON only:
 "quick":[{"shortcut":"price","message":"…"}],
 "labels":["New customer","Paid","Delivered"],
 "link_text":"the message a customer's chat starts with when they tap the link, e.g. Hello, I'd like to order"}
-Write 6–8 quick replies for the questions this kind of business gets most (prices, location or delivery, payment, opening hours, how to order, thank you after payment).
+Write 6–8 quick replies for the questions this kind of business gets most (prices, location or delivery, payment, opening hours, how to order, thank you after payment). A quick reply is the BUSINESS's answer that it sends to a customer, written as "we" (e.g. /hours: "We're open [opening hours]. Message us any time and we'll reply when we open."), never the customer's question.
 Where a text needs a fact the order doesn't give, write EXACTLY one of these placeholders (they are filled in once, everywhere): [opening hours], [bank name], [account name], [account number], [delivery fee], [delivery areas], [address]. Use no other square brackets.`;
 
 /** { ok, kit } or { ok:false, error } */
@@ -145,6 +145,9 @@ export function kitCheck(kit) {
   if (dup.length) add("must", "quick", "Two quick replies share a shortcut", `Change one of: /${dup.map((q) => q.shortcut).join(", /")}. WhatsApp won't save both.`);
   const noCut = k.quick.filter((q) => !q.shortcut);
   if (noCut.length) add("must", "quick", `${noCut.length} quick repl${noCut.length > 1 ? "ies have" : "y has"} no shortcut`, "Give each one a short word (e.g. price, pay).");
+  // A quick reply is the business's answer, not the customer's question ("Hello, how do I pay for my order?").
+  const asked = k.quick.filter((q) => /^(hello|hi|good \w+|please)?[,!\s]*(how|what|where|when|can|do|is|are|please|i would|i want|i'd)\b[^.]*\?\s*$/i.test(q.message) || /\b(my order|my receipt|send my)\b/i.test(q.message));
+  if (asked.length) add("must", "quick." + k.quick.indexOf(asked[0]), `${asked.length} quick repl${asked.length > 1 ? "ies read" : "y reads"} like the customer's question`, `A quick reply is your answer to the customer, e.g. /payment: "You can pay into …". Fix: /${asked.map((q) => q.shortcut).join(", /")}.`);
   if (!k.labels.length) add("tip", "labels", "No labels", "Labels (New customer, Paid, Delivered) keep chats sorted.");
   const brackets = []; let firstAt = "";
   const where = [["profile.about"], ["profile.description"], ["greeting"], ["away"], ["link"]].concat(k.quick.map((_, i) => ["quick." + i]), k.catalogue.map((_, i) => ["catalogue." + i]));

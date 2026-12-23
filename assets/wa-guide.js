@@ -1,53 +1,92 @@
-// The do-it-yourself WhatsApp Business guide (/wa-guide?t=…): every finished text, step by step, with
-// Copy buttons and where each goes in the app. Stuck on a step? One tap opens a WhatsApp chat with us
-// that says which step. Ticks are kept on this phone only.
+// The do-it-yourself WhatsApp Business guide (/wa-guide?t=…): one step per screen, in the order WhatsApp
+// Business asks for things, with Previous / Next. Each part sits in its own card in the same order as the
+// boxes in the app, with a Copy button. "Stuck on this step?" opens a WhatsApp chat with us naming the step.
+// Where they are and their ticks are kept on this phone only.
 (function () {
   var t = new URLSearchParams(location.search).get('t') || '';
   var $ = function (id) { return document.getElementById(id); };
   var lead = $('wg-lead'), steps = $('wg-steps'), help = $('wg-help');
   var api = '/api/site?wa_form=' + encodeURIComponent(t) + '&guide=1';
   var waBase = ($('wg-wa').getAttribute('href') || '').split('?')[0];
-  function el(tag, attrs, kids) { var e = document.createElement(tag); for (var k in attrs || {}) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+  var keyOf = 'wg-' + t.split('.')[0];
+  function el(tag, attrs, kids) { var e = document.createElement(tag); for (var k in attrs || {}) { if (attrs[k] == null) continue; if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
   function fail(text) { lead.textContent = text; lead.className = 'rt-msg'; }
   if (!t) { fail('This link is missing its code. Please use the link we sent you on WhatsApp.'); return; }
-  var store = {}; try { store = JSON.parse(localStorage.getItem('wg-done-' + t.split('.')[0]) || '{}'); } catch (e) { store = {}; }
-  function keep() { try { localStorage.setItem('wg-done-' + t.split('.')[0], JSON.stringify(store)); } catch (e) { /* ticks are optional */ } }
-  function copyBtn(text) {
-    var b = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Copy' });
+  var store = { at: 0, done: {} }; try { store = Object.assign(store, JSON.parse(localStorage.getItem(keyOf) || '{}')); } catch (e) { /* optional */ }
+  function keep() { try { localStorage.setItem(keyOf, JSON.stringify(store)); } catch (e) { /* ticks are optional */ } }
+  function copyBtn(text, what) {
+    var b = el('button', { class: 'rt-btn rt-btn--light wg-copy', type: 'button', text: 'Copy', 'aria-label': 'Copy ' + what });
     b.addEventListener('click', function () {
-      var ok = function () { b.textContent = '✓ Copied'; setTimeout(function () { b.textContent = 'Copy'; }, 1500); };
+      var ok = function () { b.textContent = '✓ Copied'; b.classList.add('is-done'); setTimeout(function () { b.textContent = 'Copy'; b.classList.remove('is-done'); }, 1500); };
       if (navigator.clipboard) navigator.clipboard.writeText(text).then(ok).catch(function () { window.prompt('Copy this', text); });
       else window.prompt('Copy this', text);
     });
     return b;
   }
-  function part(label, text) { if (!text) return null; return el('div', { class: 'wg-part' }, [el('b', { text: label }), el('p', { class: 'wg-text', text: text }), el('div', { class: 'wg-row' }, [copyBtn(text)])]); }
-  function step(n, title, where, kids) {
-    var id = 's' + n, tick = el('input', { type: 'checkbox', 'aria-label': 'Done: ' + title }); tick.checked = Boolean(store[id]);
-    tick.addEventListener('change', function () { store[id] = tick.checked; keep(); });
-    var stuck = el('a', { class: 'rt-btn rt-btn--light', target: '_blank', rel: 'noopener', href: waBase + '?text=' + encodeURIComponent('Hello, I\'m stuck on step ' + n + ' (' + title + ') of my WhatsApp Business setup.'), text: '💬 Stuck on this step?' });
-    return el('section', { class: 'wg-step' }, [el('h2', {}, [n + '. ' + title, el('label', { class: 'wg-done' }, [tick, 'Done'])]), el('p', { class: 'wg-where', text: '📍 ' + where })].concat(kids, [el('div', { class: 'wg-row' }, [stuck])]));
+  // One box of the app: its name, then the text with Copy beside it.
+  function field(label, text, hint, copyText) {
+    if (!text) return null;
+    return el('div', { class: 'wg-field' }, [el('div', { class: 'wg-flab' }, [el('b', { text: label }), copyBtn(copyText || text, label)]), el('p', { class: 'wg-text', text: text }), hint ? el('small', { class: 'wg-hint', text: hint }) : null]);
   }
+  // WhatsApp's price box takes a number: the first amount, digits only ("₦10,000 (then ₦5,000/year)" → 10000).
+  function amount(p) { var m = String(p || '').replace(/,/g, '').match(/\d+(\.\d+)?/); return m ? m[0] : String(p || ''); }
+  function note(text) { return el('p', { class: 'wg-note', text: text }); }
+  // A numbered card (one catalogue item, one quick reply): clearly apart from the next one.
+  function card(title, kids) { return el('section', { class: 'wg-card' }, [el('h3', { text: title })].concat(kids)); }
+
   fetch(api).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
     if (!x.ok) { fail((x.j && x.j.error) || 'This link isn\'t valid.'); return; }
     var g = x.j, p = g.profile || {};
     if (!g.ready) { fail('Your setup isn\'t ready yet. We\'ll send you this link again when it is.'); return; }
     $('wg-title').textContent = 'Set up your WhatsApp Business' + (g.first ? ', ' + g.first : '');
-    lead.textContent = 'Everything for ' + (g.business || 'your business') + ' is written for you. Open WhatsApp Business, follow each step, tap Copy and paste. It takes about 15 minutes.';
+    lead.textContent = 'Everything for ' + (g.business || 'your business') + ' is written for you. Keep WhatsApp Business open beside this page: one step at a time, tap Copy and paste into the same box in the app. About 15 minutes.';
     help.hidden = false;
-    var n = 0, list = [];
-    list.push(step(++n, 'Business profile', 'In WhatsApp Business: ⋮ (top right) → Settings → Business tools → Business profile. Add your logo as the profile photo.', [
-      part('Business name', p.name), part('Category (choose it from the list)', p.category), part('About', p.about), part('Description', p.description),
-      part('Business hours', p.hours), part('Address', p.address), part('Email', p.email), part('Website', p.website)]));
-    if ((g.catalogue || []).length) list.push(step(++n, 'Catalogue', 'Business tools → Catalogue → Add new item. Add a photo for each item, then paste the name, price and description.',
-      g.catalogue.map(function (it, i) { return el('div', { class: 'wg-part' }, [el('b', { text: 'Item ' + (i + 1) }), part('Name', it.name), part('Price', it.price), part('Description', it.description)]); })));
-    if (g.greeting) list.push(step(++n, 'Greeting message', 'Business tools → Greeting message → turn it on → Recipients: Everyone → paste the message → Save.', [part('Greeting message', g.greeting)]));
-    if (g.away) list.push(step(++n, 'Away message', 'Business tools → Away message → turn it on → Schedule: Outside of business hours → paste the message → Save.', [part('Away message', g.away)]));
-    if ((g.quick || []).length) list.push(step(++n, 'Quick replies', 'Business tools → Quick replies → + → paste the message, then the shortcut → Save. In any chat, type / to use one.',
-      g.quick.map(function (q) { return el('div', { class: 'wg-part' }, [el('b', { text: '/' + q.shortcut }), part('Shortcut', q.shortcut), part('Message', q.message)]); })));
-    if ((g.labels || []).length) list.push(step(++n, 'Labels', 'Chats tab → ⋮ → Labels → + New label. Make one for each:', g.labels.map(function (l) { return part('Label', l); })));
-    list.push(step(++n, 'Your chat link', 'Business tools → Short link shows your link. Put it on your Instagram, Facebook and website. Your Scan to chat poster is in our WhatsApp chat.', [part('Message your link starts with (Short link → Default message)', g.link_text)]));
-    list.forEach(function (s) { steps.appendChild(s); });
-    steps.appendChild(el('p', { class: 'wd-hint', text: 'All done? Send us a message on WhatsApp and we\'ll check everything looks right.' }));
+
+    // The steps, in the order WhatsApp Business asks for them.
+    var S = [];
+    S.push({ title: 'Business profile', where: 'In WhatsApp Business: ⋮ (top right) → Settings → Business tools → Business profile. Fill the boxes from top to bottom:', kids: [
+      note('Profile photo: tap the photo at the top and choose your logo.'),
+      field('Business name', p.name), field('Category', p.category, 'Choose it from WhatsApp\'s list, don\'t type it.'), field('Description', p.description),
+      field('Address', p.address, 'You can also tap the map to put a pin.'), field('Business hours', p.hours, 'Tap Business hours → Open for selected hours, then set the days and times.'),
+      field('Email', p.email), field('Website', p.website)] });
+    if (p.about) S.push({ title: 'About', where: 'Still in Settings: tap your name at the top → About → the pencil.', kids: [field('About', p.about)] });
+    if ((g.catalogue || []).length) S.push({ title: 'Catalogue', where: 'Business tools → Catalogue → Add new item. Do one item at a time, then tap Save before the next.', kids:
+      g.catalogue.map(function (it, i) { return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, [note('Add images: a photo for this item.'), field('Item name', it.name), field('Price', it.price, 'Copy gives just the amount' + (/then|\/|year|month|from/i.test(it.price) ? ' (' + amount(it.price) + '); the rest is in the description.' : ', ready for WhatsApp\'s price box.'), amount(it.price)), field('Description', it.description)]); }) });
+    if (g.greeting) S.push({ title: 'Greeting message', where: 'Business tools → Greeting message → turn on Send greeting message → tap the message → paste → OK. Recipients: Everyone → Save.', kids: [field('Greeting message', g.greeting)] });
+    if (g.away) S.push({ title: 'Away message', where: 'Business tools → Away message → turn on Send away message → tap the message → paste → OK. Schedule: Outside of business hours → Save.', kids: [field('Away message', g.away)] });
+    if ((g.quick || []).length) S.push({ title: 'Quick replies', where: 'Business tools → Quick replies → + . WhatsApp asks for the message first, then the shortcut. Save, then + for the next. In any chat, type / to use one.', kids:
+      g.quick.map(function (q, i) { return card('Reply ' + (i + 1) + ' of ' + g.quick.length + ': /' + q.shortcut, [field('Reply message', q.message), field('Shortcut', q.shortcut, 'Type it without the /.')]); }) });
+    if ((g.labels || []).length) S.push({ title: 'Labels', where: 'Chats tab → ⋮ → Labels → + (bottom). Make one label for each name below.', kids: g.labels.map(function (l, i) { return field('Label ' + (i + 1), l); }) });
+    S.push({ title: 'Your chat link', where: 'Business tools → Short link. Put the link it shows on your Instagram, Facebook and website. Your Scan to chat poster is in our WhatsApp chat.', kids: [g.link_text ? field('Default message', g.link_text, 'Turn on Default message, then paste it.') : null] });
+
+    // One screen per step: progress, the step, Previous / Next.
+    var n = S.length, top = el('div', { class: 'wg-prog' }), bar = el('div', { class: 'wg-bar' }), body = el('div', { class: 'wg-page' });
+    var prev = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: '← Previous' }), next = el('button', { class: 'rt-btn', type: 'button', text: 'Next →' });
+    var dots = el('ol', { class: 'wg-dots', 'aria-label': 'Steps' });
+    S.forEach(function (s, i) { var b = el('button', { type: 'button', 'aria-label': 'Step ' + (i + 1) + ': ' + s.title, text: String(i + 1) }); b.addEventListener('click', function () { show(i); }); dots.appendChild(el('li', {}, [b])); });
+    steps.appendChild(top); steps.appendChild(dots); steps.appendChild(body); steps.appendChild(el('div', { class: 'wg-nav' }, [prev, next]));
+    function show(i) {
+      store.at = Math.max(0, Math.min(n, i)); keep(); body.innerHTML = '';
+      Array.prototype.forEach.call(dots.querySelectorAll('button'), function (b, k) { b.className = (k === store.at ? 'is-on ' : '') + (store.done[k] ? 'is-done' : ''); if (k === store.at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
+      if (store.at === n) {
+        top.textContent = 'All done 🎉';
+        body.appendChild(el('section', { class: 'wg-step' }, [el('h2', { text: 'Your WhatsApp Business is set up' }), note('Send us a message on WhatsApp and we\'ll check that everything looks right.'),
+          el('a', { class: 'rt-btn', target: '_blank', rel: 'noopener', href: waBase + '?text=' + encodeURIComponent('Hello, I\'ve finished setting up my WhatsApp Business. Please check it.'), text: '💬 Ask us to check it' })]));
+        prev.hidden = false; next.hidden = true; window.scrollTo(0, steps.offsetTop - 10); return;
+      }
+      var s = S[store.at];
+      top.textContent = 'Step ' + (store.at + 1) + ' of ' + n + ': ' + s.title;
+      var tick = el('input', { type: 'checkbox' }); tick.checked = Boolean(store.done[store.at]);
+      tick.addEventListener('change', function () { store.done[store.at] = tick.checked; keep(); show(store.at); });
+      body.appendChild(el('section', { class: 'wg-step' }, [el('h2', { text: (store.at + 1) + '. ' + s.title }), el('p', { class: 'wg-where', text: '📍 ' + s.where })].concat(s.kids, [
+        el('label', { class: 'wg-done' }, [tick, 'I\'ve done this step']),
+        el('a', { class: 'wg-stuck', target: '_blank', rel: 'noopener', href: waBase + '?text=' + encodeURIComponent('Hello, I\'m stuck on step ' + (store.at + 1) + ' (' + s.title + ') of my WhatsApp Business setup.'), text: '💬 Stuck on this step?' })])));
+      prev.hidden = store.at === 0; next.hidden = false;
+      next.textContent = store.at === n - 1 ? 'Finish ✓' : 'Next: ' + S[store.at + 1].title + ' →';
+      window.scrollTo(0, steps.offsetTop - 10);
+    }
+    prev.addEventListener('click', function () { show(store.at - 1); });
+    next.addEventListener('click', function () { if (!store.done[store.at]) { store.done[store.at] = true; keep(); } show(store.at + 1); });
+    show(Math.min(store.at || 0, n));
   }).catch(function () { fail('No connection. Please check your internet and reload.'); });
 })();

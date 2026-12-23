@@ -175,3 +175,9 @@ test("versions: kept before the customer's send, can be put back; the customer's
   assert.equal(back.kit.catalogue[0].price, "₦8,000");
   assert.ok(back.versions.some((x) => /restore/i.test(x.why)), "the replaced version is kept too");
 });
+
+test("the check catches quick replies written as the customer's question", async () => {
+  const { kitCheck } = await import("../api/_lib/wakit.mjs");
+  const f = kitCheck({ quick: [{ shortcut: "payment", message: "Hello, how do I make payment for my order?" }, { shortcut: "thanks", message: "Thank you for your payment. Please send my receipt." }, { shortcut: "hours", message: "We're open Mon–Sat 8am–6pm." }] }).findings.find((x) => /customer's question/.test(x.title));
+  assert.ok(f); assert.match(f.title, /^2 quick replies/); assert.equal(f.where, "quick.0");
+});

@@ -243,7 +243,9 @@ export async function formHelp(kit, said, budgetMs = 25000) {
 export function guideView(kit, r = {}) {
   const k = applyFacts(kit || {});
   return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue,
-    greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text, ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) };
+    greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text,
+    // Shown only once the professional check has nothing to fix, so customers never copy a wrong text.
+    ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) && kitCheck(k).must === 0 };
 }
 
 /** What the customer must give (only they know it): hours, and a price for every item. "" when complete. */

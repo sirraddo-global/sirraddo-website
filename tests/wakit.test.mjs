@@ -94,7 +94,7 @@ test("the do-it-yourself guide shows the finished texts (gaps filled); ✨ help 
   const id = (await h.action({ action: "create", name: "bola ade", contact: "08031114444", business: "Bola Prints", interest: "WhatsApp Business setup" })).json.id;
   const t = formToken(id);
   assert.equal((await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json.ready, false);
-  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Bola Prints", about: "Prints" }, greeting: "Hi", quick: [{ shortcut: "hours", message: "Open [opening hours]" }], facts: { hours: "Mon–Fri 9am–5pm" } } });
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Bola Prints", about: "Prints", category: "Printing Service" }, greeting: "Hi", quick: [{ shortcut: "hours", message: "Open [opening hours]" }], facts: { hours: "Mon–Fri 9am–5pm" } } });
   const g = (await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json;
   assert.equal(g.ready, true); assert.equal(g.first, "Bola"); assert.equal(g.quick[0].message, "Open Mon–Fri 9am–5pm"); assert.equal(g.profile.hours, "Mon–Fri 9am–5pm");
   assert.ok(!("facts" in g) && !("customer" in g));
@@ -188,4 +188,11 @@ test("About: WhatsApp's 50 characters; a longer one is kept but flagged with a s
   const f = kitCheck({ profile: { name: "Sirraddo Global Limited", about: "We build professional websites and design flyers for your business." } }).findings.find((x) => x.where === "profile.about");
   assert.ok(f); assert.match(f.title, /67 characters: WhatsApp allows 50/);
   assert.ok(!kitCheck({ profile: { about: "Websites, online stores & flyers" } }).findings.some((x) => x.where === "profile.about"));
+});
+
+test("the guide waits until the kit has nothing to fix (no wrong texts to copy)", async () => {
+  const { guideView } = await import("../api/_lib/wakit.mjs");
+  const base = { profile: { name: "Ada Cakes", category: "Bakery", about: "Cakes and small chops in Ibadan" }, greeting: "Welcome" };
+  assert.equal(guideView({ ...base, quick: [{ shortcut: "pay", message: "Hello, how do I make payment for my order?" }] }).ready, false);
+  assert.equal(guideView({ ...base, quick: [{ shortcut: "pay", message: "You can pay into our account." }] }).ready, true);
 });

@@ -1229,7 +1229,14 @@ export default async function handler(req, res) {
         const { reviewWork } = await import("./_lib/review.mjs");
         const r = body.id ? await getRequest(Number(body.id)) : null;
         if (body.id && !r) return res.status(404).json({ error: "Not found" });
-        const result = await reviewWork({ r, kind: String(body.kind || "design"), cv: body.cv, images: body.images, link: body.link }, FUNCTION_BUDGET_MS() - 2000);
+        const result = await reviewWork({ r, kind: String(body.kind || "design"), cv: body.cv, images: body.images, link: body.link, fields: body.fields }, FUNCTION_BUDGET_MS() - 2000);
+        if (!result.ok) throw new Bad(result.error);
+        return res.status(200).json(result);
+      }
+      // ✨ Too few words on a design: fuller words from what the customer gave (no new facts).
+      if (body.action === "engine_words") {
+        const { fullerWords } = await import("./_lib/review.mjs");
+        const result = await fullerWords({ business: body.business, what: body.what, words: body.words }, 20000);
         if (!result.ok) throw new Bad(result.error);
         return res.status(200).json(result);
       }

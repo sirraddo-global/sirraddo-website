@@ -80,3 +80,11 @@ test("gaps in other words are filled by meaning; the check points at the text ho
   assert.equal(k.profile.hours, "Mon–Sat 8am–6pm");
   assert.equal(kitCheck(k).findings.find((f) => /gap/.test(f.title)).where, "quick.1");
 });
+
+test("the check warns about an ALL CAPS business name (WhatsApp's naming rules), not short abbreviations", async () => {
+  const { kitCheck } = await import("../api/_lib/wakit.mjs");
+  const f = kitCheck({ profile: { name: "SIRRADDO GLOBAL LIMITED " } }).findings.find((x) => /CAPITALS/.test(x.title));
+  assert.ok(f); assert.match(f.fix, /"Sirraddo Global Limited"/);
+  assert.ok(!kitCheck({ profile: { name: "SGL Prints NG" } }).findings.some((x) => /CAPITALS/.test(x.title)));
+  assert.ok(kitCheck({ profile: { name: "Kassy Treats 🎂" } }).findings.some((x) => /emoji/.test(x.title)));
+});

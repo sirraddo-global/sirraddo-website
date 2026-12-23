@@ -5372,6 +5372,8 @@
     }
     if (r.has_draft) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: 'Edit text', onclick: function () { editDraft(r); } }));
     if (r.has_draft) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '🔍 Delivery check', onclick: function () { proCheckView({ id: r.id, name: r.name }); } }));
+    // 🛍 One clean photo per product (✨ AI studio photo, upload, remove; keep N per category).
+    if (/store/i.test(String(r.interest || '')) && window.SirStorePhotos && canDo('build')) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '🛍 Product photos', onclick: function () { window.SirStorePhotos.open({ api: function (body) { return api('POST', body); }, request: r }); } }));
     row.appendChild(acts);
     if (r.has_draft && r.draft_gaps > 0) row.appendChild(el('p', { class: 'admin-hint', text: r.draft_gaps + ' highlighted gap' + (r.draft_gaps === 1 ? '' : 's') + ' ([ADD: …]) still in the text. Fill them with "Edit text", or the customer will see them marked "To be added".' }));
     if (r.has_draft) row.appendChild(previewBlock(r));

@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -1232,6 +1232,25 @@ export default async function handler(req, res) {
         const result = await reviewWork({ r, kind: String(body.kind || "design"), cv: body.cv, images: body.images, link: body.link, fields: body.fields }, FUNCTION_BUDGET_MS() - 2000);
         if (!result.ok) throw new Bad(result.error);
         return res.status(200).json(result);
+      }
+      // 🛍 Product photos for an online store: list, ✨ AI studio photo, upload, remove, keep N per category.
+      if (/^sp_(list|ai|upload|remove|keep)$/.test(body.action || "")) {
+        const SP = await import("./_lib/storephotos.mjs");
+        try {
+          if (body.action === "sp_list") return res.status(200).json(await SP.listProducts(body.id));
+          if (body.action === "sp_remove") return res.status(200).json(await SP.removeProduct(body.id, body.i));
+          if (body.action === "sp_keep") { const out = await SP.keepPerCategory(body.id, body.n); await logStaff(me, `Kept ${body.n} products per category (removed ${out.removed})`, Number(body.id)); return res.status(200).json(out); }
+          if (body.action === "sp_upload") {
+            const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(body.data || ""));
+            if (!m) throw new Bad("Send a JPG, PNG or WebP picture.");
+            const buf = Buffer.from(m[2], "base64"); if (buf.length > 4 * 1024 * 1024) throw new Bad("4 MB at most (it's made smaller on your phone first).");
+            const { putFile } = await import("./_lib/platform.mjs");
+            const url = (await putFile(`store-photos/${Number(body.id)}/p${Number(body.i) + 1}.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` })).url;
+            return res.status(200).json(await SP.setPhoto(body.id, body.i, url));
+          }
+          const out = await SP.aiPhoto(body.id, body.i, { style: String(body.style || "").slice(0, 200), by: me.role === "staff" ? me.name : "Owner" }, FUNCTION_BUDGET_MS() - 2000);
+          return res.status(200).json(out);
+        } catch (e) { if (e.status) throw new Bad(e.message); throw new Bad(e.message || "That didn't work. Please try again."); }
       }
       // ✨ Too few words on a design: fuller words from what the customer gave (no new facts).
       if (body.action === "engine_words") {

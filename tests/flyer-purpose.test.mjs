@@ -130,10 +130,25 @@ test("✅ checked designs are kept per order with their scores, best kept when f
   j = await h.action({ action: "design_checked_save", id, item: item("a", 93, { fixed: true, before: 66 }) });
   assert.equal(j.json.items.length, 1, "a new check of the same design replaces the old one");
   assert.equal(j.json.items[0].score, 93); assert.equal(j.json.items[0].before, 66);
+  j = await h.action({ action: "design_checked_save", id, item: item("a", 98, { issues: [{ level: "tip", where: "Footer", problem: "Phone a little faint on purple", fix: "Use the gold for the phone", action: "contrast" }], directions: ["Make the phone number gold"], colours: { fit: true } }) });
+  assert.equal(j.json.items[0].issues[0].action, "contrast"); assert.deepEqual(j.json.items[0].directions, ["Make the phone number gold"]);
   assert.equal((await h.action({ action: "design_checked_save", id, item: { ...item("b", 70), thumb: "nope" } })).status, 400);
   for (let i = 0; i < 25; i++) await h.action({ action: "design_checked_save", id, item: item("x" + i, 50 + i) });
   j = await h.action({ action: "design_checked_list", id });
   assert.equal(j.json.items.length, 24); assert.ok(j.json.items.some((x) => x.key === "post|flyer|a"), "the 93 stays"); assert.ok(!j.json.items.some((x) => x.score === 50), "the lowest went");
   j = await h.action({ action: "design_checked_remove", id, key: "post|flyer|a" });
   assert.ok(!j.json.items.some((x) => x.key === "post|flyer|a"));
+});
+
+test("📊 the report adds up what the checks keep saying across orders", async () => {
+  const mk = (k, issues, directions = []) => ({ key: "post|flyer|" + k, name: "L", look: "x", size: "post", category: "flyer", score: 90, thumb: PNG, data: { objects: [] }, width: 1080, height: 1080, brand: {}, issues, directions });
+  const a = (await h.action({ action: "create", name: "A", contact: "08000000000", interest: "Flyer design" })).json.id;
+  const b = (await h.action({ action: "create", name: "B", contact: "08000000000", interest: "Flyer design" })).json.id;
+  await h.action({ action: "design_checked_save", id: a, item: mk("r1", [{ level: "tip", where: "Footer", problem: "Phone number faint on purple", fix: "Make it gold", action: "contrast" }], ["Make the phone number gold"]) });
+  await h.action({ action: "design_checked_save", id: b, item: mk("r2", [{ level: "fix", where: "Footer", problem: "Phone number faint on purple", fix: "Make it gold", action: "contrast" }, { level: "check", where: "Date", problem: "No date", action: "words" }], ["Make the phone number gold"]) });
+  const rp = (await h.action({ action: "design_checks_report" })).json;
+  const c = rp.problems.find((p) => p.action === "contrast");
+  assert.ok(c && c.designs >= 2, JSON.stringify(rp.problems)); assert.equal(c.examples[0].n >= 2, true);
+  assert.ok(!rp.problems.some((p) => p.examples.some((e) => e.problem === "No date")), "questions for the customer aren't design faults");
+  assert.ok(rp.directions[0].n >= 2);
 });

@@ -376,7 +376,8 @@
                 sg ? el('div', { class: 'ed-swatches' }, [el('span', { class: 'ed-sw', style: 'background:' + sg.main, title: sg.main }), el('span', { class: 'ed-sw', style: 'background:' + sg.accent, title: sg.accent }), sg.pop ? el('span', { class: 'ed-sw', style: 'background:' + sg.pop, title: sg.pop }) : null, el('span', { text: 'Better: ' + (sg.name || [sg.main, sg.accent, sg.pop].filter(Boolean).join(' + ')) + (r.colours.brand ? ' (their brand colours kept)' : '') })]) : null]), box.children[1] || null);
             }
             // ✨ One tap fixes everything the check found: words, layout, photo, colours, then checks the result.
-            if ((r.score && r.score < 90) || (r.issues || []).some(function (x) { return x.level === 'fix'; })) {
+            // Anything short of 100 with something to change (a fix or a tip) can be fixed in one tap.
+            if (r.score < 100 && (r.issues || []).some(function (x) { return x.level !== 'check'; })) {
               box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { e.currentTarget.disabled = true; autoFix(d, r, 1, r.score); } })]), box.children[2] || null);
             }
             var c = r.corrected || {};
@@ -412,13 +413,64 @@
         var key = [sizeKey, cat.value, d.id, d.structure].join('|');
         api({ action: 'design_checked_save', id: od.id, item: { key: key, name: d.structureName, look: d.lookName, size: sizeKey, category: cat.value, score: r.score, verdict: r.verdict, summary: r.summary,
           fixes: (r.issues || []).filter(function (x) { return x.level === 'fix'; }).length, fixed: fixedFrom != null, before: fixedFrom,
-          brand: { lookKey: d.look, palette: String(d.palette), fonts: d.fonts }, width: j.width, height: j.height, thumb: ready.thumb, data: ready.data, back: ready.back ? ready.back.data : null } })
+          brand: { lookKey: d.look, palette: String(d.palette), fonts: d.fonts }, width: j.width, height: j.height, thumb: ready.thumb, data: ready.data, back: ready.back ? ready.back.data : null,
+          issues: r.issues, directions: r.directions, colours: r.colours, corrected: r.corrected, actions: r.actions, purpose: r.purpose } })
           .then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {});
+      }
+      // The design a saved entry came from, enough for ✨ Fix everything (layout, look, colours, fonts).
+      function savedD(x) { var k = String(x.key).split('|'); return { id: k[2], structure: k[3], structureName: x.name, lookName: x.look, look: x.brand.lookKey, palette: x.brand.palette, fonts: x.brand.fonts }; }
+      // What the check said, kept with the design: what to fix, the steps to 100, colours and missing details.
+      function saidFold(x) {
+        if (!x.issues && !x.directions) return el('small', { class: 'admin-hint', text: 'Checked before the details were kept: tap 🔍 Check again to see what to change.' });
+        var f = el('details', { class: 'ed-said' }, [el('summary', { text: x.score >= 100 ? 'What the check said' : 'What the check said · how to make it 100' })]);
+        if (x.colours && !x.colours.fit) f.appendChild(el('p', { text: '🎨 Colours: ' + (x.colours.why || 'don\'t suit') + (x.colours.suggest ? ' → better: ' + (x.colours.suggest.name || [x.colours.suggest.main, x.colours.suggest.accent, x.colours.suggest.pop].filter(Boolean).join(' + ')) : '') }));
+        if (x.purpose && (x.purpose.missing || []).length) f.appendChild(el('p', { text: '🎯 Not on it yet: ' + x.purpose.missing.map(function (m) { return m.label; }).join(', ') }));
+        if ((x.issues || []).length) f.appendChild(el('ul', null, x.issues.map(function (i) { return el('li', { text: (i.level === 'fix' ? '🔴 ' : i.level === 'check' ? '🟡 ' : '💡 ') + (i.where ? i.where + ': ' : '') + i.problem + (i.fix ? ' → ' + i.fix : '') }); })));
+        if ((x.directions || []).length) f.appendChild(el('div', {}, [el('b', { text: 'To make it 100:' }), el('ol', null, x.directions.map(function (d) { return el('li', { text: d }); }))]));
+        if (!(x.issues || []).length && !(x.directions || []).length) f.appendChild(el('p', { text: 'Nothing to change.' }));
+        return f;
+      }
+      // 🔍 Check again a kept design (its picture is redrawn from the design itself), and keep the new result.
+      function recheck(x, btn) {
+        btn.disabled = true; btn.textContent = '🔍 Checking… (up to a minute)';
+        bigPic(x.data, x.width, x.height).then(function (img) {
+          return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value } });
+        }).then(function (r) {
+          var dd = savedD(x);
+          keepChecked({ thumb: x.thumb, data: x.data, back: x.back ? { data: x.back } : null }, { width: x.width, height: x.height }, dd, r, x.fixed ? x.before : null);
+        }).catch(function (e) { btn.disabled = false; btn.textContent = '🔍 Check again'; alert(e.message || e); });
+      }
+      // 📊 What the checks keep saying, across every order: the problems that keep coming back are the ones to fix in
+      // the design engine itself (copy the summary and send it to whoever maintains the code).
+      function reportBtn() {
+        var out2 = el('div', { class: 'ed-report' });
+        var b = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '📊 What the checks keep saying (all orders)', onclick: function () {
+          if (out2.childNodes.length) { out2.textContent = ''; return; }
+          b.disabled = true; out2.textContent = 'Adding up every check…';
+          api({ action: 'design_checks_report' }).then(function (rp) {
+            out2.textContent = '';
+            if (!rp.withDetail) { out2.appendChild(el('p', { class: 'admin-hint', text: 'No checks with details yet: check a few designs first (older checks only kept the score).' })); return; }
+            var lines = ['SIRRADDO design checks: ' + rp.withDetail + ' designs with details across ' + rp.orders + ' order(s); average ' + rp.average + '/100; ' + rp.perfect + ' at 100.'];
+            out2.appendChild(el('p', { text: rp.withDetail + ' checked designs · average ' + rp.average + '/100 · ' + rp.perfect + ' at 100. The most common problems (fix these in the engine once):' }));
+            out2.appendChild(el('ol', null, rp.problems.map(function (g) {
+              lines.push('- ' + g.label + ': ' + g.designs + ' designs (' + g.share + '%), ' + g.fixes + ' must-fix, ' + g.tips + ' tips. E.g. ' + g.examples.map(function (e) { return '"' + e.problem + '" → ' + (e.fix || '') + (e.n > 1 ? ' (x' + e.n + ')' : ''); }).join('; '));
+              return el('li', {}, [el('b', { text: g.label + ' · ' + g.designs + ' of ' + rp.withDetail + ' designs (' + g.share + '%)' }), el('ul', null, g.examples.map(function (e) { return el('li', { text: e.problem + (e.fix ? ' → ' + e.fix : '') + (e.n > 1 ? ' (×' + e.n + ')' : '') }); }))]);
+            })));
+            if (rp.directions.length) {
+              out2.appendChild(el('b', { text: 'Steps to 100 it suggests most:' }));
+              out2.appendChild(el('ol', null, rp.directions.map(function (d) { return el('li', { text: d.text + (d.n > 1 ? ' (×' + d.n + ')' : '') }); })));
+              lines.push('Steps to 100 suggested most: ' + rp.directions.map(function (d) { return d.text + (d.n > 1 ? ' (x' + d.n + ')' : ''); }).join('; '));
+            }
+            out2.appendChild(el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📋 Copy this summary', onclick: function (e) { var bb = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(lines.join('\n')) : Promise.reject()).then(function () { bb.textContent = '✅ Copied'; }).catch(function () { bb.textContent = 'Copy didn\'t work: select the text'; }); } }));
+          }).catch(function (e) { out2.textContent = '⚠ ' + (e.message || e); }).then(function () { b.disabled = false; });
+        } });
+        return el('div', { class: 'ed-report-wrap' }, [b, out2]);
       }
       function drawChecked() {
         var mine = checkedList.filter(function (x) { return x.size === sizeKey && (!x.category || x.category === cat.value); }).sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
         checkedBox.querySelector('summary').textContent = '✅ Checked designs · ' + mine.length + (mine.length ? ' (best ' + mine[0].score + '/100)' : '');
         while (checkedBox.children.length > 1) checkedBox.removeChild(checkedBox.lastChild);
+        checkedBox.appendChild(reportBtn());
         if (!mine.length) { checkedBox.appendChild(el('p', { class: 'admin-hint', text: 'Every design you check or fix with AI is kept here with its score.' })); return; }
         checkedBox.appendChild(el('p', { class: 'admin-hint', text: 'Best first. ☆ Shortlist the ones you like, then tap View & send at the bottom: the customer gets one link to choose from.' }));
         checkedBox.appendChild(el('div', { class: 'ed-tpls ed-checked-grid' }, mine.map(function (x) {
@@ -428,7 +480,10 @@
             el('span', { class: 'ed-tpl-pic' }, [el('img', { src: x.thumb, alt: x.name, loading: 'lazy' })]),
             el('b', { text: x.name }), el('small', { text: x.look + ' · checked ' + new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (x.fixes ? ' · ' + x.fixes + ' to fix' : '') }),
             x.summary ? el('small', { class: 'admin-hint', text: x.summary }) : null,
+            saidFold(x),
             el('div', { class: 'admin-actions' }, [
+              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🔍 Check again', onclick: function (e) { recheck(x, e.currentTarget); } }),
+              x.score < 100 && (x.issues || []).some(function (i) { return i.level !== 'check'; }) ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✨ Fix everything', onclick: function (e) { e.currentTarget.disabled = true; checkedBox.open = true; autoFix(savedD(x), x, 1, x.score); } }) : null,
               el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                 var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + x.name, data: x.data, source: 'engine' };
                 if (o.onPick) o.onPick(dr); else startDraft(dr);
@@ -479,7 +534,8 @@
             best.chk.fixedFrom = before;
             best.chk.run().then(function (r2) {
               var up = r2.score || 0;
-              if (up >= 90 || round >= 2) {
+              var goal = before >= 90 ? 100 : 90; // already good → aim for 100; otherwise get it ready first
+              if (up >= goal || round >= 2) {
                 fixBanner.textContent = '';
                 fixBanner.appendChild(el('b', { text: (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' }));
                 fixBanner.appendChild(el('span', { text: ' · ' + did.join(', ') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') }));

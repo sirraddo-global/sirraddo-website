@@ -1088,6 +1088,13 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-checked { border: 1px solid rgba(127, 127, 127, .3); border-radius: 12px; padding: 4px 12px 12px; }
 .ed-checked > summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
 .ed-checked-grid { margin-top: 8px; }
+.ed-said { font-size: 14px; overflow-wrap: anywhere; }
+.ed-said > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+.ed-report-wrap { display: grid; gap: 8px; margin: 8px 0; }
+.ed-report-wrap > .admin-btn { justify-self: start; }
+.ed-report { font-size: 14px; overflow-wrap: anywhere; display: grid; gap: 6px; }
+.ed-report ol, .ed-report ul { margin: 4px 0; padding-left: 20px; display: grid; gap: 4px; }
+.ed-said ul, .ed-said ol { margin: 6px 0; padding-left: 20px; display: grid; gap: 4px; }
 .ed-colours { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127, 127, 127, .3); }
 .ed-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .ed-sw { width: 36px; height: 36px; border-radius: 8px; border: 1px solid rgba(127, 127, 127, .4); flex: none; }

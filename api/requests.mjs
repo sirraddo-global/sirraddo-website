@@ -1228,6 +1228,7 @@ export default async function handler(req, res) {
         } catch (e) { throw new Bad(e.message); }
       }
       // ✅ Checked designs, kept per order with their scores (to compare, shortlist and send later, on any phone).
+      if (body.action === "design_checks_report") return res.status(200).json(await (await import("./_lib/checked.mjs")).checksReport());
       if (/^design_checked_(list|save|remove)$/.test(body.action || "")) {
         const CK = await import("./_lib/checked.mjs");
         const r = await getRequest(Number(body.id)); if (!r) return res.status(404).json({ error: "Not found" });

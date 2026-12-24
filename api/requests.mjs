@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|wa_kit_history|wa_kit_restore|wa_pic_ai|wa_pic_set|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|wa_kit_history|wa_kit_restore|wa_pic_ai|wa_pic_set|design_checked_list|design_checked_save|design_checked_remove|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -1225,6 +1225,15 @@ export default async function handler(req, res) {
           if (body.action === "editor_duplicate") return res.status(200).json({ design: await ed.duplicateDesign(body.design_id, me.name || "") });
           const design = await ed.saveEditorDesign(body.design || {}, me.role === "staff" ? me.name : "Owner");
           return res.status(200).json({ design });
+        } catch (e) { throw new Bad(e.message); }
+      }
+      // ✅ Checked designs, kept per order with their scores (to compare, shortlist and send later, on any phone).
+      if (/^design_checked_(list|save|remove)$/.test(body.action || "")) {
+        const CK = await import("./_lib/checked.mjs");
+        const r = await getRequest(Number(body.id)); if (!r) return res.status(404).json({ error: "Not found" });
+        try {
+          const items = body.action === "design_checked_list" ? await CK.listChecked(r.id) : body.action === "design_checked_save" ? await CK.saveChecked(r.id, body.item) : await CK.removeChecked(r.id, body.key);
+          return res.status(200).json({ items });
         } catch (e) { throw new Bad(e.message); }
       }
       if (body.action === "review_work") {

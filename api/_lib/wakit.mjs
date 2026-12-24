@@ -477,13 +477,20 @@ export function cleanFormDraft(b = {}) {
     logo: isOurFile(b.logo) ? String(b.logo) : "" };
 }
 
+export function servicePrompt(x, k = {}) {
+  const what = [x.name, x.description && x.description.toLowerCase() !== String(x.name).toLowerCase() ? `(${String(x.description).slice(0, 160)})` : ""].join(" ").trim();
+  return `A clean, modern, professional photo that shows this service for a small business in Nigeria: ${what}. For example a phone or laptop on a tidy desk showing the result, or the finished work in use. Bright natural light, simple uncluttered background, square framing. No readable text, no words, no logos, no brand names, no watermarks.`;
+}
+
 /** ✨ An AI studio photo for catalogue item i (things you can hold). Recorded as an AI picture. */
 export async function aiItemPhoto(kit, i, by = "Owner", budgetMs = 50000) {
   const k = cleanKit(kit), x = k.catalogue[Number(i)];
   if (!x) throw Object.assign(new Error("That item isn't there any more."), { status: 400 });
   const { productPrompt } = await import("./storephotos.mjs");
   const IG = await import("./imagegen.mjs");
-  const out = await IG.generatePictures({ description: productPrompt({ name: x.name, category: k.profile.category, details: x.description }), count: 1, aspect: "1:1", by }, budgetMs);
+  // A service can't be photographed as a product: it gets a scene that shows the service being used.
+  const description = pictureKind(x.name, k.profile.category) === "card" ? servicePrompt(x, k) : productPrompt({ name: x.name, category: k.profile.category, details: x.description });
+  const out = await IG.generatePictures({ description, count: 1, aspect: "1:1", by }, budgetMs);
   const url = out.pictures?.[0]?.url;
   if (!url) throw Object.assign(new Error("The AI didn't make a picture. Please try again."), { status: 400 });
   return { url, usage: out.usage };

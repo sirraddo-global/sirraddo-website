@@ -1096,6 +1096,7 @@ html.picker-lock, html.picker-lock body { overflow: hidden; }
 @media (min-width: 720px) { .ind-prices { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ind-prices article { padding: 18px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
 .ind-prices article.is-pick { border: 2px solid var(--gold); }
+.ind-prices .renewal-line { margin: 2px 0 10px; font-size: .92rem; }
 .ind-prices h3 { margin: 0 0 4px; } .ind-prices .price { margin: 0 0 8px; font-size: 1.4rem; font-weight: 800; color: var(--ink); }
 .ind-prices p { margin: 0; color: var(--muted); font-size: .92rem; }
 .ind-from { display: block; font-size: .55em; color: var(--gold); margin-top: 6px; }

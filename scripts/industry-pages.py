@@ -169,7 +169,9 @@ def page(p):
         if k == 1 and tl.get("business"): x = tl["business"] + " " + x
         pick = (k == 0 and p["pick"] == "Starter") or (k == 1 and p["pick"] == "Business") or (k == 2 and p["pick"] == "Online Store")
         badge = '<span class="ind-badge">Recommended</span>' if pick else ""
-        cards.append(f'          <article class="{"is-pick" if pick else ""}">{badge}<h3>{html.escape(n)}</h3><p class="price">{pr}</p><p>{html.escape(x)}</p></article>')
+        # The yearly renewal sits under every price, so nobody reads the price as a one-off payment.
+        renew = ["₦25,000/year", "₦40,000/year", "quoted per store" if n == "Online Store" or n.startswith("Online Store") else "quoted with your price"][k]
+        cards.append(f'          <article class="{"is-pick" if pick else ""}">{badge}<h3>{html.escape(n)}</h3><p class="price">{pr}</p><p class="renewal-line">Renewal from year 2: <strong>{renew}</strong></p><p>{html.escape(x)}</p></article>')
     pk = "\n".join(cards)
     def link(a): return html.escape(a).replace("sirraddodemo.com.ng", '<a href="https://sirraddodemo.com.ng" target="_blank" rel="noopener">sirraddodemo.com.ng<span class="visually-hidden"> (opens in a new tab)</span></a>')
     faq = "\n".join(f"          <details><summary>{html.escape(q)}</summary><p>{link(a)}</p></details>" for q, a in p["faqs"])
@@ -201,7 +203,7 @@ def page(p):
 
     <section class="section" aria-labelledby="pk-title">
       <div class="container">
-        <div class="section-head"><p class="eyebrow eyebrow--dark">Packages</p><h2 id="pk-title">One-off price, first year included</h2><p>Domain, hosting, SSL and business email for the first year are in every package. <a href="/websites#packages">See every detail →</a></p></div>
+        <div class="section-head"><p class="eyebrow eyebrow--dark">Packages</p><h2 id="pk-title">Your price, first year included</h2><p>Domain, hosting, SSL and business email for the first year are in every package. From year 2, a yearly renewal keeps them running. <a href="/websites#packages">See every detail →</a></p></div>
         <div class="ind-prices">
 {pk}
         </div>

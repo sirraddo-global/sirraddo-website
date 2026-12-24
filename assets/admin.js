@@ -1758,10 +1758,10 @@
         var on = el('input', { type: 'checkbox', 'aria-label': 'Show ' + q.interest + ' on my website' }); on.checked = vis.indexOf(q.key) !== -1; boxes[q.key] = on;
         var orders = (state.requests || []).filter(function (r) { return r.interest === q.interest; });
         var paid = orders.filter(function (r) { return r.status === 'won'; }).length;
-        var st = badge(on.checked ? (q.season ? 'On · ' + q.season.label : 'Showing') : 'Hidden', on.checked ? 'is-won' : '');
+        var st = badge(on.checked ? 'Showing' : 'Hidden', on.checked ? 'is-won' : '');
         on.addEventListener('change', function () { st.textContent = on.checked ? 'Showing (save below)' : 'Hidden (save below)'; st.className = 'admin-badge' + (on.checked ? ' is-won' : ''); });
         card.appendChild(el('div', { class: 'svc-row' }, [
-          el('label', { class: 'svc-switch' }, [on, el('span', { class: 'svc-name', text: q.interest }), el('span', { class: 'svc-price', text: q.price ? nN(q.price) + quickPeriod(q) : 'We quote' })]), st,
+          el('label', { class: 'svc-switch' }, [on, el('span', { class: 'svc-name', text: q.interest }), el('span', { class: 'svc-price', text: q.price ? nN(q.price) + quickPeriod(q) : 'We quote' }), q.season ? el('span', { class: 'svc-price', text: '📅 ' + q.season.label }) : null]), st,
           el('details', { class: 'svc-more' }, [el('summary', { text: 'Details' }),
             el('p', { class: 'admin-meta', text: (q.worth ? 'Worth ' + nN(q.worth) + ' · ' : '') + q.days + ' · ' + q.what }),
             (q.extras || []).length ? el('p', { class: 'admin-meta', text: 'Extras customers can add: ' + q.extras.map(function (x) { return (state.quickExtras[x] || {}).label + ' +' + nN((state.quickExtras[x] || {}).price || 0); }).join(', ') }) : null,

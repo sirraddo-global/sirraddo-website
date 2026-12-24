@@ -896,6 +896,14 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .insp-dupes { border: 2px solid #D4AF37; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
 .insp-busy .insp-add .admin-btn { opacity: .6; pointer-events: none; }
 .job-tools { border: 2px solid #D4AF37; border-radius: 12px; padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
+/* Long button labels wrap instead of pushing the order card wider than the phone (seen with large phone text sizes). */
+.job-tools { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.req-body, .req-item { min-width: 0; max-width: 100%; }
+.req-body .admin-btn, .job-tools .admin-btn, .admin-actions > .admin-btn { white-space: normal; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
+.req-body { overflow-wrap: anywhere; }
+.req-body pre, .req-body code { white-space: pre-wrap; word-break: break-word; }
+.req-body img, .req-body video, .req-body canvas, .req-body table { max-width: 100%; }
+.req-body .admin-actions > * { min-width: 0; max-width: 100%; }
 .job-tools-title { margin: 0; font-weight: 800; }
 .board-tools summary { font-weight: 800; cursor: pointer; padding: 4px 0; min-height: 36px; display: flex; align-items: center; }
 .draft-box { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid #D4AF37; border-radius: 12px; }

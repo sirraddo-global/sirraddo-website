@@ -186,7 +186,10 @@ export async function buildPool(brief = {}, opts = {}) {
   // ⭐ "Best from the whole library": every layout with two looks (every suitable look gets a turn), all scored, and
   // only the best `count` shown. Otherwise: the looks that suit the brief best, one set of `count`.
   const whole = Boolean(opts.whole);
-  const top = whole ? ranked.filter((L) => lookScore(L, text, occ) > -10) : ranked.slice(0, Math.max(3, Math.min(ranked.length, Math.ceil(count * 0.75))));
+  // Looks made for another trade (a fabric look on a food flyer) are left out when at least 3 looks suit this one.
+  const fitting = ranked.filter((L) => lookScore(L, text, occ) > 0 || (L.tags || []).includes("general"));
+  const pool = fitting.length >= 3 ? fitting : ranked;
+  const top = whole ? pool.filter((L) => lookScore(L, text, occ) > -10) : pool.slice(0, Math.max(3, Math.min(pool.length, Math.ceil(count * 0.75))));
   const target = whole ? Math.min(48, structs.length * 2) : count, loop = whole ? structs.concat(structs) : structs;
   const out = [], backup = [];
   let tried = 0;

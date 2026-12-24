@@ -241,7 +241,8 @@
       checkBox.appendChild(head);
       if (ok) return;
       var det = el('details', { class: 'wk-finds' }, [el('summary', { text: check.findings.length + ' thing' + (check.findings.length > 1 ? 's' : '') + ' to look at' })]);
-      if (check.must) det.open = true;
+      // Open, so what to fix is in view (it folds away with a tap).
+      det.open = true;
       check.findings.forEach(function (f) {
         det.appendChild(el('div', { class: 'wk-find is-' + f.sev }, [el('b', { text: (f.sev === 'must' ? '🔴 ' : f.sev === 'should' ? '🟡 ' : '💡 ') + f.title }), el('span', { text: f.fix }),
           el('button', { class: 'admin-btn wk-copy', type: 'button', text: 'Go there →', onclick: function () { goTo(f.where); } })]));

@@ -88,7 +88,7 @@ export async function waKitDraft(r, budgetMs = 45000, prev = null, mode = "fill"
     if (!clean.profile.name) clean.profile.name = clip(r.business || r.chat_ideas?.business_name, 75);
     if (!clean.profile.email && r.email) clean.profile.email = clip(r.email, 120);
     if (prev) { clean.facts = cleanKit(prev).facts; clean.customer = cleanKit(prev).customer; clean.done = cleanKit(prev).done; }
-    return { ok: true, kit: applyFacts(mergeDraft(prev, clean, mode)), by: out.provider || provider.name };
+    return { ok: true, kit: ensurePriceReply(applyFacts(mergeDraft(prev, clean, mode))), by: out.provider || provider.name };
   } catch (err) {
     console.error("wa kit failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
@@ -153,6 +153,8 @@ export function kitCheck(kit) {
   if (dup.length) add("must", "quick", "Two quick replies share a shortcut", `Change one of: /${dup.map((q) => q.shortcut).join(", /")}. WhatsApp won't save both.`);
   const noCut = k.quick.filter((q) => !q.shortcut);
   if (noCut.length) add("must", "quick", `${noCut.length} quick repl${noCut.length > 1 ? "ies have" : "y has"} no shortcut`, "Give each one a short word (e.g. price, pay).");
+  const pq = k.quick.find((q) => PRICE_CUT.test(q.shortcut));
+  if (pq && priceListReply(k) && ensurePriceReply(k).quick !== k.quick) add("should", "quick." + k.quick.indexOf(pq), `/${pq.shortcut} reply has no prices`, "Customers ask for prices first: list them. Tap ✍️ Rewrite the wording and it's written from your catalogue.");
   // A quick reply is the business's answer, not the customer's question ("Hello, how do I pay for my order?").
   const asked = k.quick.filter((q) => /^(hello|hi|good \w+|please)?[,!\s]*(how|what|where|when|can|do|is|are|please|i would|i want|i'd)\b[^.]*\?\s*$/i.test(q.message) || /\b(my order|my receipt|send my)\b/i.test(q.message));
   if (asked.length) add("must", "quick." + k.quick.indexOf(asked[0]), `${asked.length} quick repl${asked.length > 1 ? "ies read" : "y reads"} like the customer's question`, `A quick reply is your answer to the customer, e.g. /payment: "You can pay into …". Fix: /${asked.map((q) => q.shortcut).join(", /")}.`);
@@ -362,6 +364,22 @@ export function textFacts(t) {
   if (/\breceipt\b/.test(s)) out.add("receipt");
   return out;
 }
+// /price must show prices: when it has none and the catalogue does, it's written from the catalogue.
+const PRICE_CUT = /^(price|prices|pricing|cost|rates?)$/;
+const firstAmount = (p) => (String(p || "").match(/₦\s?\d[\d,]*/) || [""])[0].replace(/\s/g, "");
+export function priceListReply(k) {
+  const items = k.catalogue.filter((x) => x.name && firstAmount(x.price)).slice(0, 12);
+  if (!items.length) return "";
+  const site = k.profile.website ? ` Full details: ${k.profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : "";
+  return clip(`Our prices: ${items.map((x) => `${x.name} ${/^from\b/i.test(x.price) ? "from " : ""}${firstAmount(x.price)}`).join(" · ")}. Tell us what you need and we'll confirm the exact price.${site}`, WA_LIMITS.reply);
+}
+export function ensurePriceReply(kit) {
+  const k = cleanKit(kit), q = k.quick.find((x) => PRICE_CUT.test(x.shortcut));
+  const list = priceListReply(k);
+  if (!q || !list || /₦\s?\d|\bN\d|\d{1,3},\d{3}/.test(q.message)) return kit;
+  return { ...kit, quick: k.quick.map((x) => (x === q ? { ...x, message: list } : x)) };
+}
+
 // A rewrite never loses a fact: if the new wording drops one, the old text stays.
 const keepsFacts = (oldT, newT) => { const n = textFacts(newT); return [...textFacts(oldT)].every((f) => n.has(f)); };
 

@@ -215,3 +215,16 @@ test("a rewrite never drops prices, account details, links or the receipt reques
   assert.match(by.hours, /Mon–Sat/, "wording rewritten when nothing is lost");
   assert.ok(by.delivery, "new reply added");
 });
+
+test("/price with no prices is written from the catalogue, and the check flags it", async () => {
+  const { ensurePriceReply, kitCheck } = await import("../api/_lib/wakit.mjs");
+  const k = { profile: { name: "Sirraddo Global Limited", website: "https://www.sirraddo.com.ng/" },
+    catalogue: [{ name: "Mini website", price: "₦10,000" }, { name: "Flyer design", price: "From ₦5,000" }, { name: "Logo", price: "" }],
+    quick: [{ shortcut: "price", message: "Our prices depend on the service you need." }] };
+  assert.ok(kitCheck(k).findings.some((f) => /has no prices/.test(f.title)));
+  const m = ensurePriceReply(k).quick[0].message;
+  assert.match(m, /Mini website ₦10,000 · Flyer design from ₦5,000\./); assert.match(m, /www\.sirraddo\.com\.ng$/); assert.doesNotMatch(m, /Logo/);
+  const ok = { ...k, quick: [{ shortcut: "price", message: "Mini website ₦10,000" }] };
+  assert.equal(ensurePriceReply(ok), ok);
+  assert.ok(!kitCheck(ok).findings.some((f) => /has no prices/.test(f.title)));
+});

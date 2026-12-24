@@ -68,3 +68,10 @@
 #wd-improve-list:empty { display: none; }
 .wd-saved { margin: 0; font-size: .85rem; color: #1B6B3A; }
 .wd-saved:empty { display: none; }
+/* Pictures to save in the guide, and photo buttons in the form */
+.wg-pic { display: grid; gap: 8px; justify-items: start; margin: 4px 0 10px; }
+.wg-pic img { width: 160px; height: 160px; object-fit: cover; border-radius: 10px; border: 1px solid #D5DAE6; }
+.wg-pic img.is-wide { width: 100%; max-width: 360px; height: auto; aspect-ratio: 16 / 9; }
+.wg-save { display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #C9D0E0; background: #F5F7FB; color: #13284B; font-weight: 600; text-decoration: none; }
+.wd-photo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.wd-photo img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid #D5DAE6; }

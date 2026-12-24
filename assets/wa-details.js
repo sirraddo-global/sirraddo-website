@@ -10,14 +10,45 @@
   function fail(text) { lead.textContent = text; lead.className = 'rt-msg'; }
   if (!t) { fail('This link is missing its code. Please use the link we sent you on WhatsApp.'); return; }
 
+  // 📷 An optional photo (an item, or their logo): made smaller on the phone, stored, shown small with Change / Remove.
+  function photoBox(start, label, onChange) {
+    var url = start || '', box = el('div', { class: 'wd-photo' }), m = el('small', { class: 'wd-hint', role: 'status' });
+    function paint() {
+      box.innerHTML = '';
+      if (url) box.appendChild(el('img', { src: url, alt: '' }));
+      var pick = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: url ? 'Change photo' : '📷 ' + label });
+      pick.addEventListener('click', function () {
+        var f = el('input', { type: 'file', accept: 'image/*' });
+        f.addEventListener('change', function () {
+          if (!f.files[0] || !window.SirWaPics) return;
+          pick.disabled = true; m.textContent = 'Uploading…';
+          window.SirWaPics.shrink(f.files[0]).then(function (d) {
+            return fetch(api + '&photo=1', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data: d, target: label === 'Add your logo' ? 'logo' : 'item' }) }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); });
+          }).then(function (x) {
+            if (!x.ok) { m.textContent = (x.j && x.j.error) || 'That photo didn\'t upload. Please try again.'; pick.disabled = false; return; }
+            url = x.j.url; m.textContent = ''; paint(); onChange();
+          }).catch(function (e) { m.textContent = (e && e.message) || 'No connection. Please try again.'; pick.disabled = false; });
+        });
+        f.click();
+      });
+      box.appendChild(pick);
+      if (url) { var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove photo' }); rm.addEventListener('click', function () { url = ''; paint(); onChange(); }); box.appendChild(rm); }
+      box.appendChild(m);
+    }
+    paint();
+    box.value = function () { return url; };
+    return box;
+  }
   function itemRow(x) {
     var name = el('input', { maxlength: '60', value: x.name || '', 'aria-label': 'Product or service' });
     var price = el('input', { maxlength: '40', value: x.price || '', placeholder: '₦', inputmode: 'text', 'aria-label': 'Price' });
     var desc = el('input', { maxlength: '300', value: x.description || '', placeholder: 'One line: size, what\'s included…', 'aria-label': 'Short description' });
-    var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove' });
+    var photo = photoBox(x.photo || '', 'Add a photo (optional)', function () { autosave(); });
+    var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove this item' });
     var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service ', req(), name]), el('label', { class: 'rt-field' }, ['Price ', req(), price])]), el('label', { class: 'rt-field' }, ['Short description', desc]), rm]);
     rm.addEventListener('click', function () { row.remove(); });
-    row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim() }; };
+    row.insertBefore(photo, rm);
+    row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim(), photo: photo.value() }; };
     return row;
   }
   $('wd-add').addEventListener('click', function () { var r = itemRow({}); items.appendChild(r); r.querySelector('input').focus(); });
@@ -111,10 +142,10 @@
   function when(iso) { try { return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return 'earlier'; } }
   function snapshot() {
     var facts = {}; ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { facts[k] = $('wd-' + k).value; });
-    return { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: $('wd-email').value, website: $('wd-website').value, said: $('wd-said').value,
+    return { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: $('wd-email').value, website: $('wd-website').value, said: $('wd-said').value, logo: logoBox ? logoBox.value() : '',
       catalogue: Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name || x.price; }) };
   }
-  var saveT = null, sending = false;
+  var saveT = null, sending = false, logoBox = null;
   function autosave() {
     if (form.hidden || sending) return;
     clearTimeout(saveT); saved.textContent = 'Saving…';
@@ -177,6 +208,7 @@
     }
     var startItems = resumed && (d.catalogue || []).length ? d.catalogue : (data.catalogue && data.catalogue.length ? data.catalogue : [{}]);
     startItems.forEach(function (it) { items.appendChild(itemRow(it)); });
+    logoBox = photoBox((resumed && d.logo) || data.logo || '', 'Add your logo', function () { autosave(); }); $('wd-logo').appendChild(logoBox);
     form.hidden = false; readyCheck();
     saved.textContent = resumed ? '↻ Welcome back: your answers from ' + when(d.at) + ' are filled in. Carry on and tap Send when ready.' : 'Your answers save as you type: you can leave and come back with the same link.';
   }).catch(function () { fail('No connection. Please check your internet and reload.'); });
@@ -188,7 +220,7 @@
     var email = $('wd-email').value.trim();
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { msg.textContent = 'Please check the email address.'; $('wd-email').focus(); return; }
     var facts = {}; ['hours', 'bank', 'account_name', 'delivery', 'area', 'address'].forEach(function (k) { facts[k] = $('wd-' + k).value.trim(); }); facts.account_number = acct;
-    var body = { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: email, website: $('wd-website').value,
+    var body = { facts: facts, about: $('wd-about').value, description: $('wd-description').value, email: email, website: $('wd-website').value, logo: logoBox ? logoBox.value() : '',
       catalogue: Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name; }) };
     if (mustList().length) { readyCheck(); return; }
     sending = true; clearTimeout(saveT);

@@ -10,6 +10,7 @@
   <link rel="preload" href="/assets/fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/rate.css">
   <link rel="stylesheet" href="/assets/wa-details.css">
+  <script src="/assets/wapics.js" defer></script>
   <script src="/assets/wa-details.js" defer></script>
 </head>
 <body>
@@ -42,7 +43,7 @@
 
       <section class="wd-sec">
         <h2>2. What you sell, and prices <abbr class="wd-req" title="required">*</abbr></h2>
-        <p class="wd-hint">Add each product or service with its price ("From ₦5,000" is fine) and a short description.</p>
+        <p class="wd-hint">Add each product or service with its price ("From ₦5,000" is fine) and a short description. A photo of each one helps too (optional).</p>
         <div id="wd-items"></div>
         <button class="rt-btn rt-btn--light" type="button" id="wd-add">+ Add a product or service</button>
       </section>
@@ -71,6 +72,7 @@
         <label class="rt-field">A few more words <textarea id="wd-description" maxlength="512" rows="4"></textarea><small class="wd-count" data-for="wd-description"></small></label>
         <label class="rt-field">Business email <input id="wd-email" type="email" maxlength="120" autocomplete="email"></label>
         <label class="rt-field">Website or Instagram <input id="wd-website" maxlength="160"></label>
+        <div class="rt-field"><span>Your logo (optional)</span><div class="wd-photo" id="wd-logo"></div></div>
       </section>
 
       <section class="wd-improve">

@@ -70,7 +70,8 @@ export function businessTypeOf(text) {
 }
 function lookScore(L, text, occ) {
   let s = 0;
-  for (const tag of L.tags) if (tag !== "general" && text.includes(tag)) s += tag.length > 5 ? 2 : 1;
+  // Whole words only: "spaghetti" is not "spa", "Money Bouquet" is not a boutique.
+  for (const tag of L.tags) if (tag !== "general" && new RegExp(`(^|[^a-z])${tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?([^a-z]|$)`).test(text)) s += tag.length > 5 ? 2 : 1;
   if (occ && L.occasion === occ) s += 10;
   if (!occ && L.occasion) s -= 6; // festive looks only for festive briefs (unless the words ask for them)
   if (occ && L.occasion && L.occasion !== occ) s -= 20; // and never another festival's look (no Easter look on a Christmas promo)

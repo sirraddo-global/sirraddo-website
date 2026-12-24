@@ -56,7 +56,8 @@ Give EVERY issue an "action": the one change that fixes it, from: "words" (spell
 THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
 "score": 0–100, how professional this design is as it stands (100 = ready for a paying customer: correct, readable, nothing empty or cramped, clear headline and call to action). Score strictly, like a senior designer: any "fix" means 85 at most; a large empty area, the business name written twice, text too small to read on a phone, or colours that don't suit mean 80 at most; 95+ only when you would send it as it is;
 "corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; never repeat the business name as a line (it's shown already) and never repeat a line; if the order gives their town (e.g. Ibadan) or social handles and the words don't, add them on the contact line; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
-"directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].` : "";
+"directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].
+Judge ONLY this one design. Other things in the order (an animated status, other sizes, a logo, printing) are made separately: never mention them. Every issue and step must be a concrete change you can SEE on this design: no general advice like "proofread before sending", "check the export resolution" or "double-check alignment". If nothing visible needs changing, give no steps and score 100.` : "";
   const prompt = `${order}${fixAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
@@ -107,5 +108,31 @@ Reply with JSON only: {"words":"the lines, separated by \\n"}`;
     const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
     const w = clip(j.words, 900);
     return w ? { ok: true, words: w } : { ok: false, error: "The AI didn't return any words. Please try again." };
+  } catch (err) { return { ok: false, error: err instanceof SyntaxError ? "The AI got muddled. Please try again." : friendlyAiError(err) }; }
+}
+
+// ✨ Proofread once, before any design is made: the customer's words with spelling, punctuation and capitals fixed,
+// lines typed twice removed, phone numbers spaced (0810 838 3146), and their town and social handles from the order
+// added to the contact line. Never adds a price, date or claim; never drops a fact. Every design then starts clean.
+export async function proofWords({ r, business = "", words = "" }, budgetMs = 25000) {
+  const provider = pickProvider();
+  if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
+  const src = r ? await orderSources(r, 0) : { text: "", texts: [] };
+  const system = `You proofread the words for a Nigerian small business's flyer, like a careful senior designer would before designing.
+Fix: spelling, punctuation (no comma straight after "including"), capitals (business name in normal capitals, e.g. "Kassy Treats & More", never all caps or squashed together), "Nation wide" → "Nationwide" and similar; write phone numbers like 0810 838 3146 (two separated by " · "); remove a line or phrase that repeats another; keep one item or idea per line.
+Add, only if the order gives them and the words don't: their town/area and social handles (e.g. "IG @name · TikTok @name") on the contact line.
+NEVER add a price, date, discount, claim or anything not in the order. NEVER remove a fact, price, phone number or product. Keep the customer's meaning and order of lines. Nigerian English and British spelling are correct.
+Reply with JSON only: {"words":"the lines, separated by \\n","business":"the business name, corrected","changes":["each change in a few words, e.g. 'Nation wide → Nationwide'"]}`;
+  const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  try {
+    const out = await provider.call(provider.start([{ role: "user", content: `THE ORDER (for town and handles only)\n${clip(src.text, 3000)}\n\nBusiness name: ${clip(business, 80)}\nWords for the flyer:\n${clip(words, 1500)}` }]), system, [], budgetMs, { maxTokens: 1200, attemptMs: budgetMs - 1500, model });
+    const t = String(out.text || ""); const j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+    const w = String(j.words || "").replace(/\r/g, "").trim().slice(0, 1500);
+    if (!w) return { ok: false, error: "The AI didn't return the words. Please try again." };
+    // Safety: every phone number and price in their words must still be there (digits compared).
+    const digits = (x) => (String(x).match(/\d[\d\s]{6,}\d|₦\s?\d[\d,]*/g) || []).map((d) => d.replace(/[^\d]/g, ""));
+    const lost = digits(words).filter((d) => !digits(w).includes(d));
+    if (lost.length) return { ok: true, words, business, changes: [], kept: "A number would have changed, so the words were left as typed." };
+    return { ok: true, words: w, business: clip(j.business, 80) || business, changes: (Array.isArray(j.changes) ? j.changes : []).slice(0, 12).map((c) => clip(c, 120)).filter(Boolean) };
   } catch (err) { return { ok: false, error: err instanceof SyntaxError ? "The AI got muddled. Please try again." : friendlyAiError(err) }; }
 }

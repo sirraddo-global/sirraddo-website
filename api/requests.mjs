@@ -1264,6 +1264,14 @@ export default async function handler(req, res) {
           return res.status(200).json(out);
         } catch (e) { if (e.status) throw new Bad(e.message); throw new Bad(e.message || "That didn't work. Please try again."); }
       }
+      // ✨ Proofread the words once before any design is made (no new facts; numbers never change).
+      if (body.action === "engine_proof") {
+        const { proofWords } = await import("./_lib/review.mjs");
+        const r = body.id ? await getRequest(Number(body.id)) : null;
+        const result = await proofWords({ r, business: body.business, words: body.words }, 25000);
+        if (!result.ok) throw new Bad(result.error);
+        return res.status(200).json(result);
+      }
       // ✨ Too few words on a design: fuller words from what the customer gave (no new facts).
       if (body.action === "engine_words") {
         const { fullerWords } = await import("./_lib/review.mjs");

@@ -261,3 +261,29 @@ test("🖼 pictures: card/upload/remove on items, cover and logo; the customer's
   j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 1, data: "" })).json;
   assert.equal(j.kit.catalogue[1].photo, undefined);
 });
+
+test("🛍 WhatsApp catalog setup orders get the catalogue-only kit, form and guide", async () => {
+  const { formToken } = await import("../api/_lib/wakit.mjs");
+  const id = (await h.action({ action: "create", name: "bisi ola", contact: "08031117777", business: "Bisi Cakes", interest: "WhatsApp catalog setup" })).json.id;
+  let j = (await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Bisi Cakes" }, greeting: "Hi", catalogue: [{ name: "Birthday cake", price: "₦15,000" }] } })).json;
+  assert.equal(j.kit.scope, "catalog");
+  const titles = j.check.findings.map((f) => f.title).join(" | ");
+  assert.doesNotMatch(titles, /category|About|greeting|quick|label/i, "nothing from the full setup");
+  assert.match(titles, /no picture/); assert.equal(j.check.must, 0);
+  // The form: products only, no hours needed
+  const t = formToken(id);
+  const v = (await h.call("GET", `/api/site?wa_form=${t}`)).json; assert.equal(v.scope, "catalog");
+  const items = ["Birthday cake", "Wedding cake", "Cupcakes", "Small chops", "Zobo", "Chapman"].map((n, i) => ({ name: n, price: "₦" + (i + 1) + ",000", collection: i < 3 ? "Cakes" : i < 4 ? "Small chops" : "Drinks" }));
+  const sent = await h.call("POST", `/api/site?wa_form=${t}`, { catalogue: items });
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  const kit = (await h.action({ action: "wa_kit_get", id })).json.kit;
+  assert.equal(kit.catalogue.length, 6); assert.equal(kit.catalogue[4].collection, "Drinks");
+  const g = (await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json;
+  assert.equal(g.scope, "catalog"); assert.equal(g.ready, true);
+  // 6 items with no collections → asked to group them
+  j = (await h.action({ action: "wa_kit_save", id, kit: { ...kit, catalogue: kit.catalogue.map((x) => ({ ...x, collection: "" })) } })).json;
+  assert.ok(j.check.findings.some((f) => /collections/.test(f.title)));
+  // A full setup order still needs hours
+  const id2 = (await h.action({ action: "create", name: "kemi a", contact: "08031118888", business: "Kemi Hair", interest: "WhatsApp Business setup" })).json.id;
+  assert.equal((await h.call("POST", `/api/site?wa_form=${formToken(id2)}`, { catalogue: [{ name: "Braids", price: "₦5,000" }] })).status, 400);
+});

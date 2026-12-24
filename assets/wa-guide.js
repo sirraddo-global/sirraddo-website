@@ -53,12 +53,33 @@
     if (!x.ok) { fail((x.j && x.j.error) || 'This link isn\'t valid.'); return; }
     var g = x.j, p = g.profile || {};
     if (!g.ready) { fail('We\'re finishing a few parts of your setup. We\'ll send you this link again when it\'s ready: it will then show everything to copy.'); return; }
-    $('wg-title').textContent = 'Set up your WhatsApp Business' + (g.first ? ', ' + g.first : '');
-    lead.textContent = 'Everything for ' + (g.business || 'your business') + ' is written for you. Keep WhatsApp Business open beside this page: one step at a time, tap Copy and paste into the same box in the app. About 15 minutes.';
+    var CAT = g.scope === 'catalog';
+    $('wg-title').textContent = (CAT ? 'Set up your WhatsApp catalogue' : 'Set up your WhatsApp Business') + (g.first ? ', ' + g.first : '');
+    lead.textContent = CAT ? 'Every product for ' + (g.business || 'your business') + ' is ready: save each picture, then copy the name, price and description into WhatsApp Business, one item at a time.' : 'Everything for ' + (g.business || 'your business') + ' is written for you. Keep WhatsApp Business open beside this page: one step at a time, tap Copy and paste into the same box in the app. About 15 minutes.';
     help.hidden = false;
 
     // The steps, in the order WhatsApp Business asks for them.
+    function catalogueStep() { return { title: 'Catalogue', where: 'Business tools → Catalogue → Add new item. Do one item at a time, then tap Save before the next.', kids:
+      g.catalogue.map(function (it, i) {
+        // WhatsApp's price box takes digits only, so it shows just the amount; anything else in the price
+        // ("then ₦5,000/year", "from") goes at the end of the description.
+        var extra = priceExtra(it.price), desc = [it.description, extra].filter(Boolean).join(' ');
+        var pics = it.photo ? [picture(it.photo, it.name), note('Tap ⬇ Save picture, then in WhatsApp tap Add images and choose it.' + (it.photo_kind === 'ai' ? ' This is a sample picture: use a real photo of your item when you can.' : ''))] : [note('Add images: a photo of this item.')];
+        return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, pics.concat([field('Item name', it.name),
+          field('Price (numbers only)', amount(it.price), 'Paste with the Copy button, or type it. Don\'t select the text by hand: WhatsApp drops the letters and joins the numbers.' + (extra ? ' "' + extra + '" is added to the description below.' : '')),
+          field('Description', desc)]));
+      }) }; }
     var S = [];
+    // The catalogue-only service: products, collections, then sharing the catalogue.
+    if (CAT) {
+      S.push(catalogueStep());
+      var groups = {}, order = []; g.catalogue.forEach(function (it) { var c = (it.collection || '').trim(); if (!c) return; if (!groups[c]) { groups[c] = []; order.push(c); } groups[c].push(it.name); });
+      if (order.length) S.push({ title: 'Collections', where: 'Business tools → Catalogue → Collections (or ⋮ → Collections) → New collection. Paste the name, tick its items, then Save. Do the next one the same way.', kids:
+        order.map(function (c, i) { return card('Collection ' + (i + 1) + ' of ' + order.length, [field('Collection name', c), note('Tick these items: ' + groups[c].join(' · '))]); }) });
+      S.push({ title: 'Share your catalogue', where: 'Business tools → Catalogue → tap the share icon at the top → Copy link. Send the link to customers and put it on your Instagram, Facebook and website.', kids: [
+        g.status ? note('Then tell everyone: tap ⬇ Save picture, open the Status tab in WhatsApp, tap the camera and choose it.') : null,
+        g.status ? picture(g.status, (g.business || '') + ' catalogue status') : null] });
+    } else {
     S.push({ title: 'Business profile', where: 'In WhatsApp Business: ⋮ (top right) → Settings → Business tools → Business profile. Fill the boxes from top to bottom:', kids: [
       g.logo ? note('Profile photo: tap ⬇ Save picture, then tap the photo at the top of your profile and choose it.') : note('Profile photo: tap the photo at the top and choose your logo.'),
       g.logo ? picture(g.logo, (g.business || '') + ' logo') : null,
@@ -68,16 +89,7 @@
       field('Address', p.address, 'You can also tap the map to put a pin.'), field('Business hours', p.hours, 'Tap Business hours → Open for selected hours, then set the days and times.'),
       field('Email', p.email), field('Website', p.website)] });
     if (p.about) S.push({ title: 'About', where: 'Still in Settings: tap your name at the top → About. Paste the line, set how long it shows to the longest choice (so it doesn\'t disappear), and who sees it to Everyone, then tap ✓.', kids: [field('About', p.about, p.about.length > 50 ? 'WhatsApp allows 50 characters: shorten it if the app shows a minus number.' : 'WhatsApp allows up to 50 characters.')] });
-    if ((g.catalogue || []).length) S.push({ title: 'Catalogue', where: 'Business tools → Catalogue → Add new item. Do one item at a time, then tap Save before the next.', kids:
-      g.catalogue.map(function (it, i) {
-        // WhatsApp's price box takes digits only, so it shows just the amount; anything else in the price
-        // ("then ₦5,000/year", "from") goes at the end of the description.
-        var extra = priceExtra(it.price), desc = [it.description, extra].filter(Boolean).join(' ');
-        var pics = it.photo ? [picture(it.photo, it.name), note('Tap ⬇ Save picture, then in WhatsApp tap Add images and choose it.' + (it.photo_kind === 'ai' ? ' This is a sample picture: use a real photo of your item when you can.' : ''))] : [note('Add images: a photo of this item.')];
-        return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, pics.concat([field('Item name', it.name),
-          field('Price (numbers only)', amount(it.price), 'Paste with the Copy button, or type it. Don\'t select the text by hand: WhatsApp drops the letters and joins the numbers.' + (extra ? ' "' + extra + '" is added to the description below.' : '')),
-          field('Description', desc)]));
-      }) });
+    if ((g.catalogue || []).length) S.push(catalogueStep());
     if (g.greeting) S.push({ title: 'Greeting message', where: 'Business tools → Greeting message → turn on Send greeting message → tap the message → paste → OK. Recipients: Everyone → Save.', kids: [field('Greeting message', g.greeting)] });
     if (g.away) S.push({ title: 'Away message', where: 'Business tools → Away message → turn on Send away message → tap the message → paste → OK. Schedule: Outside of business hours → Save.', kids: [field('Away message', g.away)] });
     if ((g.quick || []).length) S.push({ title: 'Quick replies', where: 'Business tools → Quick replies → + . WhatsApp asks for the message first, then the shortcut. Save, then + for the next. In any chat, type / to use one.', kids:
@@ -86,6 +98,7 @@
       field('Message', 'To send your order details and receipt, please share your name and email.', 'You already have their phone number from the chat, so you don\'t need to ask for it.')] });
     if ((g.labels || []).length) S.push({ title: 'Labels', where: 'Chats tab → ⋮ → Labels → + (bottom). Make one label for each name below.', kids: g.labels.map(function (l, i) { return field('Label ' + (i + 1), l); }) });
     S.push({ title: 'Your chat link', where: 'Business tools → Short link. Put the link it shows on your Instagram, Facebook and website. Your Scan to chat poster is in our WhatsApp chat.', kids: [g.link_text ? field('Default message', g.link_text, 'Turn on Default message, then paste it.') : null] });
+    }
 
     // One screen per step: progress, the step, Previous / Next.
     var n = S.length, top = el('div', { class: 'wg-prog' }), bar = el('div', { class: 'wg-bar' }), body = el('div', { class: 'wg-page' });
@@ -98,7 +111,7 @@
       Array.prototype.forEach.call(dots.querySelectorAll('button'), function (b, k) { b.className = (k === store.at ? 'is-on ' : '') + (store.done[k] ? 'is-done' : ''); if (k === store.at) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); });
       if (store.at === n) {
         top.textContent = 'All done 🎉';
-        body.appendChild(el('section', { class: 'wg-step' }, [el('h2', { text: 'Your WhatsApp Business is set up' }), note('Send us a message on WhatsApp and we\'ll check that everything looks right.'),
+        body.appendChild(el('section', { class: 'wg-step' }, [el('h2', { text: CAT ? 'Your WhatsApp catalogue is ready' : 'Your WhatsApp Business is set up' }), note('Send us a message on WhatsApp and we\'ll check that everything looks right.'),
           el('a', { class: 'rt-btn', target: '_blank', rel: 'noopener', href: waBase + '?text=' + encodeURIComponent('Hello, I\'ve finished setting up my WhatsApp Business. Please check it.'), text: '💬 Ask us to check it' })]));
         prev.hidden = false; next.hidden = true; window.scrollTo(0, steps.offsetTop - 10); return;
       }

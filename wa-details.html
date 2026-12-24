@@ -32,7 +32,7 @@
         <ul id="wd-questions" class="wd-questions" hidden></ul>
         <p class="wd-hint">Still confused? <a id="wd-wa" href="https://wa.me/2349011653172?text=Hello%2C%20I%20need%20help%20with%20my%20WhatsApp%20Business%20form." target="_blank" rel="noopener">Chat with us on WhatsApp</a>.</p>
       </section>
-      <section class="wd-sec">
+      <section class="wd-sec" data-full>
         <h2>1. Opening hours <abbr class="wd-req" title="required">*</abbr></h2>
         <label class="rt-field">When are you open? <abbr class="wd-req" title="required">*</abbr>
           <input id="wd-hours" maxlength="160" placeholder="e.g. Mon–Sat 8am–6pm" required aria-required="true">
@@ -42,13 +42,13 @@
       </section>
 
       <section class="wd-sec">
-        <h2>2. What you sell, and prices <abbr class="wd-req" title="required">*</abbr></h2>
+        <h2 id="wd-items-h">2. What you sell, and prices <abbr class="wd-req" title="required">*</abbr></h2>
         <p class="wd-hint">Add each product or service with its price ("From ₦5,000" is fine) and a short description. A photo of each one helps too (optional).</p>
         <div id="wd-items"></div>
         <button class="rt-btn rt-btn--light" type="button" id="wd-add">+ Add a product or service</button>
       </section>
 
-      <section class="wd-sec">
+      <section class="wd-sec" data-full>
         <h2>3. How customers pay you</h2>
         <p class="wd-hint">Used only in the message you send customers when they ask how to pay. Never send card numbers, PINs or your BVN.</p>
         <label class="rt-field">Bank <input id="wd-bank" maxlength="60" autocomplete="off"></label>
@@ -56,14 +56,14 @@
         <label class="rt-field">Account number <input id="wd-account_number" inputmode="numeric" maxlength="10" pattern="\d{10}" autocomplete="off"></label>
       </section>
 
-      <section class="wd-sec">
+      <section class="wd-sec" data-full>
         <h2>4. Delivery and location</h2>
         <label class="rt-field">Delivery fee <input id="wd-delivery" maxlength="160" placeholder="e.g. ₦1,500 within Ibadan"></label>
         <label class="rt-field">Areas you deliver to <input id="wd-area" maxlength="200" placeholder="e.g. Ibadan and Oyo State"></label>
         <label class="rt-field">Address or area for your profile <input id="wd-address" maxlength="200" placeholder="Leave empty if you'd rather not show it"></label>
       </section>
 
-      <section class="wd-sec">
+      <section class="wd-sec" data-full>
         <h2>5. About your business</h2>
         <p class="wd-hint">We wrote these from what you told us. Change anything that isn't right.</p>
         <label class="rt-field">One line about you <textarea id="wd-about" maxlength="50" rows="2"></textarea><small class="wd-count" data-for="wd-about"></small></label>

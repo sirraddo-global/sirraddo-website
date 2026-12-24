@@ -348,6 +348,7 @@
         (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); });
         (j.purposes || []).forEach(function (p) { purpose.appendChild(el('option', { value: p.key, text: p.label + (p.density === 'full' ? ' (fully designed)' : p.density === 'airy' ? ' (clean, spacious)' : '') })); });
         if (pre.purpose) purpose.value = pre.purpose;
+        if (typeof drawChecked === 'function' && checkedList.length) drawChecked();
         if (pre.category && (j.categories || []).some(function (c) { return c.key === pre.category; })) cat.value = pre.category;
         if (pre.auto) run(null, false);
       }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } });
@@ -364,6 +365,7 @@
             return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value } });
           }).then(function (r) {
             box.textContent = ''; wrap.result = r;
+            keepChecked(ready, j, d, r, wrap.fixedFrom);
             window.SirReview.show(box, r);
             if (r.score) box.insertBefore(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (r.score >= 90 ? 'is-good' : r.score >= 70 ? 'is-mid' : 'is-bad'), text: r.score + '/100' }), ' ' + (r.score >= 90 ? 'Ready for the customer' : 'Not yet: see what to fix below')]), box.firstChild);
             if (r.purpose) box.insertBefore(el('p', { class: 'admin-hint', text: '🎯 Judged as a ' + r.purpose.label.toLowerCase() + ' flyer (' + (r.purpose.density === 'full' ? 'should be fully designed' : r.purpose.density === 'airy' ? 'should be clean and spacious' : 'well filled but organised') + ')' + ((r.purpose.missing || []).length ? '. Not on it yet: ' + r.purpose.missing.map(function (m) { return m.label; }).join(', ') + '.' : '.') }), box.children[1] || null);
@@ -402,6 +404,46 @@
       //  · headline/arrangement problems → a different layout; hard-to-read words → other colours of the same look;
       //    colours that clash → a different look.
       // Then it checks the best new design itself; still under 90 → one more round. Nothing for staff to do.
+      // ✅ Checked designs: every checked (or fixed) design is kept on the server with its score, for this order and
+      // this size, best first, so you can come back on any phone, ☆ Shortlist the ones to send, or open one to edit.
+      var checkedBox = el('details', { class: 'ed-checked' }, [el('summary', { text: '✅ Checked designs' })]), checkedList = [];
+      function keepChecked(ready, j, d, r, fixedFrom) {
+        if (!od || !od.id || !d || !r || r.score == null) return;
+        var key = [sizeKey, cat.value, d.id, d.structure].join('|');
+        api({ action: 'design_checked_save', id: od.id, item: { key: key, name: d.structureName, look: d.lookName, size: sizeKey, category: cat.value, score: r.score, verdict: r.verdict, summary: r.summary,
+          fixes: (r.issues || []).filter(function (x) { return x.level === 'fix'; }).length, fixed: fixedFrom != null, before: fixedFrom,
+          brand: { lookKey: d.look, palette: String(d.palette), fonts: d.fonts }, width: j.width, height: j.height, thumb: ready.thumb, data: ready.data, back: ready.back ? ready.back.data : null } })
+          .then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {});
+      }
+      function drawChecked() {
+        var mine = checkedList.filter(function (x) { return x.size === sizeKey && (!x.category || x.category === cat.value); }).sort(function (a, b) { return (b.score || 0) - (a.score || 0); });
+        checkedBox.querySelector('summary').textContent = '✅ Checked designs · ' + mine.length + (mine.length ? ' (best ' + mine[0].score + '/100)' : '');
+        while (checkedBox.children.length > 1) checkedBox.removeChild(checkedBox.lastChild);
+        if (!mine.length) { checkedBox.appendChild(el('p', { class: 'admin-hint', text: 'Every design you check or fix with AI is kept here with its score.' })); return; }
+        checkedBox.appendChild(el('p', { class: 'admin-hint', text: 'Best first. ☆ Shortlist the ones you like, then tap View & send at the bottom: the customer gets one link to choose from.' }));
+        checkedBox.appendChild(el('div', { class: 'ed-tpls ed-checked-grid' }, mine.map(function (x) {
+          var info = { id: x.key, lookKey: x.brand.lookKey, palette: x.brand.palette, fonts: x.brand.fonts, name: x.name, look: x.look, data: x.data, back: x.back, thumb: x.thumb, width: x.width, height: x.height, size: x.size };
+          return el('div', { class: 'ed-tpl' + (x.score >= 90 ? ' is-rec' : '') }, [
+            el('span', { class: 'ed-rec ed-rec--small', text: (x.score >= 90 ? '✅ ' : '⚠️ ') + x.score + '/100' + (x.fixed && x.before != null ? ' · ✨ fixed from ' + x.before : '') }),
+            el('span', { class: 'ed-tpl-pic' }, [el('img', { src: x.thumb, alt: x.name, loading: 'lazy' })]),
+            el('b', { text: x.name }), el('small', { text: x.look + ' · checked ' + new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (x.fixes ? ' · ' + x.fixes + ' to fix' : '') }),
+            x.summary ? el('small', { class: 'admin-hint', text: x.summary }) : null,
+            el('div', { class: 'admin-actions' }, [
+              el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
+                var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + x.name, data: x.data, source: 'engine' };
+                if (o.onPick) o.onPick(dr); else startDraft(dr);
+              } }),
+              el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove', onclick: function () {
+                if (!confirm('Remove this checked design from the list?')) return;
+                api({ action: 'design_checked_remove', id: od.id, key: x.key }).then(function (y) { checkedList = y.items || []; drawChecked(); }).catch(function (e) { alert(e.message); });
+              } })].concat(pre.extra ? pre.extra(info) : []))]);
+        })));
+      }
+      cat.addEventListener('change', function () { drawChecked(); });
+      if (od && od.id) {
+        page.insertBefore(checkedBox, note);
+        api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); if (checkedList.some(function (c) { return c.size === sizeKey; })) checkedBox.open = true; }).catch(function () {});
+      }
       var fixBanner = el('div', { class: 'ed-fixrun', role: 'status', 'aria-live': 'polite' });
       function autoFix(d, r, round, before) {
         var acts = r.actions || [], did = [];
@@ -434,6 +476,7 @@
             var best = drawn.filter(function (x) { return x.chk; })[0];
             if (!best) { fixBanner.textContent = '✨ Fixed designs are below. (Open the order to check them with AI.)'; return; }
             say('checking the best new design…');
+            best.chk.fixedFrom = before;
             best.chk.run().then(function (r2) {
               var up = r2.score || 0;
               if (up >= 90 || round >= 2) {

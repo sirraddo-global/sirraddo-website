@@ -121,3 +121,19 @@ test("a food flyer never gets a look made for another trade (no 'Traditional ank
   const fab = await buildPool({ business: "Glow Fabrics", words: "New lace and Ankara in stock\nAso ebi packages\nOrder on WhatsApp 0800 000 0000" }, { category: "flyer", size: "post", count: 6 });
   assert.ok(fab.candidates.some((c) => c.look === "ankara"), "the ankara look is still used for fabric");
 });
+
+test("✅ checked designs are kept per order with their scores, best kept when full", async () => {
+  const id = (await h.action({ action: "create", name: "TEST Flyers", contact: "08000000000", interest: "Flyer design" })).json.id;
+  const item = (k, score, extra = {}) => ({ key: "post|flyer|" + k, name: "Layout " + k, look: "Warm food", size: "post", category: "flyer", score, verdict: score >= 90 ? "ready" : "fix first", summary: "ok", thumb: PNG, data: { objects: [] }, width: 1080, height: 1080, brand: { lookKey: "bakery", palette: "0", fonts: 1 }, ...extra });
+  let j = await h.action({ action: "design_checked_save", id, item: item("a", 66) });
+  assert.equal(j.status, 200, j.text);
+  j = await h.action({ action: "design_checked_save", id, item: item("a", 93, { fixed: true, before: 66 }) });
+  assert.equal(j.json.items.length, 1, "a new check of the same design replaces the old one");
+  assert.equal(j.json.items[0].score, 93); assert.equal(j.json.items[0].before, 66);
+  assert.equal((await h.action({ action: "design_checked_save", id, item: { ...item("b", 70), thumb: "nope" } })).status, 400);
+  for (let i = 0; i < 25; i++) await h.action({ action: "design_checked_save", id, item: item("x" + i, 50 + i) });
+  j = await h.action({ action: "design_checked_list", id });
+  assert.equal(j.json.items.length, 24); assert.ok(j.json.items.some((x) => x.key === "post|flyer|a"), "the 93 stays"); assert.ok(!j.json.items.some((x) => x.score === 50), "the lowest went");
+  j = await h.action({ action: "design_checked_remove", id, key: "post|flyer|a" });
+  assert.ok(!j.json.items.some((x) => x.key === "post|flyer|a"));
+});

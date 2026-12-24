@@ -239,7 +239,7 @@
         kit.labels.length ? '• Labels to sort your chats: ' + kit.labels.join(', ') : null, '',
         link() ? 'Your chat link (put it on your Instagram, Facebook and website): ' + link() : null,
         preLink() ? 'Link that opens a chat with an order message ready: ' + preLink() : null,
-        'Your "Scan to chat" QR poster is attached.', '',
+        'Your "Scan to chat" QR poster comes in the next message.', '',
         'Tips: reply within an hour during opening hours, keep catalogue prices up to date, and post on your WhatsApp Status a few times a week.'].filter(function (x) { return x !== null; }).join('\n');
     }
     function refreshHand() { if (!handBox.dataset.edited) handBox.value = handover(); linkOut.textContent = (link() || 'Add their WhatsApp number above') + (preLink() ? '\n' + preLink() : ''); }
@@ -337,7 +337,8 @@
           if (!phone) { e.preventDefault(); msg.textContent = 'Add their WhatsApp number in step 7.'; return; }
           if (check && check.must && !confirm('The professional check still has ' + check.must + ' must-fix item(s). Send the handover anyway?')) { e.preventDefault(); return; }
           e.currentTarget.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(handBox.value);
-        } })])]));
+        } })]),
+        el('p', { class: 'admin-hint', text: '📎 A WhatsApp link can only carry text, so send the QR poster yourself right after: tap 📱 Make the QR poster in step 7, save it, then attach it in the same chat.' })]));
       refreshHand();
     }
     // ✨ The AI never replaces what's filled: "Fill the empty parts" writes only the gaps; "Rewrite the wording"

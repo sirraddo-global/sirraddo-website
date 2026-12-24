@@ -112,3 +112,12 @@ test("colour schemes: two colours for calm flyers, a third pop colour for offers
   const { brandPalette } = await import("../api/_lib/engine/index.mjs");
   assert.equal(brandPalette("#4B145A #D4AF37 #B91C1C").pop, "#B91C1C", "a third colour they name becomes the pop colour");
 });
+
+test("a food flyer never gets a look made for another trade (no 'Traditional ankara' look on Kassy's food menu)", async () => {
+  const p = await buildPool({ business: "Kassy Treat & More", words: "Contact us for delicious treats and meals!\nBurger · Shawarma · Money Bouquet · Food Tray\nCake · Meat pie · Parfait · Zobo · Tigernut\nSmall chops · Plantain chips · Snacks\nOrder now on WhatsApp\n0810 838 3146 · 0911 806 1193" }, { category: "flyer", size: "post", count: 10, whole: true });
+  const looks = [...new Set(p.candidates.map((c) => c.look))];
+  assert.ok(!looks.includes("ankara"), "looks used: " + looks.join(","));
+  assert.ok(looks.some((k) => ["bakery", "fresh"].includes(k)), "food looks used: " + looks.join(","));
+  const fab = await buildPool({ business: "Glow Fabrics", words: "New lace and Ankara in stock\nAso ebi packages\nOrder on WhatsApp 0800 000 0000" }, { category: "flyer", size: "post", count: 6 });
+  assert.ok(fab.candidates.some((c) => c.look === "ankara"), "the ankara look is still used for fabric");
+});

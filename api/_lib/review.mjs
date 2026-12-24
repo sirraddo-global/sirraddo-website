@@ -3,10 +3,10 @@
 // improve. It never changes the work: staff decide. Nothing is saved.
 import { pickProvider, friendlyAiError } from "./providers.mjs";
 import { orderSources } from "./cv.mjs";
-import { purposeOf, purposeBrief, missingFor, PURPOSES, colourAdvice } from "./engine/purpose.mjs";
+import { purposeOf, purposeBrief, missingFor, PURPOSES, colourAdvice, colourScheme, SCHEME_WORDS } from "./engine/purpose.mjs";
 
 // ✨ Fix everything: every problem the check finds comes with one of these, so the system can fix it by itself.
-export const FIX_ACTIONS = ["words", "fill", "airy", "photo", "headline", "contrast", "colours", "layout"];
+export const FIX_ACTIONS = ["words", "fill", "airy", "photo", "headline", "contrast", "colours", "layout", "decor", "fonts"];
 
 const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
 
@@ -44,11 +44,13 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
   const purpose = fx ? purposeOf({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "", purpose: fx.purpose }) : "";
   const missing = fx ? missingFor({ words: fx.words, business: fx.business }, purpose, 1) : [];
   const advice = fx ? colourAdvice({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }) : null;
+  const scheme = fx ? colourScheme({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }, purpose) : "";
   const fixAsk = fx ? `\n\nWHAT THE FLYER IS FOR\n${purposeBrief(purpose)}${missing.length ? `\nThe words don't show yet: ${missing.map((m) => m.label).join("; ")}. Add any of these to "corrected" ONLY if the order states it; never invent it, and list what's still missing as a "check" issue.` : ""}
 Judge the layout against what it's for: a flyer that should be fully designed but has big empty areas, or one that should be clean but is cluttered, is a "fix".
-COLOURS: judge whether the colours suit this business and what the flyer is for (usually: ${advice.words}), look professional and attractive, and read well together. Colours that don't suit (e.g. cold grey for food, neon for a law firm, gloomy colours for a party) or that clash are a "fix" with action "colours".${fx.colours ? ` The customer's own brand colours are: ${fx.colours}. Keep those as the main colours; only suggest a better accent or how to balance them.` : ""}
-Also give "colours": {"fit": true or false, "why": "one short sentence", "suggest": {"main": "#hex (dark main colour)", "accent": "#hex (bright accent)", "name": "e.g. wine and gold"}} — suggest only when fit is false.
-Give EVERY issue an "action": the one change that fixes it, from: "words" (spelling, wording, a missing fact, headline or call to action), "fill" (empty space: fill it), "airy" (crowded: more space), "photo" (needs a photo, or a bigger photo), "headline" (headline not the biggest or clearest), "contrast" (words hard to read on the background), "colours" (colours clash or don't suit), "layout" (the arrangement doesn't suit what it's for).
+COLOURS: judge whether the colours suit this business and what the flyer is for (usually: ${advice.words}), look professional and attractive, and read well together. This kind of flyer looks best with ${SCHEME_WORDS[scheme]}: one flat colour where a third 'pop' colour (or festive colours) would lift the offer, or too many colours where two would look calmer, is a "colours" fix. Colours that don't suit (e.g. cold grey for food, neon for a law firm, gloomy colours for a party) or that clash are a "fix" with action "colours".${fx.colours ? ` The customer's own brand colours are: ${fx.colours}. Keep those as the main colours; only suggest a better accent or how to balance them.` : ""}
+Also give "colours": {"fit": true or false, "why": "one short sentence", "suggest": {"main": "#hex (dark main colour)", "accent": "#hex (accent)", "pop": "#hex (third colour for the offer, only if it suits more than two colours)", "name": "e.g. wine, gold and green"}} — suggest only when fit is false.
+Judge it the way a professional flyer designer would: one clear focal point; the headline biggest, the offer or price next, the contact easy to find at the bottom; everything lined up on a clear grid with even spacing and margins; at most 2 font families that suit the business; decoration that suits the theme (e.g. ornaments or sparkles for Christmas, fresh fruit tones for food) without covering any words; the logo clear and not stretched; photos sharp and filling their space.
+Give EVERY issue an "action": the one change that fixes it, from: "words" (spelling, wording, a missing fact, headline or call to action), "fill" (empty space: fill it), "airy" (crowded: more space), "photo" (needs a photo, or a bigger photo), "headline" (headline not the biggest or clearest), "contrast" (words hard to read on the background), "colours" (colours clash, don't suit, or the wrong number of colours), "layout" (the arrangement doesn't suit what it's for), "decor" (plain where the theme needs decoration), "fonts" (fonts don't suit or too many).
 
 THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
 "score": 0–100, how professional this design is as it stands (100 = ready for a paying customer: correct, readable, nothing empty or cramped, clear headline and call to action);
@@ -73,8 +75,9 @@ THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.busi
         const c = j.colours && typeof j.colours === "object" ? j.colours : {}, H = /^#[0-9a-f]{6}$/i, sg = c.suggest || {};
         const fit = c.fit !== false && !issues.some((x) => x.action === "colours" && x.level === "fix");
         // Not fitting but no usable suggestion from the AI: the palette that suits this kind of business.
-        const suggest = !fit ? (H.test(sg.main) && H.test(sg.accent) ? { main: sg.main.toUpperCase(), accent: sg.accent.toUpperCase(), name: clip(sg.name, 40) } : advice.palette ? { ...advice.palette, name: "" } : null) : null;
-        return { fit, why: clip(c.why, 200), suggest, brand: Boolean(fx.colours) };
+        let suggest = !fit ? (H.test(sg.main) && H.test(sg.accent) ? { main: sg.main.toUpperCase(), accent: sg.accent.toUpperCase(), ...(H.test(sg.pop) ? { pop: sg.pop.toUpperCase() } : {}), name: clip(sg.name, 40) } : advice.palette ? { ...advice.palette, name: "" } : null) : null;
+        if (suggest && scheme === "duo") delete suggest.pop; // calm flyers keep to two colours
+        return { fit, why: clip(c.why, 200), suggest, scheme, brand: Boolean(fx.colours) };
       })(),
       score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))) || null,
       corrected: { business: clip(j.corrected && j.corrected.business, 80), words: clip(j.corrected && j.corrected.words, 900) },

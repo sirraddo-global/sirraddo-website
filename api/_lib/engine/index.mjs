@@ -36,6 +36,15 @@ export const categoriesFor = (size) => Object.entries(CATEGORIES).filter(([, c])
 const COLOUR_WORDS = { red: "#B91C1C", maroon: "#7F1D1D", wine: "#5B1A2A", orange: "#C2410C", yellow: "#FACC15", gold: "#D4AF37", green: "#15803D", "dark green": "#14532D", lime: "#84CC16", teal: "#0F766E", blue: "#1D4ED8", "sky blue": "#0EA5E9", navy: "#13254F", purple: "#6D28D9", violet: "#7C3AED", pink: "#DB2777", rose: "#E11D48", black: "#111111", brown: "#7C4A21", cream: "#F7EFDC", white: "#FFFFFF", grey: "#4B5563", gray: "#4B5563", silver: "#9CA3AF", peach: "#F4A261", "baby pink": "#F9A8D4" };
 const lumOf = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
 /** The customer's own colours (words or hex) → a palette, or null. */
+/** The opposite hue of a colour, rich and mid-light (a pop colour that stands out on dark and light). */
+export function complementOf(hex) {
+  const n = parseInt(String(hex).slice(1), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0;
+  if (mx !== mn) { const d = mx - mn; h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; }
+  h = (h + 150 + 360) % 360; const s = 0.72, l = 0.5, c = (1 - Math.abs(2 * l - 1)) * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = l - c / 2;
+  const [R, G, B] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  return "#" + [R, G, B].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
 export function brandPalette(text) {
   const t = String(text || "").toLowerCase();
   const found = [];
@@ -46,7 +55,9 @@ export function brandPalette(text) {
   const darks = cols.filter((c) => lumOf(c) < 0.25), lights = cols.filter((c) => lumOf(c) >= 0.25);
   const dark = darks[0] || mix(cols[0], "#000000", 0.55);
   const accent = cols.find((c) => c !== dark && contrastOf(c, dark) >= 2) || lights[0] || "#D4AF37";
-  return { dark, accent, light: mix(dark, "#FFFFFF", 0.94), ink: "#1F2937", brand: true };
+  // A third colour they named (e.g. "purple, gold and red") becomes the pop colour for the offer and decoration.
+  const pop = cols.find((c) => c !== dark && c !== accent);
+  return { dark, accent, light: mix(dark, "#FFFFFF", 0.94), ink: "#1F2937", brand: true, ...(pop ? { pop } : {}) };
 }
 
 const OCCASIONS = { xmas: /christmas|xmas|new year/i, sallah: /sallah|eid|ramadan|iftar/i, easter: /easter/i, independence: /independence|october\s*1/i };
@@ -122,6 +133,16 @@ export async function buildPool(brief = {}, opts = {}) {
   const FULL = new Set(["photo-full", "photo-full-center", "photo-full-top", "photo-split-slant", "photo-top", "type-poster", "type-stripe", "photo-band", "type-bottom-heavy", "type-corners"]);
   const AIRY = new Set(["type-center", "type-right", "type-sidebar", "photo-inset", "photo-left", "photo-right", "photo-top-center", "type-card"]);
   const avoid = new Set(Array.isArray(fix.avoid) ? fix.avoid.map(String) : []);
+  // 🎨 How many colours: 2 (duo), 3 with a pop colour for the offer (trio), or festive/playful (multi).
+  const scheme = PU.colourScheme(brief, purpose), advice = PU.colourAdvice(brief);
+  const withPop = (pal) => {
+    if (scheme === "duo") { const { pop, ...rest } = pal; return rest; }
+    if (pal.pop) return pal;
+    // A pop colour that goes with this palette: the suggested one for this kind of business if it suits, else the
+    // accent's opposite on the colour wheel, made rich enough to stand out on both the dark and the light colour.
+    const cand = advice.palette && advice.palette.pop && contrastOf(advice.palette.pop, pal.accent) >= 1.5 ? advice.palette.pop : complementOf(pal.accent);
+    return { ...pal, pop: cand };
+  };
   let { looks: usable, draftsUsed } = await usableLooks();
   // The rights record: a font pairing with a font that has no licence on record is never used.
   const okFonts = licensedFonts();
@@ -161,7 +182,7 @@ export async function buildPool(brief = {}, opts = {}) {
     return { s, score };
   }).sort((a, b) => b.score - a.score).map((x) => x.s);
   // Looks: the ones that suit the business/occasion first; every look gets a turn before one repeats.
-  const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
+  const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() + (fix.decor && L.pattern && L.pattern !== "none" ? 4 : 0) + (scheme === "multi" && L.pattern && L.pattern !== "none" ? 1 : 0) })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
   // ⭐ "Best from the whole library": every layout with two looks (every suitable look gets a turn), all scored, and
   // only the best `count` shown. Otherwise: the looks that suit the brief best, one set of `count`.
   const whole = Boolean(opts.whole);
@@ -177,7 +198,7 @@ export async function buildPool(brief = {}, opts = {}) {
     // The variety guard: if recent customers in this business type got this layout with this look, try another look.
     if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
     const palIdx = opts.brand?.palette != null ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
-    const pal = brandPal || L.palettes[palIdx];
+    const pal = posterKind ? withPop(brandPal || L.palettes[palIdx]) : brandPal || L.palettes[palIdx];
     const fontIdx = opts.brand?.fonts != null ? Number(opts.brand.fonts) % L.fonts.length : (out.length + i) % L.fonts.length;
     const fonts = L.fonts[fontIdx];
     const mode = st.mode || (rand() < L.dark ? "dark" : "light");
@@ -192,7 +213,7 @@ export async function buildPool(brief = {}, opts = {}) {
     const back = res.back ? layoutToEditor({ background: res.back.background, parts: toPercent(res.back.parts, z.w, z.h) }, z.w, z.h, [], logo, { maxParts: 40 }) : null;
     // The checklist runs before anything is shown: a design failing a Must fix check is dropped and replaced.
     const pf = partsFromEditor(data, z.w, z.h);
-    const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours });
+    const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours + (posterKind && scheme !== "duo" ? 1 : 0) });
     tried++;
     (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
       id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
@@ -215,7 +236,7 @@ export async function buildPool(brief = {}, opts = {}) {
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
   return {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
-    purpose: { key: purpose, label: P.label, density: P.density, missing: posterKind ? PU.missingFor(brief, purpose, photos.length) : [] },
+    purpose: { key: purpose, label: P.label, density: P.density, scheme, missing: posterKind ? PU.missingFor(brief, purpose, photos.length) : [] },
     // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
     shorter: out.length < count ? shorterWords(content) : "",
     candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount, aiCompare: set.aiCompare },

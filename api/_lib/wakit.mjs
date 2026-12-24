@@ -35,7 +35,8 @@ const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s'-])([a-z]
 // the logo. Only files stored on our own site are kept.
 export const isOurFile = (u) => /^https?:\/\/[^\s"'<>]+\/(files|__blob)\/[\w./-]+$/.test(String(u || "")) && String(u).length < 400;
 const PHOTO_KINDS = ["card", "ai", "own"];
-const pic = (x) => (x && isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: PHOTO_KINDS.includes(x.photo_kind) ? x.photo_kind : "own" } : {});
+// photo_price: the price drawn on a 🎨 card (when "price on cards" is on), so an old price on a picture is caught.
+const pic = (x) => (x && isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: PHOTO_KINDS.includes(x.photo_kind) ? x.photo_kind : "own", ...(x.photo_kind === "card" && x.photo_price ? { photo_price: clip(x.photo_price, 40) } : {}) } : {});
 // Services get a designed card; things you can hold get a photo.
 const SERVICE_WORDS = /\b(design|designs|website|web|site|online store|store setup|domain|email|cover letter|letter|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|setup|makeover|styling|coaching|audit|seo|ads?)\b/i;
 const SERVICE_BIZ = /design|agency|consult|service|printing|print|marketing|software|it\b|web|tech|media|training|school|repair|clean|logistic|photograph|studio|salon|event|account|legal|lawyer|real estate|travel/i;
@@ -65,7 +66,7 @@ export function cleanKit(k = {}) {
     link_text: clip(c.link_text, 200),
     scope: c.scope === "catalog" ? "catalog" : "full",
     pictures: (() => { const g = c.pictures && typeof c.pictures === "object" ? c.pictures : {};
-      return { cover: isOurFile(g.cover) ? String(g.cover) : "", status: isOurFile(g.status) ? String(g.status) : "", logo: isOurFile(g.logo) ? String(g.logo) : "", color: HEX.test(g.color) ? g.color : "", accent: HEX.test(g.accent) ? g.accent : "" }; })(),
+      return { cover: isOurFile(g.cover) ? String(g.cover) : "", status: isOurFile(g.status) ? String(g.status) : "", logo: isOurFile(g.logo) ? String(g.logo) : "", color: HEX.test(g.color) ? g.color : "", accent: HEX.test(g.accent) ? g.accent : "", price_on_cards: g.price_on_cards === true }; })(),
     done: c.done && typeof c.done === "object" ? Object.fromEntries(Object.entries(c.done).filter(([key, v]) => /^[a-z_]{2,20}$/.test(key) && v === true)) : {},
   };
 }
@@ -168,6 +169,7 @@ export function kitCheck(kit) {
   const aiPics = k.catalogue.filter((x) => x.photo_kind === "ai");
   if (aiPics.length) add("tip", "catalogue", `${aiPics.length} item${aiPics.length > 1 ? "s use" : " uses"} a sample AI photo`, "Fine to start with; ask the customer for real photos of what they sell (buyers trust real photos more).");
   if (!k.pictures.cover && k.catalogue.length) add("tip", "profile.cover", "No cover photo", "Tap 🎨 Make the cover photo: it shows at the top of their profile.");
+  cardPriceFindings(k, add);
   const noDesc = k.catalogue.filter((x) => !x.description);
   if (noDesc.length) add("tip", "catalogue", `${noDesc.length} catalogue item${noDesc.length > 1 ? "s have" : " has"} no description`, "One line each: what it is, size, what's included.");
   if (!k.greeting) add("should", "greeting", "No greeting message", "Tap ✨ for a welcome message.");
@@ -196,6 +198,15 @@ export function kitCheck(kit) {
   return { score, must: out.filter((x) => x.sev === "must").length, findings: out };
 }
 
+
+// With "price on cards" on: a card showing an old price, or made before prices were shown on cards.
+function cardPriceFindings(k, add) {
+  if (!k.pictures.price_on_cards) return;
+  const cards = k.catalogue.filter((x) => x.photo_kind === "card" && x.price);
+  const old = cards.filter((x) => x.photo_price && x.photo_price !== x.price), none = cards.filter((x) => !x.photo_price);
+  if (old.length) add("should", "catalogue." + k.catalogue.indexOf(old[0]), `${old.length} card${old.length > 1 ? "s show" : " shows"} an old price`, `The price changed after the card was made (${old.map((x) => x.name).slice(0, 3).join(", ")}). Tap 🎨 Redo all cards.`);
+  if (none.length) add("tip", "catalogue", `${none.length} card${none.length > 1 ? "s don't" : " doesn't"} show the price yet`, "They were made before prices went on cards: tap 🎨 Redo all cards.");
+}
 // The catalogue-only service: every item needs a name, price and picture; collections once there are several.
 function catalogCheck(k, out, add) {
   if (!k.catalogue.length) add("must", "catalogue", "No products yet", "Add their products (up to 30), or send the customer the form to list them.");
@@ -207,6 +218,7 @@ function catalogCheck(k, out, add) {
   if (aiPics.length) add("tip", "catalogue", `${aiPics.length} item${aiPics.length > 1 ? "s use" : " uses"} a sample AI photo`, "Ask the customer for real photos of these: buyers trust real photos more.");
   const noDesc = k.catalogue.filter((x) => !x.description);
   if (noDesc.length) add("tip", "catalogue", `${noDesc.length} item${noDesc.length > 1 ? "s have" : " has"} no description`, "One line each: size, colours, what's included.");
+  cardPriceFindings(k, add);
   if (k.catalogue.length >= 6 && !k.catalogue.some((x) => x.collection)) add("should", "catalogue", "Items aren't grouped into collections", "Type a collection for each item (e.g. Cakes, Small chops, Drinks) so buyers find things fast.");
   const gaps = k.catalogue.filter((x) => /\[[^\]]{2,40}\]/.test(x.description));
   if (gaps.length) add("must", "catalogue." + k.catalogue.indexOf(gaps[0]), `${gaps.length} item description${gaps.length > 1 ? "s have" : " has"} a [gap]`, "Type the real detail over the [gap].");

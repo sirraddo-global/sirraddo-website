@@ -152,3 +152,16 @@ test("📊 the report adds up what the checks keep saying across orders", async 
   assert.ok(!rp.problems.some((p) => p.examples.some((e) => e.problem === "No date")), "questions for the customer aren't design faults");
   assert.ok(rp.directions[0].n >= 2);
 });
+
+test("from the checks: the name never twice, a repeated line once, several photos never washed out under a panel", async () => {
+  const brief = { business: "Kassy Treat & More", words: "KASSYtreats&more\nContact us for cake, meat pie, parfait, zobo\nNationwide delivery available\nOrder now on WhatsApp\nNationwide delivery available.\n0810 838 3146 · 0911 806 1193" };
+  const p = await buildPool(brief, { category: "flyer", size: "post", count: 8, photos: ["/assets/samples-photos/cake.webp", "/assets/samples-photos/cake.webp?2", "/assets/samples-photos/cake.webp?3"] });
+  for (const c of p.candidates) {
+    const texts = c.data.objects.filter((o) => o.type === "Textbox").map((o) => String(o.text));
+    const names = texts.filter((t) => /kassy/i.test(t));
+    assert.ok(names.length <= 1, c.structure + ": name shown " + names.length + " times: " + names.join(" / "));
+    assert.ok(texts.filter((t) => /nationwide delivery/i.test(t)).length <= 1, c.structure + ": repeated line");
+  }
+  const full = p.candidates.filter((c) => /^photo-full/.test(c.structure)).length;
+  assert.ok(full <= 1, "full-photo layouts with 3 photos: " + p.candidates.map((c) => c.structure).join(","));
+});

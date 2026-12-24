@@ -956,6 +956,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .svc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
 .svc-switch { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; align-items: center; cursor: pointer; min-width: 0; }
 .svc-switch input { width: 22px; height: 22px; grid-row: span 2; }
+.svc-switch > span { grid-column: 2; }
+.svc-row > .admin-badge { max-width: 40vw; white-space: normal; text-align: center; }
 .svc-name { font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
 .svc-price { font-size: .85rem; color: var(--muted, #4A5568); }
 .svc-more { grid-column: 1 / -1; }

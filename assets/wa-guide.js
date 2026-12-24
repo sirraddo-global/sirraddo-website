@@ -97,7 +97,7 @@
     if ((g.quick || []).length) S.push({ title: 'Ask for name and email (optional)', where: 'Still in Quick replies: tap Request contact information (near the bottom). Paste the message, tick only Name and Email, then Save. Send it when a customer is ready to order, so you can email their invoice or receipt.', kids: [
       field('Message', 'To send your order details and receipt, please share your name and email.', 'You already have their phone number from the chat, so you don\'t need to ask for it.')] });
     if ((g.labels || []).length) S.push({ title: 'Labels (Lists)', where: 'WhatsApp is renaming Labels to Lists. Newer app: tap Tools (bottom) → Lists → New list. Older app: Chats tab → ⋮ → Labels → +. Can\'t find either? Hold any chat → tap the label icon → New. Make one for each name below.', kids: g.labels.map(function (l, i) { return field('Label ' + (i + 1), l); }) });
-    S.push({ title: 'Your chat link', where: 'Business tools → Short link. Put the link it shows on your Instagram, Facebook and website. Your Scan to chat poster is in our WhatsApp chat.', kids: [g.link_text ? field('Default message', g.link_text, 'Turn on Default message, then paste it.') : null] });
+    S.push({ title: 'Your chat link', where: 'Newer app: Tools → ⋮ (top right) → Short link. Older app: ⋮ → Settings → Business tools → Short link. Turn on Default message, tap the pencil and paste the message below. Then copy the link it shows and put it on your Instagram, Facebook and website. Your Scan to chat poster comes in our WhatsApp chat.', kids: [g.link_text ? field('Default message', g.link_text, 'Paste it after tapping the pencil next to Default message.') : null] });
     }
 
     // One screen per step: progress, the step, Previous / Next.

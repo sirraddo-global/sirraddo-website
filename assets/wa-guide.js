@@ -72,6 +72,8 @@
     if (g.away) S.push({ title: 'Away message', where: 'Business tools → Away message → turn on Send away message → tap the message → paste → OK. Schedule: Outside of business hours → Save.', kids: [field('Away message', g.away)] });
     if ((g.quick || []).length) S.push({ title: 'Quick replies', where: 'Business tools → Quick replies → + . WhatsApp asks for the message first, then the shortcut. Save, then + for the next. In any chat, type / to use one.', kids:
       g.quick.map(function (q, i) { return card('Reply ' + (i + 1) + ' of ' + g.quick.length + ': /' + q.shortcut, [field('Reply message', q.message), field('Shortcut', q.shortcut, 'Type it without the /.')]); }) });
+    if ((g.quick || []).length) S.push({ title: 'Ask for name and email (optional)', where: 'Still in Quick replies: tap Request contact information (near the bottom). Paste the message, tick only Name and Email, then Save. Send it when a customer is ready to order, so you can email their invoice or receipt.', kids: [
+      field('Message', 'To send your order details and receipt, please share your name and email.', 'You already have their phone number from the chat, so you don\'t need to ask for it.')] });
     if ((g.labels || []).length) S.push({ title: 'Labels', where: 'Chats tab → ⋮ → Labels → + (bottom). Make one label for each name below.', kids: g.labels.map(function (l, i) { return field('Label ' + (i + 1), l); }) });
     S.push({ title: 'Your chat link', where: 'Business tools → Short link. Put the link it shows on your Instagram, Facebook and website. Your Scan to chat poster is in our WhatsApp chat.', kids: [g.link_text ? field('Default message', g.link_text, 'Turn on Default message, then paste it.') : null] });
 

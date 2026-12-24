@@ -196,3 +196,22 @@ test("the guide waits until the kit has nothing to fix (no wrong texts to copy)"
   assert.equal(guideView({ ...base, quick: [{ shortcut: "pay", message: "Hello, how do I make payment for my order?" }] }).ready, false);
   assert.equal(guideView({ ...base, quick: [{ shortcut: "pay", message: "You can pay into our account." }] }).ready, true);
 });
+
+test("a rewrite never drops prices, account details, links or the receipt request", async () => {
+  const { mergeDraft } = await import("../api/_lib/wakit.mjs");
+  const prev = { profile: { name: "Sirraddo Global Limited" }, quick: [
+    { shortcut: "price", message: "Our prices: Mini website ₦10,000 · Starter website ₦50,000. Full details: www.sirraddo.com.ng" },
+    { shortcut: "payment", message: "Pay into Moniepoint MFB, 4006335587. Please send your payment receipt here." },
+    { shortcut: "hours", message: "We're open Monday to Saturday, 8am-6pm." }] };
+  const ai = { profile: { name: "Sirraddo Global Limited" }, quick: [
+    { shortcut: "price", message: "Our prices depend on the service you need. Tell us what you want." },
+    { shortcut: "payment", message: "You can pay into Moniepoint MFB, account number 4006335587." },
+    { shortcut: "hours", message: "We are open Mon–Sat, 8am–6pm. Message us any time." },
+    { shortcut: "delivery", message: "We deliver everything online." }] };
+  const out = mergeDraft(prev, ai, "rewrite");
+  const by = Object.fromEntries(out.quick.map((q) => [q.shortcut, q.message]));
+  assert.match(by.price, /₦10,000/, "prices kept");
+  assert.match(by.payment, /receipt/, "receipt request kept");
+  assert.match(by.hours, /Mon–Sat/, "wording rewritten when nothing is lost");
+  assert.ok(by.delivery, "new reply added");
+});

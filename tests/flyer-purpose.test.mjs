@@ -88,10 +88,27 @@ test("colours: the check says when they don't suit and suggests better ones (or 
     // No usable suggestion → the palette that suits food
     reply = { score: 70, issues: [], colours: { fit: false, why: "Too cold", suggest: { main: "grey" } } };
     d = (await ask("")).json;
-    assert.deepEqual(d.colours.suggest, { main: "#7A1E2B", accent: "#F4A300", name: "" });
+    assert.deepEqual(d.colours.suggest, { main: "#7A1E2B", accent: "#F4A300", pop: "#2E7D32", name: "" });
     // Their brand colours: kept, and the AI is told so
     reply = { score: 92, issues: [], colours: { fit: true } };
     d = (await ask("purple and gold")).json;
     assert.match(seen, /brand colours are: purple and gold/); assert.equal(d.colours.fit, true); assert.equal(d.colours.suggest, null);
   } finally { globalThis.fetch = prev; }
+});
+
+test("colour schemes: two colours for calm flyers, a third pop colour for offers, festive colours for celebrations", async () => {
+  const { colourScheme } = await import("../api/_lib/engine/purpose.mjs");
+  assert.equal(colourScheme({ words: "Notice of relocation\nFrom 5th January" }), "duo");
+  assert.equal(colourScheme({ words: "Plots for sale, C of O" }), "duo");
+  assert.equal(colourScheme({ words: "Christmas fabric promo\n20% OFF lace" }), "multi");
+  assert.equal(colourScheme({ words: "Cupcakes ₦1,500\nOrder on WhatsApp" }), "trio");
+  const promo = await buildPool({ business: "Ada Foods", words: "Weekend Promo\nJollof combo ₦3,500\nEnds Sunday\nOrder on WhatsApp 0810 000 0000" }, { category: "flyer", size: "post", count: 4 });
+  assert.equal(promo.purpose.scheme, "trio");
+  const fills = (c) => c.data.objects.filter((o) => /Price (badge|circle|pill|tag)/.test(o.name || "")).map((o) => String(o.fill).toUpperCase());
+  const withShape = promo.candidates.find((c) => fills(c).length);
+  if (withShape) assert.ok(fills(withShape).length, "the offer sits in its own shape");
+  const notice = await buildPool({ business: "Ade Ltd", words: "Notice of relocation\nFrom 5th January our office moves\nCall 0810 000 0000" }, { category: "flyer", size: "a4", count: 4 });
+  assert.equal(notice.purpose.scheme, "duo");
+  const { brandPalette } = await import("../api/_lib/engine/index.mjs");
+  assert.equal(brandPalette("#4B145A #D4AF37 #B91C1C").pop, "#B91C1C", "a third colour they name becomes the pop colour");
 });

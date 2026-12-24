@@ -101,21 +101,33 @@ export const purposeList = () => Object.entries(PURPOSES).map(([key, p]) => ({ k
 // 🎨 Colours that suit the kind of business and flyer (what the check judges colours by, and the fallback when the AI
 // suggests none). Each: words for the AI, and a ready palette (main dark colour + accent) for ✨ Fix everything.
 const COLOUR_RULES = [
-  [/christmas|xmas|festive|new year/i, "festive red, deep green and gold on cream or deep red", ["#8B0000", "#D4AF37"]],
-  [/sallah|eid|ramadan/i, "deep green, gold and cream", ["#0B5D3B", "#D4AF37"]],
-  [/food|kitchen|chops|cake|parfait|pastr|bak|restaurant|cater|grill|shawarma|pizza|jollof|snack|meal|chef/i, "warm, appetising colours: tomato red, orange, mustard yellow, chocolate brown or wine with cream (avoid cold greys and dull blues for food)", ["#7A1E2B", "#F4A300"]],
+  [/christmas|xmas|festive|new year/i, "festive red, deep green and gold on cream or deep red", ["#8B0000", "#D4AF37", "#0F5132"]],
+  [/sallah|eid|ramadan/i, "deep green, gold and cream", ["#0B5D3B", "#D4AF37", "#7A1E2B"]],
+  [/food|kitchen|chops|cake|parfait|pastr|bak|restaurant|cater|grill|shawarma|pizza|jollof|snack|meal|chef/i, "warm, appetising colours: tomato red, orange, mustard yellow, chocolate brown or wine with cream (avoid cold greys and dull blues for food)", ["#7A1E2B", "#F4A300", "#2E7D32"]],
   [/plot|land|estate|apartment|property|realtor|real estate|bedroom|c of o/i, "trustworthy navy, deep blue or forest green with gold or white", ["#0F2A4A", "#C9A227"]],
-  [/school|lesson|tutor|jamb|waec|neco|academy|training|students?/i, "confident blue with orange or yellow, on white", ["#1D3B8B", "#F59E0B"]],
+  [/school|lesson|tutor|jamb|waec|neco|academy|training|students?/i, "confident blue with orange or yellow, on white", ["#1D3B8B", "#F59E0B", "#10B981"]],
   [/clinic|hospital|pharma|health|dental|medical|care/i, "clean teal, medical blue or green with white", ["#0E6E73", "#36B37E"]],
-  [/salon|beauty|hair|makeup|lash|nail|spa|skincare/i, "elegant rose, blush pink, plum or black with gold", ["#5B1A3A", "#E8A0B4"]],
-  [/fabric|lace|ankara|fashion|boutique|clothing|wears|tailor/i, "rich royal purple, wine or emerald with gold", ["#4B145A", "#D4AF37"]],
+  [/salon|beauty|hair|makeup|lash|nail|spa|skincare/i, "elegant rose, blush pink, plum or black with gold", ["#5B1A3A", "#E8A0B4", "#D4AF37"]],
+  [/fabric|lace|ankara|fashion|boutique|clothing|wears|tailor/i, "rich royal purple, wine or emerald with gold", ["#4B145A", "#D4AF37", "#B91C1C"]],
   [/church|ministry|crusade|gospel|worship|mosque|islamic/i, "royal purple, deep blue or wine with gold and white", ["#2E1A5C", "#E5B53A"]],
-  [/tech|software|app|website|design|digital|it services|gadgets?|phones?/i, "modern deep blue, violet or near-black with a bright accent (electric blue, orange or lime)", ["#111827", "#3B82F6"]],
+  [/tech|software|app|website|design|digital|it services|gadgets?|phones?/i, "modern deep blue, violet or near-black with a bright accent (electric blue, orange or lime)", ["#111827", "#3B82F6", "#F97316"]],
   [/logistics|delivery|haulage|transport/i, "strong navy or black with orange or yellow", ["#14213D", "#FCA311"]],
   [/hiring|vacancy|notice|announcement|corporate|consult|law|account/i, "calm navy, charcoal or deep green with one restrained accent", ["#1F2A44", "#4F9DDE"]],
 ];
 export function colourAdvice(brief = {}) {
   const t = [brief.words, brief.what, brief.business, brief.occasion, brief.style].join(" ");
   const hit = COLOUR_RULES.find(([rx]) => rx.test(t));
-  return hit ? { words: hit[1], palette: { main: hit[2][0], accent: hit[2][1] } } : { words: "two or three harmonious colours with strong contrast; one dark main colour and one bright accent", palette: null };
+  return hit ? { words: hit[1], palette: { main: hit[2][0], accent: hit[2][1], ...(hit[2][2] ? { pop: hit[2][2] } : {}) } } : { words: "two or three harmonious colours with strong contrast; one dark main colour and one bright accent", palette: null };
 }
+
+// 🎨 How many colours suit it, as a professional designer would choose:
+//  duo   – 2 colours (dark + one accent): calm and trustworthy (notices, property, corporate, clinics);
+//  trio  – a third "pop" colour for the offer or price badge (most promos, food, products, schools, services);
+//  multi – festive or playful: three colours plus colourful decoration (Christmas, Sallah, parties, kids, fabric collections).
+export function colourScheme(brief = {}, purpose = purposeOf(brief)) {
+  const t = [brief.words, brief.what, brief.business, brief.occasion, brief.style].join(" ");
+  if (/christmas|xmas|festive|new year|sallah|eid|party|birthday|kids|children|carnival|festival|fabrics?|ankara|lace|colourful|colorful/i.test(t)) return "multi";
+  if (["notice", "property"].includes(purpose) || /law|legal|account|audit|clinic|hospital|consult|corporate|funeral|burial|condolence/i.test(t)) return "duo";
+  return "trio";
+}
+export const SCHEME_WORDS = { duo: "two colours: one dark main colour and one accent (calm, trustworthy)", trio: "three colours: a dark main colour, an accent, and a third 'pop' colour only for the offer or price", multi: "festive/playful: three colours plus colourful decoration, still with one dominant colour" };

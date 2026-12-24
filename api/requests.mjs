@@ -1149,7 +1149,7 @@ export default async function handler(req, res) {
         const brief = { words: String(b.words || "").slice(0, 4000), business: String(b.business || r?.business || "").slice(0, 120), tagline: String(b.tagline || "").slice(0, 120), what: String(b.what || r?.interest || "").slice(0, 200),
           occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200), purpose: /^[a-z]{3,12}$/.test(String(b.purpose || "")) ? String(b.purpose) : "" };
         // ✨ Fix everything: which way to push the layouts (more photo, fuller, airier) and the layouts to avoid.
-        const fx = body.fix && typeof body.fix === "object" ? { photo: body.fix.photo === true, fill: body.fix.fill === true, airy: body.fix.airy === true, avoid: Array.isArray(body.fix.avoid) ? body.fix.avoid.map(String).slice(0, 40) : [] } : null;
+        const fx = body.fix && typeof body.fix === "object" ? { photo: body.fix.photo === true, fill: body.fix.fill === true, airy: body.fix.airy === true, decor: body.fix.decor === true, avoid: Array.isArray(body.fix.avoid) ? body.fix.avoid.map(String).slice(0, 40) : [] } : null;
         try {
           let styleNotes = null;
           if (body.ref_id && r) { const I = await import("./_lib/engine/inspiration.mjs"); styleNotes = (await I.listInspirations({ requestId: r.id })).find((x) => x.id === Number(body.ref_id))?.notes || null; }

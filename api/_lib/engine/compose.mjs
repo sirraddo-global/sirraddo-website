@@ -20,11 +20,13 @@ export const mix = (a, b, t) => "#" + rgb(a).map((v, i) => Math.round(v + (rgb(b
 export function rolesFor(pal, mode) {
   const page = mode === "dark" ? pal.dark : pal.light;
   const panel = mode === "dark" ? pal.light : pal.dark;
-  const r = { page, panel, accent: pal.accent, dark: pal.dark, light: pal.light };
+  // pop: a third colour (when the flyer suits more than two) for the offer and the decoration; else the accent.
+  const r = { page, panel, accent: pal.accent, dark: pal.dark, light: pal.light, pop: pal.pop || pal.accent };
   r.pageInk = inkOn(page, mode === "dark" ? [pal.light, "#FFFFFF"] : [pal.ink, pal.dark]);
   r.pageHead = contrastOf(pal.accent, page) >= 3.2 && mode === "dark" ? pal.accent : r.pageInk;
   r.panelInk = inkOn(panel, mode === "dark" ? [pal.ink, pal.dark] : [pal.light, "#FFFFFF"]);
   r.accentInk = inkOn(pal.accent, [pal.dark, pal.ink, "#FFFFFF"]);
+  r.popInk = inkOn(r.pop, [pal.dark, pal.ink, "#FFFFFF"]);
   r.muted = mix(r.pageInk, page, 0.25);
   return r;
 }
@@ -66,7 +68,7 @@ function pattern(kind, box, ro, rand, W) {
   const out = [], u = W / 1080, [x0, y0, x1, y1] = box; // the free corner area to decorate
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, s = Math.min(x1 - x0, y1 - y0);
   if (s < 40 * u) return out;
-  const col = [ro.accent, ro.light, ro.dark];
+  const col = [ro.accent, ro.pop !== ro.accent ? ro.pop : ro.light, ro.dark];
   if (kind === "dots") for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out.push(CIRC({ name: "Pattern", x: x0 + s * (0.2 + i * 0.3), y: y0 + s * (0.2 + j * 0.3), r: s * 0.05, fill: ro.accent, opacity: 0.35 }));
   if (kind === "stripes") for (let i = 0; i < 4; i++) out.push(R({ name: "Pattern", x: x0 + i * s * 0.22, y: y0, w: s * 0.07, h: s, fill: ro.accent, opacity: 0.3, angle: 20 }));
   if (kind === "confetti") for (let i = 0; i < 8; i++) out.push(R({ name: "Pattern", x: x0 + rand() * s, y: y0 + rand() * s, w: s * 0.08, h: s * 0.03, fill: col[i % 3], opacity: 0.7, angle: Math.round(rand() * 180), radius: 40 }));
@@ -374,14 +376,14 @@ export function compose(ctx) {
       const f = b.f, tw = b.tw, th = linesHeight(f.lines.length, f.size, 1.05);
       if (st.price === "badge" || st.price === "circle") {
         const r = b.r, cx = xFor(r * 2) + r, cy = y + r;
-        parts.push(st.price === "badge" ? POLY({ name: "Price badge", x: cx, y: cy, points: star(14, 0.88), scale: r, fill: ro.accent }) : CIRC({ name: "Price circle", x: cx, y: cy, r, fill: ro.accent }));
-        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: cx - r + 20 * u, y: cy - th / 2, w: r * 2 - 40 * u, size: f.size, font: head.font, weight: 900, upper: head.upper, color: ro.accentInk, align: "center", lineHeight: 1.05 }));
+        parts.push(st.price === "badge" ? POLY({ name: "Price badge", x: cx, y: cy, points: star(14, 0.88), scale: r, fill: ro.pop }) : CIRC({ name: "Price circle", x: cx, y: cy, r, fill: ro.pop }));
+        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: cx - r + 20 * u, y: cy - th / 2, w: r * 2 - 40 * u, size: f.size, font: head.font, weight: 900, upper: head.upper, color: ro.popInk, align: "center", lineHeight: 1.05 }));
       } else if (st.price === "big") {
-        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: left, y, w: width, size: f.size, font: head.font, weight: 900, upper: head.upper, color: onPhoto || panel ? (contrastOf(ro.accent, ro.dark) >= 3 ? ro.accent : ink) : contrastOf(ro.accent, ro.page) >= 3 ? ro.accent : ink, align: st.align, lineHeight: 1.05 }));
+        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: left, y, w: width, size: f.size, font: head.font, weight: 900, upper: head.upper, color: [ro.pop, ro.accent].find((c) => contrastOf(c, onPhoto || panel ? ro.dark : ro.page) >= 3) || ink, align: st.align, lineHeight: 1.05 })); // the pop colour when it reads well
       } else {
         const pw = Math.min(width, tw + 90 * u), x = xFor(pw);
-        parts.push(R({ name: st.price === "tag" ? "Price tag" : "Price pill", x, y, w: pw, h: b.hh, fill: ro.accent, radius: st.price === "tag" ? 4 : 100, angle: st.price === "tag" ? -2 : 0 }));
-        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: x + 45 * u, y: y + 22 * u, w: pw - 90 * u, size: f.size, font: head.font, weight: 900, upper: head.upper, color: ro.accentInk, align: "center", lineHeight: 1.05 }));
+        parts.push(R({ name: st.price === "tag" ? "Price tag" : "Price pill", x, y, w: pw, h: b.hh, fill: ro.pop, radius: st.price === "tag" ? 4 : 100, angle: st.price === "tag" ? -2 : 0 }));
+        parts.push(T({ name: "Price", text: f.lines.join("\n"), x: x + 45 * u, y: y + 22 * u, w: pw - 90 * u, size: f.size, font: head.font, weight: 900, upper: head.upper, color: ro.popInk, align: "center", lineHeight: 1.05 }));
       }
     } else if (b.kind === "items") {
       const colY = Array(b.cols).fill(y);

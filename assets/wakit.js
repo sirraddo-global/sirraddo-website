@@ -29,7 +29,7 @@
     ['greeting', '3. Greeting message', 'Business tools → Greeting message → turn on → Send to: Everyone.'],
     ['away', '4. Away message', 'Business tools → Away message → turn on → Schedule: Outside of business hours.'],
     ['quick', '5. Quick replies', 'Business tools → Quick replies → + . In a chat they type / to use one.'],
-    ['labels', '6. Labels', 'Chats tab → ⋮ → Labels → + New label.'],
+    ['labels', '6. Labels (now called Lists)', 'Newer app: Tools → Lists → New list. Older app: Chats tab → ⋮ → Labels → +. Either way: hold any chat → label icon → New.'],
     ['link', '7. Chat link and QR poster', 'Business tools → Short link shows WhatsApp\'s own link too. Make the QR poster with the link below.'],
     ['handover', '8. Handover message', 'Send it with the QR poster when everything is done.']];
 

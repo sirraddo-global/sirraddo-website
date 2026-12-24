@@ -309,3 +309,9 @@ test("price on cards: the price shown is kept, and an old price on a card is fla
   j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 0, data: png, kind: "own" })).json;
   assert.equal(j.kit.catalogue[0].photo_price, undefined);
 });
+
+test("✨ AI photo for a service asks for a scene of the service, not a product shot", async () => {
+  const { servicePrompt } = await import("../api/_lib/wakit.mjs");
+  const p = servicePrompt({ name: "Online store", description: "Online store" });
+  assert.match(p, /shows this service/); assert.doesNotMatch(p, /\(Online store\)/, "a description that repeats the name isn't added twice"); assert.match(p, /No readable text/);
+});

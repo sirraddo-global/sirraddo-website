@@ -121,7 +121,7 @@ async function openrouterImage(cfg, parts, aspect, ms) {
   if (!res.ok) { console.error("openrouter picture failed", res.status, body.slice(0, 300)); throw Object.assign(new Error(`The picture service (OpenRouter) refused (${res.status}). Try again or change the description.`), { final: true }); }
   const msg = JSON.parse(body).choices?.[0]?.message || {};
   const img = (msg.images || []).map((i) => dataUrl(i.image_url?.url || i.imageUrl?.url)).find(Boolean);
-  if (!img) throw Object.assign(new Error("No picture came back (the description may break the service's safety rules). Change it and try again."), { final: true });
+  if (!img) { console.error("openrouter picture: no image", String(msg.content || "").slice(0, 200)); throw Object.assign(new Error("No picture came back from the AI this time. Try again, or use 🎨 Card for this item."), { final: true }); }
   return { ...img, model: `openrouter:${model}` };
 }
 // OpenAI: the Images API (gpt-image-1-mini by default); edits send the picture as a file.

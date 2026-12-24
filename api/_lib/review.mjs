@@ -3,6 +3,10 @@
 // improve. It never changes the work: staff decide. Nothing is saved.
 import { pickProvider, friendlyAiError } from "./providers.mjs";
 import { orderSources } from "./cv.mjs";
+import { purposeOf, purposeBrief, missingFor, PURPOSES } from "./engine/purpose.mjs";
+
+// ✨ Fix everything: every problem the check finds comes with one of these, so the system can fix it by itself.
+export const FIX_ACTIONS = ["words", "fill", "airy", "photo", "headline", "contrast", "colours", "layout"];
 
 const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
 
@@ -35,8 +39,15 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
   const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.`;
   // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
-  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900) } : null;
-  const fixAsk = fx ? `\n\nTHE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
+  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12) } : null;
+  // 🎯 What the flyer is for: the check judges it against that (what it must show, how full it should be).
+  const purpose = fx ? purposeOf({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "", purpose: fx.purpose }) : "";
+  const missing = fx ? missingFor({ words: fx.words, business: fx.business }, purpose, 1) : [];
+  const fixAsk = fx ? `\n\nWHAT THE FLYER IS FOR\n${purposeBrief(purpose)}${missing.length ? `\nThe words don't show yet: ${missing.map((m) => m.label).join("; ")}. Add any of these to "corrected" ONLY if the order states it; never invent it, and list what's still missing as a "check" issue.` : ""}
+Judge the layout against what it's for: a flyer that should be fully designed but has big empty areas, or one that should be clean but is cluttered, is a "fix".
+Give EVERY issue an "action": the one change that fixes it, from: "words" (spelling, wording, a missing fact, headline or call to action), "fill" (empty space: fill it), "airy" (crowded: more space), "photo" (needs a photo, or a bigger photo), "headline" (headline not the biggest or clearest), "contrast" (words hard to read on the background), "colours" (colours clash or don't suit), "layout" (the arrangement doesn't suit what it's for).
+
+THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
 "score": 0–100, how professional this design is as it stands (100 = ready for a paying customer: correct, readable, nothing empty or cramped, clear headline and call to action);
 "corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
 "directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].` : "";
@@ -48,10 +59,13 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
     try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { return { ok: false, error: "The AI didn't return a usable check. Please try again." }; }
     const issues = (Array.isArray(j.issues) ? j.issues : []).slice(0, 30).map((x) => ({
       level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), fix: clip(x?.fix, 300),
+      ...(fx ? { action: FIX_ACTIONS.includes(x?.action) ? x.action : "words" } : {}),
     })).filter((x) => x.problem);
     const order2 = { fix: 0, check: 1, tip: 2 }; issues.sort((a, b) => order2[a.level] - order2[b.level]);
     const verdict = issues.some((x) => x.level === "fix") ? "fix first" : "ready";
     const extra = fx ? {
+      purpose: { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },
+      actions: [...new Set(issues.filter((x) => x.level !== "check").map((x) => x.action))],
       score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))) || null,
       corrected: { business: clip(j.corrected && j.corrected.business, 80), words: clip(j.corrected && j.corrected.words, 900) },
       directions: (Array.isArray(j.directions) ? j.directions : []).slice(0, 5).map((d) => clip(d, 200)).filter(Boolean),
@@ -65,11 +79,13 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
 }
 
 // ✨ Too few words: the design fills its space badly. Fuller words built only from what the customer gave.
-export async function fullerWords({ business = "", what = "", words = "" }, budgetMs = 20000) {
+export async function fullerWords({ business = "", what = "", words = "", purpose = "" }, budgetMs = 20000) {
+  const pu = purposeOf({ words, business, what, purpose });
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   const system = `You write the words for a Nigerian small business's flyer. Use ONLY the facts given: never invent prices, dates, places, discounts or claims.
 Write: a short headline (what they offer, inviting), then one line per product or service they mentioned, then a call to action line ("Order now on WhatsApp" or similar), then the phone number(s) written like 0810 838 3146 (two separated by " · "). Keep every fact, price and number exactly. Normal capitals for the business name. 5–9 lines in all.
+${purposeBrief(pu)} Put the lines in the order that suits it (e.g. an event: name, date, time, venue; a promo: offer, end date, call to action). If something it must show isn't in the facts, leave it out: never make it up.
 Reply with JSON only: {"words":"the lines, separated by \\n"}`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {

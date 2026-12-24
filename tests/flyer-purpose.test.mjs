@@ -1,0 +1,66 @@
+// 🎯 What a flyer is for: what it must show, how full it should be, and ✨ Fix everything's levers.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { startHarness } from "./harness.mjs";
+import { purposeOf, missingFor, purposeBrief, PURPOSES } from "../api/_lib/engine/purpose.mjs";
+import { buildPool } from "../api/_lib/engine/index.mjs";
+
+let h;
+before(async () => { h = await startHarness(); });
+after(async () => { await h.close(); });
+
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+test("purpose from the words, and what each kind of flyer still needs", () => {
+  const fabric = { business: "Fabric Haven", words: "December Christmas & New Year Promo\nStarts Friday, 18 December\nShop fabrics for the festive season\n08141801887" };
+  assert.equal(purposeOf(fabric), "promo");
+  assert.equal(purposeOf({ words: "Buy 5 plots of land get one plot free!\nPromo price N3,000,000\nTitle: C of O\nLand size: 400sqm" }), "property", "a land promo leads with its facts");
+  assert.equal(purposeOf({ words: "Treat yourself to our Fruits Parfait\nCup of parfait for just ₦4,000" }), "food");
+  assert.equal(purposeOf({ words: "Graphic design\nFlyer design\nLogo design\nGet in touch today" }), "service");
+  assert.equal(purposeOf({ words: "We are hiring\nSales rep needed\nApply by 5th January" }), "notice");
+  assert.equal(purposeOf({ words: "anything", purpose: "event" }), "event", "staff's pick wins");
+  assert.deepEqual(missingFor({ words: "Plots for sale\n₦3,000,000\nLocation: Ogun State" }, "property").map((m) => m.key), ["size", "title", "contact"]);
+  assert.deepEqual(missingFor({ words: "Christmas Promo\n20% OFF all fabrics\nEnds 31st December\nOrder on WhatsApp 0810 000 0000" }, "promo"), []);
+  assert.match(purposeBrief("notice"), /CLEAN AND AIRY/); assert.match(purposeBrief("promo"), /FULLY DESIGNED/);
+  for (const k of Object.keys(PURPOSES)) assert.ok(["full", "balanced", "airy"].includes(PURPOSES[k].density));
+});
+
+test("the engine says what the flyer is for, and Fix everything can avoid a layout and push fuller or airier", async () => {
+  const brief = { business: "Fabric Haven", words: "Christmas Promo\n20% OFF all lace\nEnds 31st December\nOrder on WhatsApp 0814 180 1887" };
+  const p = await buildPool(brief, { category: "flyer", size: "post", count: 6 });
+  assert.equal(p.purpose.key, "promo"); assert.equal(p.purpose.density, "full"); assert.deepEqual(p.purpose.missing, []);
+  const first = p.candidates[0].structure;
+  const q = await buildPool(brief, { category: "flyer", size: "post", count: 6, fix: { avoid: [first], airy: true } });
+  assert.ok(!q.candidates.some((c) => c.structure === first), "the layout with problems isn't used again");
+  const airy = new Set(["type-center", "type-right", "type-sidebar", "photo-inset", "photo-left", "photo-right", "photo-top-center", "type-card"]);
+  assert.ok(q.candidates.filter((c) => airy.has(c.structure)).length >= 3, "airier layouts first: " + q.candidates.map((c) => c.structure).join(","));
+  const notice = await buildPool({ business: "Ade Ltd", words: "Notice of relocation\nFrom 5th January our office moves\nCall 0810 000 0000" }, { category: "flyer", size: "a4", count: 6 });
+  assert.equal(notice.purpose.key, "notice"); assert.equal(notice.purpose.density, "airy");
+});
+
+test("the AI check judges by purpose, tags each issue with a fix, and the engine takes a fix", async () => {
+  const prev = globalThis.fetch; let seen = "";
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("quality checker")) {
+      seen = String(o.body);
+      const reply = JSON.stringify({ verdict: "fix first", summary: "Half empty.", score: 64, corrected: { business: "", words: "Christmas Promo\n20% OFF all lace" },
+        issues: [{ level: "fix", where: "Bottom", problem: "Big empty area", fix: "Fill it", action: "fill" }, { level: "fix", where: "Headline", problem: "Promo spelt Pormo", fix: "Promo", action: "words" }, { level: "tip", where: "x", problem: "y", fix: "z", action: "nonsense" }] });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: "STOP" }] }), { status: 200 });
+    }
+    return prev(u, o);
+  };
+  try {
+    const id = (await h.action({ action: "create", name: "Kemi", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design\nChristmas promo for my fabric shop" })).json.id;
+    const d = await h.action({ action: "review_work", id, kind: "design", images: [PNG], fields: { business: "Fabric Haven", words: "Christmas Pormo\n20% OFF all lace", what: "fabric shop" } });
+    assert.equal(d.status, 200, d.text);
+    assert.match(seen, /WHAT THE FLYER IS FOR/); assert.match(seen, /FULLY DESIGNED/); assert.match(seen, /when it ends/, "what's missing is passed on");
+    assert.equal(d.json.purpose.key, "promo");
+    assert.deepEqual(d.json.actions.sort(), ["fill", "words"]);
+    assert.equal(d.json.issues.find((x) => x.level === "tip").action, "words", "an unknown action falls back to words");
+    const pool = await h.action({ action: "engine_pool", id, size: "post", category: "flyer", brief: { business: "Fabric Haven", words: "Christmas Promo\n20% OFF all lace\nEnds 31st December\nCall 0810 000 0000" }, count: 4, fix: { fill: true, avoid: ["type-center"] } });
+    assert.equal(pool.status, 200, pool.text);
+    assert.ok(!pool.json.candidates.some((c) => c.structure === "type-center"));
+    const cats = await h.action({ action: "engine_cats", size: "post" });
+    assert.ok(cats.json.purposes.some((p) => p.key === "property"));
+  } finally { globalThis.fetch = prev; }
+});

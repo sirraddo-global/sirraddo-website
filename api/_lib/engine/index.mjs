@@ -114,6 +114,14 @@ export async function buildPool(brief = {}, opts = {}) {
   if (!content.headline && !content.business) throw Object.assign(new Error("Type the words for the design (or at least the business name) first."), { status: 400 });
   const text = [brief.what, brief.business, brief.words, brief.style, brief.occasion].join(" ").toLowerCase();
   const occ = occasionOf(text), type = businessTypeOf(text);
+  // 🎯 What the flyer is for: a promo or food flyer is fully designed, a notice breathes. ✨ Fix everything can push
+  // further: opts.fix = { photo, fill, airy, avoid: [layouts that had problems] }.
+  const PU = await import("./purpose.mjs");
+  const purpose = PU.purposeOf(brief), P = PU.PURPOSES[purpose];
+  const fix = opts.fix && typeof opts.fix === "object" ? opts.fix : {};
+  const FULL = new Set(["photo-full", "photo-full-center", "photo-full-top", "photo-split-slant", "photo-top", "type-poster", "type-stripe", "photo-band", "type-bottom-heavy", "type-corners"]);
+  const AIRY = new Set(["type-center", "type-right", "type-sidebar", "photo-inset", "photo-left", "photo-right", "photo-top-center", "type-card"]);
+  const avoid = new Set(Array.isArray(fix.avoid) ? fix.avoid.map(String) : []);
   let { looks: usable, draftsUsed } = await usableLooks();
   // The rights record: a font pairing with a font that has no licence on record is never used.
   const okFonts = licensedFonts();
@@ -133,9 +141,19 @@ export async function buildPool(brief = {}, opts = {}) {
   let seed = seed0; const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   // Layouts: distinct, not already shown, suited to the content, least used by recent customers of this type.
   const recent = await recentPairs(type, set.recentOrders).catch(() => new Map());
-  const exclude = new Set(opts.exclude || []);
+  const exclude = new Set([...(opts.exclude || []), ...avoid]);
+  const posterKind = ["flyer", "post", "status", "invitation", "banner", "menu"].includes(cat.kind);
   const structs = structuresFor(category, size).filter((s) => !exclude.has(s.id)).map((s) => {
     let score = rand() * 2;
+    if (posterKind) {
+      const isPhoto = s.photo && s.photo !== "none" && !String(s.photo).startsWith("logo");
+      if (P.density === "full") score += FULL.has(s.id) ? 1.2 : AIRY.has(s.id) ? -0.6 : 0;
+      if (P.density === "airy") score += AIRY.has(s.id) ? 1.2 : FULL.has(s.id) ? -0.8 : 0;
+      if (P.photo && isPhoto && photos.length) score += 0.8;
+      if (fix.fill) score += FULL.has(s.id) ? 3 : AIRY.has(s.id) ? -2 : 0;
+      if (fix.airy) score += AIRY.has(s.id) ? 3 : FULL.has(s.id) ? -2 : 0;
+      if (fix.photo && photos.length) score += isPhoto ? 3 : -2;
+    }
     if (s.photo && s.photo !== "none" && !String(s.photo).startsWith("logo")) score += photos.length ? 1.5 : -3; // photo layouts need a photo
     if (content.items.length > 6 && ["circle", "band", "full"].includes(s.photo)) score -= 2;
     if (cat.kind === "logo" && MARKS[s.mark]?.tags.some((t) => text.includes(t))) score += 3;
@@ -197,6 +215,7 @@ export async function buildPool(brief = {}, opts = {}) {
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
   return {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
+    purpose: { key: purpose, label: P.label, density: P.density, missing: posterKind ? PU.missingFor(brief, purpose, photos.length) : [] },
     // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
     shorter: out.length < count ? shorterWords(content) : "",
     candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount, aiCompare: set.aiCompare },

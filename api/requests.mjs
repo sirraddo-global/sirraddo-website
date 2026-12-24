@@ -1136,7 +1136,7 @@ export default async function handler(req, res) {
       }
       if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
         const EN = await import("./_lib/engine/index.mjs");
-        if (body.action === "engine_cats") return res.status(200).json({ categories: EN.categoriesFor(String(body.size || "")) });
+        if (body.action === "engine_cats") return res.status(200).json({ categories: EN.categoriesFor(String(body.size || "")), purposes: (await import("./_lib/engine/purpose.mjs")).purposeList() });
         const r = body.id ? await getRequest(Number(body.id)) : null;
         if (body.id && !r) return res.status(404).json({ error: "Not found" });
         if (body.action === "engine_pick") {
@@ -1147,13 +1147,15 @@ export default async function handler(req, res) {
         const logo = files.find((f) => /logo/i.test(f.name));
         const b = body.brief && typeof body.brief === "object" ? body.brief : {};
         const brief = { words: String(b.words || "").slice(0, 4000), business: String(b.business || r?.business || "").slice(0, 120), tagline: String(b.tagline || "").slice(0, 120), what: String(b.what || r?.interest || "").slice(0, 200),
-          occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200) };
+          occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200), purpose: /^[a-z]{3,12}$/.test(String(b.purpose || "")) ? String(b.purpose) : "" };
+        // ✨ Fix everything: which way to push the layouts (more photo, fuller, airier) and the layouts to avoid.
+        const fx = body.fix && typeof body.fix === "object" ? { photo: body.fix.photo === true, fill: body.fix.fill === true, airy: body.fix.airy === true, avoid: Array.isArray(body.fix.avoid) ? body.fix.avoid.map(String).slice(0, 40) : [] } : null;
         try {
           let styleNotes = null;
           if (body.ref_id && r) { const I = await import("./_lib/engine/inspiration.mjs"); styleNotes = (await I.listInspirations({ requestId: r.id })).find((x) => x.id === Number(body.ref_id))?.notes || null; }
           if (body.look_test) { const LK = await import("./_lib/engine/looks.mjs"); if (me.role !== "owner") throw new Bad("Only the owner tests looks."); if (!(await LK.getLooks()).some((L) => L.key === body.look_test)) throw new Bad("Unknown look"); }
           const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [], styleNotes, testLook: body.look_test ? String(body.look_test) : null,
-            brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0, whole: body.whole === true,
+            brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0, whole: body.whole === true, fix: fx,
             // 🔒 Brand lock: the logo the customer chose (our own stored see-through picture) goes on every design.
             photos: files.filter((f) => f !== logo).map((f) => f.url), logo: /^https?:\/\/\S{4,490}$/.test(String(body.logo_url || "")) ? String(body.logo_url) : logo ? logo.url : null });
           return res.status(200).json(pool);
@@ -1255,7 +1257,7 @@ export default async function handler(req, res) {
       // ✨ Too few words on a design: fuller words from what the customer gave (no new facts).
       if (body.action === "engine_words") {
         const { fullerWords } = await import("./_lib/review.mjs");
-        const result = await fullerWords({ business: body.business, what: body.what, words: body.words }, 20000);
+        const result = await fullerWords({ business: body.business, what: body.what, words: body.words, purpose: body.purpose }, 20000);
         if (!result.ok) throw new Bad(result.error);
         return res.status(200).json(result);
       }

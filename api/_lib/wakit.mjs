@@ -37,8 +37,9 @@ export const isOurFile = (u) => /^https?:\/\/[^\s"'<>]+\/(files|__blob)\/[\w./-]
 const PHOTO_KINDS = ["card", "ai", "own"];
 const pic = (x) => (x && isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: PHOTO_KINDS.includes(x.photo_kind) ? x.photo_kind : "own" } : {});
 // Services get a designed card; things you can hold get a photo.
-const SERVICE_WORDS = /\b(design|designs|website|web|site|store setup|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|setup|makeover|styling|coaching|audit|seo|ads?)\b/i;
-export const pictureKind = (name) => (SERVICE_WORDS.test(String(name || "")) ? "card" : "ai");
+const SERVICE_WORDS = /\b(design|designs|website|web|site|online store|store setup|domain|email|cover letter|letter|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|setup|makeover|styling|coaching|audit|seo|ads?)\b/i;
+const SERVICE_BIZ = /design|agency|consult|service|printing|print|marketing|software|it\b|web|tech|media|training|school|repair|clean|logistic|photograph|studio|salon|event|account|legal|lawyer|real estate|travel/i;
+export const pictureKind = (name, category = "") => (SERVICE_WORDS.test(String(name || "")) || SERVICE_BIZ.test(String(category || "")) ? "card" : "ai");
 const HEX = /^#[0-9a-f]{6}$/i;
 export function cleanKit(k = {}) {
   const c = k && typeof k === "object" ? k : {};

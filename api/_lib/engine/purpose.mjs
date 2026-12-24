@@ -97,3 +97,25 @@ export function purposeBrief(purpose) {
 }
 
 export const purposeList = () => Object.entries(PURPOSES).map(([key, p]) => ({ key, label: p.label, density: p.density }));
+
+// 🎨 Colours that suit the kind of business and flyer (what the check judges colours by, and the fallback when the AI
+// suggests none). Each: words for the AI, and a ready palette (main dark colour + accent) for ✨ Fix everything.
+const COLOUR_RULES = [
+  [/christmas|xmas|festive|new year/i, "festive red, deep green and gold on cream or deep red", ["#8B0000", "#D4AF37"]],
+  [/sallah|eid|ramadan/i, "deep green, gold and cream", ["#0B5D3B", "#D4AF37"]],
+  [/food|kitchen|chops|cake|parfait|pastr|bak|restaurant|cater|grill|shawarma|pizza|jollof|snack|meal|chef/i, "warm, appetising colours: tomato red, orange, mustard yellow, chocolate brown or wine with cream (avoid cold greys and dull blues for food)", ["#7A1E2B", "#F4A300"]],
+  [/plot|land|estate|apartment|property|realtor|real estate|bedroom|c of o/i, "trustworthy navy, deep blue or forest green with gold or white", ["#0F2A4A", "#C9A227"]],
+  [/school|lesson|tutor|jamb|waec|neco|academy|training|students?/i, "confident blue with orange or yellow, on white", ["#1D3B8B", "#F59E0B"]],
+  [/clinic|hospital|pharma|health|dental|medical|care/i, "clean teal, medical blue or green with white", ["#0E6E73", "#36B37E"]],
+  [/salon|beauty|hair|makeup|lash|nail|spa|skincare/i, "elegant rose, blush pink, plum or black with gold", ["#5B1A3A", "#E8A0B4"]],
+  [/fabric|lace|ankara|fashion|boutique|clothing|wears|tailor/i, "rich royal purple, wine or emerald with gold", ["#4B145A", "#D4AF37"]],
+  [/church|ministry|crusade|gospel|worship|mosque|islamic/i, "royal purple, deep blue or wine with gold and white", ["#2E1A5C", "#E5B53A"]],
+  [/tech|software|app|website|design|digital|it services|gadgets?|phones?/i, "modern deep blue, violet or near-black with a bright accent (electric blue, orange or lime)", ["#111827", "#3B82F6"]],
+  [/logistics|delivery|haulage|transport/i, "strong navy or black with orange or yellow", ["#14213D", "#FCA311"]],
+  [/hiring|vacancy|notice|announcement|corporate|consult|law|account/i, "calm navy, charcoal or deep green with one restrained accent", ["#1F2A44", "#4F9DDE"]],
+];
+export function colourAdvice(brief = {}) {
+  const t = [brief.words, brief.what, brief.business, brief.occasion, brief.style].join(" ");
+  const hit = COLOUR_RULES.find(([rx]) => rx.test(t));
+  return hit ? { words: hit[1], palette: { main: hit[2][0], accent: hit[2][1] } } : { words: "two or three harmonious colours with strong contrast; one dark main colour and one bright accent", palette: null };
+}

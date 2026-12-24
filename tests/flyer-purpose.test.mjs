@@ -64,3 +64,34 @@ test("the AI check judges by purpose, tags each issue with a fix, and the engine
     assert.ok(cats.json.purposes.some((p) => p.key === "property"));
   } finally { globalThis.fetch = prev; }
 });
+
+test("colours: the check says when they don't suit and suggests better ones (or the palette for that kind of business)", async () => {
+  const { colourAdvice } = await import("../api/_lib/engine/purpose.mjs");
+  assert.match(colourAdvice({ words: "Fruits parfait ₦4,000" }).words, /appetising/);
+  assert.match(colourAdvice({ words: "Plots for sale, C of O" }).words, /navy/);
+  const prev = globalThis.fetch; let reply = {}, seen = "";
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("quality checker")) {
+      seen = String(o.body);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] }, finishReason: "STOP" }] }), { status: 200 });
+    }
+    return prev(u, o);
+  };
+  try {
+    const id = (await h.action({ action: "create", name: "Nike", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design\nParfait promo" })).json.id;
+    const ask = (colours) => h.action({ action: "review_work", id, kind: "design", images: [PNG], fields: { business: "Nivora Kitchen", words: "Fruits parfait\n₦4,000", colours } });
+    reply = { score: 70, issues: [{ level: "fix", where: "Background", problem: "Cold grey looks dull for food", fix: "Warm colours", action: "colours" }], colours: { fit: false, why: "Grey makes food look dull", suggest: { main: "#6b1d2a", accent: "#f4a300", name: "wine and mango" } } };
+    let d = (await ask("")).json;
+    assert.match(seen, /COLOURS:/); assert.match(seen, /appetising/);
+    assert.deepEqual(d.colours.suggest, { main: "#6B1D2A", accent: "#F4A300", name: "wine and mango" }); assert.equal(d.colours.fit, false);
+    assert.ok(d.actions.includes("colours"));
+    // No usable suggestion → the palette that suits food
+    reply = { score: 70, issues: [], colours: { fit: false, why: "Too cold", suggest: { main: "grey" } } };
+    d = (await ask("")).json;
+    assert.deepEqual(d.colours.suggest, { main: "#7A1E2B", accent: "#F4A300", name: "" });
+    // Their brand colours: kept, and the AI is told so
+    reply = { score: 92, issues: [], colours: { fit: true } };
+    d = (await ask("purple and gold")).json;
+    assert.match(seen, /brand colours are: purple and gold/); assert.equal(d.colours.fit, true); assert.equal(d.colours.suggest, null);
+  } finally { globalThis.fetch = prev; }
+});

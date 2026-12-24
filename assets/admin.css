@@ -1085,6 +1085,9 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-aichk { font-size: 14px; overflow-wrap: anywhere; display: grid; gap: 8px; }
 .ed-fixrun { padding: 12px 14px; border-radius: 12px; background: rgba(217, 162, 27, .14); border: 1px solid rgba(217, 162, 27, .45); font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .ed-fixrun:empty { display: none; }
+.ed-colours { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(127, 127, 127, .3); }
+.ed-swatches { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ed-sw { width: 36px; height: 36px; border-radius: 8px; border: 1px solid rgba(127, 127, 127, .4); flex: none; }
 .ed-fixwords > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
 .ed-score { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0; font-weight: 600; }
 .ed-pill { padding: 4px 10px; border-radius: 999px; }

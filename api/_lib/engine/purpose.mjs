@@ -1,0 +1,99 @@
+// 🎯 What a flyer is FOR decides what it must show and how full it should be.
+// A promo or food flyer is fully designed: a big photo or offer, decoration, almost no empty space.
+// A notice, hiring or corporate flyer breathes: clean, lots of space, easy to read.
+// Used by the design engine (which layouts it tries first), the 🔍 AI check (what it judges the design against)
+// and ✨ Fix everything (what it adds or changes).
+import { readContent } from "./content.mjs";
+
+// density: "full" (fully designed, filled), "balanced", "airy" (clean, generous space).
+// needs: what this kind of flyer must show; each is tested on the words by `has`.
+export const PURPOSES = {
+  promo: { label: "Promo / sale", density: "full", photo: true, needs: ["offer", "deadline", "cta", "contact"],
+    about: "a sales promotion: the offer or price is the hero, with a clear end date and a strong call to action" },
+  event: { label: "Event / programme", density: "full", photo: false, needs: ["date", "time", "venue", "contact"],
+    about: "an event: the event name, date, time and venue must stand out; guests or speakers if any" },
+  food: { label: "Food / menu", density: "full", photo: true, needs: ["photo", "price", "order", "contact"],
+    about: "food: a mouth-watering photo, the dish names and prices, and how to order (WhatsApp, delivery, pickup)" },
+  product: { label: "Product", density: "full", photo: true, needs: ["photo", "price", "order", "contact"],
+    about: "a product: a clear product photo, the price, and how to buy" },
+  property: { label: "Real estate / land", density: "balanced", photo: true, needs: ["price", "location", "size", "title", "contact"],
+    about: "property or land: a strong property photo, the price, location, size, title document and the agent's contact, laid out as clear facts" },
+  service: { label: "Services list", density: "balanced", photo: false, needs: ["services", "cta", "contact"],
+    about: "a business's services: a short headline, the list of services (with prices if given), the logo and how to contact them" },
+  education: { label: "School / lessons", density: "balanced", photo: false, needs: ["what", "when", "contact"],
+    about: "a school, lessons or exam prep: what's taught or offered, when it starts or the classes, and how to register" },
+  notice: { label: "Notice / hiring / announcement", density: "airy", photo: false, needs: ["what", "when", "contact"],
+    about: "a notice, announcement or job opening: plain, calm and very easy to read, with lots of space" },
+};
+
+const RX = {
+  promo: /\b(promo|sale|discount|\d{1,2}\s?%|off\b|deal|awoof|black friday|clearance|slash|buy\s?\d+\s?get|free\s+\w+|limited|offer)\b/i,
+  event: /\b(event|concert|party|programme|program|crusade|conference|summit|seminar|workshop|wedding|birthday|launch|show|festival|hangout|service time|vigil|anniversary|rsvp|tickets?)\b/i,
+  food: /\b(food|kitchen|chops|cake|parfait|pastr|bak(e|ery|ing)|menu|restaurant|cater|grill|shawarma|pizza|jollof|smoothie|drinks?|zobo|snacks?|meal|chef)\b/i,
+  property: /\b(plots?|land|estate|apartment|duplex|bungalow|flat|bedroom|c\s?of\s?o|sqm|acre|realtor|real estate|property|properties|lease|rent)\b/i,
+  education: /\b(school|lessons?|tutor|tutorial|classes|jamb|waec|neco|admission|academy|training|course|bootcamp|students?)\b/i,
+  notice: /\b(notice|hiring|vacancy|we are hiring|job|apply|announcement|closing|relocat|holiday|public notice|meeting)\b/i,
+  service: /\b(services?|we offer|we do|design|flyers?|logos?|websites?|cv|branding|repairs?|installation|cleaning|consult|printing|logistics|makeup|salon|barb|laundry)\b/i,
+  product: /\b(available|in stock|shop|buy|order|wholesale|retail|fabrics?|shoes|bags|clothing|wears?|perfume|gadgets?|phones?)\b/i,
+};
+
+/** The purpose of a flyer from its words (or the one staff picked). */
+export function purposeOf(brief = {}) {
+  if (brief.purpose && PURPOSES[brief.purpose]) return brief.purpose;
+  const t = [brief.words, brief.what, brief.occasion, brief.style].join(" \n ");
+  const c = readContent(brief);
+  // The most telling signals first: a promo can be for food, but its offer is the point.
+  if (RX.property.test(t)) return "property"; // a land promo is still a property flyer: its facts lead
+  if (RX.promo.test(t) && (c.offer || /\b\d{1,2}\s?%|promo|sale|discount|awoof/i.test(t))) return "promo";
+  if (RX.notice.test(t)) return "notice";
+  if (RX.event.test(t) && (c.date || c.venue)) return "event";
+  if (RX.food.test(t)) return "food";
+  if (RX.education.test(t)) return "education";
+  if (RX.service.test(t)) return "service";
+  if (RX.product.test(t) && (c.items.length || c.offer)) return "product";
+  if (c.details.length + c.items.length >= 3) return "service";
+  return RX.promo.test(t) ? "promo" : "product";
+}
+
+const NEED_LABEL = {
+  offer: "the offer or price", deadline: "when it ends (a date)", cta: "a call to action (e.g. Order now on WhatsApp)", contact: "a phone number or WhatsApp",
+  date: "the date", time: "the time", venue: "the venue", photo: "a photo", price: "the price(s)", order: "how to order (WhatsApp, delivery or pickup)",
+  location: "the location", size: "the size (e.g. 400 sqm)", title: "the title document (e.g. C of O)", services: "the list of services",
+  what: "what it is about", when: "when (date or start)",
+};
+const CTA = /\b(order|call|whatsapp|dm|book|register|apply|visit|shop|buy|contact|reach|send|get yours|get in touch|enrol|enroll|rsvp|chat)\b/i;
+const HAS = {
+  offer: (c, t) => Boolean(c.offer || c.items.length || /₦|\bN\d|\d{1,2}\s?%/.test(t)),
+  deadline: (c, t) => Boolean(c.date) || /\b(ends?|till|until|deadline|last day|valid)\b/i.test(t),
+  cta: (c, t) => CTA.test(t),
+  contact: (c) => Boolean(c.phones.length || c.contact || c.handles.length),
+  date: (c) => Boolean(c.date),
+  time: (c, t) => /\b\d{1,2}([:.]\d{2})?\s*(am|pm)\b|\b\d{1,2}[:.]\d{2}\b/i.test(t),
+  venue: (c, t) => Boolean(c.venue) || /\b(venue|at |hall|centre|center|church|hotel|street|road|close|avenue)\b/i.test(t),
+  photo: (c, t, n) => n > 0,
+  price: (c, t) => Boolean(c.offer || c.items.length || /₦|\bN\d/.test(t)),
+  order: (c, t) => /\b(order|whatsapp|delivery|deliver|pickup|pick up|dm|call)\b/i.test(t),
+  location: (c, t) => Boolean(c.venue) || /\b(location|lagos|ibadan|abuja|ogun|oyo|state|road|estate)\b/i.test(t),
+  size: (c, t) => /\b\d+\s?(sqm|m2|acres?|plots?|bedroom|bed)\b/i.test(t),
+  title: (c, t) => /\b(c\s?of\s?o|deed|survey|gazette|governor'?s consent|title)\b/i.test(t),
+  services: (c) => c.items.length + c.details.length >= 3,
+  what: (c) => Boolean(c.headline),
+  when: (c, t) => Boolean(c.date) || /\b(starts?|from|resum|begins?)\b/i.test(t),
+};
+
+/** What this kind of flyer should show that the words don't have yet. */
+export function missingFor(brief = {}, purpose = purposeOf(brief), photoCount = 0) {
+  const P = PURPOSES[purpose] || PURPOSES.product, c = readContent(brief), t = [brief.words, brief.contact].join("\n");
+  return P.needs.filter((k) => !(HAS[k] && HAS[k](c, t, photoCount))).map((k) => ({ key: k, label: NEED_LABEL[k] || k }));
+}
+
+/** The purpose in a few lines, for the AI check and the words writer. */
+export function purposeBrief(purpose) {
+  const P = PURPOSES[purpose] || PURPOSES.product;
+  const d = P.density === "full" ? "FULLY DESIGNED: the space is filled with the photo, the offer, shapes or decoration; large empty areas are a fault."
+    : P.density === "airy" ? "CLEAN AND AIRY: generous space around the words is correct here; clutter, decoration and crowding are faults."
+      : "BALANCED: well filled but organised, facts easy to scan; neither big empty areas nor crowding.";
+  return `This flyer is for ${P.about}. Layout expected: ${d} It must show: ${P.needs.map((k) => NEED_LABEL[k] || k).join("; ")}.`;
+}
+
+export const purposeList = () => Object.entries(PURPOSES).map(([key, p]) => ({ key, label: p.label, density: p.density }));

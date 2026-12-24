@@ -165,3 +165,22 @@ test("from the checks: the name never twice, a repeated line once, several photo
   const full = p.candidates.filter((c) => /^photo-full/.test(c.structure)).length;
   assert.ok(full <= 1, "full-photo layouts with 3 photos: " + p.candidates.map((c) => c.structure).join(","));
 });
+
+test("✨ proofread once: fixes the words, adds handles from the order, never changes a number; looks match whole words", async () => {
+  const prev = globalThis.fetch; let reply = {};
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("You proofread")) return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] }, finishReason: "STOP" }] }), { status: 200 });
+    return prev(u, o);
+  };
+  try {
+    const id = (await h.action({ action: "create", name: "Kassy", contact: "07056819601", interest: "Flyer design", details: "ORDER: Flyer design\nIG @kassy_treatsmore" })).json.id;
+    reply = { words: "We offer meals including spaghetti\nNationwide delivery · IG @kassy_treatsmore\n0810 838 3146", business: "Kassy Treats & More", changes: ["Nation wide → Nationwide", "Added IG handle"] };
+    let j = await h.action({ action: "engine_proof", id, business: "KASSY treats&more", words: "We offer meals including, spaghetti\nNation wide delivery\n08108383146" });
+    assert.equal(j.status, 200, j.text); assert.match(j.json.words, /Nationwide/); assert.equal(j.json.changes.length, 2);
+    reply = { words: "We offer meals\n0810 838 3147", business: "Kassy", changes: ["x"] };
+    j = await h.action({ action: "engine_proof", id, business: "Kassy", words: "We offer meals\n0810 838 3146" });
+    assert.match(j.json.words, /3146/, "a number that would change → words kept as typed"); assert.deepEqual(j.json.changes, []);
+  } finally { globalThis.fetch = prev; }
+  const p = await buildPool({ business: "Kassy Treat & More", words: "Meals including spaghetti\nMoney Bouquet, Food Tray\nOrder now on WhatsApp\n0810 838 3146" }, { category: "flyer", size: "post", count: 10, whole: true });
+  assert.ok(!p.candidates.some((c) => c.look === "beauty"), "spaghetti isn't spa: " + [...new Set(p.candidates.map((c) => c.look))].join(","));
+});

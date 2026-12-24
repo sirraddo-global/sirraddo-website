@@ -585,7 +585,29 @@
         } });
         p.appendChild(w); return p;
       }
+      // ✨ The words are proofread once per order before the first designs (spelling, punctuation, capitals, repeated
+      // lines, phone spacing, their town and handles from the order). Every design starts clean; one tap undoes it.
+      var proofBox = el('div', { class: 'ed-short ed-proof', role: 'status' }), proofTried = false;
+      function proofKey() { var t = business.value + '|' + words.value, h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'sir-proof-' + od.id + '-' + h; }
+      function proofThen(go) {
+        if (proofTried || !od || !od.id || !words.value.trim()) return go();
+        proofTried = true;
+        try { if (localStorage.getItem(proofKey())) return go(); } catch (e) {}
+        note.textContent = '✨ Proofreading the words first…';
+        var before = { business: business.value, words: words.value }, keyBefore = proofKey();
+        api({ action: 'engine_proof', id: od.id, business: business.value, words: words.value }).then(function (p) {
+          proofBox.textContent = '';
+          if (p.words && p.words !== words.value || (p.business && p.business !== business.value)) {
+            words.value = p.words; if (p.business) business.value = p.business;
+            proofBox.appendChild(el('p', { class: 'admin-hint', text: '✨ Words proofread before designing' + ((p.changes || []).length ? ': ' + p.changes.join(' · ') : '.') }));
+            proofBox.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↶ Use their words as typed', onclick: function () { business.value = before.business; words.value = before.words; proofBox.textContent = ''; run(null, false); } }));
+            if (!proofBox.parentNode) page.insertBefore(proofBox, note);
+          }
+          try { localStorage.setItem(proofKey(), '1'); localStorage.setItem(keyBefore, '1'); } catch (e) {}
+        }).catch(function () {}).then(go);
+      }
       function run(opts, append, then) {
+        if (!opts && !append && !proofTried) return proofThen(function () { run(opts, append, then); });
         go.disabled = true; note.textContent = '🧩 Making the designs…';
         if (!append) { out.textContent = ''; shown = []; }
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {

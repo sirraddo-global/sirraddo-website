@@ -1287,7 +1287,9 @@ export default async function handler(req, res) {
         const r = await getRequest(Number(body.id));
         if (!r) return res.status(404).json({ error: "Not found" });
         const key = `wakit:${r.id}`;
-        const load = async () => { const m = await getMeta([key]); try { return m[key] ? JSON.parse(m[key]) : null; } catch { return null; } };
+        // Which service this order is: the whole setup, or the catalogue only ("WhatsApp catalog setup").
+        const scope = wk.scopeFor(r);
+        const load = async () => { const m = await getMeta([key]); try { return m[key] ? { ...JSON.parse(m[key]), scope } : null; } catch { return null; } };
         if (body.action === "wa_kit_get") { const kit = await load(); return res.status(200).json({ kit, check: kit ? wk.kitCheck(kit) : null, categories: wk.WA_CATEGORIES, limits: wk.WA_LIMITS, facts: wk.FACTS.map(([k, ph]) => [k, ph]) }); }
         // 🖼 Pictures: wa_pic_set stores a picture (a 🎨 card or cover drawn on the phone, or an upload) on an item, the cover
         // or the logo (data empty = remove it); wa_pic_ai makes ✨ an AI photo for item i.
@@ -1308,26 +1310,26 @@ export default async function handler(req, res) {
             url = (await putFile(`wa-pictures/${r.id}/${target}.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` })).url;
           }
           if (target === "item") kit.catalogue[i] = { ...kit.catalogue[i], photo: url, photo_kind: body.action === "wa_pic_ai" ? "ai" : body.kind === "card" ? "card" : "own" };
-          else if (target === "cover" || target === "logo") kit.pictures[target] = url;
+          else if (target === "cover" || target === "logo" || target === "status") kit.pictures[target] = url;
           else throw new Bad("Unknown picture.");
           if (!url && target === "item") { delete kit.catalogue[i].photo; delete kit.catalogue[i].photo_kind; }
           const saved = await wk.saveKit(r.id, kit, "edit");
           return res.status(200).json({ ok: true, kit: saved, check: wk.kitCheck(saved), usage });
         }
-        if (body.action === "wa_kit_save") { const kit = await wk.saveKit(r.id, wk.applyFacts(body.kit), "edit"); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
+        if (body.action === "wa_kit_save") { const kit = await wk.saveKit(r.id, wk.applyFacts({ ...(body.kit || {}), scope }), "edit"); return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit) }); }
         // 🕘 Earlier versions: list, and put one back (the current one is kept as a version too).
         if (body.action === "wa_kit_history") return res.status(200).json({ versions: wk.historyList(await wk.kitHistory(r.id)) });
         if (body.action === "wa_kit_restore") {
           const hist = await wk.kitHistory(r.id), v = hist[Number(body.n)];
           if (!v) throw new Bad("That version isn't there any more.");
-          const kit = await wk.saveKit(r.id, wk.applyFacts(v.kit), "restore");
+          const kit = await wk.saveKit(r.id, wk.applyFacts({ ...v.kit, scope }), "restore");
           await logStaff(me, "Restored an earlier WhatsApp kit version", r.id);
           return res.status(200).json({ ok: true, kit, check: wk.kitCheck(kit), versions: wk.historyList(await wk.kitHistory(r.id)) });
         }
         if (body.action === "wa_kit_link") {
           // The customer's own form for what we don't know (hours, prices, payment details…). Sent by you on WhatsApp.
           // body.guide: the do-it-yourself guide (every finished text with Copy buttons) instead of the details form.
-          const kit = wk.cleanKit((await load()) || {});
+          const kit = wk.cleanKit((await load()) || { scope });
           if (body.guide) kit.customer.guide_at = new Date().toISOString(); else kit.customer.sent_at = new Date().toISOString();
           await setMeta(key, JSON.stringify(kit));
           const { SITE_URL } = await import("../site.config.mjs");
@@ -1348,7 +1350,7 @@ export default async function handler(req, res) {
         const result = await wk.waKitDraft(r, FUNCTION_BUDGET_MS() - 2000, prevKit, mode);
         if (!result.ok) throw new Bad(result.error);
         await wk.saveKit(r.id, result.kit, mode === "rewrite" ? "rewrite" : "ai", prevKit);
-        await logStaff(me, "Drafted a WhatsApp Business setup kit with AI", r.id);
+        await logStaff(me, scope === "catalog" ? "Drafted a WhatsApp catalogue with AI" : "Drafted a WhatsApp Business setup kit with AI", r.id);
         return res.status(200).json({ ...result, check: wk.kitCheck(result.kit) });
       }
       // Logo ideas for the Design studio: 3 original SVG logos from a short brief (nothing is saved).

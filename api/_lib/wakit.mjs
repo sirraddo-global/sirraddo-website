@@ -20,7 +20,7 @@ export const WA_CATEGORIES = ["Web Designer", "Graphic Designer", "Information T
 // About: WhatsApp now counts it down from 50 characters (it shows in chats). Older texts up to 139 are kept
 // so nothing is cut mid-word; the check asks for a shorter one.
 export const ABOUT_KEEP = 139;
-export const WA_LIMITS = { about: 50, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
+export const WA_LIMITS = { collection: 30, about: 50, description: 512, greeting: 1000, away: 1000, shortcut: 25, reply: 1000, item_name: 60, item_desc: 300, label: 20 };
 
 // Facts filled once and used everywhere: the AI writes these exact [placeholders] where a fact is missing,
 // and each fact replaces its placeholder in every text (profile, messages, quick replies, catalogue).
@@ -41,6 +41,9 @@ const SERVICE_WORDS = /\b(design|designs|website|web|site|online store|store set
 const SERVICE_BIZ = /design|agency|consult|service|printing|print|marketing|software|it\b|web|tech|media|training|school|repair|clean|logistic|photograph|studio|salon|event|account|legal|lawyer|real estate|travel/i;
 export const pictureKind = (name, category = "") => (SERVICE_WORDS.test(String(name || "")) || SERVICE_BIZ.test(String(category || "")) ? "card" : "ai");
 const HEX = /^#[0-9a-f]{6}$/i;
+// Two services use this kit: "WhatsApp Business setup" (everything) and "WhatsApp catalog setup" (the catalogue
+// only: up to 30 items in collections, pictures, the catalogue link and a status picture announcing it).
+export const scopeFor = (r) => (/catalog/i.test(String((r && r.interest) || "")) ? "catalog" : "full");
 export function cleanKit(k = {}) {
   const c = k && typeof k === "object" ? k : {};
   const p = c.profile && typeof c.profile === "object" ? c.profile : {};
@@ -55,13 +58,14 @@ export function cleanKit(k = {}) {
       about: clip(p.about, ABOUT_KEEP), description: clip(p.description, WA_LIMITS.description),
       hours: clip(p.hours, 160), address: clip(p.address, 200), email: clip(p.email, 120), website: clip(p.website, 160),
     },
-    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc), ...pic(x) } : null),
+    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc), collection: clip(x.collection, WA_LIMITS.collection), ...pic(x) } : null),
     greeting: clip(c.greeting, WA_LIMITS.greeting), away: clip(c.away, WA_LIMITS.away),
     quick: list(c.quick, 12, (x) => x && clip(x.message, WA_LIMITS.reply) ? { shortcut: clip(String(x.shortcut || "").replace(/^\/+/, "").replace(/\s+/g, ""), WA_LIMITS.shortcut).toLowerCase(), message: clip(x.message, WA_LIMITS.reply) } : null),
     labels: list(c.labels, 10, (x) => clip(x, WA_LIMITS.label) || null),
     link_text: clip(c.link_text, 200),
+    scope: c.scope === "catalog" ? "catalog" : "full",
     pictures: (() => { const g = c.pictures && typeof c.pictures === "object" ? c.pictures : {};
-      return { cover: isOurFile(g.cover) ? String(g.cover) : "", logo: isOurFile(g.logo) ? String(g.logo) : "", color: HEX.test(g.color) ? g.color : "", accent: HEX.test(g.accent) ? g.accent : "" }; })(),
+      return { cover: isOurFile(g.cover) ? String(g.cover) : "", status: isOurFile(g.status) ? String(g.status) : "", logo: isOurFile(g.logo) ? String(g.logo) : "", color: HEX.test(g.color) ? g.color : "", accent: HEX.test(g.accent) ? g.accent : "" }; })(),
     done: c.done && typeof c.done === "object" ? Object.fromEntries(Object.entries(c.done).filter(([key, v]) => /^[a-z_]{2,20}$/.test(key) && v === true)) : {},
   };
 }
@@ -72,7 +76,7 @@ The BUSINESS name is the name of the company or shop (e.g. "Kassy Treats & More"
 Plain, warm, professional Nigerian English, no slang. Never name other companies.
 Reply with JSON only:
 {"profile":{"name":"business name","category":"the closest category as WhatsApp Business lists it, e.g. one of: CATS","about":"at most 50 characters (WhatsApp's limit), e.g. \"Websites, online stores & flyers\"","description":"under 512 characters: what they do, who for, how to order","hours":"","address":"","email":"","website":""},
-"catalogue":[{"name":"","price":"₦…","description":"one or two short lines"}],
+"catalogue":[{"name":"","price":"₦…","description":"one or two short lines","collection":"a short group name such as Cakes or Websites (same name for items that belong together)"}],
 "greeting":"welcome message for a first-time chat (2–4 short lines; may invite them to see the catalogue)",
 "away":"message outside opening hours (say when they will reply)",
 "quick":[{"shortcut":"price","message":"…"}],
@@ -100,7 +104,10 @@ export async function waKitDraft(r, budgetMs = 45000, prev = null, mode = "fill"
     if (!clean.profile.name) clean.profile.name = clip(r.business || r.chat_ideas?.business_name, 75);
     if (!clean.profile.email && r.email) clean.profile.email = clip(r.email, 120);
     if (prev) { clean.facts = cleanKit(prev).facts; clean.customer = cleanKit(prev).customer; clean.done = cleanKit(prev).done; }
-    return { ok: true, kit: ensurePriceReply(applyFacts(mergeDraft(prev, clean, mode))), by: out.provider || provider.name };
+    const merged = ensurePriceReply(applyFacts(mergeDraft(prev, clean, mode)));
+    // The catalogue-only service keeps just the catalogue (and the pictures); the rest isn't part of the job.
+    if (scopeFor(r) === "catalog") { const base = cleanKit(prev || {}); return { ok: true, kit: { ...base, scope: "catalog", profile: { ...base.profile, name: base.profile.name || merged.profile.name }, catalogue: merged.catalogue }, by: out.provider || provider.name }; }
+    return { ok: true, kit: merged, by: out.provider || provider.name };
   } catch (err) {
     console.error("wa kit failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
@@ -138,6 +145,7 @@ export function applyFacts(kit) {
 export function kitCheck(kit) {
   const k = cleanKit(kit), out = [];
   const add = (sev, where, title, fix) => out.push({ sev, where, title, fix });
+  if (k.scope === "catalog") return catalogCheck(k, out, add);
   const p = k.profile;
   if (!p.name) add("must", "profile.name", "Business name is empty", "Type the business name exactly as on their sign or CAC papers.");
   // WhatsApp's naming rules: normal capitals (not ALL CAPS, unless a short abbreviation like SGL), no emoji or symbols.
@@ -188,6 +196,26 @@ export function kitCheck(kit) {
   return { score, must: out.filter((x) => x.sev === "must").length, findings: out };
 }
 
+// The catalogue-only service: every item needs a name, price and picture; collections once there are several.
+function catalogCheck(k, out, add) {
+  if (!k.catalogue.length) add("must", "catalogue", "No products yet", "Add their products (up to 30), or send the customer the form to list them.");
+  const noPrice = k.catalogue.filter((x) => !x.price);
+  if (noPrice.length) add("should", "catalogue", `${noPrice.length} item${noPrice.length > 1 ? "s have" : " has"} no price`, `Add prices (or "From ₦…") for: ${noPrice.map((x) => x.name).slice(0, 4).join(", ")}.`);
+  const noPic = k.catalogue.filter((x) => !x.photo);
+  if (noPic.length) add("should", "catalogue", `${noPic.length} item${noPic.length > 1 ? "s have" : " has"} no picture`, "Every item needs a clear picture: upload their photos, or tap 🖼 Make all pictures.");
+  const aiPics = k.catalogue.filter((x) => x.photo_kind === "ai");
+  if (aiPics.length) add("tip", "catalogue", `${aiPics.length} item${aiPics.length > 1 ? "s use" : " uses"} a sample AI photo`, "Ask the customer for real photos of these: buyers trust real photos more.");
+  const noDesc = k.catalogue.filter((x) => !x.description);
+  if (noDesc.length) add("tip", "catalogue", `${noDesc.length} item${noDesc.length > 1 ? "s have" : " has"} no description`, "One line each: size, colours, what's included.");
+  if (k.catalogue.length >= 6 && !k.catalogue.some((x) => x.collection)) add("should", "catalogue", "Items aren't grouped into collections", "Type a collection for each item (e.g. Cakes, Small chops, Drinks) so buyers find things fast.");
+  const gaps = k.catalogue.filter((x) => /\[[^\]]{2,40}\]/.test(x.description));
+  if (gaps.length) add("must", "catalogue." + k.catalogue.indexOf(gaps[0]), `${gaps.length} item description${gaps.length > 1 ? "s have" : " has"} a [gap]`, "Type the real detail over the [gap].");
+  if (!k.pictures.status && k.catalogue.length) add("tip", "status", "No status picture yet", "Tap 🎨 Make the status picture: they post it to tell customers the catalogue is ready.");
+  const W = { must: 10, should: 4, tip: 1 };
+  const score = Math.max(0, 100 - out.reduce((s, x) => s + W[x.sev], 0));
+  return { score, must: out.filter((x) => x.sev === "must").length, findings: out };
+}
+
 // ---------- The customer's form (/wa-details?t=…): they fill only what we don't know ----------
 const formSecret = () => process.env.CRON_SECRET || process.env.ADMIN_PASSWORD || "sirraddo-wa";
 const formSign = (id) => createHmac("sha256", formSecret()).update(`wa-form:${id}`).digest("base64url").slice(0, 20);
@@ -203,7 +231,7 @@ export function customerView(kit, r = {}) {
   const k = cleanKit(kit);
   const gaps = new Set(FACTS.map(([key]) => key).filter((key) => !k.facts[key]));
   return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), about: k.profile.about, description: k.profile.description,
-    email: k.profile.email, website: k.profile.website, facts: k.facts, catalogue: k.catalogue.map((x) => ({ name: x.name, price: x.price, description: x.description, photo: x.photo_kind === "own" ? x.photo : "" })), logo: k.pictures.logo,
+    email: k.profile.email, website: k.profile.website, facts: k.facts, catalogue: k.catalogue.map((x) => ({ name: x.name, price: x.price, description: x.description, collection: x.collection, photo: x.photo_kind === "own" ? x.photo : "" })), logo: k.pictures.logo, scope: k.scope,
     needs: { payment: [...gaps].some((g) => /bank|account/.test(g)), delivery: gaps.has("delivery") || gaps.has("area") }, filled_at: k.customer.filled_at };
 }
 /** Merges what the customer typed into the kit (only these fields), then fills the placeholders. */
@@ -217,7 +245,7 @@ export function applyCustomer(kit, b = {}) {
   if (typeof b.website === "string" && b.website.trim()) k.profile.website = clip(b.website, 160);
   if (Array.isArray(b.catalogue)) {
     // Their own photo is used first; otherwise an item keeps the picture it already had.
-    const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc),
+    const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc), collection: clip(x.collection, WA_LIMITS.collection),
       ...(isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: "own" } : pic(k.catalogue.find((y) => y.name.toLowerCase() === clip(x.name, WA_LIMITS.item_name).toLowerCase()))) } : null);
     if (items.length) k.catalogue = items;
   }
@@ -266,16 +294,16 @@ export async function formHelp(kit, said, budgetMs = 25000) {
 /** The do-it-yourself guide (/wa-guide?t=…): every finished text for the customer to paste into their own app. */
 export function guideView(kit, r = {}) {
   const k = applyFacts(kit || {});
-  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue, cover: k.pictures.cover, logo: k.pictures.logo,
+  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue, cover: k.pictures.cover, logo: k.pictures.logo, status: k.pictures.status, scope: k.scope,
     greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text,
     // Shown only once the professional check has nothing to fix, so customers never copy a wrong text.
-    ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) && kitCheck(k).must === 0 };
+    ready: (k.scope === "catalog" ? k.catalogue.length > 0 : Boolean(k.profile.name && (k.greeting || k.quick.length))) && kitCheck(k).must === 0 };
 }
 
 /** What the customer must give (only they know it): hours, and a price for every item. "" when complete. */
 export function formMissing(kit) {
   const k = cleanKit(kit);
-  if (!k.facts.hours) return "Please add your opening hours.";
+  if (!k.facts.hours && k.scope !== "catalog") return "Please add your opening hours.";
   if (!k.catalogue.length) return "Please add at least one product or service with its price.";
   const np = k.catalogue.filter((x) => !x.price).map((x) => x.name);
   return np.length ? `Please add a price for: ${np.slice(0, 4).join(", ")} (or remove it).` : "";
@@ -289,7 +317,7 @@ Reply with JSON only: {"about":"at most 50 characters (WhatsApp's limit)","descr
  *  Prices and hours are never touched. Returns the kit, with customer.auto listing what was written. */
 export async function autoComplete(kit, r = {}, budgetMs = 20000) {
   const k = cleanKit(kit);
-  const needItems = k.catalogue.filter((x) => !x.description), needAbout = !k.profile.about, needDesc = !k.profile.description;
+  const cat = k.scope === "catalog", needItems = k.catalogue.filter((x) => !x.description), needAbout = !cat && !k.profile.about, needDesc = !cat && !k.profile.description;
   if (!needItems.length && !needAbout && !needDesc) return k;
   const provider = pickProvider(); if (!provider) return k;
   const facts = `Business: ${k.profile.name || r.business || ""}\nCategory: ${k.profile.category}\nAbout: ${k.profile.about}\nDescription: ${k.profile.description}\nHours: ${k.facts.hours}\nArea: ${k.facts.area || k.profile.address}\nDelivery: ${k.facts.delivery}\nItems: ${k.catalogue.map((x) => `${x.name} (${x.price})${x.description ? ": " + x.description : ""}`).join("; ")}\nOrder notes: ${clip(r.details, 800)}`;
@@ -413,7 +441,7 @@ export function mergeDraft(prev, ai, mode = "fill") {
   for (const f of ["about", "description"]) if (!p.profile[f] || (words && a.profile[f] && keepsFacts(p.profile[f], a.profile[f]))) out.profile[f] = a.profile[f] || p.profile[f];
   for (const f of ["greeting", "away", "link_text"]) if (!p[f] || (words && a[f] && keepsFacts(p[f], a[f]))) out[f] = a[f] || p[f];
   if (!p.catalogue.length) out.catalogue = a.catalogue;
-  else out.catalogue = p.catalogue.map((x) => { const m = a.catalogue.find((y) => y.name.toLowerCase() === x.name.toLowerCase()); return { ...x, description: (!x.description || words) && m && m.description ? m.description : x.description }; });
+  else out.catalogue = p.catalogue.map((x) => { const m = a.catalogue.find((y) => y.name.toLowerCase() === x.name.toLowerCase()); return { ...x, description: (!x.description || words) && m && m.description ? m.description : x.description, collection: x.collection || (m && m.collection) || "" }; });
   if (!p.quick.length || words) {
     // Their own replies (shortcuts the AI didn't write) stay.
     const mine = p.quick.filter((q) => !a.quick.some((y) => y.shortcut === q.shortcut));
@@ -430,7 +458,7 @@ export function cleanFormDraft(b = {}) {
   return { at: new Date().toISOString(), said: clip(b.said, 1500),
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, clip(f[key], n)])),
     about: clip(b.about, ABOUT_KEEP), description: clip(b.description, WA_LIMITS.description + 50), email: clip(b.email, 120), website: clip(b.website, 160),
-    catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc), photo: isOurFile(x.photo) ? String(x.photo) : "" } : null),
+    catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc), collection: clip(x.collection, WA_LIMITS.collection), photo: isOurFile(x.photo) ? String(x.photo) : "" } : null),
     logo: isOurFile(b.logo) ? String(b.logo) : "" };
 }
 

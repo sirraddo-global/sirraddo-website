@@ -683,10 +683,10 @@
   // 💬 WhatsApp Business setup kit (spot: a box to jump to, from the Delivery check).
   function openWaKit(r, spot) {
     if (!window.SirWaKit) return;
-    var k = window.SirWaKit.open({ api: function (body) { return api('POST', body); }, request: r, business: bizName(r), phone: waNumber(orderField(String(r.details || ''), 'Phone on design') || r.contact) || '', qr: window.SirQR ? function (over) { openQr(r, over); } : null });
+    var k = window.SirWaKit.open({ api: function (body) { return api('POST', body); }, request: r, scope: /catalog/i.test(String(r.interest || '')) ? 'catalog' : 'full', business: bizName(r), phone: waNumber(orderField(String(r.details || ''), 'Phone on design') || r.contact) || '', qr: window.SirQR ? function (over) { openQr(r, over); } : null });
     if (spot && k) k.goTo(spot);
   }
-  function hasJobTools(q) { return Boolean(q && (q.key === 'cv' || q.key === 'cvcover' || q.key === 'minisite' || q.key === 'qrmenu' || q.key === 'whatsapp' || q.key === 'posts' || q.design)); }
+  function hasJobTools(q) { return Boolean(q && (q.key === 'cv' || q.key === 'cvcover' || q.key === 'minisite' || q.key === 'qrmenu' || q.key === 'whatsapp' || q.key === 'catalog' || q.key === 'posts' || q.design)); }
   function jobTools(r, q, box) {
       if (q.key === 'minisite' || q.key === 'qrmenu') {
       var opMsg = el('p', { class: 'admin-hint', text: r.has_draft ? 'The page is written. Open it in Clients to preview, add its address and go live.' : 'Builds the one-page website from what they wrote on the order: the AI fills the project form (their logo and photos too), then writes the page.' });
@@ -704,8 +704,8 @@
       box.appendChild(el('div', { class: 'admin-actions' }, [opBtn, el('button', { class: 'admin-btn', type: 'button', text: 'Open in Clients', onclick: function () { state.open[r.id] = true; setTab('clients'); } })]));
       box.appendChild(opMsg);
     }
-    if (q.key === 'whatsapp' && window.SirWaKit) {
-      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '💬 WhatsApp setup kit (profile, catalogue, messages)', onclick: function () { openWaKit(r); } })]));
+    if ((q.key === 'whatsapp' || q.key === 'catalog') && window.SirWaKit) {
+      box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: q.key === 'catalog' ? '🛍 WhatsApp catalogue kit (products, pictures, link)' : '💬 WhatsApp setup kit (profile, catalogue, messages)', onclick: function () { openWaKit(r); } })]));
     }
     if ((q.key === 'whatsapp' || q.key === 'qrmenu' || q.key === 'minisite') && window.SirQR) {
       box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: q.key === 'whatsapp' ? 'admin-btn' : 'admin-btn admin-btn--primary', type: 'button', text: '📱 QR poster (2 designs, print PDF)', onclick: function () { openQr(r); } })]));

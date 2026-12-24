@@ -33,8 +33,13 @@
     ['link', '7. Chat link and QR poster', 'Business tools → Short link shows WhatsApp\'s own link too. Make the QR poster with the link below.'],
     ['handover', '8. Handover message', 'Send it with the QR poster when everything is done.']];
 
+  // "WhatsApp catalog setup" orders get only the catalogue part: products in collections, pictures, the link.
+  var CAT_STEPS = [['catalogue', '1. Products (up to 30)', 'Business tools → Catalogue → Add new item. One clear picture, the price and a short description for each.'],
+    ['collections', '2. Collections', 'Catalogue → Collections (or ⋮ → Collections) → New collection: type its name, then tick its items.'],
+    ['share', '3. Share the catalogue', 'Catalogue → Share: the link opens their catalogue. Post the status picture so customers know it\'s ready.']];
+
   function open(o) {
-    var r = o.request || {}, kit = null, check = null, phone = o.phone || '', saveT = null;
+    var r = o.request || {}, kit = null, check = null, phone = o.phone || '', saveT = null, CAT = o.scope === 'catalog';
     var wrap = el('div', { class: 'st-wrap', role: 'dialog', 'aria-label': 'WhatsApp setup kit' });
     var msg = el('p', { class: 'admin-hint', role: 'status' });
     var body = el('div', { class: 'wk-body' }), checkBox = el('div', { class: 'wk-check' }), custBox = el('div', { class: 'wk-cust' });
@@ -89,7 +94,7 @@
       btn.disabled = true;
       function next() {
         if (!todo.length) {
-          if (kit.pictures && kit.pictures.cover) return finish();
+          if (CAT || (kit.pictures && kit.pictures.cover)) return finish();
           out.textContent = 'Making the cover photo…';
           return P.cover(kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'cover', data: d }); }).then(finish);
         }
@@ -102,6 +107,38 @@
       }
       function finish() { out.textContent = '✅ Pictures made. Check each one; redo or upload their own photo where needed.' + (fell.length ? ' The AI photo didn\'t work for ' + fell.join(', ') + ', so ' + (fell.length > 1 ? 'they got cards' : 'it got a card') + ' instead.' : ''); draw(); }
       next().catch(function (e) { out.textContent = (e.message || String(e)) + ' (the pictures made so far are kept)'; draw(); }).then(function () { btn.disabled = false; });
+    }
+    function catalogueSection(step) {
+      return section(step, (P ? [colourRow(), el('div', { class: 'admin-actions' }, [allBtn]), el('p', { class: 'admin-hint', text: 'Services get a 🎨 designed card; things you can hold get a ✨ sample AI photo (ask for real photos). Their own photos are never replaced.' }), allOut] : []).concat(rows('catalogue', function (x, i, del) {
+        return el('div', { class: 'wk-row', 'data-where': 'catalogue.' + i }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), CAT ? box('Collection (e.g. Cakes, Small chops)', x, 'collection', 30) : null, P ? itemPic(x, i) : null, el('button', { class: 'admin-btn', type: 'button', text: 'Remove item', onclick: del })]);
+      }, function () { return { name: '', price: '', description: '' }; }, '+ Add item')));
+    }
+    // The catalogue-only kit: products, collections (from each item's Collection box), the link and a status picture.
+    function drawCatalog() {
+      body.appendChild(catalogueSection(CAT_STEPS[0]));
+      var groups = {}; kit.catalogue.forEach(function (x) { var c = (x.collection || '').trim(); if (c) (groups[c] = groups[c] || []).push(x.name || '(no name)'); });
+      var names = Object.keys(groups);
+      body.appendChild(section(CAT_STEPS[1], names.length ? names.map(function (n) { return el('div', { class: 'st-field' }, [el('span', { class: 'wk-lab' }, [n + ' (' + groups[n].length + ')', copyBtn(function () { return n; })]), el('small', { class: 'admin-hint', text: groups[n].join(' · ') })]); })
+        : [el('p', { class: 'admin-hint', text: 'Type a Collection for each item above (e.g. Cakes, Drinks). Same name = same group.' })]));
+      var ph = el('input', { value: phone, inputmode: 'tel', placeholder: '2348012345678' });
+      var out = el('p', { class: 'admin-hint', role: 'status' }), linkTxt = el('code', {});
+      function catLink() { return phone ? 'https://wa.me/c/' + phone : ''; }
+      function hand() { var n = kit.catalogue.length, c = names.length; return 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + ', your WhatsApp catalogue is ready: ' + n + ' item' + (n === 1 ? '' : 's') + (c ? ' in ' + c + ' collection' + (c === 1 ? '' : 's') : '') + '.\nShare this link with your customers so they can see your products and prices: ' + (catLink() || '[your catalogue link]') + '\nWe\'ve also sent a status picture: post it on your WhatsApp status to let everyone know.'; }
+      var handBox2 = el('textarea', { rows: '6' });
+      function refresh() { linkTxt.textContent = catLink() || 'Add their WhatsApp number above'; handBox2.value = hand(); }
+      ph.addEventListener('input', function () { var d = ph.value.replace(/\D/g, ''); phone = d.charAt(0) === '0' ? '234' + d.slice(1) : d; refresh(); });
+      var st = kit.pictures && kit.pictures.status;
+      body.appendChild(section(CAT_STEPS[2], [el('label', { class: 'st-field' }, [el('span', { text: 'Their WhatsApp number' }), ph]),
+        el('div', { class: 'st-field' }, [el('span', { class: 'wk-lab' }, ['Catalogue link', copyBtn(function () { return catLink(); })]), linkTxt]),
+        el('div', { class: 'wk-pic', 'data-where': 'status' }, [el('b', { text: 'Status picture' }), el('div', { class: 'wk-pic-row' }, [st ? el('img', { src: st, alt: 'Status picture', class: 'wk-pic-tall', loading: 'lazy' }) : el('span', { class: 'wk-pic-none', text: '🖼' }), el('span', { class: 'admin-hint', text: 'A WhatsApp status picture showing a few of their items, telling customers the catalogue is ready.' })]),
+          el('div', { class: 'admin-actions' }, [P ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: st ? '🎨 Make it again' : '🎨 Make the status picture', onclick: function () { out.textContent = 'Drawing…'; P.status(kit, catLink()).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'status', data: d }); }).then(function () { out.textContent = ''; draw(); }).catch(function (e) { out.textContent = e.message || String(e); }); } }) : null,
+            st ? el('a', { class: 'admin-btn admin-btn--small', href: st, download: 'catalogue-status.jpg', target: '_blank', rel: 'noopener', text: '⬇ Save' }) : null]), out]),
+        el('label', { class: 'st-field' }, [el('span', { class: 'wk-lab' }, ['Message to the customer', copyBtn(function () { return handBox2.value; })]), handBox2]),
+        el('div', { class: 'admin-actions' }, [el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', text: 'Send on WhatsApp', onclick: function (e) {
+          if (!phone) { e.preventDefault(); out.textContent = 'Add their WhatsApp number above.'; return; }
+          e.currentTarget.href = 'https://wa.me/' + phone + '?text=' + encodeURIComponent(handBox2.value);
+        } })])]));
+      refresh();
     }
     // Kept across redraws, so "✅ Pictures made" stays on screen.
     var allOut = el('p', { class: 'admin-hint', role: 'status' }), allBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖼 Make all pictures', onclick: function () { makeAll(allBtn, allOut); } });
@@ -209,7 +246,7 @@
         send.disabled = true;
         o.api({ action: 'wa_kit_link', id: r.id }).then(function (j) {
           kit.customer = j.kit.customer; drawCust();
-          var text = 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + ', to set up your WhatsApp Business we need a few details (opening hours, prices, how customers pay you). It takes about 2 minutes:\n' + j.url + '\nAnything you\'re not sure of, leave it and we\'ll go through it on our call.';
+          var text = 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + (CAT ? ', to set up your WhatsApp catalogue please list your products with prices (and photos if you have them). It takes a few minutes:\n' : ', to set up your WhatsApp Business we need a few details (opening hours, prices, how customers pay you). It takes about 2 minutes:\n') + j.url + '\nAnything you\'re not sure of, leave it and we\'ll go through it on our call.';
           if (phone) window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
           else copy(text, send);
         }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { send.disabled = false; });
@@ -221,7 +258,7 @@
         guide.disabled = true;
         o.api({ action: 'wa_kit_link', id: r.id, guide: true }).then(function (j) {
           kit.customer = j.kit.customer; drawCust();
-          var text = 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + ', everything for your WhatsApp Business is ready. Open this on your phone and follow the steps: each part has a Copy button and shows where to paste it in WhatsApp Business (about 15 minutes):\n' + j.url + '\nStuck on any step? Tap "Stuck on this step?" and we\'ll help you right away.';
+          var text = 'Hello ' + (title(String(r.name || '').split(' ')[0]) || 'there') + (CAT ? ', your WhatsApp catalogue is ready. Open this on your phone and follow the steps: each item has its picture to save and Copy buttons, and it shows where to add it in WhatsApp Business:\n' : ', everything for your WhatsApp Business is ready. Open this on your phone and follow the steps: each part has a Copy button and shows where to paste it in WhatsApp Business (about 15 minutes):\n') + j.url + '\nStuck on any step? Tap "Stuck on this step?" and we\'ll help you right away.';
           if (phone) window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank', 'noopener');
           else copy(text, guide);
         }).catch(function (e) { msg.textContent = e.message || String(e); }).then(function () { guide.disabled = false; });
@@ -238,6 +275,7 @@
       var ph = el('input', { value: phone, inputmode: 'tel', placeholder: '2348012345678' }); ph.addEventListener('input', function () { var d = ph.value.replace(/\D/g, ''); phone = d.charAt(0) === '0' ? '234' + d.slice(1) : d; refreshHand(); });
       handBox.addEventListener('input', function () { handBox.dataset.edited = '1'; });
       drawCust(); body.appendChild(custBox);
+      if (CAT) { drawCatalog(); return; }
       // Facts: a change is put into every text when you leave the box (the server fills the [gaps]).
       body.appendChild(section(STEPS[0], FACTS.map(function (f) {
         var key = f[0], i = el('input', { value: kit.facts[key] || '', maxlength: key === 'account_number' ? '10' : '200', inputmode: key === 'account_number' ? 'numeric' : null, placeholder: FACT_EG[key] || '' });
@@ -254,9 +292,7 @@
       body.appendChild(section(STEPS[1], [box('Business name (exactly as on their sign)', p, 'name', 75, 0, 'profile.name'), el('label', { class: 'st-field', 'data-where': 'profile.category' }, [el('span', { text: 'Category (search it in WhatsApp; it can pick up to 3)' }), cat, catList]),
         box('About', p, 'about', LIM.about, 2, 'profile.about', 'wa_about'), box('Description', p, 'description', LIM.description, 5, 'profile.description', 'wa_desc'), box('Business hours', p, 'hours', 160, 0, 'profile.hours'),
         box('Address (or leave empty)', p, 'address', 200, 0, 'profile.address'), box('Email', p, 'email', 120, 0, 'profile.email'), box('Website or Instagram', p, 'website', 160, 0, 'profile.website'), P ? profilePics() : null]));
-      body.appendChild(section(STEPS[2], (P ? [colourRow(), el('div', { class: 'admin-actions' }, [allBtn]), el('p', { class: 'admin-hint', text: 'Services get a 🎨 designed card; things you can hold get a ✨ sample AI photo (ask for real photos). Their own photos are never replaced.' }), allOut] : []).concat(rows('catalogue', function (x, i, del) {
-        return el('div', { class: 'wk-row', 'data-where': 'catalogue.' + i }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), P ? itemPic(x, i) : null, el('button', { class: 'admin-btn', type: 'button', text: 'Remove item', onclick: del })]);
-      }, function () { return { name: '', price: '', description: '' }; }, '+ Add item'))));
+      body.appendChild(catalogueSection(STEPS[2]));
       body.appendChild(section(STEPS[3], [box('Greeting message', kit, 'greeting', LIM.greeting, 4, 'greeting', 'wa_greeting')]));
       body.appendChild(section(STEPS[4], [box('Away message', kit, 'away', LIM.away, 3, 'away', 'wa_away')]));
       body.appendChild(section(STEPS[5], rows('quick', function (x, i, del) {
@@ -310,7 +346,7 @@
       }).catch(function (e) { verBox.textContent = e.message || String(e); });
     } });
     wrap.appendChild(el('div', { class: 'st-box' }, [
-      el('div', { class: 'st-top' }, [el('strong', { text: '💬 WhatsApp setup · ' + (o.business || r.name || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
+      el('div', { class: 'st-top' }, [el('strong', { text: (CAT ? '🛍 WhatsApp catalogue · ' : '💬 WhatsApp setup · ') + (o.business || r.name || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
       el('div', { class: 'wk-scroll' }, [el('div', { class: 'admin-actions' }, [aiBtn, rwBtn, undoBtn, verBtn]), verBox, msg, checkBox, body]),
     ]));
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';

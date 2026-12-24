@@ -3,7 +3,7 @@
 (function () {
   var t = new URLSearchParams(location.search).get('t') || '';
   var $ = function (id) { return document.getElementById(id); };
-  var form = $('wd-form'), lead = $('wd-lead'), msg = $('wd-msg'), items = $('wd-items'), data = {};
+  var form = $('wd-form'), lead = $('wd-lead'), msg = $('wd-msg'), items = $('wd-items'), data = {}, CATF = false; // CATF: the catalogue-only service
   var api = '/api/site?wa_form=' + encodeURIComponent(t);
   function el(tag, attrs, kids) { var e = document.createElement(tag); for (var k in attrs || {}) { if (k === 'text') e.textContent = attrs[k]; else if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); } (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
   function req() { return el('abbr', { class: 'wd-req', title: 'required', text: '*' }); }
@@ -44,14 +44,16 @@
     var price = el('input', { maxlength: '40', value: x.price || '', placeholder: '₦', inputmode: 'text', 'aria-label': 'Price' });
     var desc = el('input', { maxlength: '300', value: x.description || '', placeholder: 'One line: size, what\'s included…', 'aria-label': 'Short description' });
     var photo = photoBox(x.photo || '', 'Add a photo (optional)', function () { autosave(); });
+    var coll = CATF ? el('input', { maxlength: '30', value: x.collection || '', placeholder: 'e.g. Cakes, Drinks', 'aria-label': 'Group' }) : null;
     var rm = el('button', { class: 'rt-btn rt-btn--light', type: 'button', text: 'Remove this item' });
     var row = el('div', { class: 'wd-item' }, [el('div', { class: 'rt-row' }, [el('label', { class: 'rt-field' }, ['Product or service ', req(), name]), el('label', { class: 'rt-field' }, ['Price ', req(), price])]), el('label', { class: 'rt-field' }, ['Short description', desc]), rm]);
     rm.addEventListener('click', function () { row.remove(); });
+    if (coll) row.insertBefore(el('label', { class: 'rt-field' }, ['Group (optional) ', coll]), rm);
     row.insertBefore(photo, rm);
-    row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim(), photo: photo.value() }; };
+    row.read = function () { return { name: name.value.trim(), price: price.value.trim(), description: desc.value.trim(), collection: coll ? coll.value.trim() : '', photo: photo.value() }; };
     return row;
   }
-  $('wd-add').addEventListener('click', function () { var r = itemRow({}); items.appendChild(r); r.querySelector('input').focus(); });
+  $('wd-add').addEventListener('click', function () { if (items.children.length >= 30) { msg.textContent = 'Up to 30 items. Remove one to add another.'; return; } var r = itemRow({}); items.appendChild(r); r.querySelector('input').focus(); });
   ['wd-about', 'wd-description'].forEach(function (id) { var i = $(id), c = form.querySelector('.wd-count[data-for="' + id + '"]'); function up() { c.textContent = i.value.length + ' / ' + i.maxLength; } i.addEventListener('input', up); up(); i.up = up; });
 
   // ✨ ideas (opening hours, About line) from what they told us.
@@ -75,7 +77,7 @@
   function rowsNow() { return Array.prototype.map.call(items.children, function (r) { return r.read(); }).filter(function (x) { return x.name || x.price; }); }
   function mustList() {
     var miss = [], rs = rowsNow();
-    if (!$('wd-hours').value.trim()) miss.push('Opening hours');
+    if (!CATF && !$('wd-hours').value.trim()) miss.push('Opening hours');
     if (!rs.filter(function (x) { return x.name; }).length) miss.push('At least one product or service');
     var np = rs.filter(function (x) { return x.name && !/\d/.test(x.price); }).map(function (x) { return x.name; });
     if (np.length) miss.push('A price for: ' + np.slice(0, 4).join(', ') + (np.length > 4 ? '…' : '') + ' (or remove it)');
@@ -85,10 +87,10 @@
   function readyCheck() {
     var miss = mustList(), rs = rowsNow(), later = [];
     if (rs.some(function (x) { return x.name && !x.description; })) later.push('item descriptions');
-    if (!$('wd-about').value.trim()) later.push('the line about you');
-    if (!$('wd-description').value.trim()) later.push('the longer description');
+    if (!CATF && !$('wd-about').value.trim()) later.push('the line about you');
+    if (!CATF && !$('wd-description').value.trim()) later.push('the longer description');
     sendBtn.disabled = miss.length > 0;
-    $('wd-hours').classList.toggle('wd-missing', !$('wd-hours').value.trim() && ready.dataset.tried === '1');
+    $('wd-hours').classList.toggle('wd-missing', !CATF && !$('wd-hours').value.trim() && ready.dataset.tried === '1');
     ready.innerHTML = '';
     if (miss.length) {
       ready.className = 'wd-ready is-todo';
@@ -194,7 +196,8 @@
   fetch(api).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
     if (!x.ok) { fail((x.j && x.j.error) || 'This link isn\'t valid.'); return; }
     data = x.j; var f = data.facts || {};
-    $('wd-title').textContent = 'Your WhatsApp Business details' + (data.first ? ', ' + data.first : '');
+    CATF = data.scope === 'catalog';
+    $('wd-title').textContent = (CATF ? 'Your WhatsApp catalogue' : 'Your WhatsApp Business details') + (data.first ? ', ' + data.first : '');
     lead.textContent = 'We\'re setting up WhatsApp Business' + (data.business ? ' for ' + data.business : '') + '. Fill in what you know (about 2 minutes) so your profile, catalogue and replies are ready for customers.' + (data.filled_at ? ' You have sent this before: sending again updates it.' : '');
     ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { if (f[k]) $('wd-' + k).value = f[k]; });
     $('wd-about').value = data.about || ''; $('wd-description').value = data.description || ''; $('wd-email').value = data.email || ''; $('wd-website').value = data.website || '';
@@ -205,6 +208,14 @@
       var df = d.facts || {}; ['hours', 'bank', 'account_name', 'account_number', 'delivery', 'area', 'address'].forEach(function (k) { if (df[k]) $('wd-' + k).value = df[k]; });
       ['about', 'description', 'email', 'website', 'said'].forEach(function (k) { if (d[k]) $('wd-' + k).value = d[k]; });
       $('wd-about').up(); $('wd-description').up();
+    }
+    if (CATF) {
+      // Only the products: the other parts belong to the full WhatsApp Business setup.
+      Array.prototype.forEach.call(form.querySelectorAll('[data-full]'), function (sec) { sec.hidden = true; });
+      $('wd-hours').removeAttribute('required'); $('wd-hours').removeAttribute('aria-required');
+      $('wd-items-h').firstChild.textContent = 'Your products and prices ';
+      lead.textContent = 'We\'re setting up your WhatsApp catalogue' + (data.business ? ' for ' + data.business : '') + '. List your products (up to 30) with their prices, and add a photo of each if you have one.' + (data.filled_at ? ' You have sent this before: change anything and send again.' : '');
+      $('wd-add').textContent = '+ Add a product';
     }
     var startItems = resumed && (d.catalogue || []).length ? d.catalogue : (data.catalogue && data.catalogue.length ? data.catalogue : [{}]);
     startItems.forEach(function (it) { items.appendChild(itemRow(it)); });

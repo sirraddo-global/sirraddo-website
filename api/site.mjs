@@ -146,6 +146,7 @@ export default async function handler(req, res) {
       const { getMeta, setMeta, getRequest } = await import("./_lib/store.mjs");
       const r = await getRequest(id); if (!r) return res.status(404).json({ error: "This link isn't valid. Please ask us for a new one on WhatsApp." });
       const key = `wakit:${id}`; let kit = null; try { kit = JSON.parse((await getMeta([key]))[key] || "null"); } catch { kit = null; }
+      kit = { ...(kit || {}), scope: wk.scopeFor(r) };
       const dk = `wakitdraft:${id}`;
       if (req.method === "GET") {
         if (query.guide) return res.status(200).json(wk.guideView(kit || {}, r));

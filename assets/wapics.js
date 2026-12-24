@@ -118,6 +118,39 @@
     });
   }
 
+  /** 📣 A 1080×1920 WhatsApp status picture: "Our catalogue is now on WhatsApp" with up to 4 of their items. */
+  function status(kit, link) {
+    var co = colours(kit), p = (kit && kit.profile) || {}, items = ((kit && kit.catalogue) || []).filter(function (x) { return x.name; }).slice(0, 4);
+    return Promise.all([fonts(), img(kit && kit.pictures && kit.pictures.logo)].concat(items.map(function (x) { return x.photo_kind === 'card' ? null : img(x.photo); }))).then(function (r) {
+      var logo = r[1], pics = r.slice(2), c = canvas(1080, 1920), x = c.getContext('2d');
+      x.fillStyle = co.bg; x.fillRect(0, 0, 1080, 1920); stripes(x, 1080, 1920, co.ink);
+      x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+      var y = 150;
+      if (logo) { logoAt(x, logo, 540, y + 50, 260, 100); y += 130; }
+      if (p.name) { var n = fit(x, p.name, '700', 900, 54, 34, 1); x.font = '700 ' + n.size + 'px Inter, Arial, sans-serif'; x.fillStyle = co.ink; x.globalAlpha = 0.9; y += n.size; x.fillText(n.lines[0], 540, y); x.globalAlpha = 1; }
+      var t = fit(x, 'Our catalogue is now on WhatsApp', '900', 900, 104, 60, 3); x.font = '900 ' + t.size + 'px Inter, Arial, sans-serif'; x.fillStyle = co.ink;
+      y += 60; t.lines.forEach(function (l) { y += t.size; x.fillText(l, 540, y); y += t.size * 0.1; });
+      x.fillStyle = co.acc; x.fillRect(480, y + 26, 120, 10); y += 90;
+      // Up to 4 items, two by two (one row when there are 1–2), each with its name under it.
+      var n2 = items.length, cols = n2 === 1 ? 1 : 2, size = n2 === 1 ? 560 : 400, gap = 40, rows = Math.ceil(n2 / cols);
+      for (var i = 0; i < n2; i++) {
+        var col = i % cols, row = Math.floor(i / cols), inRow = Math.min(cols, n2 - row * cols), rowW = inRow * size + (inRow - 1) * gap;
+        var px = 540 - rowW / 2 + col * (size + gap), py = y + row * (size + 110);
+        x.save(); x.beginPath(); rr(x, px, py, size, size, 28); x.clip(); x.fillStyle = co.ink; x.globalAlpha = 0.12; x.fillRect(px, py, size, size); x.globalAlpha = 1;
+        // Real photos are shown; a designed card would repeat the name, so its icon is drawn instead.
+        var im = pics[i]; if (im) { var s = Math.max(size / im.width, size / im.height), w = im.width * s, h = im.height * s; x.drawImage(im, px + (size - w) / 2, py + (size - h) / 2, w, h); }
+        else { var ic = ICONS.filter(function (q) { return q[0].test(items[i].name); })[0][1], k2 = size * 0.5 / 100; x.save(); x.translate(px + size * 0.25, py + size * 0.25); x.scale(k2, k2); x.strokeStyle = co.acc; x.lineWidth = 6; x.lineCap = 'round'; x.lineJoin = 'round'; ic(x); x.restore(); }
+        x.restore();
+        var nm = fit(x, items[i].name, '700', size, 38, 26, 1); x.font = '700 ' + nm.size + 'px Inter, Arial, sans-serif'; x.fillStyle = co.ink; x.fillText(nm.lines[0], px + size / 2, py + size + 52);
+      }
+      y += rows * (size + 110) + 30;
+      x.font = '700 50px Inter, Arial, sans-serif'; x.fillStyle = co.acc; x.fillText('Tap to see prices and order', 540, Math.min(y + 50, 1760));
+      var l = String(link || '').replace(/^https?:\/\//, '');
+      if (l) { x.font = '600 42px Inter, Arial, sans-serif'; x.fillStyle = co.ink; x.fillText(l, 540, Math.min(y + 120, 1830)); }
+      return out(c);
+    });
+  }
+
   /** A chosen photo made smaller on the phone first (longest side 1600px), as a JPEG data URL. */
   function shrink(file, max) {
     max = max || 1600;
@@ -132,5 +165,5 @@
       i.src = u;
     });
   }
-  window.SirWaPics = { kind: kind, card: card, cover: cover, shrink: shrink, colours: colours };
+  window.SirWaPics = { kind: kind, card: card, cover: cover, status: status, shrink: shrink, colours: colours };
 })();

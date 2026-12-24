@@ -3,7 +3,7 @@
 // improve. It never changes the work: staff decide. Nothing is saved.
 import { pickProvider, friendlyAiError } from "./providers.mjs";
 import { orderSources } from "./cv.mjs";
-import { purposeOf, purposeBrief, missingFor, PURPOSES } from "./engine/purpose.mjs";
+import { purposeOf, purposeBrief, missingFor, PURPOSES, colourAdvice } from "./engine/purpose.mjs";
 
 // ✨ Fix everything: every problem the check finds comes with one of these, so the system can fix it by itself.
 export const FIX_ACTIONS = ["words", "fill", "airy", "photo", "headline", "contrast", "colours", "layout"];
@@ -39,12 +39,15 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
   const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.`;
   // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
-  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12) } : null;
+  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12), colours: clip(fields.colours, 200) } : null;
   // 🎯 What the flyer is for: the check judges it against that (what it must show, how full it should be).
   const purpose = fx ? purposeOf({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "", purpose: fx.purpose }) : "";
   const missing = fx ? missingFor({ words: fx.words, business: fx.business }, purpose, 1) : [];
+  const advice = fx ? colourAdvice({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }) : null;
   const fixAsk = fx ? `\n\nWHAT THE FLYER IS FOR\n${purposeBrief(purpose)}${missing.length ? `\nThe words don't show yet: ${missing.map((m) => m.label).join("; ")}. Add any of these to "corrected" ONLY if the order states it; never invent it, and list what's still missing as a "check" issue.` : ""}
 Judge the layout against what it's for: a flyer that should be fully designed but has big empty areas, or one that should be clean but is cluttered, is a "fix".
+COLOURS: judge whether the colours suit this business and what the flyer is for (usually: ${advice.words}), look professional and attractive, and read well together. Colours that don't suit (e.g. cold grey for food, neon for a law firm, gloomy colours for a party) or that clash are a "fix" with action "colours".${fx.colours ? ` The customer's own brand colours are: ${fx.colours}. Keep those as the main colours; only suggest a better accent or how to balance them.` : ""}
+Also give "colours": {"fit": true or false, "why": "one short sentence", "suggest": {"main": "#hex (dark main colour)", "accent": "#hex (bright accent)", "name": "e.g. wine and gold"}} — suggest only when fit is false.
 Give EVERY issue an "action": the one change that fixes it, from: "words" (spelling, wording, a missing fact, headline or call to action), "fill" (empty space: fill it), "airy" (crowded: more space), "photo" (needs a photo, or a bigger photo), "headline" (headline not the biggest or clearest), "contrast" (words hard to read on the background), "colours" (colours clash or don't suit), "layout" (the arrangement doesn't suit what it's for).
 
 THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
@@ -66,6 +69,13 @@ THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.busi
     const extra = fx ? {
       purpose: { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },
       actions: [...new Set(issues.filter((x) => x.level !== "check").map((x) => x.action))],
+      colours: (() => {
+        const c = j.colours && typeof j.colours === "object" ? j.colours : {}, H = /^#[0-9a-f]{6}$/i, sg = c.suggest || {};
+        const fit = c.fit !== false && !issues.some((x) => x.action === "colours" && x.level === "fix");
+        // Not fitting but no usable suggestion from the AI: the palette that suits this kind of business.
+        const suggest = !fit ? (H.test(sg.main) && H.test(sg.accent) ? { main: sg.main.toUpperCase(), accent: sg.accent.toUpperCase(), name: clip(sg.name, 40) } : advice.palette ? { ...advice.palette, name: "" } : null) : null;
+        return { fit, why: clip(c.why, 200), suggest, brand: Boolean(fx.colours) };
+      })(),
       score: Math.max(0, Math.min(100, Math.round(Number(j.score) || 0))) || null,
       corrected: { business: clip(j.corrected && j.corrected.business, 80), words: clip(j.corrected && j.corrected.words, 900) },
       directions: (Array.isArray(j.directions) ? j.directions : []).slice(0, 5).map((d) => clip(d, 200)).filter(Boolean),

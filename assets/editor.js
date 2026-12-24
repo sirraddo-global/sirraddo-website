@@ -361,12 +361,18 @@
         function doCheck() {
           b.disabled = true; box.textContent = '🔍 Checking this design against the order… (up to a minute)';
           return bigPic(ready.data, j.width, j.height).then(function (img) {
-            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value } });
+            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value } });
           }).then(function (r) {
             box.textContent = ''; wrap.result = r;
             window.SirReview.show(box, r);
             if (r.score) box.insertBefore(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (r.score >= 90 ? 'is-good' : r.score >= 70 ? 'is-mid' : 'is-bad'), text: r.score + '/100' }), ' ' + (r.score >= 90 ? 'Ready for the customer' : 'Not yet: see what to fix below')]), box.firstChild);
             if (r.purpose) box.insertBefore(el('p', { class: 'admin-hint', text: '🎯 Judged as a ' + r.purpose.label.toLowerCase() + ' flyer (' + (r.purpose.density === 'full' ? 'should be fully designed' : r.purpose.density === 'airy' ? 'should be clean and spacious' : 'well filled but organised') + ')' + ((r.purpose.missing || []).length ? '. Not on it yet: ' + r.purpose.missing.map(function (m) { return m.label; }).join(', ') + '.' : '.') }), box.children[1] || null);
+            // 🎨 Do the colours suit this kind of flyer? If not: the suggested colours, shown as swatches.
+            if (r.colours && !r.colours.fit) {
+              var sg = r.colours.suggest;
+              box.insertBefore(el('div', { class: 'ed-colours' }, [el('b', { text: '🎨 Colours: ' + (r.colours.why || 'they don\'t suit this kind of flyer') }),
+                sg ? el('div', { class: 'ed-swatches' }, [el('span', { class: 'ed-sw', style: 'background:' + sg.main, title: sg.main }), el('span', { class: 'ed-sw', style: 'background:' + sg.accent, title: sg.accent }), el('span', { text: 'Better: ' + (sg.name || sg.main + ' + ' + sg.accent) + (r.colours.brand ? ' (their brand colours kept)' : '') })]) : null]), box.children[1] || null);
+            }
             // ✨ One tap fixes everything the check found: words, layout, photo, colours, then checks the result.
             if ((r.score && r.score < 90) || (r.issues || []).some(function (x) { return x.level === 'fix'; })) {
               box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { e.currentTarget.disabled = true; autoFix(d, r, 1, r.score); } })]), box.children[2] || null);
@@ -408,11 +414,14 @@
         var fix = { fill: acts.indexOf('fill') >= 0, airy: acts.indexOf('airy') >= 0, photo: acts.indexOf('photo') >= 0, avoid: [] };
         if (fix.fill && fix.airy) fix.airy = false; // can't be both: empty space wins (the words are fuller now)
         if (['fill', 'airy', 'photo', 'headline', 'layout'].some(function (a) { return acts.indexOf(a) >= 0; }) && d) fix.avoid.push(d.structure);
-        var brand = null;
-        if (d && acts.indexOf('colours') < 0) brand = { look: d.look, palette: acts.indexOf('contrast') >= 0 ? (Number(d.palette) || 0) + 1 : d.palette === 'brand' ? 0 : Number(d.palette) || 0, fonts: d.fonts };
+        var brand = null, newCols = r.colours && !r.colours.fit && r.colours.suggest;
+        // 🎨 Colours that don't suit: the suggested ones go in the Colours box, so every new design uses them.
+        if (newCols) { colours.value = newCols.main + ' ' + newCols.accent + (newCols.name ? ' (' + newCols.name + ')' : ''); if (acts.indexOf('colours') < 0) acts = acts.concat('colours'); }
+        if (d && newCols) brand = { look: d.look, fonts: d.fonts };
+        else if (d && acts.indexOf('colours') < 0) brand = { look: d.look, palette: acts.indexOf('contrast') >= 0 ? (Number(d.palette) || 0) + 1 : d.palette === 'brand' ? 0 : Number(d.palette) || 0, fonts: d.fonts };
         if (fix.fill) did.push('fuller layout'); if (fix.airy) did.push('more space'); if (fix.photo) did.push('photo-led layout');
         if (acts.indexOf('headline') >= 0 || acts.indexOf('layout') >= 0) did.push('new arrangement');
-        if (acts.indexOf('contrast') >= 0) did.push('more readable colours'); if (acts.indexOf('colours') >= 0) did.push('new colours');
+        if (acts.indexOf('contrast') >= 0) did.push('more readable colours'); if (acts.indexOf('colours') >= 0) did.push(newCols ? 'colours that suit it (' + (newCols.name || newCols.main + ' + ' + newCols.accent) + ')' : 'new colours');
         function say(t) { fixBanner.textContent = '✨ Round ' + round + ': ' + t; }
         say('fixing ' + (did.length ? did.join(', ') : 'the details') + '…');
         var words0 = needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve();

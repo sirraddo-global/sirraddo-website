@@ -5,7 +5,7 @@
 //   POST { t, text, files }          send the change request
 //   POST ?review=1 { k, stars, name, text }   a visitor's review (waits for the owner's OK)
 //   GET  ?reviews=sirraddo           approved reviews of SIRRADDO for our own website
-//   GET/POST ?wa_form=TOKEN          the customer's WhatsApp setup details form (/wa-details); &help=1 ✨ fills it, &help=improve suggests better wording, &guide=1 the do-it-yourself guide (/wa-guide)
+//   GET/POST ?wa_form=TOKEN          the customer's WhatsApp setup details form (/wa-details); &help=1 ✨ fills it, &help=improve suggests better wording, &guide=1 the do-it-yourself guide (/wa-guide), &photo=1 their photo or logo
 //   GET/POST ?client_review=TOKEN    our client's own review of SIRRADDO (the /rate page; waits for your OK)
 //   GET  ?greeting=1                 the festive greeting showing on sirraddo.com.ng now (or null)
 //   GET  ?nogreet=ID.SIG             stop festive greeting emails for that customer
@@ -153,7 +153,18 @@ export default async function handler(req, res) {
         return res.status(200).json({ ...wk.customerView(kit || {}, r), draft });
       }
       if (req.method !== "POST") return res.status(405).json({ error: "Not allowed" });
-      const b = await readJson(req, 40000);
+      const b = await readJson(req, query.photo ? 6000000 : 40000);
+      // 📷 Their own photo for an item, or their logo: stored now, used when they send the form.
+      if (query.photo) {
+        if ((await import("./_lib/desk-links.mjs")).limited(ip, "wa-form-upload", 40, 3600000)) return res.status(429).json({ error: "Too many photos for now. Please wait a few minutes." });
+        const m = /^data:image\/(webp|jpeg|png);base64,([A-Za-z0-9+/=]+)$/.exec(String(b.data || ""));
+        if (!m) return res.status(400).json({ error: "Please choose a photo (JPG or PNG)." });
+        const buf = Buffer.from(m[2], "base64"); if (buf.length > 4 * 1024 * 1024) return res.status(400).json({ error: "That photo is too large. Please choose a smaller one." });
+        const { putFile } = await import("./_lib/platform.mjs");
+        const what = b.target === "logo" ? "logo" : "item";
+        const { url } = await putFile(`wa-pictures/${id}/customer-${what}.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` });
+        return res.status(200).json({ url });
+      }
       // Saved as they type, so they can leave and come back with the same link (nothing reaches the kit until Send).
       if (query.draft) { await setMeta(dk, JSON.stringify(wk.cleanFormDraft(b))); return res.status(200).json({ ok: true, at: new Date().toISOString() }); }
       // ✨ "Not sure what to put?": suggestions only, nothing is saved until they send the form.

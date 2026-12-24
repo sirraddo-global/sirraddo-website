@@ -50,6 +50,80 @@
     }
     function counter(input, max) { var c = el('small', { class: 'wk-count' }); function up() { var n = input.value.length; c.textContent = n + ' / ' + max; c.className = 'wk-count' + (n > max ? ' is-over' : ''); } input.addEventListener('input', up); up(); return c; }
     function copyBtn(get) { var b = el('button', { class: 'admin-btn wk-copy', type: 'button', text: 'Copy' }); b.addEventListener('click', function () { copy(get(), b); }); return b; }
+    // 🖼 Pictures. Any waiting save goes first, then only the picture fields come back into what's on screen
+    // (so typing during a slow ✨ AI photo is never lost).
+    var P = window.SirWaPics;
+    function picCall(payload) {
+      clearTimeout(saveT);
+      return o.api({ action: 'wa_kit_save', id: r.id, kit: kit }).then(function () { return o.api(Object.assign({ id: r.id }, payload)); }).then(function (j) {
+        kit.pictures = j.kit.pictures;
+        kit.catalogue.forEach(function (x, i) { var y = j.kit.catalogue[i]; if (y && y.name === x.name) { if (y.photo) { x.photo = y.photo; x.photo_kind = y.photo_kind; } else { delete x.photo; delete x.photo_kind; } } });
+        check = j.check; drawCheck(); return j;
+      });
+    }
+    function pickFile(then) { var f = el('input', { type: 'file', accept: 'image/*' }); f.addEventListener('change', function () { if (f.files[0]) then(f.files[0]); }); f.click(); }
+    function itemPic(x, i) {
+      var box = el('div', { class: 'wk-pic' }), note = el('small', { class: 'admin-hint' });
+      function busy(t) { note.textContent = t; Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) { b.disabled = Boolean(t && /…$/.test(t)); }); }
+      function done() { paint(); }
+      function setData(data, kind, why) { busy(why); return picCall({ action: 'wa_pic_set', target: 'item', i: i, data: data, kind: kind }).then(function () { busy(''); done(); }).catch(function (e) { busy(e.message || String(e)); }); }
+      function paint() {
+        box.innerHTML = '';
+        var label = !x.photo ? 'No picture yet' : x.photo_kind === 'card' ? '🎨 Designed card' : x.photo_kind === 'ai' ? '✨ Sample AI photo (ask for a real one)' : '📷 Their photo';
+        box.appendChild(el('div', { class: 'wk-pic-row' }, [x.photo ? el('img', { src: x.photo, alt: 'Picture for ' + (x.name || 'this item'), width: '88', height: '88', loading: 'lazy' }) : el('span', { class: 'wk-pic-none', text: '🖼' }), el('span', { class: 'admin-hint', text: label })]));
+        box.appendChild(el('div', { class: 'admin-actions' }, [
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🎨 Card', onclick: function () { if (!x.name) { busy('Type the item name first.'); return; } busy('Drawing…'); P.card(x, kit).then(function (d) { return setData(d, 'card', 'Saving…'); }); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ AI photo', onclick: function () { if (!x.name) { busy('Type the item name first.'); return; } busy('Making the photo… up to a minute'); picCall({ action: 'wa_pic_ai', i: i }).then(function () { busy(''); done(); }).catch(function (e) { busy(e.message || String(e)); }); } }),
+          el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '📷 Upload', onclick: function () { pickFile(function (f) { busy('Uploading…'); P.shrink(f).then(function (d) { return setData(d, 'own', 'Uploading…'); }).catch(function (e) { busy(e.message); }); }); } }),
+          x.photo ? el('a', { class: 'admin-btn admin-btn--small', href: x.photo, download: (x.name || 'item').replace(/[^\w]+/g, '-') + '.jpg', target: '_blank', rel: 'noopener', text: '⬇ Save' }) : null,
+          x.photo ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove picture', onclick: function () { setData('', '', 'Removing…'); } }) : null]));
+        box.appendChild(note);
+      }
+      paint();
+      return box;
+    }
+    // ✨ Every item without a picture: services get a 🎨 card, things you can hold an AI photo; then the cover.
+    // Pictures that are already there (their own photos above all) are never replaced.
+    function makeAll(btn, out) {
+      var todo = kit.catalogue.map(function (x, i) { return { x: x, i: i }; }).filter(function (t) { return t.x.name && !t.x.photo; }), n = 0;
+      btn.disabled = true;
+      function next() {
+        if (!todo.length) {
+          if (kit.pictures && kit.pictures.cover) return finish();
+          out.textContent = 'Making the cover photo…';
+          return P.cover(kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'cover', data: d }); }).then(finish);
+        }
+        var t = todo.shift(); n++;
+        out.textContent = 'Picture ' + n + ': ' + t.x.name + '…';
+        var step = P.kind(t.x.name) === 'card' ? P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card' }); }) : picCall({ action: 'wa_pic_ai', i: t.i });
+        return step.then(next);
+      }
+      function finish() { out.textContent = '✅ Pictures made. Check each one; redo or upload their own photo where needed.'; draw(); }
+      next().catch(function (e) { out.textContent = (e.message || String(e)) + ' (the pictures made so far are kept)'; draw(); }).then(function () { btn.disabled = false; });
+    }
+    // Kept across redraws, so "✅ Pictures made" stays on screen.
+    var allOut = el('p', { class: 'admin-hint', role: 'status' }), allBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖼 Make all pictures', onclick: function () { makeAll(allBtn, allOut); } });
+    function colourRow() {
+      kit.pictures = kit.pictures || {};
+      var c = P.colours(kit), bg = el('input', { type: 'color', value: c.bg, 'aria-label': 'Main colour' }), ac = el('input', { type: 'color', value: (kit.pictures.accent || '#D9A21B'), 'aria-label': 'Second colour' });
+      bg.addEventListener('change', function () { kit.pictures.color = bg.value; save(); });
+      ac.addEventListener('change', function () { kit.pictures.accent = ac.value; save(); });
+      return el('div', { class: 'wk-colours' }, [el('label', {}, [bg, ' Main colour']), el('label', {}, [ac, ' Second colour']), el('small', { class: 'admin-hint', text: 'Their brand colours, used on the cards and cover. Change them, then redo a card.' })]);
+    }
+    function profilePics() {
+      kit.pictures = kit.pictures || {};
+      var out = el('small', { class: 'admin-hint' });
+      function one(target, title, hint, make) {
+        var url = kit.pictures[target];
+        return el('div', { class: 'wk-pic', 'data-where': 'profile.' + target }, [el('b', { text: title }), el('div', { class: 'wk-pic-row' }, [url ? el('img', { src: url, alt: title, height: '88', loading: 'lazy', class: target === 'cover' ? 'wk-pic-wide' : null }) : el('span', { class: 'wk-pic-none', text: '🖼' }), el('span', { class: 'admin-hint', text: hint })]),
+          el('div', { class: 'admin-actions' }, [make ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: url ? '🎨 Make it again' : '🎨 Make the cover photo', onclick: function () { out.textContent = 'Drawing…'; P.cover(kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'cover', data: d }); }).then(function () { out.textContent = ''; draw(); }).catch(function (e) { out.textContent = e.message || String(e); }); } }) : null,
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '📷 Upload', onclick: function () { pickFile(function (f) { out.textContent = 'Uploading…'; P.shrink(f, target === 'cover' ? 1920 : 1000).then(function (d) { return picCall({ action: 'wa_pic_set', target: target, data: d }); }).then(function () { out.textContent = ''; draw(); }).catch(function (e) { out.textContent = e.message || String(e); }); }); } }),
+            url ? el('a', { class: 'admin-btn admin-btn--small', href: url, download: target + '.jpg', target: '_blank', rel: 'noopener', text: '⬇ Save' }) : null,
+            url ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove picture', onclick: function () { picCall({ action: 'wa_pic_set', target: target, data: '' }).then(function () { draw(); }); } }) : null])]);
+      }
+      return el('div', {}, [one('logo', 'Logo (profile photo)', 'Their logo; it also goes small on the cards and cover.', false),
+        one('cover', 'Cover photo', 'Made from the name, About line and website, in their colours. Upload a photo instead if they have one.', true), out]);
+    }
     // ✨ Other ideas for one box: tap one to use it.
     function ideas(field, input) {
       var chips = el('div', { class: 'wk-chips' });
@@ -177,10 +251,10 @@
       })));
       body.appendChild(section(STEPS[1], [box('Business name (exactly as on their sign)', p, 'name', 75, 0, 'profile.name'), el('label', { class: 'st-field', 'data-where': 'profile.category' }, [el('span', { text: 'Category (search it in WhatsApp; it can pick up to 3)' }), cat, catList]),
         box('About', p, 'about', LIM.about, 2, 'profile.about', 'wa_about'), box('Description', p, 'description', LIM.description, 5, 'profile.description', 'wa_desc'), box('Business hours', p, 'hours', 160, 0, 'profile.hours'),
-        box('Address (or leave empty)', p, 'address', 200, 0, 'profile.address'), box('Email', p, 'email', 120, 0, 'profile.email'), box('Website or Instagram', p, 'website', 160, 0, 'profile.website')]));
-      body.appendChild(section(STEPS[2], rows('catalogue', function (x, i, del) {
-        return el('div', { class: 'wk-row', 'data-where': 'catalogue.' + i }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), el('button', { class: 'admin-btn', type: 'button', text: 'Remove', onclick: del })]);
-      }, function () { return { name: '', price: '', description: '' }; }, '+ Add item')));
+        box('Address (or leave empty)', p, 'address', 200, 0, 'profile.address'), box('Email', p, 'email', 120, 0, 'profile.email'), box('Website or Instagram', p, 'website', 160, 0, 'profile.website'), P ? profilePics() : null]));
+      body.appendChild(section(STEPS[2], (P ? [colourRow(), el('div', { class: 'admin-actions' }, [allBtn]), el('p', { class: 'admin-hint', text: 'Services get a 🎨 designed card; things you can hold get a ✨ sample AI photo (ask for real photos). Their own photos are never replaced.' }), allOut] : []).concat(rows('catalogue', function (x, i, del) {
+        return el('div', { class: 'wk-row', 'data-where': 'catalogue.' + i }, [box('Item ' + (i + 1), x, 'name', LIM.item_name), box('Price (e.g. ₦5,000 or From ₦5,000)', x, 'price', 40), box('Description', x, 'description', LIM.item_desc, 2), P ? itemPic(x, i) : null, el('button', { class: 'admin-btn', type: 'button', text: 'Remove item', onclick: del })]);
+      }, function () { return { name: '', price: '', description: '' }; }, '+ Add item'))));
       body.appendChild(section(STEPS[3], [box('Greeting message', kit, 'greeting', LIM.greeting, 4, 'greeting', 'wa_greeting')]));
       body.appendChild(section(STEPS[4], [box('Away message', kit, 'away', LIM.away, 3, 'away', 'wa_away')]));
       body.appendChild(section(STEPS[5], rows('quick', function (x, i, del) {

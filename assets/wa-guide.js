@@ -41,6 +41,12 @@
   }
   function note(text) { return el('p', { class: 'wg-note', text: text }); }
   // A numbered card (one catalogue item, one quick reply): clearly apart from the next one.
+  // A picture to save on the phone, then pick in WhatsApp.
+  function slug(t) { return String(t || 'picture').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 50) || 'picture'; }
+  function picture(url, name, wide) {
+    return el('div', { class: 'wg-pic' }, [el('img', { src: url, alt: '', class: wide ? 'is-wide' : null, loading: 'lazy' }),
+      el('a', { class: 'wg-save', href: url, download: slug(name) + (/\.png(\?|$)/i.test(url) ? '.png' : '.jpg'), target: '_blank', rel: 'noopener', text: '⬇ Save picture' })]);
+  }
   function card(title, kids) { return el('section', { class: 'wg-card' }, [el('h3', { text: title })].concat(kids)); }
 
   fetch(api).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }).then(function (x) {
@@ -54,7 +60,10 @@
     // The steps, in the order WhatsApp Business asks for them.
     var S = [];
     S.push({ title: 'Business profile', where: 'In WhatsApp Business: ⋮ (top right) → Settings → Business tools → Business profile. Fill the boxes from top to bottom:', kids: [
-      note('Profile photo: tap the photo at the top and choose your logo.'),
+      g.logo ? note('Profile photo: tap ⬇ Save picture, then tap the photo at the top of your profile and choose it.') : note('Profile photo: tap the photo at the top and choose your logo.'),
+      g.logo ? picture(g.logo, (g.business || '') + ' logo') : null,
+      g.cover ? note('Cover photo: tap ⬇ Save picture, then tap the camera on the big picture at the top of your profile and choose it.') : null,
+      g.cover ? picture(g.cover, (g.business || '') + ' cover', true) : null,
       field('Business name', p.name), field('Category', p.category, 'Tap Category, search for it and choose it from WhatsApp\'s list. If it isn\'t there, pick the closest one (you can choose up to 3).'), field('Description', p.description),
       field('Address', p.address, 'You can also tap the map to put a pin.'), field('Business hours', p.hours, 'Tap Business hours → Open for selected hours, then set the days and times.'),
       field('Email', p.email), field('Website', p.website)] });
@@ -64,9 +73,10 @@
         // WhatsApp's price box takes digits only, so it shows just the amount; anything else in the price
         // ("then ₦5,000/year", "from") goes at the end of the description.
         var extra = priceExtra(it.price), desc = [it.description, extra].filter(Boolean).join(' ');
-        return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, [note('Add images: a photo for this item.'), field('Item name', it.name),
+        var pics = it.photo ? [picture(it.photo, it.name), note('Tap ⬇ Save picture, then in WhatsApp tap Add images and choose it.' + (it.photo_kind === 'ai' ? ' This is a sample picture: use a real photo of your item when you can.' : ''))] : [note('Add images: a photo of this item.')];
+        return card('Item ' + (i + 1) + ' of ' + g.catalogue.length, pics.concat([field('Item name', it.name),
           field('Price (numbers only)', amount(it.price), 'Paste with the Copy button, or type it. Don\'t select the text by hand: WhatsApp drops the letters and joins the numbers.' + (extra ? ' "' + extra + '" is added to the description below.' : '')),
-          field('Description', desc)]);
+          field('Description', desc)]));
       }) });
     if (g.greeting) S.push({ title: 'Greeting message', where: 'Business tools → Greeting message → turn on Send greeting message → tap the message → paste → OK. Recipients: Everyone → Save.', kids: [field('Greeting message', g.greeting)] });
     if (g.away) S.push({ title: 'Away message', where: 'Business tools → Away message → turn on Send away message → tap the message → paste → OK. Schedule: Outside of business hours → Save.', kids: [field('Away message', g.away)] });

@@ -31,6 +31,15 @@ export const FACTS = [
 const isPrice = (v) => /\d/.test(String(v || "")); // "₦…", "₦...", "TBD" are not prices
 const titleCase = (s) => String(s || "").toLowerCase().replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
 
+// 🖼 Pictures: one per catalogue item (🎨 a designed card, ✨ an AI photo, or their own photo), the cover photo and
+// the logo. Only files stored on our own site are kept.
+export const isOurFile = (u) => /^https?:\/\/[^\s"'<>]+\/(files|__blob)\/[\w./-]+$/.test(String(u || "")) && String(u).length < 400;
+const PHOTO_KINDS = ["card", "ai", "own"];
+const pic = (x) => (x && isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: PHOTO_KINDS.includes(x.photo_kind) ? x.photo_kind : "own" } : {});
+// Services get a designed card; things you can hold get a photo.
+const SERVICE_WORDS = /\b(design|designs|website|web|site|store setup|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|setup|makeover|styling|coaching|audit|seo|ads?)\b/i;
+export const pictureKind = (name) => (SERVICE_WORDS.test(String(name || "")) ? "card" : "ai");
+const HEX = /^#[0-9a-f]{6}$/i;
 export function cleanKit(k = {}) {
   const c = k && typeof k === "object" ? k : {};
   const p = c.profile && typeof c.profile === "object" ? c.profile : {};
@@ -45,11 +54,13 @@ export function cleanKit(k = {}) {
       about: clip(p.about, ABOUT_KEEP), description: clip(p.description, WA_LIMITS.description),
       hours: clip(p.hours, 160), address: clip(p.address, 200), email: clip(p.email, 120), website: clip(p.website, 160),
     },
-    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc) } : null),
+    catalogue: list(c.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: isPrice(x.price) ? clip(x.price, 40) : "", description: clip(x.description, WA_LIMITS.item_desc), ...pic(x) } : null),
     greeting: clip(c.greeting, WA_LIMITS.greeting), away: clip(c.away, WA_LIMITS.away),
     quick: list(c.quick, 12, (x) => x && clip(x.message, WA_LIMITS.reply) ? { shortcut: clip(String(x.shortcut || "").replace(/^\/+/, "").replace(/\s+/g, ""), WA_LIMITS.shortcut).toLowerCase(), message: clip(x.message, WA_LIMITS.reply) } : null),
     labels: list(c.labels, 10, (x) => clip(x, WA_LIMITS.label) || null),
     link_text: clip(c.link_text, 200),
+    pictures: (() => { const g = c.pictures && typeof c.pictures === "object" ? c.pictures : {};
+      return { cover: isOurFile(g.cover) ? String(g.cover) : "", logo: isOurFile(g.logo) ? String(g.logo) : "", color: HEX.test(g.color) ? g.color : "", accent: HEX.test(g.accent) ? g.accent : "" }; })(),
     done: c.done && typeof c.done === "object" ? Object.fromEntries(Object.entries(c.done).filter(([key, v]) => /^[a-z_]{2,20}$/.test(key) && v === true)) : {},
   };
 }
@@ -143,6 +154,11 @@ export function kitCheck(kit) {
   if (!k.catalogue.length) add("should", "catalogue", "Catalogue is empty", "Add their main products or services; customers order straight from it.");
   const noPrice = k.catalogue.filter((x) => !x.price);
   if (noPrice.length) add("should", "catalogue", `${noPrice.length} catalogue item${noPrice.length > 1 ? "s have" : " has"} no price`, `Add prices (or "From ₦…") for: ${noPrice.map((x) => x.name).slice(0, 5).join(", ")}. Items with prices get more orders.`);
+  const noPic = k.catalogue.filter((x) => !x.photo);
+  if (noPic.length) add("tip", "catalogue", `${noPic.length} catalogue item${noPic.length > 1 ? "s have" : " has"} no picture`, "WhatsApp needs a picture for each item: tap 🖼 Make all pictures, or upload their photos.");
+  const aiPics = k.catalogue.filter((x) => x.photo_kind === "ai");
+  if (aiPics.length) add("tip", "catalogue", `${aiPics.length} item${aiPics.length > 1 ? "s use" : " uses"} a sample AI photo`, "Fine to start with; ask the customer for real photos of what they sell (buyers trust real photos more).");
+  if (!k.pictures.cover && k.catalogue.length) add("tip", "profile.cover", "No cover photo", "Tap 🎨 Make the cover photo: it shows at the top of their profile.");
   const noDesc = k.catalogue.filter((x) => !x.description);
   if (noDesc.length) add("tip", "catalogue", `${noDesc.length} catalogue item${noDesc.length > 1 ? "s have" : " has"} no description`, "One line each: what it is, size, what's included.");
   if (!k.greeting) add("should", "greeting", "No greeting message", "Tap ✨ for a welcome message.");
@@ -186,7 +202,7 @@ export function customerView(kit, r = {}) {
   const k = cleanKit(kit);
   const gaps = new Set(FACTS.map(([key]) => key).filter((key) => !k.facts[key]));
   return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), about: k.profile.about, description: k.profile.description,
-    email: k.profile.email, website: k.profile.website, facts: k.facts, catalogue: k.catalogue.map((x) => ({ name: x.name, price: x.price, description: x.description })),
+    email: k.profile.email, website: k.profile.website, facts: k.facts, catalogue: k.catalogue.map((x) => ({ name: x.name, price: x.price, description: x.description, photo: x.photo_kind === "own" ? x.photo : "" })), logo: k.pictures.logo,
     needs: { payment: [...gaps].some((g) => /bank|account/.test(g)), delivery: gaps.has("delivery") || gaps.has("area") }, filled_at: k.customer.filled_at };
 }
 /** Merges what the customer typed into the kit (only these fields), then fills the placeholders. */
@@ -199,9 +215,12 @@ export function applyCustomer(kit, b = {}) {
   if (typeof b.email === "string") { const e = clip(b.email, 120).toLowerCase(); if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) k.profile.email = e; }
   if (typeof b.website === "string" && b.website.trim()) k.profile.website = clip(b.website, 160);
   if (Array.isArray(b.catalogue)) {
-    const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null);
+    // Their own photo is used first; otherwise an item keeps the picture it already had.
+    const items = list(b.catalogue, 30, (x) => x && clip(x.name, WA_LIMITS.item_name) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc),
+      ...(isOurFile(x.photo) ? { photo: String(x.photo), photo_kind: "own" } : pic(k.catalogue.find((y) => y.name.toLowerCase() === clip(x.name, WA_LIMITS.item_name).toLowerCase()))) } : null);
     if (items.length) k.catalogue = items;
   }
+  if (isOurFile(b.logo)) k.pictures.logo = String(b.logo);
   if (k.facts.hours) k.profile.hours = k.facts.hours;
   if (k.facts.address) k.profile.address = k.facts.address;
   k.customer.filled_at = new Date().toISOString();
@@ -246,7 +265,7 @@ export async function formHelp(kit, said, budgetMs = 25000) {
 /** The do-it-yourself guide (/wa-guide?t=…): every finished text for the customer to paste into their own app. */
 export function guideView(kit, r = {}) {
   const k = applyFacts(kit || {});
-  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue,
+  return { business: k.profile.name || r.business || "", first: titleCase(String(r.name || "").split(" ")[0]), profile: k.profile, catalogue: k.catalogue, cover: k.pictures.cover, logo: k.pictures.logo,
     greeting: k.greeting, away: k.away, quick: k.quick.filter((q) => q.shortcut), labels: k.labels, link_text: k.link_text,
     // Shown only once the professional check has nothing to fix, so customers never copy a wrong text.
     ready: Boolean(k.profile.name && (k.greeting || k.quick.length)) && kitCheck(k).must === 0 };
@@ -410,5 +429,18 @@ export function cleanFormDraft(b = {}) {
   return { at: new Date().toISOString(), said: clip(b.said, 1500),
     facts: Object.fromEntries(FACTS.map(([key, , n]) => [key, clip(f[key], n)])),
     about: clip(b.about, ABOUT_KEEP), description: clip(b.description, WA_LIMITS.description + 50), email: clip(b.email, 120), website: clip(b.website, 160),
-    catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc) } : null) };
+    catalogue: list(b.catalogue, 30, (x) => x && (clip(x.name, 60) || clip(x.price, 40)) ? { name: clip(x.name, WA_LIMITS.item_name), price: clip(x.price, 40), description: clip(x.description, WA_LIMITS.item_desc), photo: isOurFile(x.photo) ? String(x.photo) : "" } : null),
+    logo: isOurFile(b.logo) ? String(b.logo) : "" };
+}
+
+/** ✨ An AI studio photo for catalogue item i (things you can hold). Recorded as an AI picture. */
+export async function aiItemPhoto(kit, i, by = "Owner", budgetMs = 50000) {
+  const k = cleanKit(kit), x = k.catalogue[Number(i)];
+  if (!x) throw Object.assign(new Error("That item isn't there any more."), { status: 400 });
+  const { productPrompt } = await import("./storephotos.mjs");
+  const IG = await import("./imagegen.mjs");
+  const out = await IG.generatePictures({ description: productPrompt({ name: x.name, category: k.profile.category, details: x.description }), count: 1, aspect: "1:1", by }, budgetMs);
+  const url = out.pictures?.[0]?.url;
+  if (!url) throw Object.assign(new Error("The AI didn't make a picture. Please try again."), { status: 400 });
+  return { url, usage: out.usage };
 }

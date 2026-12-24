@@ -228,3 +228,36 @@ test("/price with no prices is written from the catalogue, and the check flags i
   assert.equal(ensurePriceReply(ok), ok);
   assert.ok(!kitCheck(ok).findings.some((f) => /has no prices/.test(f.title)));
 });
+
+test("🖼 pictures: card/upload/remove on items, cover and logo; the customer's own photo and logo; shown in the guide", async () => {
+  const { formToken, pictureKind, cleanKit } = await import("../api/_lib/wakit.mjs");
+  assert.equal(pictureKind("Flyer design"), "card"); assert.equal(pictureKind("WhatsApp Business setup"), "card"); assert.equal(pictureKind("Chocolate cake"), "ai");
+  assert.equal(cleanKit({ catalogue: [{ name: "A", photo: "https://evil.example/x.png" }] }).catalogue[0].photo, undefined, "only our own files");
+  const id = (await h.action({ action: "create", name: "tola ade", contact: "08031115555", business: "Tola Cakes", interest: "WhatsApp Business setup" })).json.id;
+  assert.equal((await h.action({ action: "wa_pic_set", id, target: "cover", data: "" })).status, 400, "kit first");
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Tola Cakes", about: "Cakes in Ibadan", category: "Bakery" }, greeting: "Hi", quick: [{ shortcut: "hours", message: "We open at 9am." }], catalogue: [{ name: "Birthday cake", price: "₦15,000" }, { name: "Cake design class", price: "₦20,000" }] } });
+  const png = "data:image/png;base64," + Buffer.from("fakepng").toString("base64");
+  let j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 1, data: png, kind: "card" })).json;
+  assert.equal(j.kit.catalogue[1].photo_kind, "card"); assert.match(j.kit.catalogue[1].photo, /\/__blob\//);
+  assert.ok(j.check.findings.some((f) => /1 catalogue item has no picture/.test(f.title)));
+  j = (await h.action({ action: "wa_pic_set", id, target: "cover", data: png })).json; assert.ok(j.kit.pictures.cover);
+  assert.equal((await h.action({ action: "wa_pic_set", id, target: "item", i: 9, data: png })).status, 400);
+  assert.equal((await h.action({ action: "wa_pic_set", id, target: "item", i: 0, data: "data:text/html;base64,AAAA" })).status, 400);
+  // The customer's own photo for the cake and their logo
+  const t = formToken(id);
+  const up = (await h.call("POST", `/api/site?wa_form=${t}&photo=1`, { data: png, target: "item" })).json;
+  const logo = (await h.call("POST", `/api/site?wa_form=${t}&photo=1`, { data: png, target: "logo" })).json;
+  assert.match(up.url, /\/__blob\//);
+  assert.equal((await h.call("POST", `/api/site?wa_form=${t}&photo=1`, { data: "nope" })).status, 400);
+  const sent = await h.call("POST", `/api/site?wa_form=${t}`, { facts: { hours: "Mon–Sat 9am–6pm" }, logo: logo.url, catalogue: [{ name: "Birthday cake", price: "₦15,000", photo: up.url }, { name: "Cake design class", price: "₦20,000" }] });
+  assert.equal(sent.status, 200, JSON.stringify(sent.json));
+  const kit = (await h.action({ action: "wa_kit_get", id })).json.kit;
+  assert.equal(kit.catalogue[0].photo, up.url); assert.equal(kit.catalogue[0].photo_kind, "own");
+  assert.equal(kit.catalogue[1].photo_kind, "card", "the card made earlier stays");
+  assert.equal(kit.pictures.logo, logo.url); assert.ok(kit.pictures.cover);
+  const g = (await h.call("GET", `/api/site?wa_form=${t}&guide=1`)).json;
+  assert.equal(g.cover, kit.pictures.cover); assert.equal(g.logo, logo.url); assert.equal(g.catalogue[0].photo, up.url);
+  // Remove an item's picture
+  j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 1, data: "" })).json;
+  assert.equal(j.kit.catalogue[1].photo, undefined);
+});

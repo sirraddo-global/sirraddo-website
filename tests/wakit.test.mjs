@@ -231,7 +231,7 @@ test("/price with no prices is written from the catalogue, and the check flags i
 
 test("🖼 pictures: card/upload/remove on items, cover and logo; the customer's own photo and logo; shown in the guide", async () => {
   const { formToken, pictureKind, cleanKit } = await import("../api/_lib/wakit.mjs");
-  assert.equal(pictureKind("Flyer design"), "card"); assert.equal(pictureKind("WhatsApp Business setup"), "card"); assert.equal(pictureKind("Chocolate cake"), "ai");
+  assert.equal(pictureKind("Flyer design"), "card"); assert.equal(pictureKind("WhatsApp Business setup"), "card"); assert.equal(pictureKind("Chocolate cake"), "ai"); assert.equal(pictureKind("Online store"), "card"); assert.equal(pictureKind("Chocolate cake", "Web Designer"), "card");
   assert.equal(cleanKit({ catalogue: [{ name: "A", photo: "https://evil.example/x.png" }] }).catalogue[0].photo, undefined, "only our own files");
   const id = (await h.action({ action: "create", name: "tola ade", contact: "08031115555", business: "Tola Cakes", interest: "WhatsApp Business setup" })).json.id;
   assert.equal((await h.action({ action: "wa_pic_set", id, target: "cover", data: "" })).status, 400, "kit first");

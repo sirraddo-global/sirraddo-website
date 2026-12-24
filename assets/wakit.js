@@ -85,7 +85,7 @@
     // ✨ Every item without a picture: services get a 🎨 card, things you can hold an AI photo; then the cover.
     // Pictures that are already there (their own photos above all) are never replaced.
     function makeAll(btn, out) {
-      var todo = kit.catalogue.map(function (x, i) { return { x: x, i: i }; }).filter(function (t) { return t.x.name && !t.x.photo; }), n = 0;
+      var todo = kit.catalogue.map(function (x, i) { return { x: x, i: i }; }).filter(function (t) { return t.x.name && !t.x.photo; }), n = 0, fell = [];
       btn.disabled = true;
       function next() {
         if (!todo.length) {
@@ -95,10 +95,12 @@
         }
         var t = todo.shift(); n++;
         out.textContent = 'Picture ' + n + ': ' + t.x.name + '…';
-        var step = P.kind(t.x.name) === 'card' ? P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card' }); }) : picCall({ action: 'wa_pic_ai', i: t.i });
+        function asCard() { return P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card' }); }); }
+        // If the AI photo doesn't work for one item, that item gets a card and the rest carry on.
+        var step = P.kind(t.x.name, kit) === 'card' ? asCard() : picCall({ action: 'wa_pic_ai', i: t.i }).catch(function () { fell.push(t.x.name); return asCard(); });
         return step.then(next);
       }
-      function finish() { out.textContent = '✅ Pictures made. Check each one; redo or upload their own photo where needed.'; draw(); }
+      function finish() { out.textContent = '✅ Pictures made. Check each one; redo or upload their own photo where needed.' + (fell.length ? ' The AI photo didn\'t work for ' + fell.join(', ') + ', so ' + (fell.length > 1 ? 'they got cards' : 'it got a card') + ' instead.' : ''); draw(); }
       next().catch(function (e) { out.textContent = (e.message || String(e)) + ' (the pictures made so far are kept)'; draw(); }).then(function () { btn.disabled = false; });
     }
     // Kept across redraws, so "✅ Pictures made" stays on screen.

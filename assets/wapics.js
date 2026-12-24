@@ -5,8 +5,13 @@
   'use strict';
   var NAVY = '#14254A', GOLD = '#D9A21B';
   // Services get a card; things you can hold get a photo (same words as the server's pictureKind).
-  var SERVICE = /\b(design|designs|website|web|site|store setup|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|makeover|styling|coaching|audit|seo|ads?)\b/i;
-  function kind(name) { return SERVICE.test(String(name || '')) ? 'card' : 'ai'; }
+  var SERVICE = /\b(design|designs|website|web|site|online store|store setup|domain|email|cover letter|letter|setup|set up|listing|service|services|repair|cleaning|consult\w*|training|class|classes|lesson|tutor\w*|cv|resume|logo|branding|install\w*|hosting|writing|editing|marketing|management|delivery|photography|video\w*|printing|print|plan|package|subscription|care|support|booking|session|registration|makeover|styling|coaching|audit|seo|ads?)\b/i;
+  // A service business (web designer, printer, consultant…) gets cards for everything.
+  var SERVICE_BIZ = /design|agency|consult|service|printing|print|marketing|software|it\b|web|tech|media|training|school|repair|clean|logistic|photograph|studio|salon|event|account|legal|lawyer|real estate|travel/i;
+  function kind(name, kit) {
+    var cat = String((kit && kit.profile && kit.profile.category) || '');
+    return SERVICE.test(String(name || '')) || SERVICE_BIZ.test(cat) ? 'card' : 'ai';
+  }
 
   function lum(hex) {
     var n = parseInt(String(hex).slice(1), 16), c = [n >> 16 & 255, n >> 8 & 255, n & 255].map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
@@ -54,7 +59,7 @@
     [/logo|brand/i, function (x) { x.beginPath(); for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 17 : 40; x.lineTo(50 + r * Math.cos(a), 52 + r * Math.sin(a)); } x.closePath(); x.stroke(); }],
     [/\bcv\b|resume|cover letter/i, function (x) { page(x); x.beginPath(); x.arc(50, 34, 9, 0, 7); x.stroke(); line(x, 36, 56, 64, 56); line(x, 36, 68, 64, 68); line(x, 36, 80, 56, 80); }],
     [/store|shop|e-?commerce/i, function (x) { x.beginPath(); x.moveTo(20, 36); x.lineTo(80, 36); x.lineTo(76, 88); x.lineTo(24, 88); x.closePath(); x.stroke(); x.beginPath(); x.moveTo(36, 46); x.lineTo(36, 30); x.arc(50, 30, 14, Math.PI, 0); x.lineTo(64, 46); x.stroke(); }],
-    [/web|site|landing|domain|hosting|app/i, function (x) { x.beginPath(); rr(x, 10, 18, 80, 64, 8); x.stroke(); line(x, 10, 36, 90, 36); dot(x, 21, 27); dot(x, 31, 27); dot(x, 41, 27); line(x, 26, 54, 74, 54); line(x, 26, 66, 58, 66); }],
+    [/web|site|landing|domain|email|hosting|app/i, function (x) { x.beginPath(); rr(x, 10, 18, 80, 64, 8); x.stroke(); line(x, 10, 36, 90, 36); dot(x, 21, 27); dot(x, 31, 27); dot(x, 41, 27); line(x, 26, 54, 74, 54); line(x, 26, 66, 58, 66); }],
     [/photo|video|camera|shoot/i, function (x) { x.beginPath(); rr(x, 12, 30, 76, 54, 8); x.stroke(); x.beginPath(); x.moveTo(36, 30); x.lineTo(42, 18); x.lineTo(58, 18); x.lineTo(64, 30); x.stroke(); x.beginPath(); x.arc(50, 57, 15, 0, 7); x.stroke(); }],
     [/flyer|poster|design|print|card|banner|graphic|invitation|sticker/i, function (x) { page(x); line(x, 36, 34, 64, 34); x.beginPath(); rr(x, 36, 44, 28, 20, 3); x.stroke(); line(x, 36, 74, 64, 74); }],
     [/./, function (x) { x.beginPath(); x.moveTo(50, 12); x.quadraticCurveTo(54, 46, 88, 50); x.quadraticCurveTo(54, 54, 50, 88); x.quadraticCurveTo(46, 54, 12, 50); x.quadraticCurveTo(46, 46, 50, 12); x.closePath(); x.stroke(); }]];

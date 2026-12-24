@@ -1045,6 +1045,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .wk-rows { display: grid; gap: 10px; }
 .wk-row { display: grid; gap: 8px; padding: 10px; border-radius: 10px; background: rgba(127, 127, 127, .07); min-width: 0; }
 .wk-row > .admin-btn { justify-self: start; }
+.wk-saved { flex: none; font-size: .8rem; color: var(--muted, #4A5568); white-space: nowrap; max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
+.wk-saved.is-bad { color: #B42318; font-weight: 600; cursor: pointer; white-space: normal; }
 .wk-pic { display: grid; gap: 6px; min-width: 0; }
 .wk-pic-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .wk-pic-row img { width: 88px; height: 88px; object-fit: cover; border-radius: 8px; flex: none; border: 1px solid rgba(127, 127, 127, .3); }

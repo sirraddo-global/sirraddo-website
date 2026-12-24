@@ -44,23 +44,34 @@
     var msg = el('p', { class: 'admin-hint', role: 'status' });
     var body = el('div', { class: 'wk-body' }), checkBox = el('div', { class: 'wk-check' }), custBox = el('div', { class: 'wk-cust' });
     function blank() { return { facts: {}, customer: {}, profile: { name: o.business || '', category: '', about: '', description: '', hours: '', address: '', email: r.email || '', website: '' }, catalogue: [], greeting: '', away: '', quick: [], labels: ['New customer', 'Pending payment', 'Paid', 'Delivered'], link_text: 'Hello, I would like to make an order', done: {} }; }
-    function save(redraw) {
-      clearTimeout(saveT);
-      saveT = setTimeout(function () {
-        o.api({ action: 'wa_kit_save', id: r.id, kit: kit }).then(function (j) {
-          msg.textContent = 'Saved ✓'; check = j.check; drawCheck();
-          if (redraw) { kit = j.kit; draw(); }
-        }).catch(function (e) { msg.textContent = e.message || String(e); });
-      }, redraw ? 50 : 700);
+    // Saves by itself a moment after typing stops. The top bar always shows it (Saving… / Saved ✓ / Not saved),
+    // and closing the kit or leaving the page saves anything still waiting first.
+    var saveDot = el('span', { class: 'wk-saved', role: 'status', 'aria-live': 'polite' }), pending = false, inFlight = null;
+    function dot(t, bad) { saveDot.textContent = t; saveDot.className = 'wk-saved' + (bad ? ' is-bad' : ''); }
+    function saveNow(redraw) {
+      clearTimeout(saveT); pending = false; dot('Saving…');
+      inFlight = o.api({ action: 'wa_kit_save', id: r.id, kit: kit }).then(function (j) {
+        if (!pending) dot('Saved ✓'); check = j.check; drawCheck();
+        if (redraw) { kit = j.kit; draw(); }
+      }).catch(function (e) { pending = true; dot('Not saved: ' + (e.message || 'no connection') + ' · tap to try again', true); msg.textContent = e.message || String(e); });
+      return inFlight;
     }
+    function save(redraw) {
+      clearTimeout(saveT); pending = true; dot('Saving…');
+      saveT = setTimeout(function () { saveNow(redraw); }, redraw ? 50 : 700);
+    }
+    saveDot.addEventListener('click', function () { if (pending) saveNow(); });
+    function flush() { return pending && kit ? saveNow() : (inFlight || Promise.resolve()); }
+    function onHide() { if (document.visibilityState === 'hidden') flush(); }
+    function onLeave(e) { if (pending) { flush(); e.preventDefault(); e.returnValue = ''; } }
+    document.addEventListener('visibilitychange', onHide); window.addEventListener('beforeunload', onLeave);
     function counter(input, max) { var c = el('small', { class: 'wk-count' }); function up() { var n = input.value.length; c.textContent = n + ' / ' + max; c.className = 'wk-count' + (n > max ? ' is-over' : ''); } input.addEventListener('input', up); up(); return c; }
     function copyBtn(get) { var b = el('button', { class: 'admin-btn wk-copy', type: 'button', text: 'Copy' }); b.addEventListener('click', function () { copy(get(), b); }); return b; }
     // 🖼 Pictures. Any waiting save goes first, then only the picture fields come back into what's on screen
     // (so typing during a slow ✨ AI photo is never lost).
     var P = window.SirWaPics;
     function picCall(payload) {
-      clearTimeout(saveT);
-      return o.api({ action: 'wa_kit_save', id: r.id, kit: kit }).then(function () { return o.api(Object.assign({ id: r.id }, payload)); }).then(function (j) {
+      return saveNow().then(function () { if (pending) throw new Error('Not saved: check your connection and try again.'); return o.api(Object.assign({ id: r.id }, payload)); }).then(function (j) {
         kit.pictures = j.kit.pictures;
         kit.catalogue.forEach(function (x, i) { var y = j.kit.catalogue[i]; if (y && y.name === x.name) { if (y.photo) { x.photo = y.photo; x.photo_kind = y.photo_kind; } else { delete x.photo; delete x.photo_kind; } } });
         check = j.check; drawCheck(); return j;
@@ -346,7 +357,14 @@
       }).catch(function (e) { verBox.textContent = e.message || String(e); });
     } });
     wrap.appendChild(el('div', { class: 'st-box' }, [
-      el('div', { class: 'st-top' }, [el('strong', { text: (CAT ? '🛍 WhatsApp catalogue · ' : '💬 WhatsApp setup · ') + (o.business || r.name || '') }), el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function () { wrap.remove(); document.body.style.overflow = ''; } })]),
+      el('div', { class: 'st-top' }, [el('strong', { text: (CAT ? '🛍 WhatsApp catalogue · ' : '💬 WhatsApp setup · ') + (o.business || r.name || '') }), saveDot, el('button', { class: 'admin-btn', type: 'button', text: '✕ Close', onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true;
+        flush().then(function () {
+          if (pending && !confirm('Your last change didn\'t save (no connection). Close anyway and lose it?')) { b.disabled = false; return; }
+          document.removeEventListener('visibilitychange', onHide); window.removeEventListener('beforeunload', onLeave);
+          wrap.remove(); document.body.style.overflow = '';
+        });
+      } })]),
       el('div', { class: 'wk-scroll' }, [el('div', { class: 'admin-actions' }, [aiBtn, rwBtn, undoBtn, verBtn]), verBox, msg, checkBox, body]),
     ]));
     document.body.appendChild(wrap); document.body.style.overflow = 'hidden';

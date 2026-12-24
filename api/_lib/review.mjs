@@ -17,6 +17,7 @@ Report problems in three levels:
 - "check": ask the customer or look again (unclear facts, [ask] placeholders, anything you can't confirm).
 - "tip": would make it better (wording, order, layout, readability), optional.
 Do not invent problems. If it's good, say so. Nigerian English and British spelling are correct.
+Contact details: the phone numbers, email and handles the customer typed for the design are the ones to show, even if the order was placed from a different number or email (the person ordering is often not the business). Never ask for the order's own phone number or email to be added; a phone number on the design that isn't anywhere in what they sent is a "check", not a "fix".
 Reply with ONLY JSON: {"verdict":"ready" or "fix first","summary":"one sentence","issues":[{"level":"fix|check|tip","where":"which part","problem":"","fix":"what to do"}],"good":["up to 3 short things done well"]}`;
 
 const KIND = {
@@ -54,7 +55,7 @@ Give EVERY issue an "action": the one change that fixes it, from: "words" (spell
 
 THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.business}\nWords:\n${fx.words}\n\nAlso give, in the same JSON:
 "score": 0–100, how professional this design is as it stands (100 = ready for a paying customer: correct, readable, nothing empty or cramped, clear headline and call to action). Score strictly, like a senior designer: any "fix" means 85 at most; a large empty area, the business name written twice, text too small to read on a phone, or colours that don't suit mean 80 at most; 95+ only when you would send it as it is;
-"corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
+"corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; never repeat the business name as a line (it's shown already) and never repeat a line; if the order gives their town (e.g. Ibadan) or social handles and the words don't, add them on the contact line; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
 "directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].` : "";
   const prompt = `${order}${fixAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;

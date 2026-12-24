@@ -11,6 +11,9 @@ const PRICE_ONLY = /^(from\s+|only\s+|now\s+)?((₦|N(?=\s?\d)|NGN)\s?\d[\d,]*(\
 const LABEL_RE = /^(headline|title|heading|offer|price|prices|contact|call|phone|whatsapp|tel|details|date|time|venue|address|business|name)\s*[:\-]\s*/i;
 
 const clean = (s) => String(s ?? "").replace(/\r/g, "").replace(/[ \t]+/g, " ").trim();
+/** The same words, ignoring capitals, spaces and punctuation ("KASSY TREAT & MORE" = "Kassy Treat & More" = "KASSYtreats&more"). */
+const norm = (s) => String(s || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "").replace(/s(?=and|$)/g, "");
+export const sameText = (a, b) => Boolean(norm(a)) && norm(a) === norm(b);
 
 /** Splits "Meatpie - ₦1,500" / "Meatpie ₦1,500" / "Meatpie: 1500" into { name, price }; null if no price. */
 export function priceLine(line) {
@@ -24,7 +27,9 @@ export function priceLine(line) {
  * → { business, tagline, headline, sub, offer, items[], details[], date, venue, phones[], contact, handles[] }
  */
 export function readContent(brief = {}) {
-  const lines = String(brief.words || "").split(/\n+/).map(clean).filter(Boolean);
+  // A line typed twice (e.g. "Nationwide delivery available" in two places) is shown once.
+  const seenLines = new Set();
+  const lines = String(brief.words || "").split(/\n+/).map(clean).filter(Boolean).filter((l) => { const k = norm(l); if (!k || seenLines.has(k)) return false; seenLines.add(k); return true; });
   const out = { business: clean(brief.business), tagline: clean(brief.tagline), headline: "", sub: "", offer: "", items: [], details: [], date: "", venue: "", phones: [], handles: [], contact: "" };
   const plain = [];
   for (let raw of lines) {

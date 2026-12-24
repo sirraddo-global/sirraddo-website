@@ -164,7 +164,9 @@ export async function buildPool(brief = {}, opts = {}) {
   const recent = await recentPairs(type, set.recentOrders).catch(() => new Map());
   const exclude = new Set([...(opts.exclude || []), ...avoid]);
   const posterKind = ["flyer", "post", "status", "invitation", "banner", "menu"].includes(cat.kind);
-  const structs = structuresFor(category, size).filter((s) => !exclude.has(s.id)).map((s) => {
+  // Several photos: shown side by side, never one washed out under a colour panel (full-photo layouts are left out).
+  const fullOut = posterKind && photos.length >= 2 && structuresFor(category, size).filter((s) => s.photo !== "full" && !exclude.has(s.id)).length >= 8;
+  const structs = structuresFor(category, size).filter((s) => !exclude.has(s.id) && !(fullOut && s.photo === "full")).map((s) => {
     let score = rand() * 2;
     if (posterKind) {
       const isPhoto = s.photo && s.photo !== "none" && !String(s.photo).startsWith("logo");
@@ -177,6 +179,7 @@ export async function buildPool(brief = {}, opts = {}) {
     }
     if (s.photo && s.photo !== "none" && !String(s.photo).startsWith("logo")) score += photos.length ? 1.5 : -3; // photo layouts need a photo
     if (content.items.length > 6 && ["circle", "band", "full"].includes(s.photo)) score -= 2;
+
     if (cat.kind === "logo" && MARKS[s.mark]?.tags.some((t) => text.includes(t))) score += 3;
     score -= (recent.get(s.id) || 0) * 1.2;
     return { s, score };

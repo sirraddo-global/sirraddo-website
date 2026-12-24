@@ -1,3 +1,4 @@
+import { sameText } from "./content.mjs";
 // The design engine's composer: one layout STRUCTURE (where the photo goes, how text is aligned, where the price and
 // contact sit, which accents) + one LOOK (fonts, palette, margins, scale, pattern) + the customer's content →
 // a list of simple parts (the same format as the AI drafts), then the editor's format. Text is measured and wrapped
@@ -316,7 +317,8 @@ export function compose(ctx) {
   const maxH = (ctx.kind === "banner" ? 130 : ctx.kind === "status" ? 150 : 140) * u * look.headline * (ori === "landscape" ? Math.min(1, H / W * 2.4) : 1);
   const left = area[0], avail = () => contactTop - area[1];
   if (logo) blocks.push({ kind: "logo", h: Math.min(110 * u, avail() * 0.14), w: Math.min(260 * u, width * 0.45) });
-  else if (c.business) blocks.push({ kind: "text", name: "Business name", text: c.business, max: 34 * u, min: 18 * u, lines: 2, ...bold, upper: true, color: onPhoto || panel ? ink : ro.muted, spacing: 120, lh: 1.1 });
+  // The small business-name line is left out when the headline IS the name (never the name twice).
+  else if (c.business && !sameText(c.business, c.headline)) blocks.push({ kind: "text", name: "Business name", text: c.business, max: 34 * u, min: 18 * u, lines: 2, ...bold, upper: true, color: onPhoto || panel ? ink : ro.muted, spacing: 120, lh: 1.1 });
   if (c.headline) blocks.push({ kind: "text", name: "Headline", text: c.headline, max: maxH, min: 40 * u, lines: ori === "landscape" ? 3 : 4, ...head, color: accentShape === "stripe" ? stripeInk : headInk, lh: 1.02, stripe: accentShape === "stripe" });
   if (st.accent === "line" || (look.shapes || []).includes("line")) blocks.push({ kind: "rule" });
   if (c.sub) blocks.push({ kind: "text", name: "Subheading", text: c.sub, max: 52 * u, min: 26 * u, lines: 3, ...body, weight: Math.max(body.weight, 500), color: ink, lh: 1.2 });

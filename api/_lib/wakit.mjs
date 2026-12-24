@@ -67,6 +67,7 @@ Reply with JSON only:
 "labels":["New customer","Paid","Delivered"],
 "link_text":"the message a customer's chat starts with when they tap the link, e.g. Hello, I'd like to order"}
 Write 6–8 quick replies for the questions this kind of business gets most (prices, location or delivery, payment, opening hours, how to order, thank you after payment). A quick reply is the BUSINESS's answer that it sends to a customer, written as "we" (e.g. /hours: "We're open [opening hours]. Message us any time and we'll reply when we open."), never the customer's question.
+Make each reply complete enough to send as it is: /price lists the main items with their prices (when prices are known) and the website for full details; /payment gives the bank name, account name and account number and asks them to send the payment receipt in this chat (and mentions paying on the website if there is one); /order says how to order and gives the website if there is one.
 Where a text needs a fact the order doesn't give, write EXACTLY one of these placeholders (they are filled in once, everywhere): [opening hours], [bank name], [account name], [account number], [delivery fee], [delivery areas], [address]. Use no other square brackets.`;
 
 /** { ok, kit } or { ok:false, error } */
@@ -76,8 +77,9 @@ export async function waKitDraft(r, budgetMs = 45000, prev = null, mode = "fill"
   const { text } = await orderSources(r, 0).catch(() => ({ text: String(r.details || "") }));
   const ideas = r.chat_ideas && typeof r.chat_ideas === "object" ? Object.entries(r.chat_ideas).filter(([, v]) => typeof v === "string" && v.trim()).map(([k, v]) => `${k}: ${clip(v, 300)}`).join("\n") : "";
   const said = (Array.isArray(r.transcript) ? r.transcript : []).filter((m) => m && m.role === "user" && typeof m.content === "string").map((m) => clip(m.content, 300)).join("\n").slice(-2000);
-  const prompt = `Person who ordered: ${clip(r.name, 80)}\nBusiness name on the order: ${clip(r.business, 120) || "(not given)"}\nService: ${clip(r.interest, 60)}\nEmail: ${clip(r.email, 100)}\n\nOrder details:\n${clip(text || r.details, 6000)}${ideas ? `\n\nFrom the chat:\n${ideas}` : ""}${said ? `\n\nWhat they typed in the chat:\n${said}` : ""}`;
+  let prompt = `Person who ordered: ${clip(r.name, 80)}\nBusiness name on the order: ${clip(r.business, 120) || "(not given)"}\nService: ${clip(r.interest, 60)}\nEmail: ${clip(r.email, 100)}\n\nOrder details:\n${clip(text || r.details, 6000)}${ideas ? `\n\nFrom the chat:\n${ideas}` : ""}${said ? `\n\nWhat they typed in the chat:\n${said}` : ""}`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
+  if (prev) prompt += currentKitText(prev, mode);
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt }]), SYSTEM.replace("CATS", WA_CATEGORIES.join(", ")), [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model });
     const t = String(out.text || ""); let kit;
@@ -343,6 +345,26 @@ export async function kitHistory(id) {
 }
 export const historyList = (hist) => hist.map((h, i) => ({ n: i, at: h.at, why: h.why, items: (h.kit.catalogue || []).length, priced: (h.kit.catalogue || []).filter((x) => x.price).length, score: kitCheck(h.kit).score }));
 
+// What's already in the kit goes to the AI, so a rewrite keeps every price, account detail and link.
+function currentKitText(prev, mode) {
+  const k = cleanKit(prev), lines = [];
+  if (k.catalogue.length) lines.push("Catalogue (use these exact names and prices):\n" + k.catalogue.map((x) => `- ${x.name}${x.price ? ": " + x.price : ""}`).join("\n"));
+  if (k.profile.website) lines.push("Website: " + k.profile.website);
+  if (mode === "rewrite" && k.quick.length) lines.push("Current quick replies: rewrite the wording only, keep the same shortcuts and EVERY fact in them (prices, bank details, links, times, asking for the receipt):\n" + k.quick.map((q) => `/${q.shortcut}: ${q.message}`).join("\n"));
+  return lines.length ? "\n\nAlready in their setup:\n" + clip(lines.join("\n\n"), 4000) : "";
+}
+// The facts in a text: amounts and long numbers, links, emails, and asking for the receipt.
+export function textFacts(t) {
+  const s = String(t || "").toLowerCase(), out = new Set();
+  for (const m of s.matchAll(/\d[\d,]*/g)) { const n = m[0].replace(/,/g, ""); if (n.length >= 3) out.add(n); }
+  for (const m of s.matchAll(/(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|ng|net|org|shop|store|co|io)(?:\.ng)?)\b/g)) out.add(m[1]);
+  for (const m of s.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g)) out.add(m[0]);
+  if (/\breceipt\b/.test(s)) out.add("receipt");
+  return out;
+}
+// A rewrite never loses a fact: if the new wording drops one, the old text stays.
+const keepsFacts = (oldT, newT) => { const n = textFacts(newT); return [...textFacts(oldT)].every((f) => n.has(f)); };
+
 /** ✨ AI draft merged onto what's there: prices, items, hours, payment and contact details are never replaced.
  *  mode "fill": only empty parts are written. mode "rewrite": the wording is rewritten, facts kept. */
 export function mergeDraft(prev, ai, mode = "fill") {
@@ -350,14 +372,15 @@ export function mergeDraft(prev, ai, mode = "fill") {
   const p = cleanKit(prev), a = cleanKit(ai), out = cleanKit(prev);
   const words = mode === "rewrite";
   for (const f of ["name", "category", "hours", "address", "email", "website"]) if (!p.profile[f]) out.profile[f] = a.profile[f];
-  for (const f of ["about", "description"]) if (!p.profile[f] || (words && a.profile[f])) out.profile[f] = a.profile[f] || p.profile[f];
-  for (const f of ["greeting", "away", "link_text"]) if (!p[f] || (words && a[f])) out[f] = a[f] || p[f];
+  for (const f of ["about", "description"]) if (!p.profile[f] || (words && a.profile[f] && keepsFacts(p.profile[f], a.profile[f]))) out.profile[f] = a.profile[f] || p.profile[f];
+  for (const f of ["greeting", "away", "link_text"]) if (!p[f] || (words && a[f] && keepsFacts(p[f], a[f]))) out[f] = a[f] || p[f];
   if (!p.catalogue.length) out.catalogue = a.catalogue;
   else out.catalogue = p.catalogue.map((x) => { const m = a.catalogue.find((y) => y.name.toLowerCase() === x.name.toLowerCase()); return { ...x, description: (!x.description || words) && m && m.description ? m.description : x.description }; });
   if (!p.quick.length || words) {
     // Their own replies (shortcuts the AI didn't write) stay.
     const mine = p.quick.filter((q) => !a.quick.some((y) => y.shortcut === q.shortcut));
-    out.quick = (p.quick.length && !words ? p.quick : a.quick).concat(words ? mine : []).slice(0, 12);
+    const fresh = a.quick.map((y) => { const was = p.quick.find((q) => q.shortcut === y.shortcut); return was && !keepsFacts(was.message, y.message) ? was : y; });
+    out.quick = (p.quick.length && !words ? p.quick : fresh).concat(words ? mine : []).slice(0, 12);
   }
   if (!p.labels.length) out.labels = a.labels;
   return out;

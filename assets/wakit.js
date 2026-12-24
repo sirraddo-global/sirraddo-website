@@ -73,16 +73,17 @@
     function picCall(payload) {
       return saveNow().then(function () { if (pending) throw new Error('Not saved: check your connection and try again.'); return o.api(Object.assign({ id: r.id }, payload)); }).then(function (j) {
         kit.pictures = j.kit.pictures;
-        kit.catalogue.forEach(function (x, i) { var y = j.kit.catalogue[i]; if (y && y.name === x.name) { if (y.photo) { x.photo = y.photo; x.photo_kind = y.photo_kind; } else { delete x.photo; delete x.photo_kind; } } });
+        kit.catalogue.forEach(function (x, i) { var y = j.kit.catalogue[i]; if (y && y.name === x.name) { if (y.photo) { x.photo = y.photo; x.photo_kind = y.photo_kind; if (y.photo_price) x.photo_price = y.photo_price; else delete x.photo_price; } else { delete x.photo; delete x.photo_kind; delete x.photo_price; } } });
         check = j.check; drawCheck(); return j;
       });
     }
+    function shown(x) { return kit.pictures && kit.pictures.price_on_cards ? (x.price || '') : ''; }
     function pickFile(then) { var f = el('input', { type: 'file', accept: 'image/*' }); f.addEventListener('change', function () { if (f.files[0]) then(f.files[0]); }); f.click(); }
     function itemPic(x, i) {
       var box = el('div', { class: 'wk-pic' }), note = el('small', { class: 'admin-hint' });
       function busy(t) { note.textContent = t; Array.prototype.forEach.call(box.querySelectorAll('button'), function (b) { b.disabled = Boolean(t && /…$/.test(t)); }); }
       function done() { paint(); }
-      function setData(data, kind, why) { busy(why); return picCall({ action: 'wa_pic_set', target: 'item', i: i, data: data, kind: kind }).then(function () { busy(''); done(); }).catch(function (e) { busy(e.message || String(e)); }); }
+      function setData(data, kind, why) { busy(why); return picCall({ action: 'wa_pic_set', target: 'item', i: i, data: data, kind: kind, price_shown: kind === 'card' ? shown(x) : '' }).then(function () { busy(''); done(); }).catch(function (e) { busy(e.message || String(e)); }); }
       function paint() {
         box.innerHTML = '';
         var label = !x.photo ? 'No picture yet' : x.photo_kind === 'card' ? '🎨 Designed card' : x.photo_kind === 'ai' ? '✨ Sample AI photo (ask for a real one)' : '📷 Their photo';
@@ -111,7 +112,7 @@
         }
         var t = todo.shift(); n++;
         out.textContent = 'Picture ' + n + ': ' + t.x.name + '…';
-        function asCard() { return P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card' }); }); }
+        function asCard() { return P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card', price_shown: shown(t.x) }); }); }
         // If the AI photo doesn't work for one item, that item gets a card and the rest carry on.
         var step = P.kind(t.x.name, kit) === 'card' ? asCard() : picCall({ action: 'wa_pic_ai', i: t.i }).catch(function () { fell.push(t.x.name); return asCard(); });
         return step.then(next);
@@ -151,6 +152,18 @@
         } })])]));
       refresh();
     }
+    // 🎨 Redraw every designed card (their own photos and AI photos stay), e.g. after changing colours or prices.
+    var redoBtn = el('button', { class: 'admin-btn', type: 'button', text: '🎨 Redo all cards', onclick: function () {
+      var todo = kit.catalogue.map(function (x, i) { return { x: x, i: i }; }).filter(function (t) { return t.x.name && t.x.photo_kind === 'card'; }), n = 0;
+      if (!todo.length) { allOut.textContent = 'No designed cards yet: tap 🖼 Make all pictures.'; return; }
+      redoBtn.disabled = true;
+      (function next() {
+        if (!todo.length) { allOut.textContent = '✅ ' + n + ' card' + (n === 1 ? '' : 's') + ' redone.'; redoBtn.disabled = false; draw(); return; }
+        var t = todo.shift(); n++; allOut.textContent = 'Card ' + n + ': ' + t.x.name + '…';
+        P.card(t.x, kit).then(function (d) { return picCall({ action: 'wa_pic_set', target: 'item', i: t.i, data: d, kind: 'card', price_shown: shown(t.x) }); }).then(next)
+          .catch(function (e) { allOut.textContent = (e.message || String(e)) + ' (cards done so far are kept)'; redoBtn.disabled = false; draw(); });
+      })();
+    } });
     // Kept across redraws, so "✅ Pictures made" stays on screen.
     var allOut = el('p', { class: 'admin-hint', role: 'status' }), allBtn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖼 Make all pictures', onclick: function () { makeAll(allBtn, allOut); } });
     function colourRow() {
@@ -158,7 +171,12 @@
       var c = P.colours(kit), bg = el('input', { type: 'color', value: c.bg, 'aria-label': 'Main colour' }), ac = el('input', { type: 'color', value: (kit.pictures.accent || '#D9A21B'), 'aria-label': 'Second colour' });
       bg.addEventListener('change', function () { kit.pictures.color = bg.value; save(); });
       ac.addEventListener('change', function () { kit.pictures.accent = ac.value; save(); });
-      return el('div', { class: 'wk-colours' }, [el('label', {}, [bg, ' Main colour']), el('label', {}, [ac, ' Second colour']), el('small', { class: 'admin-hint', text: 'Their brand colours, used on the cards and cover. Change them, then redo a card.' })]);
+      var pc = el('input', { type: 'checkbox' }); pc.checked = Boolean(kit.pictures.price_on_cards);
+      pc.addEventListener('change', function () { kit.pictures.price_on_cards = pc.checked; save(); allOut.textContent = 'Tap 🎨 Redo all cards so every card ' + (pc.checked ? 'shows' : 'drops') + ' the price.'; });
+      return el('div', {}, [el('div', { class: 'wk-colours' }, [el('label', {}, [bg, ' Main colour']), el('label', {}, [ac, ' Second colour'])]),
+        el('label', { class: 'wk-check-row' }, [pc, ' Show the price on 🎨 cards (and the yearly renewal, if any)']),
+        el('small', { class: 'admin-hint', text: 'Off by default: a picture can\'t change itself when a price changes. If it\'s on, the check tells you when a card shows an old price.' }),
+        el('div', { class: 'admin-actions' }, [redoBtn])]);
     }
     function profilePics() {
       kit.pictures = kit.pictures || {};

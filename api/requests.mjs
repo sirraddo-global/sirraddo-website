@@ -1309,7 +1309,7 @@ export default async function handler(req, res) {
             const { putFile } = await import("./_lib/platform.mjs");
             url = (await putFile(`wa-pictures/${r.id}/${target}.${m[1] === "jpeg" ? "jpg" : m[1]}`, buf, { contentType: `image/${m[1]}` })).url;
           }
-          if (target === "item") kit.catalogue[i] = { ...kit.catalogue[i], photo: url, photo_kind: body.action === "wa_pic_ai" ? "ai" : body.kind === "card" ? "card" : "own" };
+          if (target === "item") { const { photo_price: _old, ...it } = kit.catalogue[i]; kit.catalogue[i] = { ...it, photo: url, photo_kind: body.action === "wa_pic_ai" ? "ai" : body.kind === "card" ? "card" : "own", ...(body.kind === "card" && body.price_shown ? { photo_price: String(body.price_shown).slice(0, 40) } : {}) }; }
           else if (target === "cover" || target === "logo" || target === "status") kit.pictures[target] = url;
           else throw new Bad("Unknown picture.");
           if (!url && target === "item") { delete kit.catalogue[i].photo; delete kit.catalogue[i].photo_kind; }

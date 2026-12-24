@@ -1054,6 +1054,8 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .wk-pic-row img.wk-pic-tall { width: 72px; height: 128px; }
 .wk-pic-none { width: 88px; height: 88px; flex: none; display: grid; place-items: center; border-radius: 8px; border: 1px dashed rgba(127, 127, 127, .5); font-size: 28px; }
 .wk-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.wk-check-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.wk-check-row input { width: 22px; height: 22px; flex: none; }
 .wk-colours label { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
 .wk-colours input[type=color] { width: 44px; height: 44px; padding: 0; border: 0; background: none; }
 .wk-link { white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 13px; margin: 0; }

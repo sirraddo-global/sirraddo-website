@@ -75,6 +75,28 @@
     x.drawImage(logo, cx - w / 2, cy - h / 2, w, h); return w;
   }
 
+  // The price as it goes on a card: "From ₦5,000" and "then ₦25,000/year" (or "renewal quoted per store").
+  function priceParts(p) {
+    p = String(p || '');
+    var m = /₦\s?\d[\d,]*/.exec(p); if (!m) return null;
+    var main = (/^\s*from\b/i.test(p) ? 'From ' : '') + m[0].replace(/\s/g, '');
+    var r = /then\s*(₦\s?\d[\d,]*)\s*(?:\/|a|per|every)?\s*(year|yr|month|mo)\b/i.exec(p);
+    var sub = r ? 'then ' + r[1].replace(/\s/g, '') + '/' + (/^m/i.test(r[2]) ? 'month' : 'year') : /per\s*year|\/\s*year|yearly/i.test(p.slice(m.index + m[0].length)) ? 'per year' : '';
+    if (!sub) { var q = /\(([^)]*(renew|quoted)[^)]*)\)/i.exec(p); if (q) sub = q[1].trim(); }
+    return { main: main, sub: sub };
+  }
+  // Inter has no ₦, so it's drawn as an N with two bars (the same on every phone). Centred on cx.
+  function nairaText(x, text, cx, y, size) {
+    var parts = String(text).split('₦'), w = 0, i;
+    for (i = 0; i < parts.length; i++) { w += x.measureText(parts[i]).width; if (i < parts.length - 1) w += x.measureText('N').width; }
+    var px = cx - w / 2; x.textAlign = 'left';
+    for (i = 0; i < parts.length; i++) {
+      x.fillText(parts[i], px, y); px += x.measureText(parts[i]).width;
+      if (i < parts.length - 1) { var nw = x.measureText('N').width; x.fillText('N', px, y); var bh = Math.max(3, size * 0.07); x.fillRect(px - size * 0.04, y - size * 0.47, nw + size * 0.08, bh); x.fillRect(px - size * 0.04, y - size * 0.3, nw + size * 0.08, bh); px += nw; }
+    }
+    x.textAlign = 'center';
+  }
+
   /** 🎨 A 1080×1080 card for a service: icon, the item's name, the business name. No price (WhatsApp shows it). */
   function card(item, kit) {
     var co = colours(kit), name = String((item && item.name) || '').trim(), biz = String((kit && kit.profile && kit.profile.name) || '').trim();
@@ -83,10 +105,17 @@
       x.fillStyle = co.bg; x.fillRect(0, 0, 1080, 1080); stripes(x, 1080, 1080, co.ink);
       var draw = ICONS.filter(function (i) { return i[0].test(name); })[0][1];
       x.save(); x.translate(540 - 130, 160); x.scale(2.6, 2.6); x.strokeStyle = co.acc; x.lineWidth = 6; x.lineCap = 'round'; x.lineJoin = 'round'; draw(x); x.restore();
-      var t = fit(x, name, '800', 880, 112, 56, 3), lh = t.size * 1.12, top = 640 - (t.lines.length * lh) / 2 + t.size * 0.8;
+      // With "price on cards" on, the price (and any renewal) goes under the name.
+      var pp = kit && kit.pictures && kit.pictures.price_on_cards ? priceParts(item && item.price) : null;
+      var t = fit(x, name, '800', 880, pp ? 100 : 112, 56, pp ? 2 : 3), lh = t.size * 1.12, top = (pp ? 560 : 640) - (t.lines.length * lh) / 2 + t.size * 0.8;
       x.fillStyle = co.ink; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.font = '800 ' + t.size + 'px Inter, Arial, sans-serif';
       t.lines.forEach(function (l, i) { x.fillText(l, 540, top + i * lh); });
       x.fillStyle = co.acc; x.fillRect(480, top + (t.lines.length - 1) * lh + 40, 120, 10);
+      if (pp) {
+        var py = top + (t.lines.length - 1) * lh + 150;
+        x.fillStyle = co.acc; x.font = '900 104px Inter, Arial, sans-serif'; nairaText(x, pp.main, 540, py, 104);
+        if (pp.sub) { x.fillStyle = co.ink; x.font = '600 42px Inter, Arial, sans-serif'; nairaText(x, pp.sub, 540, py + 62, 42); }
+      }
       if (biz) {
         var b = fit(x, biz, '600', logo ? 760 : 880, 42, 26, 1); x.font = '600 ' + b.size + 'px Inter, Arial, sans-serif';
         var tw = x.measureText(b.lines[0]).width, lw = logo ? 70 : 0, gap = logo ? 20 : 0, sx = 540 - (tw + lw + gap) / 2;
@@ -165,5 +194,5 @@
       i.src = u;
     });
   }
-  window.SirWaPics = { kind: kind, card: card, cover: cover, status: status, shrink: shrink, colours: colours };
+  window.SirWaPics = { priceParts: priceParts, kind: kind, card: card, cover: cover, status: status, shrink: shrink, colours: colours };
 })();

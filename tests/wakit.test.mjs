@@ -295,3 +295,17 @@ test("/price keeps yearly renewals with their prices", async () => {
   assert.ok(kitCheck(k).findings.some((f) => /yearly renewal/.test(f.title)));
   assert.match(ensurePriceReply(k).quick[0].message, /Mini website ₦10,000 \(then ₦5,000\/year\) · Flyer design ₦5,000\./);
 });
+
+test("price on cards: the price shown is kept, and an old price on a card is flagged", async () => {
+  const id = (await h.action({ action: "create", name: "seun a", contact: "08031119999", business: "Seun Designs", interest: "WhatsApp Business setup" })).json.id;
+  await h.action({ action: "wa_kit_save", id, kit: { profile: { name: "Seun Designs" }, pictures: { price_on_cards: true }, catalogue: [{ name: "Starter website", price: "₦50,000 (then ₦25,000/year)" }] } });
+  const png = "data:image/png;base64," + Buffer.from("x").toString("base64");
+  let j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 0, data: png, kind: "card", price_shown: "₦50,000 (then ₦25,000/year)" })).json;
+  assert.equal(j.kit.catalogue[0].photo_price, "₦50,000 (then ₦25,000/year)"); assert.equal(j.kit.pictures.price_on_cards, true);
+  assert.ok(!j.check.findings.some((f) => /old price/.test(f.title)));
+  j = (await h.action({ action: "wa_kit_save", id, kit: { ...j.kit, catalogue: [{ ...j.kit.catalogue[0], price: "₦60,000 (then ₦25,000/year)" }] } })).json;
+  assert.ok(j.check.findings.some((f) => /1 card shows an old price/.test(f.title)));
+  // An upload drops the old card price
+  j = (await h.action({ action: "wa_pic_set", id, target: "item", i: 0, data: png, kind: "own" })).json;
+  assert.equal(j.kit.catalogue[0].photo_price, undefined);
+});

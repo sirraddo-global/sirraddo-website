@@ -179,7 +179,7 @@ export function kitCheck(kit) {
   const noCut = k.quick.filter((q) => !q.shortcut);
   if (noCut.length) add("must", "quick", `${noCut.length} quick repl${noCut.length > 1 ? "ies have" : "y has"} no shortcut`, "Give each one a short word (e.g. price, pay).");
   const pq = k.quick.find((q) => PRICE_CUT.test(q.shortcut));
-  if (pq && priceListReply(k) && ensurePriceReply(k).quick !== k.quick) add("should", "quick." + k.quick.indexOf(pq), `/${pq.shortcut} reply has no prices`, "Customers ask for prices first: list them. Tap ✍️ Rewrite the wording and it's written from your catalogue.");
+  if (pq && priceListReply(k) && ensurePriceReply(k).quick !== k.quick) add("should", "quick." + k.quick.indexOf(pq), /₦\s?\d/.test(pq.message) ? `/${pq.shortcut} reply leaves out the yearly renewal` : `/${pq.shortcut} reply has no prices`, "Customers ask for prices first: list them. Tap ✍️ Rewrite the wording and it's written from your catalogue.");
   // A quick reply is the business's answer, not the customer's question ("Hello, how do I pay for my order?").
   const asked = k.quick.filter((q) => /^(hello|hi|good \w+|please)?[,!\s]*(how|what|where|when|can|do|is|are|please|i would|i want|i'd)\b[^.]*\?\s*$/i.test(q.message) || /\b(my order|my receipt|send my)\b/i.test(q.message));
   if (asked.length) add("must", "quick." + k.quick.indexOf(asked[0]), `${asked.length} quick repl${asked.length > 1 ? "ies read" : "y reads"} like the customer's question`, `A quick reply is your answer to the customer, e.g. /payment: "You can pay into …". Fix: /${asked.map((q) => q.shortcut).join(", /")}.`);
@@ -419,12 +419,15 @@ export function priceListReply(k) {
   const items = k.catalogue.filter((x) => x.name && firstAmount(x.price)).slice(0, 12);
   if (!items.length) return "";
   const site = k.profile.website ? ` Full details: ${k.profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}` : "";
-  return clip(`Our prices: ${items.map((x) => `${x.name} ${/^from\b/i.test(x.price) ? "from " : ""}${firstAmount(x.price)}`).join(" · ")}. Tell us what you need and we'll confirm the exact price.${site}`, WA_LIMITS.reply);
+  // A yearly or monthly renewal stays with its price, so nobody thinks it's a one-off payment.
+  const again = (p) => { const m = /then\s*(₦\s?\d[\d,]*)\s*(?:\/|a|per|every)?\s*(year|yr|month|mo)\b/i.exec(String(p || "")); return m ? ` (then ${m[1].replace(/\s/g, "")}/${/^m/i.test(m[2]) ? "month" : "year"})` : ""; };
+  return clip(`Our prices: ${items.map((x) => `${x.name} ${/^from\b/i.test(x.price) ? "from " : ""}${firstAmount(x.price)}${again(x.price)}`).join(" · ")}. Tell us what you need and we'll confirm the exact price.${site}`, WA_LIMITS.reply);
 }
 export function ensurePriceReply(kit) {
   const k = cleanKit(kit), q = k.quick.find((x) => PRICE_CUT.test(x.shortcut));
   const list = priceListReply(k);
-  if (!q || !list || /₦\s?\d|\bN\d|\d{1,3},\d{3}/.test(q.message)) return kit;
+  const missesRenewal = /then\s*₦/i.test(list) && !/then|year|yearly|renew|month/i.test(q ? q.message : "");
+  if (!q || !list || (/₦\s?\d|\bN\d|\d{1,3},\d{3}/.test(q.message) && !missesRenewal)) return kit;
   return { ...kit, quick: k.quick.map((x) => (x === q ? { ...x, message: list } : x)) };
 }
 

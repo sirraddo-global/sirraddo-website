@@ -287,3 +287,11 @@ test("🛍 WhatsApp catalog setup orders get the catalogue-only kit, form and gu
   const id2 = (await h.action({ action: "create", name: "kemi a", contact: "08031118888", business: "Kemi Hair", interest: "WhatsApp Business setup" })).json.id;
   assert.equal((await h.call("POST", `/api/site?wa_form=${formToken(id2)}`, { catalogue: [{ name: "Braids", price: "₦5,000" }] })).status, 400);
 });
+
+test("/price keeps yearly renewals with their prices", async () => {
+  const { ensurePriceReply, kitCheck } = await import("../api/_lib/wakit.mjs");
+  const k = { profile: { name: "S" }, catalogue: [{ name: "Mini website", price: "₦10,000 (then ₦5,000/year)" }, { name: "Flyer design", price: "₦5,000" }],
+    quick: [{ shortcut: "price", message: "Our prices: Mini website ₦10,000 · Flyer design ₦5,000." }] };
+  assert.ok(kitCheck(k).findings.some((f) => /yearly renewal/.test(f.title)));
+  assert.match(ensurePriceReply(k).quick[0].message, /Mini website ₦10,000 \(then ₦5,000\/year\) · Flyer design ₦5,000\./);
+});

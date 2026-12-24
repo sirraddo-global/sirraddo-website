@@ -372,7 +372,7 @@
       msg.textContent = 'Loading…';
       return o.api({ action: 'wa_kit_get', id: r.id }).then(function (j) {
         if (j.categories) CATS = j.categories; if (j.limits) LIM = j.limits; if (j.facts) FACTS = j.facts;
-        kit = j.kit || blank(); check = j.check; draw(); drawCheck(); labels(); msg.textContent = j.kit ? '' : 'Tap ✨ to draft every part from the order, or fill it in on the call.';
+        kit = j.kit || blank(); check = j.check; draw(); drawCheck(); labels(); if (!pending) dot(j.kit ? 'Saved ✓' : 'Not started'); msg.textContent = j.kit ? '' : 'Tap ✨ to draft every part from the order, or fill it in on the call.';
       }).catch(function (e) { kit = kit || blank(); draw(); msg.textContent = e.message || String(e); });
     }
     load();

@@ -81,7 +81,7 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option, brand }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand, group, page }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
@@ -90,7 +90,9 @@ export async function addFile(id, kind, { name, data, part, option, brand }, by)
   const { url } = await putFile(`orders/${r.id}/${kind}/${f.name}`, f.buf, { contentType: f.mime });
   const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined,
     // A choice for the customer: which part of the order it's an option for (Logo, Business card…) and its label.
-    ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}) };
+    ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}),
+    // The pages of one PDF, as pictures: shown together as ONE design on the approval link (page 1, 2…).
+    ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}) };
   const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
@@ -187,12 +189,12 @@ export async function answerApproval(t, { action, text, picks, pick }) {
   if (action === "approved") {
     // Several designs to look at: they say which one they approve (Design 1, 2…).
     const round = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === a.round && !d.part);
-    const pics = round.filter((d) => d.image || /^video\//.test(d.type || ""));
+    const pics = designUnits(round);
     let which = null;
     if (pics.length > 1) {
       const n = Number(pick);
       if (!Number.isInteger(n) || n < 1 || n > pics.length) throw bad("Please choose which design you approve.");
-      which = { n, name: pics[n - 1].name, url: pics[n - 1].url };
+      which = { n, name: pics[n - 1].name, url: pics[n - 1].url, ...(pics[n - 1].group ? { group: pics[n - 1].group } : {}) };
     }
     const what = which ? `Design ${which.n} (${which.name})` : `design round ${a.round}`;
     await setDesk(r.id, { approval: { ...a, answer: "approved", at: new Date().toISOString(), ...(which ? { pick: which } : {}) }, approved_at: new Date().toISOString(), reply: { kind: "approved", text: `Approved ${what} ✓`, at: new Date().toISOString() } });
@@ -266,6 +268,16 @@ function page(res, code, body, title = "Your order") {
 .note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div><script>${CONTRAST_JS}</script></body></html>`);
+}
+// One design = one picture or video, or all the pages of one PDF (pictures with the same group), in page order.
+export function designUnits(list) {
+  const units = [], seen = new Map();
+  for (const d of list) {
+    if (d.group && d.image) { if (!seen.has(d.group)) { const u = { group: d.group, name: d.group, pages: [], image: true }; seen.set(d.group, u); units.push(u); } seen.get(d.group).pages.push(d); }
+    else if (d.image || /^video\//.test(d.type || "")) units.push({ name: d.name, pages: [d], image: Boolean(d.image), video: !d.image });
+  }
+  units.forEach((u) => { u.pages.sort((a, b) => (a.page || 0) - (b.page || 0)); u.first = u.pages[0]; u.url = u.first.url; });
+  return units;
 }
 // 🛡 Until the order is paid in full, design pictures on the approval link are proofs: smaller (1000 px) with
 // "PREVIEW · SIRRADDO" across the whole picture, so a saved copy or screenshot isn't usable. Paid → the clean file.
@@ -351,17 +363,22 @@ export async function approvePage(req, res, ip) {
   if (!r) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   const a = r.desk?.approval || {}, round = a.round || 0;
   const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === round);
-  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return needsProof(r) && f.image ? streamProof(res, f) : streamFile(res, f, true, req); }
+  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } if (needsProof(r) && !f.image && !/^video\//.test(f.type || "")) { res.statusCode = 403; return res.end("This file comes with your final files after payment."); } return needsProof(r) && f.image ? streamProof(res, f) : streamFile(res, f, true, req); }
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0);
   const used = r.desk?.revisions || 0;
   const parts = [...new Set(designs.filter((d) => d.part).map((d) => d.part))];
   if (parts.length) return choicesPage(res, qy.t, r, a, designs, parts);
-  const shown = designs.filter((d) => d.image || /^video\//.test(d.type || "")), many = shown.length > 1;
-  // Each design numbered (when there are several), tap to see it full size, and a "this one" choice.
-  const fig = (d, body) => { const n = shown.indexOf(d) + 1; if (!n) return body;
-    const big = d.image ? `<a class="zoom" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">🔍 See it full size</a>` : "";
-    return `<figure class="dz">${many ? `<figcaption>Design ${n}</figcaption>` : ""}${body}${big}${many && !a.answer ? `<label class="pickr"><input type="radio" name="pick" value="${n}"> I choose Design ${n}</label>` : ""}</figure>`; };
-  const pics = designs.map((d) => fig(d, /^video\//.test(d.type || "") ? `<video class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 A short preview with a watermark. After you approve and pay, you get the full video without it.</p>` : d.image ? `<img class="pic" src="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" alt="${esc(d.name)}">` : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${encodeURIComponent(qy.t)}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`)).join("");
+  const shown = designUnits(designs), many = shown.length > 1, T0 = encodeURIComponent(qy.t), locked = needsProof(r);
+  // Each design numbered (when there are several), tap to see it full size, and a "this one" choice. A PDF's pages show
+  // together as one design; the PDF file itself comes with the final files after payment.
+  const fig = (u, n) => {
+    const body = u.video ? `<video class="pic" src="/approve?t=${T0}&amp;f=${u.first.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 A short preview with a watermark. After you approve and pay, you get the full video without it.</p>`
+      : u.pages.map((d, k) => `${u.pages.length > 1 ? `<p class="muted">Page ${k + 1} of ${u.pages.length}</p>` : ""}<img class="pic" src="/approve?t=${T0}&amp;f=${d.i}" alt="${esc(u.name)}${u.pages.length > 1 ? ` page ${k + 1}` : ""}"><a class="zoom" href="/approve?t=${T0}&amp;f=${d.i}" target="_blank" rel="noopener">🔍 See it full size</a>`).join("");
+    return `<figure class="dz">${many ? `<figcaption>Design ${n}</figcaption>` : ""}${body}${many && !a.answer ? `<label class="pickr"><input type="radio" name="pick" value="${n}"> I choose Design ${n}</label>` : ""}</figure>`; };
+  const files = designs.filter((d) => !d.image && !/^video\//.test(d.type || "")).map((d) => locked
+    ? `<div class="file"><span>📄 ${esc(d.name)}</span><span class="muted">🔒 Comes with your final files after payment.</span></div>`
+    : `<div class="file"><span>📄 ${esc(d.name)}</span><a class="btn btn3" href="/approve?t=${T0}&amp;f=${d.i}" target="_blank" rel="noopener">Open</a></div>`).join("");
+  const pics = shown.map((u, k) => fig(u, k + 1)).join("") + files;
   const payBtn = unpaid(r) && r.doc_token ? `<a class="btn" href="/pay?t=${encodeURIComponent(r.doc_token)}">Pay now to get the full files</a>` : "";
   const answered = a.answer === "approved" ? `<div class="ok"><b>✅ You approved this design.</b> ${payBtn ? "Pay below and we'll send your full files (no watermark)." : "We'll send your final files shortly."}</div>${payBtn}`
     : a.answer === "changes" ? `<div class="note"><b>✏️ We have your changes</b> and are working on them. You'll get a new version to check on this same link.</div>` : "";

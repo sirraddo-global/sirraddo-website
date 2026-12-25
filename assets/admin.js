@@ -997,6 +997,24 @@
     return box;
   }
 
+  // 📄 → 🖼 Each page of a PDF as a JPEG (1600 px on the long side, up to 12 pages), made on this phone with pdf.js.
+  function pdfPages(file, onPage) {
+    return import('/assets/vendor/pdfjs/pdf.min.mjs').then(function (pdfjs) {
+      pdfjs.GlobalWorkerOptions.workerSrc = '/assets/vendor/pdfjs/pdf.worker.min.mjs';
+      return file.arrayBuffer().then(function (buf) { return pdfjs.getDocument({ data: buf }).promise; });
+    }).then(function (doc) {
+      var n = Math.min(doc.numPages, 12), out = [];
+      return Array.apply(null, Array(n)).reduce(function (p, _, k) { return p.then(function () {
+        if (onPage) onPage(k + 1, n);
+        return doc.getPage(k + 1).then(function (pg) {
+          var v = pg.getViewport({ scale: 1 }), sc = 1600 / Math.max(v.width, v.height), vp = pg.getViewport({ scale: sc }), c = document.createElement('canvas');
+          c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+          var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+          return pg.render({ canvasContext: x, viewport: vp }).promise.then(function () { out.push(c.toDataURL('image/jpeg', 0.9).split(',')[1]); });
+        });
+      }); }, Promise.resolve()).then(function () { return out; });
+    }).catch(function (e) { throw new Error('Couldn’t read the PDF (' + (e.message || e) + '). Export the design as a picture and add that instead.'); });
+  }
   // ➡️ After the customer chooses or approves: what's left, in order, with a tick for what's done.
   // 1 their choice → 2 the final design files (one tap copies their choice in) → 3 the video (animated orders) →
   // 4 payment → 5 the download link. Nothing goes to the customer until you send the link.
@@ -1007,16 +1025,24 @@
     var ol = el('ol', { class: 'next-steps' });
     function step(done, text, extra) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(extra || []))); }
     step(true, D.reply.kind === 'chosen' ? 'They chose: ' + parts.map(function (p) { return p + ' · ' + picks[p].name; }).join(', ') : 'They approved the design');
-    var copy = parts.length && !hasImg ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put their choice in Final files', onclick: function (e) {
-      var b = e.currentTarget; b.disabled = true; msg.textContent = 'Copying their choice…';
-      parts.reduce(function (pr, p) { return pr.then(function () {
-        return fetch(picks[p].url, { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error('Couldn’t open ' + picks[p].name); return res.blob(); })
+    // What goes into Final files: their choice per part, or the approved design (its PDF if it came as one).
+    var src = parts.map(function (p) { return { url: picks[p].url, name: (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + p.toLowerCase().replace(/\W+/g, '-') + '-final' }; });
+    if (!src.length && D.reply.kind === 'approved') {
+      var ap = D.approval || {}, round = ((D.files && D.files.design) || []).filter(function (d) { return (d.version || 1) === ap.round; }), pk = ap.pick;
+      var pdfs = round.filter(function (d) { return !d.image && !/^video\//.test(d.type || ''); });
+      var chosen = pk ? (pk.group ? pdfs.filter(function (d) { return d.name === pk.group; }) : round.filter(function (d) { return d.url === pk.url; })) : (pdfs.length ? pdfs : round.filter(function (d) { return d.image; }));
+      src = chosen.map(function (d) { return { url: d.url, name: d.name.replace(/\.\w+$/, '') + '-final' }; });
+    }
+    var copy = src.length && !hasImg ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: D.reply.kind === 'chosen' ? '📦 Put their choice in Final files' : '📦 Put the approved design in Final files', onclick: function (e) {
+      var b = e.currentTarget; b.disabled = true; msg.textContent = 'Copying…';
+      src.reduce(function (pr, x) { return pr.then(function () {
+        return fetch(x.url, { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error('Couldn’t open ' + x.name); return res.blob(); })
           .then(function (bl) { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(bl); }); })
-          .then(function (data) { var ext = (/\.(\w+)(?:\?|$)/.exec(picks[p].url) || [0, 'jpg'])[1]; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + p.toLowerCase().replace(/\W+/g, '-') + '-final.' + ext, data: data }); })
+          .then(function (data) { var ext = (/\.(\w+)(?:\?|$)/.exec(x.url) || [0, 'jpg'])[1]; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: x.name + '.' + ext, data: data }); })
           .then(function (j) { replaceRequest(j.row); });
-      }); }, Promise.resolve()).then(function () { msg.textContent = ''; after(null, 'Their choice is in Final files'); }).catch(function (er) { b.disabled = false; msg.textContent = '⚠ ' + (er.message || er); });
+      }); }, Promise.resolve()).then(function () { msg.textContent = ''; after(null, 'In Final files'); }).catch(function (er) { b.disabled = false; msg.textContent = '⚠ ' + (er.message || er); });
     } }) : null;
-    step(hasImg, hasImg ? 'Final design files are in (check them full size)' : 'Final design files: their choice at full size' + (D.reply.text && /note:/.test(D.reply.text) ? ' (make the small change in their note first: open it in 🎨 design)' : ''), copy ? [copy] : []);
+    step(hasImg, hasImg ? 'Final design files are in (check them full size)' : 'Final design files: ' + (D.reply.kind === 'chosen' ? 'their choice' : 'the approved design') + ' at full size' + (D.reply.text && /note:/.test(D.reply.text) ? ' (make the small change in their note first: open it in 🎨 design)' : ''), copy ? [copy] : []);
     if (animated) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: in 🎨 design, 🎬 Animate this on their choice, then 🎬 Make the video (it lands in Final files by itself)');
     step(!unpaid, unpaid ? 'Payment: not paid yet (the download link asks them to pay first)' : 'Paid');
     step(false, 'Send the download link below (📦 Send download link), then mark it Delivered');
@@ -1050,8 +1076,13 @@
         fl.reduce(function (p, f) {
           return p.then(function () {
             if (f.size > 10 * 1024 * 1024) throw new Error(f.name + ' is too big (10 MB each at most).');
-            return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(f); })
-              .then(function (data) { return api('POST', { action: 'desk_file', id: r.id, kind: kind, name: f.name, data: data }); }).then(function (j) { replaceRequest(j.row); });
+            // 🛡 A PDF for approval: its pages become pictures first (the customer sees watermarked pictures; the PDF
+            // itself is locked until they pay).
+            var pages = kind === 'design' && /\.pdf$/i.test(f.name) ? pdfPages(f, function (k, n) { msg.textContent = 'Turning ' + f.name + ' into pictures: page ' + k + ' of ' + n + '…'; }).then(function (list) {
+              return list.reduce(function (q, pg, k) { return q.then(function () { return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name.replace(/\.pdf$/i, '') + '-page-' + (k + 1) + '.jpg', data: pg, group: f.name, page: k + 1 }).then(function (j) { replaceRequest(j.row); }); }); }, Promise.resolve());
+            }) : Promise.resolve();
+            return pages.then(function () { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(f); }); })
+              .then(function (data) { msg.textContent = 'Uploading ' + f.name + '…'; return api('POST', { action: 'desk_file', id: r.id, kind: kind, name: f.name, data: data }); }).then(function (j) { replaceRequest(j.row); });
           });
         }, Promise.resolve()).then(function () { msg.textContent = ''; after(null, 'Uploaded'); }).catch(function (e) { msg.textContent = '⚠ ' + e.message; });
       } });

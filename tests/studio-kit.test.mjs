@@ -208,3 +208,34 @@ test("⭐ the chosen design's editable file can be opened by staff (to finish, a
   const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
   assert.ok(!(await h.call("GET", `/approve?t=${t}`)).text.includes('"objects"'), "the editable file never reaches the customer's page");
 });
+
+test("🧠 the order's corrections are remembered and applied to its other designs in one tap", async () => {
+  const pic = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Mem", contact: "08000004451" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.2" })).json.ref.replace(/\D/g, ""));
+  for (const n of [1, 2]) await h.action({ action: "desk_file", id, kind: "design", name: `f${n}.jpg`, data: pic, part: "Flyer", option: `Option ${n}` });
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  const files = (await h.row(id)).desk.files.design;
+  await h.call("POST", "/approve", { t, action: "choices", picks: { Flyer: files.findIndex((f) => f.option === "Option 1") }, text: "Use green for the headline" }, { "content-type": "application/json" });
+  let c = await h.action({ action: "desk_corrections", id });
+  assert.deepEqual(c.json.corrections.map((x) => x.text), ["Use green for the headline"]);
+  c = await h.action({ action: "desk_corrections", id, add: "Phone number bigger" });
+  assert.equal(c.json.corrections.length, 2);
+  assert.equal((await h.action({ action: "desk_corrections", id, add: "Phone number bigger" })).json.corrections.length, 2, "no repeats");
+  const prev = globalThis.fetch; let asked = "";
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("DESIGN CHANGES")) {
+      asked = String(o.body);
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ edits: [{ n: 0, colour: "#2E7D32" }, { n: 1, size: 1.3 }], cannot: [], reply: "" }) }] }, finishReason: "STOP" }] }), { status: 200 });
+    }
+    return prev(u, o);
+  };
+  try {
+    const data = { version: "6.9.1", objects: [{ type: "Textbox", name: "Headline", text: "Treats", fontSize: 60, fill: "#FFFFFF" }, { type: "Textbox", name: "Phone", text: "0800 000 0000", fontSize: 20, fill: "#FFFFFF" }] };
+    const r = await h.action({ action: "desk_corrections", id, apply: true, data });
+    assert.equal(r.status, 200, r.text);
+    assert.match(asked, /Use green for the headline/); assert.match(asked, /Phone number bigger/);
+    assert.equal(r.json.data.objects[0].fill, "#2E7D32"); assert.equal(r.json.data.objects[1].fontSize, 26);
+  } finally { globalThis.fetch = prev; }
+  c = await h.action({ action: "desk_corrections", id, remove: 0 });
+  assert.deepEqual(c.json.corrections.map((x) => x.text), ["Phone number bigger"]);
+});

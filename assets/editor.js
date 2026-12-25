@@ -1165,6 +1165,7 @@
         od && (od.photos || []).length ? el('button', { class: 'admin-btn', type: 'button', text: '📎 Order files', onclick: orderFiles }) : null,
         el('button', { class: 'admin-btn', type: 'button', text: '🧑🏾 AI picture', onclick: aiPictures }),
         el('button', { class: 'admin-btn', type: 'button', text: '💬 Change with chat', onclick: chatPanel }),
+        S.requestId ? el('button', { class: 'admin-btn', type: 'button', text: '🧠 Their corrections', onclick: correctionsSheet }) : null,
         el('button', { class: 'admin-btn', type: 'button', text: '✅ Checklist', onclick: checklist }),
         el('button', { class: 'admin-btn', type: 'button', text: '🤖 AI check', onclick: aiCheckSheet }),
         el('button', { class: 'admin-btn', type: 'button', text: '⭐ Save as template', onclick: function () { saveAsTemplate(canvas.toObject(PROPS), S.W, S.H, S.size, S.title, render(Math.min(1, 300 / S.W) * S.W / canvas.width, 'jpeg', 0.8)); } }),
@@ -1639,6 +1640,31 @@
     function pickObj(i) { var x = canvas.getObjects()[i]; if (!x) return; canvas.setActiveObject(x); canvas.requestRenderAll(); props(); }
     function toChat(text, auto) { S.chatPrefill = text; S.chatAuto = !!auto; closeSheet(); chatPanel(); S.chatPrefill = ''; S.chatAuto = false; }
     function copyText(t, btn) { try { navigator.clipboard.writeText(t); btn.textContent = 'Copied ✓'; } catch (e) { window.prompt('Copy this:', t); } }
+    // 🧠 The order's remembered corrections (the customer's notes and change requests, plus yours): applied to this
+    // design in one tap, so the post, status, card… get the same fixes as the flyer they corrected.
+    function correctionsSheet() {
+      var body = el('div', { class: 'ed-check' }, [el('p', { class: 'admin-hint', text: 'Loading…' })]);
+      sheet('🧠 Their corrections', body);
+      function draw(list) {
+        body.textContent = '';
+        body.appendChild(el('p', { class: 'admin-hint', text: list.length ? 'Remembered for this order. ✨ applies them to this design (only where they fit), then check it.' : 'Nothing remembered yet. Their notes and change requests are saved here by themselves; you can add your own too.' }));
+        body.appendChild(el('ol', null, list.map(function (c, k) { return el('li', null, [el('span', { text: c.text + ' (' + c.by + ') ' }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Forget this one', onclick: function () { api({ action: 'desk_corrections', id: S.requestId, remove: k }).then(function (j) { draw(j.corrections); }); } })]); })));
+        var add = el('input', { maxlength: '600', placeholder: 'Add one, e.g. Phone always 0810 838 3146 first' });
+        body.appendChild(el('div', { class: 'admin-actions' }, [add, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '＋ Remember', onclick: function () { if (add.value.trim().length < 3) return; api({ action: 'desk_corrections', id: S.requestId, add: add.value }).then(function (j) { draw(j.corrections); }); } })]));
+        var res = el('div');
+        if (list.length) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Apply them to this design', onclick: function (e) {
+          var b = e.currentTarget; b.disabled = true; res.textContent = '✨ Applying ' + list.length + ' correction' + (list.length === 1 ? '' : 's') + '…';
+          api({ action: 'desk_corrections', id: S.requestId, apply: true, data: json() }).then(function (j) {
+            return load(j.data).then(function () { snapshot(); touch(); b.disabled = false; res.textContent = '';
+              res.appendChild(el('p', { text: j.done.length ? '✅ Done: ' + j.done.join(' · ') + ' (↶ Undo puts it back)' : '👍 Nothing to change: this design already follows them.' }));
+              if (j.cannot.length) res.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + j.cannot.join(' · ') }));
+            });
+          }).catch(function (er) { b.disabled = false; res.textContent = '⚠ ' + (er.message || er); });
+        } }));
+        body.appendChild(res);
+      }
+      api({ action: 'desk_corrections', id: S.requestId }).then(function (j) { draw(j.corrections || []); }).catch(function (e) { body.textContent = '⚠ ' + e.message; });
+    }
     function checklist() {
       var body = el('div', { class: 'ed-check' }, [el('p', { class: 'admin-hint', text: 'Checking…' })]);
       sheet('✅ Checklist', body);

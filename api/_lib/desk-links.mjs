@@ -92,7 +92,8 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     // A choice for the customer: which part of the order it's an option for (Logo, Business card…) and its label.
     ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}),
     // The pages of one PDF, as pictures: shown together as ONE design on the approval link (page 1, 2…).
-    ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}) };
+    ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}),
+    ...(by === "Video export" ? { from: "video" } : {}) };
   // ✏️ The design's own editable file (from the studio or the editor), kept privately: the customer's changes can
   // then be made on it automatically. Never shown to the customer.
   if (kind === "design" && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
@@ -102,6 +103,15 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
   return entry;
+}
+// 🧹 Several files out at once (a new video replacing the last one; tidying final files down to what's sent).
+export async function removeWhere(id, kind, drop, by) {
+  const r = await getRequest(id); if (!r) throw bad("Not found", 404);
+  const list = r.desk?.files?.[kind] || [], keep = list.filter((f, i) => !drop(f, i)), gone = list.length - keep.length;
+  if (!gone) return list;
+  await setDesk(id, { files: { ...(r.desk?.files || {}), [kind]: keep } });
+  await addHistory(id, { what: "file", by, text: `Removed ${gone} ${kind === "design" ? "design" : "final"} file${gone > 1 ? "s" : ""} (tidied)` });
+  return keep;
 }
 export async function removeFile(id, kind, i, by) {
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);

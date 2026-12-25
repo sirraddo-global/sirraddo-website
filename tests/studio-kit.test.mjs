@@ -250,3 +250,13 @@ test("📦 their choice goes into Final files on the server (once)", async () =>
   assert.equal((await h.action({ action: "desk_final_from", id, i: 0 })).json.already, true);
   assert.equal((await h.row(id)).desk.files.final.length, 1);
 });
+
+test("🧹 tidy final files: keep only what's listed", async () => {
+  const pic = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+  const id = (await h.action({ action: "create", name: "Kassy Tidy", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design" })).json.id;
+  for (const n of ["a", "b", "c", "menu-final"]) await h.action({ action: "desk_file", id, kind: "final", name: `${n}.jpg`, data: pic });
+  assert.equal((await h.action({ action: "desk_tidy", id, kind: "final", keep: [] })).status, 400);
+  const t = await h.action({ action: "desk_tidy", id, kind: "final", keep: [3] });
+  assert.equal(t.status, 200, t.text);
+  assert.deepEqual((await h.row(id)).desk.files.final.map((f) => f.name), ["menu-final.jpg"]);
+});

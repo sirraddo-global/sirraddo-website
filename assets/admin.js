@@ -1020,6 +1020,7 @@
   function finishApi(r) {
     return {
         finals: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).map(function (f) { return f.name; }); },
+        video: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; var v = ((cur.desk && cur.desk.files && cur.desk.files.final) || []).filter(function (f) { return /\.mp4$/i.test(f.name); }); return v[v.length - 1] || null; },
         unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
         payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
         fromChoice: function (i) { return api('POST', { action: 'desk_final_from', id: r.id, i: i }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
@@ -1108,6 +1109,28 @@
     step(false, 'Send the download link below (📦 Send download link), then mark it Delivered');
     return el('div', { class: 'admin-callout next-box' }, [el('b', { text: '➡️ What’s next' }), ol]);
   }
+  // What stays when final files are tidied: their choice copied in (newest of each), plus the newest video and its still.
+  function tidyKeep(list) {
+    var keep = [], seen = {};
+    list.map(function (f, i) { return { f: f, i: i }; }).reverse().forEach(function (x) {
+      if (/-final\.\w+$/.test(x.f.name) && !seen[x.f.name]) { seen[x.f.name] = 1; keep.push(x.i); }
+    });
+    var vids = list.map(function (f, i) { return { f: f, i: i }; }).filter(function (x) { return /\.mp4$/i.test(x.f.name); });
+    if (vids.length) { var v = vids[vids.length - 1]; keep.push(v.i); var base = v.f.name.replace(/\.mp4$/i, ''); list.forEach(function (f, i) { if (i !== v.i && f.name.replace(/\.\w+$/, '') === base && keep.indexOf(i) < 0) keep.push(i); }); }
+    if (!keep.length) keep = [list.length - 1];
+    return keep.sort(function (a, b) { return a - b; });
+  }
+  // ⭐ Their choice, big, at the top of the order's folder (and the newest video once it's made).
+  function choiceCard(r, D) {
+    var picks = D.picks || {}, parts = Object.keys(picks), ap = D.approval || {};
+    var items = parts.map(function (p) { return { label: p + ' · ' + picks[p].name, url: picks[p].url }; });
+    if (!items.length && D.reply.kind === 'approved') { var round = ((D.files && D.files.design) || []).filter(function (d) { return (d.version || 1) === ap.round && d.image; }); var pk = ap.pick; var one = pk ? round.filter(function (d) { return d.url === pk.url || d.group === pk.group; })[0] : round[0]; if (one) items.push({ label: 'Approved: ' + (pk ? pk.name : one.name), url: one.url }); }
+    var vids = ((D.files && D.files.final) || []).filter(function (f) { return /\.mp4$/i.test(f.name); }), vid = vids[vids.length - 1];
+    if (!items.length && !vid) return null;
+    return el('div', { class: 'choice-card' }, [el('b', { text: '⭐ Their choice' })].concat(items.map(function (x) {
+      return el('figure', null, [el('a', { href: x.url, target: '_blank', rel: 'noopener' }, [el('img', { src: x.url, alt: x.label, loading: 'lazy' })]), el('figcaption', { text: x.label })]);
+    })).concat(vid ? [el('figure', null, [el('video', { src: vid.url, controls: '', playsinline: '', muted: '', preload: 'metadata' }), el('figcaption', { text: '🎬 Their video: ' + vid.name })])] : []));
+  }
   // 📁 The order's folder (what they sent, designs for approval, final files), the approval link and the download link.
   function deskBlock(r) {
     var box = el('details', { class: 'admin-fold desk-block' });
@@ -1117,12 +1140,25 @@
       D.reply ? badge(D.reply.kind === 'approved' ? 'Approved' : D.reply.kind === 'chosen' ? '⭐ Chose' : 'Changes asked', D.reply.kind === 'approved' || D.reply.kind === 'chosen' ? 'is-won' : 'is-new') : null,
       revs ? badge('Revisions ' + revs + ' / ' + free + ' free' + (revs > free ? ' · ' + (revs - free) + ' paid' : ''), revs > free ? 'is-due' : '') : null]));
     box.open = Boolean(D.reply) || state.deskOpen === r.id;
+    if (D.reply && (D.reply.kind === 'chosen' || D.reply.kind === 'approved')) { var cc = choiceCard(r, D); if (cc) box.appendChild(cc); }
     function after(j, text) { if (j && j.row) replaceRequest(j.row); state.deskOpen = r.id; if (text) flash(text); render(); }
+    var decided = D.reply && (D.reply.kind === 'chosen' || D.reply.kind === 'approved');
     function fileList(kind, title) {
       var list = files[kind] || [];
       var wrap = el('div', { class: 'desk-files' }, [el('b', { text: title + ' (' + list.length + ')' })]);
+      // Once they've chosen, the options sent are folded away (their choice is shown at the top), and a long list of
+      // final files can be tidied down to what will be sent.
+      var holder = wrap;
+      if (kind === 'design' && decided && list.length) { holder = el('details', { class: 'admin-more' }, [el('summary', { text: '📎 All the options sent (' + list.length + ')' })]); wrap.appendChild(holder); }
+      if (kind === 'final' && list.length > 3) {
+        var keep = tidyKeep(list);
+        if (keep.length < list.length) wrap.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🧹 Keep only what will be sent (' + keep.length + ' of ' + list.length + ')', onclick: function () {
+          if (!window.confirm('Keep these ' + keep.length + ':\n' + keep.map(function (i) { return '• ' + list[i].name; }).join('\n') + '\n\nand remove the other ' + (list.length - keep.length) + ' from Final files?')) return;
+          api('POST', { action: 'desk_tidy', id: r.id, kind: 'final', keep: keep }).then(function (j) { after(j, 'Tidied'); }).catch(fail);
+        } }));
+      }
       list.forEach(function (f, i) {
-        wrap.appendChild(el('div', { class: 'desk-file' }, [f.image ? el('img', { src: f.url, alt: '', loading: 'lazy' }) : el('span', { class: 'desk-ico', text: '📄' }),
+        holder.appendChild(el('div', { class: 'desk-file' }, [f.image ? el('img', { src: f.url, alt: '', loading: 'lazy' }) : el('span', { class: 'desk-ico', text: '📄' }),
           el('span', { class: 'desk-name', text: f.name + (f.version ? ' · round ' + f.version : '') }),
           el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' }),
           el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✕', 'aria-label': 'Remove ' + f.name, onclick: function () {
@@ -1151,13 +1187,16 @@
       return wrap;
     }
     var mine = customerFiles(r);
-    box.appendChild(el('div', { class: 'desk-files' }, [el('b', { text: 'What the customer sent (' + mine.length + ')' })].concat(mine.length ? mine.map(function (f) {
+    // Once they've chosen, the making tools fold away so the folder shows only what's left to do.
+    var tools = decided ? el('details', { class: 'admin-more' }, [el('summary', { text: '🧰 Making tools (what they sent, AI helper, brand)' })]) : box;
+    if (decided) box.appendChild(tools);
+    tools.appendChild(el('div', { class: 'desk-files' }, [el('b', { text: 'What the customer sent (' + mine.length + ')' })].concat(mine.length ? mine.map(function (f) {
       return el('div', { class: 'desk-file' }, [el('span', { class: 'desk-ico', text: '📎' }), el('span', { class: 'desk-name', text: f.name }), el('a', { class: 'admin-btn admin-btn--small', href: f.url, target: '_blank', rel: 'noopener', text: 'Open' })]);
     }) : [el('p', { class: 'admin-meta', text: 'Nothing uploaded with the order.' })])));
-    box.appendChild(missingBlock(r));
-    box.appendChild(aiHelper(r));
-    box.appendChild(brandBlock(r));
-    box.appendChild(quickReplyRow(r, isUnpaid(r) ? 'remind' : (r.missing || []).length ? 'missing' : 'ready'));
+    tools.appendChild(missingBlock(r));
+    tools.appendChild(aiHelper(r));
+    tools.appendChild(brandBlock(r));
+    box.appendChild(quickReplyRow(r, isUnpaid(r) ? 'remind' : !decided && (r.missing || []).length ? 'missing' : 'ready'));
     box.appendChild(fileList('design', 'Designs for approval'));
     var num = waNumber(r.contact), first = String(r.name).split(' ')[0];
     box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '👀 Send for approval', onclick: function (e) {

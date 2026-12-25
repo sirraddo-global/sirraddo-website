@@ -2662,7 +2662,10 @@
           function dims(j) { var z = window.SirEditor && window.SirEditor.SIZES && window.SirEditor.SIZES[j.size]; var bg = (j.data.objects || [])[0] || {}; return z ? { w: z.w, h: z.h } : { w: Math.round(bg.width || 1080), h: Math.round(bg.height || 1350) }; }
           function openEd(data, size, title) { o.editApi({ draft: { size: size || 'post', title: title, data: data, source: 'engine' } }); }
           function fail(e) { out.textContent = '⚠ ' + (e.message || e); }
+          var vid = o.finish && o.finish.video && o.finish.video();
           var box = el('div', { class: 'st-finish' }, [
+            ch.url ? el('a', { href: ch.url, target: '_blank', rel: 'noopener', title: 'See it full size' }, [el('img', { class: 'st-changed-pic', src: ch.url, alt: 'Their choice: ' + ch.name })]) : null,
+            vid ? el('video', { class: 'st-changed-pic', src: vid.url, controls: '', playsinline: '', muted: '', preload: 'metadata' }) : null,
             el('p', { class: 'admin-hint', text: '⭐ Working on their choice only (no new designs here). ' + (note ? 'Their note: “' + note + '”' : 'They didn’t ask for changes.') }),
             el('div', { class: 'admin-actions' }, [
               note && o.changesApi ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make their changes', onclick: function (e) {

@@ -1591,7 +1591,7 @@ export default async function handler(req, res) {
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
       // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
-      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections|final_from|edit)$/.test(body.action || "")) {
+      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections|final_from|edit|tidy)$/.test(body.action || "")) {
         const L = await import("./_lib/desk-links.mjs");
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
@@ -1662,6 +1662,13 @@ export default async function handler(req, res) {
             if (body.text) await (await import("./_lib/desk.mjs")).setDesk(id, { corrections: L.remember(r0, String(body.text), by) }); // remembered for the order's other designs
             await logStaff(me, "AI made a customer's changes (to check)", id);
             return res.status(200).json({ ...out, size: f.src_size || "", title: `${r0.business || r0.name} · ${f.option || f.name} (changes)` });
+          }
+          // 🧹 Keep only the files listed (by position); the rest leave the list. Final files or old design options.
+          if (body.action === "desk_tidy") {
+            const kind = body.kind === "design" ? "design" : "final", keep = new Set((Array.isArray(body.keep) ? body.keep : []).map(Number));
+            if (!keep.size) return res.status(400).json({ error: "Choose what to keep first." });
+            await L.removeWhere(id, kind, (_, i) => !keep.has(i), by);
+            return res.status(200).json({ row: await getRequest(id) });
           }
           if (body.action === "desk_file_remove") { await L.removeFile(id, String(body.kind || ""), body.i, by); return res.status(200).json({ row: await getRequest(id) }); }
           if (body.action === "desk_approval") { const out = await L.sendForApproval(id, by); await logStaff(me, "Sent a design for approval", id); return res.status(200).json(out); }

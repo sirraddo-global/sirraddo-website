@@ -2742,7 +2742,7 @@
         var b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing…';
         Promise.all([window.SirEditor.animLayers(info.data, info.width, info.height, 720), window.SirMotion ? window.SirMotion.build(info.data, info.width, info.height, { res: 1100 }) : null]).then(function (r) {
           var L = r[0];
-          state.animEng = { name: info.name, layers: L, motion: r[1] };
+          state.animEng = { name: info.name, look: info.look || '', layers: L, motion: r[1] };
           state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
           resetVersions('Suggested');
           drawMotionBox();
@@ -3104,7 +3104,7 @@
         presetCache = list; forMe.disabled = false;
         planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = '';
         var F = A.FORMATS[curAnim().format];
-        M.suggestPlans(sc.els, briefText(), list, 3).forEach(function (plan, n) {
+        M.suggestPlans(sc.els, briefText(), list, 3, state.animEng.look || '').forEach(function (plan, n) {
           var cv = el('canvas'); cv.width = Math.round(F.w / 8); cv.height = Math.round(F.h / 8);
           var card = el('button', { class: 'mo-plan' + (n === 0 ? ' is-on' : ''), type: 'button' }, [cv, el('b', { text: plan.label }), el('small', { text: plan.why })]);
           card.onclick = function () { use(plan); Array.prototype.forEach.call(plansBox.children, function (x) { x.classList.toggle('is-on', x === card); }); };
@@ -3148,20 +3148,45 @@
       var M = window.SirMotion, F = A.FORMATS[curAnim().format], k = 360 / Math.min(F.w, F.h), w = Math.round(F.w * k), h = Math.round(F.h * k), c = el('canvas'); c.width = w; c.height = h;
       return [0.6, plan.length * 0.45, plan.length * 0.75, plan.length - 0.1].map(function (t) { M.frame(c.getContext('2d'), w, h, sc, plan, t); return c.toDataURL('image/jpeg', 0.7); });
     }
-    function checkAnim() {
-      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
-      var rules = M.checkPlan(sc.els, state.plan);
-      checkOut.textContent = 'Checking…';
-      var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: (o.words || '') + ' ' + (o.title || '') }) : Promise.resolve({ source: 'rules', issues: rules, score: rules.length ? 6 : 9, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
-      go.then(function (j) {
+    // ✅ Check with AI: how it reads, and whether the WAY it moves suits this flyer's look and purpose (a classic
+    // flyer moves calmly, a promo can pop, food photos zoom slowly). ✨ Fix everything applies every change in one tap
+    // (the AI's exact changes, each issue's instruction, then the style rules), checks again, and Undo puts it back.
+    function animStyle() { return window.SirMotion.styleFor(briefText(), state.animEng && state.animEng.look || ''); }
+    function checkAnim(before) {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return Promise.resolve(null);
+      var st = animStyle(), rules = M.checkPlan(sc.els, state.plan).concat(M.styleIssues(sc.els, state.plan, st));
+      checkOut.textContent = before ? before.note + ' Checking the result…' : 'Checking…';
+      var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: briefText(), look: state.animEng.look || '' })
+        : Promise.resolve({ source: 'rules', issues: rules, score: Math.max(10, 100 - 15 * rules.filter(function (x) { return x.level === 'fix'; }).length - 7 * rules.filter(function (x) { return x.level === 'check'; }).length), style: { fit: !rules.some(function (x) { return x.style && x.level !== 'tip'; }), label: st.label, why: 'It should feel ' + st.label + ' to suit ' + st.why + '.' }, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
+      return go.then(function (j) {
         checkOut.textContent = '';
-        checkOut.appendChild(el('p', { class: 'admin-meta', text: (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.score ? j.score + '/10 · ' : '') + (j.summary || '') + (j.note ? ' ' + j.note : '') }));
+        if (before) checkOut.appendChild(el('p', { class: 'ed-fixed', text: before.note + (j.score ? ' Score ' + before.score + ' → ' + j.score + '/100.' : '') }));
+        var sc100 = j.score || 0;
+        checkOut.appendChild(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (sc100 >= 90 ? 'is-good' : sc100 >= 70 ? 'is-mid' : 'is-bad'), text: sc100 + '/100' }), ' ' + (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.summary || '') + (j.note ? ' ' + j.note : '')]));
+        if (j.style) checkOut.appendChild(el('p', { class: 'admin-hint', text: (j.style.fit ? '🎯 Movement suits it: ' : '🎯 Movement doesn’t suit it yet: ') + (j.style.why || '') + (j.style.fit ? '' : ' Best: ' + st.label + '.') }));
+        var fixable = (j.issues || []).some(function (x) { return x.level !== 'check' || x.prompt; }) || (j.changes || []).length || (j.style && !j.style.fit);
+        if (sc100 < 100 && fixable) checkOut.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { e.currentTarget.disabled = true; fixAnim(j, !before); } })]));
         (j.issues || []).forEach(function (x) {
           checkOut.appendChild(el('div', { class: 'mo-issue is-' + x.level }, [el('b', { text: (x.level === 'fix' ? '⛔ ' : x.level === 'check' ? '⚠️ ' : '💡 ') + x.where }), el('span', { text: ' ' + x.problem }),
             x.prompt ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '💬 ' + x.prompt, onclick: function () { sendChat(x.prompt); } }) : null]));
         });
         if (!(j.issues || []).length) checkOut.appendChild(el('p', { class: 'admin-meta', text: '👍 Nothing to fix.' }));
-      }).catch(function (e) { checkOut.textContent = e.message || 'Couldn’t check.'; });
+        return j;
+      }).catch(function (e) { checkOut.textContent = e.message || 'Couldn’t check.'; return null; });
+    }
+    function fixAnim(j, again) {
+      var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
+      var els = sc.els, P = state.plan, done = [], st = animStyle();
+      function add(list) { (list || []).forEach(function (d) { if (done.indexOf(d) < 0) done.push(d); }); }
+      if ((j.changes || []).length || j.overlay || j.movement != null || j.length != null) { var a = M.applyChanges(els, P, j); P = a.plan; add(a.done); }
+      (j.issues || []).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
+      var f = M.styleFix(els, P, st); P = f.plan; add(f.done);
+      M.checkPlan(els, P).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
+      P = M.styleFix(els, P, st).plan; // the style wins over anything above
+      state.plan = P; setAnim({ length: P.length }); pushVersion('✨ Fixed by the check'); drawMotionBox(); animPreview();
+      var note = done.length ? '✨ Fixed: ' + done.slice(0, 8).join(' · ') + '. (↩ Undo puts it back.)' : '✨ Nothing could be changed automatically: use the 💬 buttons below.';
+      if (again && done.length) checkAnim({ note: note, score: j.score || 0 });
+      else checkOut.insertBefore(el('p', { class: 'ed-fixed', text: note }), checkOut.firstChild);
     }
     function drawVersions() {
       verBox.textContent = '';
@@ -3176,7 +3201,7 @@
       el('b', { text: '💬 Change it in your own words' }),
       el('div', { class: 'mo-chatrow' }, [chatIn, el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Send', onclick: function () { sendChat(); } })]),
       chatOut,
-      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↩ Undo', onclick: undo }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✅ Check with AI', onclick: checkAnim })]),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↩ Undo', onclick: undo }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✅ Check with AI', onclick: function () { checkAnim(); } })]),
       checkOut, verBox]);
     function drawMotionBox() {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion;

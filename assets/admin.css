@@ -1142,3 +1142,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 /* Fold arrow stays on the title line; wrapped badges keep a soft rectangle instead of a circle. */
 .admin-fold > summary .admin-fold-title { flex: 1 1 0; min-width: 0; }
 .req-item .admin-badge { border-radius: 12px; }
+.ed-fixed { background: #DCFCE7; color: #14532D; border-radius: 10px; padding: 8px 10px; margin: 6px 0; font-weight: 600; }

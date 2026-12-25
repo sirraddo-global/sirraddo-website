@@ -353,6 +353,8 @@
         if (pre.auto) run(null, false);
       }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } });
       var shown = [], attempt = 0, last = null;
+      // What the check is told: the words, and the colours the design really uses (so colours that don't suit are caught).
+      function chkFields(d) { return { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value, pal: d && d.pal || null, look: d && d.look || '', palette: d && d.palette != null ? String(d.palette) : '' }; }
       function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value, purpose: purpose.value }; }
       // 🔍 AI check of one design: a score, what to fix, the words corrected (one tap to use them and remake),
       // and steps to make it 100.
@@ -362,7 +364,7 @@
         function doCheck() {
           b.disabled = true; box.textContent = '🔍 Checking this design against the order… (up to a minute)';
           return bigPic(ready.data, j.width, j.height).then(function (img) {
-            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value } });
+            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: chkFields(d) });
           }).then(function (r) {
             box.textContent = ''; wrap.result = r;
             keepChecked(ready, j, d, r, wrap.fixedFrom);
@@ -413,12 +415,12 @@
         var key = [sizeKey, cat.value, d.id, d.structure].join('|');
         api({ action: 'design_checked_save', id: od.id, item: { key: key, name: d.structureName, look: d.lookName, size: sizeKey, category: cat.value, score: r.score, verdict: r.verdict, summary: r.summary,
           fixes: (r.issues || []).filter(function (x) { return x.level === 'fix'; }).length, fixed: fixedFrom != null, before: fixedFrom,
-          brand: { lookKey: d.look, palette: String(d.palette), fonts: d.fonts }, width: j.width, height: j.height, thumb: ready.thumb, data: ready.data, back: ready.back ? ready.back.data : null,
+          brand: { lookKey: d.look, palette: String(d.palette), fonts: d.fonts }, pal: d.pal || null, width: j.width, height: j.height, thumb: ready.thumb, data: ready.data, back: ready.back ? ready.back.data : null,
           issues: r.issues, directions: r.directions, colours: r.colours, corrected: r.corrected, actions: r.actions, purpose: r.purpose } })
           .then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {});
       }
       // The design a saved entry came from, enough for ✨ Fix everything (layout, look, colours, fonts).
-      function savedD(x) { var k = String(x.key).split('|'); return { id: k[2], structure: k[3], structureName: x.name, lookName: x.look, look: x.brand.lookKey, palette: x.brand.palette, fonts: x.brand.fonts }; }
+      function savedD(x) { var k = String(x.key).split('|'); return { id: k[2], structure: k[3], structureName: x.name, lookName: x.look, look: x.brand.lookKey, palette: x.brand.palette, fonts: x.brand.fonts, pal: x.pal || null }; }
       // What the check said, kept with the design: what to fix, the steps to 100, colours and missing details.
       function saidFold(x) {
         if (!x.issues && !x.directions) return el('small', { class: 'admin-hint', text: 'Checked before the details were kept: tap 🔍 Check again to see what to change.' });
@@ -434,7 +436,7 @@
       function recheck(x, btn) {
         btn.disabled = true; btn.textContent = '🔍 Checking… (up to a minute)';
         bigPic(x.data, x.width, x.height).then(function (img) {
-          return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value } });
+          return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: chkFields(savedD(x)) });
         }).then(function (r) {
           var dd = savedD(x);
           keepChecked({ thumb: x.thumb, data: x.data, back: x.back ? { data: x.back } : null }, { width: x.width, height: x.height }, dd, r, x.fixed ? x.before : null);

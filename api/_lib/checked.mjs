@@ -27,6 +27,7 @@ function clean(x) {
     score: num(x.score, 0, 100), verdict: x.verdict === "ready" ? "ready" : "fix first", summary: clip(x.summary, 240), fixes: num(x.fixes, 0, 99) || 0,
     fixed: x.fixed === true, before: x.fixed === true ? num(x.before, 0, 100) : null,
     brand: { lookKey: clip(b.lookKey, 60), palette: clip(b.palette, 12), fonts: num(b.fonts, 0, 50) || 0 },
+    pal: x.pal && typeof x.pal === "object" ? Object.fromEntries(["dark", "accent", "light", "pop"].filter((k) => /^#[0-9a-f]{6}$/i.test(x.pal[k] || "")).map((k) => [k, x.pal[k]])) : null,
     width: num(x.width, 50, 10000), height: num(x.height, 50, 10000), thumb, data, back, at: new Date().toISOString(),
     // What the check said: what to fix, the steps to 100, the colours verdict and the corrected words.
     issues: (Array.isArray(x.issues) ? x.issues : []).slice(0, 12).map((i) => ({ level: ["fix", "check", "tip"].includes(i && i.level) ? i.level : "check", where: clip(i && i.where, 80), problem: clip(i && i.problem, 300), fix: clip(i && i.fix, 300), action: clip(i && i.action, 12) })).filter((i) => i.problem),

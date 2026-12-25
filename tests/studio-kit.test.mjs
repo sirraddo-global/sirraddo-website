@@ -196,3 +196,15 @@ test("✏️ the customer's changes are made on the design's editable file (no i
     assert.equal(r.json.size, "post"); assert.match(r.json.reply, /changes are done/);
   } finally { globalThis.fetch = prev; }
 });
+
+test("⭐ the chosen design's editable file can be opened by staff (to finish, animate or change it)", async () => {
+  const src = { version: "6.9.1", background: "#fff", objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350, fill: "#fff" }, { type: "Textbox", text: "Hi", fontSize: 40 }] };
+  const id = (await h.action({ action: "create", name: "Kassy Src", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design" })).json.id;
+  const pic = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+  const up = await h.action({ action: "desk_file", id, kind: "design", name: "flyer.jpg", data: pic, part: "Flyer", option: "Option 1", src: JSON.stringify(src), size: "post" });
+  assert.equal(up.status, 200, up.text);
+  const r = await h.action({ action: "desk_src", id, i: 0 });
+  assert.equal(r.status, 200, r.text); assert.equal(r.json.size, "post"); assert.equal(r.json.data.objects[1].text, "Hi"); assert.equal(r.json.name, "Option 1");
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  assert.ok(!(await h.call("GET", `/approve?t=${t}`)).text.includes('"objects"'), "the editable file never reaches the customer's page");
+});

@@ -2644,12 +2644,44 @@
         var chip = el('button', { class: 'st-tab' + (n ? '' : ' is-on'), type: 'button', role: 'tab', text: tb.label, onclick: function () { show(); } });
         tb.started = false;
         function start() {
+          if (ch && !tb.forceNew) return finish(); // they chose: work on their choice only
           var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
           var locked = lock && lock.checked;
           o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
             brand: locked ? { look: lockB.look, palette: lockB.palette === 'brand' || lockB.palette === '' ? null : Number(lockB.palette), fonts: lockB.fonts } : null, logoUrl: locked ? lockB.logo_url || null : null,
             onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim ? animButton(info) : []); } },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
+        }
+        // ⭐ They chose: no new designs here, only their choice. Finish it (their note or changes made in one tap),
+        // animate it, check it, then send. "Make new designs anyway" is there if they change their mind.
+        function finish() {
+          host.textContent = ''; tb.started = true; pick.hidden = true; again.hidden = true; chip.textContent = tb.label + ' ✓';
+          var rp = o.reply || {}, note = rp.kind === 'changes' ? (rp.request || String(rp.text || '').replace(/^Revision[^:]*:\s*/, '')) : rp.kind === 'chosen' && /note:/.test(rp.text || '') ? String(rp.text).replace(/^.*?note:\s*/, '') : '';
+          var out = el('div', { class: 'st-finish-out' }), srcP = null;
+          function src() { if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
+          function dims(j) { var z = window.SirEditor && window.SirEditor.SIZES && window.SirEditor.SIZES[j.size]; var bg = (j.data.objects || [])[0] || {}; return z ? { w: z.w, h: z.h } : { w: Math.round(bg.width || 1080), h: Math.round(bg.height || 1350) }; }
+          function openEd(data, size, title) { o.editApi({ draft: { size: size || 'post', title: title, data: data, source: 'engine' } }); }
+          function fail(e) { out.textContent = '⚠ ' + (e.message || e); }
+          var box = el('div', { class: 'st-finish' }, [
+            el('p', { class: 'admin-hint', text: '⭐ Working on their choice only (no new designs here). ' + (note ? 'Their note: “' + note + '”' : 'They didn’t ask for changes.') }),
+            el('div', { class: 'admin-actions' }, [
+              note && o.changesApi ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make their changes', onclick: function (e) {
+                var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Making their changes…';
+                o.changesApi(ch.i, note).then(function (j) {
+                  b.disabled = false; out.textContent = '';
+                  out.appendChild(el('p', { text: (j.done.length ? '✅ Done: ' + j.done.join(' · ') : '⚠️ Nothing could be changed automatically.') }));
+                  if (j.cannot.length) out.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + j.cannot.join(' · ') }));
+                  out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖌 Open it to check', onclick: function () { openEd(j.data, j.size, j.title); } }),
+                    tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate the changed design', onclick: function () { animate(j.data, j.size); } }) : null]));
+                }).catch(function (er) { b.disabled = false; fail(er); });
+              } }) : null,
+              el('button', { class: 'admin-btn' + (note ? '' : ' admin-btn--primary'), type: 'button', text: '🖌 Open their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
+              tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null]),
+            el('p', { class: 'admin-meta', text: 'Then: in the editor ✅ Checklist → ➕ Add to the order for approval; for the video ✅ Check with AI → ✨ Fix everything → 🎬 Make the video.' }),
+            out,
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; pick.hidden = false; again.hidden = false; start(); } })]);
+          function animate(data, size) { var d = dims({ data: data, size: size }); var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h })[0]; b.click(); }
+          host.appendChild(box);
         }
         function show() {
           [].forEach.call(chips.children, function (c) { c.classList.toggle('is-on', c === chip); });
@@ -2747,7 +2779,7 @@
           state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
           resetVersions('Suggested');
           drawMotionBox();
-          animWhat.textContent = '🎬 Animating: ' + info.name + ' (' + info.look + ')' + (r[1] ? ' · every part moves on its own' : '');
+          animWhat.textContent = '🎬 Animating: ' + info.name + (info.look ? ' (' + info.look + ')' : '') + (r[1] ? ' · every part moves on its own' : '');
           animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }).catch(function (er) { animWhat.textContent = '⚠ ' + er.message; }).then(function () { b.disabled = false; b.textContent = '🎬 Animate this'; });
       } })];

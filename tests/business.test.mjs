@@ -957,7 +957,11 @@ test("festive greetings: banner during the festival, optional emails in batches,
 
   const key = r.json.festivals.find((f) => f.id === "christmas").key;
   const n = h.sent.length;
-  const q = await h.action({ action: "greetings_email", key });
+  // Queue on 1 Dec, so the test passes on any real date (it failed when run on Christmas Day).
+  const { mock } = await import("node:test");
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-01T09:00:00Z") });
+  let q;
+  try { q = await h.action({ action: "greetings_email", key }); } finally { mock.timers.reset(); }
   assert.equal(q.status, 200, q.text);
   assert.equal(h.newMail(n).length, 0, "nothing goes out weeks early");
   await sendBatch(20, new Date("2026-12-24T07:00:00Z"));

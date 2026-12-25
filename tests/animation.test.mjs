@@ -10,7 +10,7 @@ const J = { "content-type": "application/json" };
 
 test("animation settings are checked: unknown styles, speeds and lengths fall back to safe values", async () => {
   const s = await AN.cleanSettings({ style: "explode", speed: 9, first: "text", gap: -1, loop: false, format: "cinema", length: 99 });
-  assert.deepEqual(s, { style: "slide-bottom", speed: 2, first: "text", gap: 0, loop: false, format: "story", length: 15 });
+  assert.deepEqual(s, { style: "slide-bottom", speed: 2, first: "text", gap: 0, loop: false, format: "design", length: 15 });
   const ok = await AN.cleanSettings({ style: "typewriter", speed: 0.75, format: "square", length: 8 });
   assert.equal(ok.style, "typewriter"); assert.equal(ok.format, "square"); assert.equal(ok.length, 8);
   const both = await AN.cleanOrderAnim({ all: { style: "fade" }, per: { 1: { style: "bounce", format: "wide" }, bad: { style: "fade" } } });

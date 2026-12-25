@@ -2868,7 +2868,9 @@
         var b = e.currentTarget; b.disabled = true; b.textContent = 'Preparing…';
         Promise.all([window.SirEditor.animLayers(info.data, info.width, info.height, 720), window.SirMotion ? window.SirMotion.build(info.data, info.width, info.height, { res: 1100 }) : null]).then(function (r) {
           var L = r[0];
-          state.animEng = { name: info.name, look: info.look || '', layers: L, motion: r[1] };
+          state.animEng = { name: info.name, look: info.look || '', layers: L, motion: r[1], w: info.width, h: info.height };
+          // The video takes the design's own shape (no empty bands); a 9:16 design stays 9:16.
+          if (A && A.setDesignShape) { A.setDesignShape(info.width, info.height); var tall = Math.abs(info.height / info.width - 16 / 9) < 0.05; setAnim({ format: tall ? 'story' : 'design' }); if (anFormat) anFormat.value = curAnim().format; }
           state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
           resetVersions('Suggested');
           drawMotionBox();
@@ -3280,10 +3282,16 @@
     // (the AI's exact changes, each issue's instruction, then the style rules), checks again, and Undo puts it back.
     // Measured facts the AI is told (and held to): when the headline comes in, and that phone/price/date never move.
     function animFacts(els, plan) { var h = els.filter(function (e) { return e.type === 'headline'; })[0], p = h && plan.parts[h.i]; return { headline: p ? p.start : null, protectedStill: els.filter(function (e) { return e.type === 'protected'; }).every(function (e) { var q = plan.parts[e.i]; return !q || q.loop === 'none'; }) }; }
+    // 📐 The video's shape against the design's: a different shape leaves empty bands above/below (or at the sides).
+    function shapeIssue() {
+      var e = state.animEng, F = A && A.FORMATS[curAnim().format]; if (!e || !F || !e.w || !e.h) return null;
+      var dr = e.h / e.w, vr = F.h / F.w; if (Math.abs(dr - vr) / dr < 0.03) return null;
+      return { level: 'fix', where: 'Video shape', problem: 'The video is ' + F.label.split(' (')[0] + ' but the design is a different shape, so there are empty bands ' + (vr > dr ? 'above and below' : 'at the sides') + '. Flyers people post keep their own shape.', prompt: 'Same shape as the design', apply: { format: 'design' }, style: true };
+    }
     function animStyle() { return window.SirMotion.styleFor(briefText(), state.animEng && state.animEng.look || ''); }
     function checkAnim(before) {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return Promise.resolve(null);
-      var st = animStyle(), rules = M.checkPlan(sc.els, state.plan).concat(M.styleIssues(sc.els, state.plan, st));
+      var st = animStyle(), rules = M.checkPlan(sc.els, state.plan).concat(M.styleIssues(sc.els, state.plan, st)), sh = shapeIssue(); if (sh) rules.unshift(sh);
       checkOut.textContent = before ? before.note + ' Checking the result…' : 'Checking…';
       var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: briefText(), look: state.animEng.look || '', facts: animFacts(sc.els, state.plan) })
         : Promise.resolve({ source: 'rules', issues: rules, score: Math.max(10, 100 - 15 * rules.filter(function (x) { return x.level === 'fix'; }).length - 7 * rules.filter(function (x) { return x.level === 'check'; }).length), style: { fit: !rules.some(function (x) { return x.style && x.level !== 'tip'; }), label: st.label, why: 'It should feel ' + st.label + ' to suit ' + st.why + '.' }, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
@@ -3297,7 +3305,8 @@
         if (sc100 < 100 && fixable) checkOut.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { var bt = e.currentTarget; bt.disabled = true; bt.textContent = '✨ Fixing…'; try { if (!fixAnim(j, true)) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; } } catch (er) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; checkOut.insertBefore(el('p', { class: 'admin-error', text: '⚠ Couldn’t fix it: ' + (er.message || er) }), checkOut.firstChild); } checkOut.scrollIntoView({ block: 'start', behavior: 'smooth' }); } })]));
         (j.issues || []).forEach(function (x) {
           checkOut.appendChild(el('div', { class: 'mo-issue is-' + x.level }, [el('b', { text: (x.level === 'fix' ? '⛔ ' : x.level === 'check' ? '⚠️ ' : '💡 ') + x.where }), el('span', { text: ' ' + x.problem }),
-            x.prompt ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '💬 ' + x.prompt, onclick: function () { sendChat(x.prompt); } }) : null]));
+            x.where === 'Video shape' ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '📐 Use the design\'s own shape', onclick: function () { setAnim({ format: 'design' }); if (anFormat) anFormat.value = 'design'; animPreview(); checkAnim(); } })
+              : x.prompt ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '💬 ' + x.prompt, onclick: function () { sendChat(x.prompt); } }) : null]));
         });
         if (!(j.issues || []).length) checkOut.appendChild(el('p', { class: 'admin-meta', text: '👍 Nothing to fix.' }));
         return j;
@@ -3314,6 +3323,7 @@
       function add(list) { (list || []).forEach(function (d) { if (done.indexOf(d) < 0) done.push(d); }); }
       if ((j.changes || []).length || j.overlay || j.movement != null || j.length != null) { var a = M.applyChanges(els, P, j); P = a.plan; add(a.done); }
       (j.issues || []).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
+      if (shapeIssue()) { setAnim({ format: 'design' }); if (anFormat) anFormat.value = 'design'; add(['Video shape: same as the design (no empty bands)']); }
       var f = M.styleFix(els, P, st); P = f.plan; add(f.done);
       M.checkPlan(els, P).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
       P = M.styleFix(els, P, st).plan; // the style wins over anything above

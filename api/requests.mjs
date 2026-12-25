@@ -1069,7 +1069,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ url, name: r.business || r.name || "", interest: r.interest, primary: theme?.primary || "#13254F", accent: theme?.accent || "#D4AF37", png: "data:image/png;base64," + (await SQ.siteQrPng(url)).toString("base64") });
       }
       if (body.action === "motion_chat") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animChat({ text: body.text, summary: body.summary })); }
-      if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief, look: body.look })); }
+      if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief, look: body.look, facts: body.facts })); }
       if (body.action === "motion_suggest_parts") { const MP = await import("./_lib/motionparts.mjs"); return res.status(200).json(await MP.suggestParts({ image: body.image })); }
       // ✅ The checklist on any design in the editor (parts measured by the editor with the real fonts).
       if (body.action === "editor_check" || body.action === "editor_ai_check") {
@@ -1591,7 +1591,7 @@ export default async function handler(req, res) {
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
       // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
-      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections)$/.test(body.action || "")) {
+      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections|final_from)$/.test(body.action || "")) {
         const L = await import("./_lib/desk-links.mjs");
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
@@ -1616,6 +1616,18 @@ export default async function handler(req, res) {
               return res.status(200).json({ ...out, corrections: list });
             }
             return res.status(200).json({ corrections: list });
+          }
+          // 📦 Their choice (a design for approval) copied into Final files, at full size, on the server.
+          if (body.action === "desk_final_from") {
+            const r0 = await getRequest(id), f = (r0?.desk?.files?.design || [])[Number(body.i)];
+            if (!f) return res.status(404).json({ error: "Design not found." });
+            const { readStoredFile } = await import("./_lib/platform.mjs"), buf = await readStoredFile(f.url);
+            if (!buf) return res.status(404).json({ error: "The design file is missing." });
+            const base = String(r0.business || r0.name || "design").replace(/\W+/g, "-").toLowerCase(), ext = (/\.(\w+)$/.exec(f.name) || [0, "jpg"])[1];
+            const name = `${base}-${String(f.part || "design").toLowerCase().replace(/\W+/g, "-")}-final.${ext}`;
+            if ((r0.desk?.files?.final || []).some((x) => x.name === name)) return res.status(200).json({ row: r0, already: true });
+            await L.addFile(id, "final", { name, data: Buffer.from(buf).toString("base64") }, by);
+            return res.status(200).json({ row: await getRequest(id) });
           }
           // ⭐ The chosen design's editable file (to finish it, animate it or make their changes): staff only.
           if (body.action === "desk_src") {

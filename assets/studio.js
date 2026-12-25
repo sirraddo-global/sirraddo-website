@@ -2675,11 +2675,36 @@
                     tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate the changed design', onclick: function () { animate(j.data, j.size); } }) : null]));
                 }).catch(function (er) { b.disabled = false; fail(er); });
               } }) : null,
-              el('button', { class: 'admin-btn' + (note ? '' : ' admin-btn--primary'), type: 'button', text: '🖌 Open their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
+              el('button', { class: 'admin-btn', type: 'button', text: '🖌 Edit their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
               tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null]),
-            el('p', { class: 'admin-meta', text: 'Then: in the editor ✅ Checklist → ➕ Add to the order for approval; for the video ✅ Check with AI → ✨ Fix everything → 🎬 Make the video.' }),
-            out,
+            note ? el('p', { class: 'admin-meta', text: 'After their changes: in the editor ✅ Checklist → ➕ Add to the order for approval, then 👀 Send for approval on the order.' }) : null,
+            out, sendBox(),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; pick.hidden = false; again.hidden = false; start(); } })]);
+          // 📦 Send it: their choice into Final files → (the video, for animated orders) → payment → the download link.
+          function sendBox() {
+            var F = o.finish; if (!F) return null;
+            var wrap = el('div', { class: 'st-sendbox' }), res = el('div');
+            function draw() {
+              wrap.textContent = '';
+              var finals = F.finals(), owed = F.unpaid(), hasPic = finals.some(function (n) { return /\.(jpe?g|png|webp|pdf)$/i.test(n); }), hasVid = finals.some(function (n) { return /\.mp4$/i.test(n); });
+              wrap.appendChild(el('b', { text: '📦 Send their choice' }));
+              var ol = el('ol', { class: 'next-steps' });
+              function step(done, text, btn) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(btn ? [btn] : []))); }
+              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i).then(draw).catch(fail); } }));
+              if (o.animated) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: 🎬 Animate their choice above → ✅ Check with AI → 🎬 Make the video (it goes into Final files by itself)');
+              step(!owed, owed ? 'Payment: ₦' + Number(owed).toLocaleString('en-NG') + ' still to pay (the download link waits for it)' : 'Paid', owed && F.payLink && F.wa ? el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent('Hello ' + F.first + ', your design is ready 🎉 Please pay the balance here and we\'ll send your final files straight away: ' + F.payLink), text: 'Send the payment link' }) : null);
+              step(false, 'Send the download link', el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Send download link', disabled: !hasPic || owed ? '' : null, onclick: function (e) {
+                var b = e.currentTarget; b.disabled = true; res.textContent = '';
+                F.deliver().then(function (j) { b.disabled = false; if (!j) return; var txt = 'Hello ' + F.first + ', your final files are ready 🎉\nDownload them here (the link works for ' + j.days + ' day' + (j.days > 1 ? 's' : '') + '): ' + j.link + '\nThank you for choosing SIRRADDO!';
+                  res.appendChild(el('p', { class: 'admin-hint', text: '✅ Download link ready.' }));
+                  if (F.wa) res.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(txt), text: 'Send it on WhatsApp' }));
+                  if (o.markDelivered) res.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✅ Mark as delivered', onclick: function (ev) { ev.currentTarget.disabled = true; Promise.resolve(o.markDelivered()).then(function () { res.appendChild(el('p', { class: 'admin-meta', text: '✅ Marked delivered.' })); }); } }));
+                }).catch(function (er) { b.disabled = false; res.textContent = '⚠ ' + (er.message || er); });
+              } }));
+              wrap.appendChild(ol); wrap.appendChild(res);
+            }
+            draw(); return wrap;
+          }
           function animate(data, size) { var d = dims({ data: data, size: size }); var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h })[0]; b.click(); }
           host.appendChild(box);
         }
@@ -3184,12 +3209,14 @@
     // ✅ Check with AI: how it reads, and whether the WAY it moves suits this flyer's look and purpose (a classic
     // flyer moves calmly, a promo can pop, food photos zoom slowly). ✨ Fix everything applies every change in one tap
     // (the AI's exact changes, each issue's instruction, then the style rules), checks again, and Undo puts it back.
+    // Measured facts the AI is told (and held to): when the headline comes in, and that phone/price/date never move.
+    function animFacts(els, plan) { var h = els.filter(function (e) { return e.type === 'headline'; })[0], p = h && plan.parts[h.i]; return { headline: p ? p.start : null, protectedStill: els.filter(function (e) { return e.type === 'protected'; }).every(function (e) { var q = plan.parts[e.i]; return !q || q.loop === 'none'; }) }; }
     function animStyle() { return window.SirMotion.styleFor(briefText(), state.animEng && state.animEng.look || ''); }
     function checkAnim(before) {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return Promise.resolve(null);
       var st = animStyle(), rules = M.checkPlan(sc.els, state.plan).concat(M.styleIssues(sc.els, state.plan, st));
       checkOut.textContent = before ? before.note + ' Checking the result…' : 'Checking…';
-      var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: briefText(), look: state.animEng.look || '' })
+      var go = o.chatApi ? o.chatApi({ action: 'motion_check', frames: frames(sc, state.plan), summary: M.describe(sc.els, state.plan), rules: rules, brief: briefText(), look: state.animEng.look || '', facts: animFacts(sc.els, state.plan) })
         : Promise.resolve({ source: 'rules', issues: rules, score: Math.max(10, 100 - 15 * rules.filter(function (x) { return x.level === 'fix'; }).length - 7 * rules.filter(function (x) { return x.level === 'check'; }).length), style: { fit: !rules.some(function (x) { return x.style && x.level !== 'tip'; }), label: st.label, why: 'It should feel ' + st.label + ' to suit ' + st.why + '.' }, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
       return go.then(function (j) {
         checkOut.textContent = '';

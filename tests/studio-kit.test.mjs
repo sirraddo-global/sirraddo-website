@@ -239,3 +239,14 @@ test("🧠 the order's corrections are remembered and applied to its other desig
   c = await h.action({ action: "desk_corrections", id, remove: 0 });
   assert.deepEqual(c.json.corrections.map((x) => x.text), ["Phone number bigger"]);
 });
+
+test("📦 their choice goes into Final files on the server (once)", async () => {
+  const pic = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+  const id = (await h.action({ action: "create", name: "Kassy Fin", contact: "08000000000", business: "Kassy Treat", interest: "Flyer design", details: "ORDER: Flyer design" })).json.id;
+  await h.action({ action: "desk_file", id, kind: "design", name: "flyer-option-1.jpg", data: pic, part: "Menu", option: "Option 1" });
+  const a = await h.action({ action: "desk_final_from", id, i: 0 });
+  assert.equal(a.status, 200, a.text);
+  assert.deepEqual((await h.row(id)).desk.files.final.map((f) => f.name), ["kassy-treat-menu-final.jpg"]);
+  assert.equal((await h.action({ action: "desk_final_from", id, i: 0 })).json.already, true);
+  assert.equal((await h.row(id)).desk.files.final.length, 1);
+});

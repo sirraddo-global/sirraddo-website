@@ -204,7 +204,7 @@ export async function startHarness() {
 
   // Every API call goes through the same Netlify adapter the live site uses (netlify/lib/adapter.mjs).
   for (const k of Object.keys(handlers)) handlers[k] = adapt(handlers[k]);
-  const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".xml": "application/xml", ".txt": "text/plain", ".svg": "image/svg+xml", ".mp4": "video/mp4" };
+  const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".xml": "application/xml", ".txt": "text/plain", ".svg": "image/svg+xml", ".mp4": "video/mp4" };
   server.on("request", async (req, res) => {
     const u = new URL(req.url, base);
     if (u.pathname.startsWith("/__blob/")) { const b = blobs.get(u.pathname.slice(8)); res.setHeader("content-type", b.type); return res.end(b.body); }

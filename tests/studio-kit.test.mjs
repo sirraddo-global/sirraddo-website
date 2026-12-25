@@ -136,3 +136,27 @@ test("🛡 until paid, approval pictures are watermarked proofs (never the clean
   assert.notDeepEqual(got, orig, "not the clean file");
   const sof = got.indexOf(Buffer.from([0xff, 0xc0])); assert.equal(got.readUInt16BE(sof + 7), 1000, "1000 px wide");
 });
+
+test("🛡 a PDF for approval: its pages show as ONE design (watermarked); the PDF itself is locked until paid", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const ffmpeg = (await import("ffmpeg-static")).default;
+  const dir = mkdtempSync(join(tmpdir(), "pdfp-")), jpg = join(dir, "p.jpg");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=600x800", "-frames:v", "1", jpg]);
+  const pic = readFileSync(jpg).toString("base64"), pdf = Buffer.from("%PDF-1.4\n%fake test pdf\n%%EOF").toString("base64");
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Pdf2", contact: "08000004449" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.5" })).json.ref.replace(/\D/g, ""));
+  for (const n of [1, 2]) assert.equal((await h.action({ action: "desk_file", id, kind: "design", name: `menu-page-${n}.jpg`, data: pic, group: "menu.pdf", page: n })).status, 200);
+  const up = await h.action({ action: "desk_file", id, kind: "design", name: "menu.pdf", data: pdf });
+  assert.equal(up.status, 200, up.text);
+  await h.action({ action: "desk_file", id, kind: "design", name: "other.jpg", data: pic });
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  const html = (await h.call("GET", `/approve?t=${t}`)).text;
+  assert.equal((html.match(/name="pick"/g) || []).length, 2, "the 2 PDF pages are one design + the other picture = 2 choices");
+  assert.match(html, /Page 2 of 2/); assert.match(html, /Comes with your final files after payment/);
+  const files = (await h.row(id)).desk.files.design, pdfI = files.findIndex((f) => f.name === "menu.pdf");
+  assert.equal((await fetch(`${h.base}/approve?t=${t}&f=${pdfI}`)).status, 403, "the PDF can't be downloaded before payment");
+  const ok = await h.call("POST", "/approve", { t, action: "approved", pick: 1 }, { "content-type": "application/json" });
+  assert.equal(ok.status, 200, ok.text);
+  assert.equal((await h.row(id)).desk.approval.pick.group, "menu.pdf", "the approved design knows its PDF");
+});

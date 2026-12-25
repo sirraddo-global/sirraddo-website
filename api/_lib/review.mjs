@@ -18,6 +18,7 @@ Report problems in three levels:
 - "tip": would make it better (wording, order, layout, readability), optional.
 Do not invent problems. If it's good, say so. Nigerian English and British spelling are correct.
 Contact details: the phone numbers, email and handles the customer typed for the design are the ones to show, even if the order was placed from a different number or email (the person ordering is often not the business). Never ask for the order's own phone number or email to be added; a phone number on the design that isn't anywhere in what they sent is a "check", not a "fix".
+Social handles: each @handle must have its platform's icon right before it (the Instagram, TikTok, Facebook or X logo). A bare @handle with no icon, or the platform written as a word ("IG", "TikTok") instead of its icon, is a "fix" (where: the handles; fix: show each platform's icon before its handle).
 Reply with ONLY JSON: {"verdict":"ready" or "fix first","summary":"one sentence","issues":[{"level":"fix|check|tip","where":"which part","problem":"","fix":"what to do"}],"good":["up to 3 short things done well"]}`;
 
 const KIND = {

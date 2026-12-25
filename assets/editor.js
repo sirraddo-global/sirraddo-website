@@ -37,9 +37,17 @@
     if (loaded[src]) return loaded[src];
     return (loaded[src] = new Promise(function (ok, bad) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { loaded[src] = null; bad(new Error('Could not load the editor. Check your connection and try again.')); }; document.head.appendChild(s); }));
   }
+  // 📱 The social media icons (Instagram, TikTok, Facebook, X…) are characters of a brand-icon font
+  // (Font Awesome Free brands, CC BY 4.0: assets/fonts/fa-brands-LICENSE.txt), loaded once as "SirIcons".
+  var iconFont = null;
+  function iconsReady() {
+    if (iconFont) return iconFont;
+    if (!window.FontFace || !document.fonts) return Promise.resolve();
+    return (iconFont = new FontFace('SirIcons', 'url(/assets/fonts/fa-brands-400.woff2)').load().then(function (f) { document.fonts.add(f); }).catch(function () {}));
+  }
   function fontsReady() {
     var p = window.SirStudio && window.SirStudio.fontsReady ? window.SirStudio.fontsReady() : Promise.resolve();
-    return p.then(function () { return document.fonts && document.fonts.ready; }).catch(function () {});
+    return Promise.all([p, iconsReady()]).then(function () { return document.fonts && document.fonts.ready; }).catch(function () {});
   }
   // A link to one of our stored files on another of our addresses becomes this site's own path, so the canvas
   // can export it (pictures from other addresses would block the download).

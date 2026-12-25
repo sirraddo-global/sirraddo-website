@@ -192,3 +192,20 @@ test("animation check: nitpicks against measured facts are dropped (headline alr
     assert.equal(r.json.issues.length, 0); assert.ok(r.json.score >= 95, "score " + r.json.score);
   } finally { globalThis.fetch = prev; }
 });
+
+test("📱 social handles get their platform icon, styled with the icon font; a bare @handle is flagged", async () => {
+  const C = await import("../api/_lib/engine/content.mjs");
+  const r = C.readContent({ words: "Cake sale\n0810 838 3146", handles: "IG @kassy_treatsmore, TikTok @kassytreatsmore" });
+  assert.deepEqual(r.handles, ["\uf16d\u00a0@kassy_treatsmore", "\ue07b\u00a0@kassytreatsmore"]);
+  assert.equal(C.iconize("Follow us: IG @kassy_x and X @kassy_y"), "Follow us: \uf16d\u00a0@kassy_x and \ue61b\u00a0@kassy_y");
+  const d = C.iconStyles({ objects: [{ type: "Textbox", text: "Call 0810\n\uf16d\u00a0@kassy", fontFamily: "Poppins" }] });
+  assert.equal(d.objects[0].styles[1][0].fontFamily, "SirIcons");
+  const p = await buildPool({ business: "Kassy", words: "Cake sale\n0810 838 3146", handles: "IG @kassy_treatsmore" }, { category: "flyer", size: "post", count: 2 });
+  for (const c of p.candidates) assert.ok(c.data.objects.some((o) => /\uf16d\u00a0@kassy_treatsmore/.test(o.text || "") && o.styles), c.structure);
+  const { checkDesign } = await import("../api/_lib/engine/checks.mjs");
+  const res = checkDesign({ parts: [{ i: 0, type: "text", name: "Contact", text: "@kassy_treatsmore", x: 10, y: 10, w: 500, h: 40, size: 30, maxLine: 300, color: "#000" }], background: "#fff", W: 1080, H: 1350, size: "post" });
+  assert.equal(res.items.find((x) => x.key === "socials").status, "fail");
+  const { applyEdits } = await import("../api/_lib/design-changes.mjs");
+  const ed = applyEdits({ objects: [{ type: "Textbox", text: "0810" }] }, { edits: [{ n: 0, text: "0810\nIG @kassy_treatsmore" }] }, "add IG @kassy_treatsmore");
+  assert.equal(ed.data.objects[0].text, "0810\n\uf16d\u00a0@kassy_treatsmore"); assert.ok(ed.data.objects[0].styles);
+});

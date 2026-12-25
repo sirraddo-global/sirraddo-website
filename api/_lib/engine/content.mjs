@@ -40,8 +40,9 @@ export function iconize(text) {
 export function iconStyles(data) {
   for (const o of data?.objects || []) {
     if (!/^(textbox|i-?text|text)$/i.test(String(o.type || "")) || !/[\ue000-\uf8ff]/.test(o.text || "")) continue;
-    const styles = {};
-    String(o.text).split("\n").forEach((ln, li) => { [...ln].forEach((ch, ci) => { if (/[\ue000-\uf8ff]/.test(ch)) { (styles[li] = styles[li] || {})[ci] = { fontFamily: "SirIcons", fontWeight: "normal", fontStyle: "normal" }; } }); });
+    // Keeps other styles already set (e.g. a smaller handles line); only the icon characters get the icon font.
+    const old = o.styles && typeof o.styles === "object" ? o.styles : {}, styles = {};
+    String(o.text).split("\n").forEach((ln, li) => { [...ln].forEach((ch, ci) => { const keep = old[li] && old[li][ci] && { ...old[li][ci] }; if (keep) delete keep.fontFamily; const icon = /[\ue000-\uf8ff]/.test(ch) ? { fontFamily: "SirIcons", fontWeight: "normal", fontStyle: "normal" } : null; if (keep && Object.keys(keep).length || icon) (styles[li] = styles[li] || {})[ci] = { ...(keep || {}), ...(icon || {}) }; }); });
     o.styles = styles;
   }
   return data;

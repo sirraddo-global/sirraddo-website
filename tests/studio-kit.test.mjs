@@ -272,3 +272,18 @@ test("⭐ their choice is found by its address even after other files were remov
   assert.equal(r.status, 200, r.text); assert.equal(r.json.data.objects[0].text, "Option 3 words");
   assert.equal((await h.action({ action: "desk_final_from", id, i: 2, url })).status, 200);
 });
+
+test("📦 a final file with the same name replaces the old one; the download page offers only the newest", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const ffmpeg = (await import("ffmpeg-static")).default, d = mkdtempSync(join(tmpdir(), "dup-"));
+  const a = join(d, "a.jpg"), b = join(d, "b.jpg");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=blue:s=64x64", "-frames:v", "1", a]);
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "color=c=brown:s=64x64", "-frames:v", "1", b]);
+  const id = (await h.action({ action: "create", name: "Kassy Dup", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design" })).json.id;
+  await h.action({ action: "desk_file", id, kind: "final", name: "story.jpg", data: readFileSync(a).toString("base64") });
+  await h.action({ action: "desk_file", id, kind: "final", name: "story.jpg", data: readFileSync(b).toString("base64") });
+  const fin = (await h.row(id)).desk.files.final;
+  assert.equal(fin.length, 1, "replaced, not added"); assert.equal(fin[0].size, readFileSync(b).length);
+});

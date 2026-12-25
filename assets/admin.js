@@ -1116,7 +1116,8 @@
       if (/-final\.\w+$/.test(x.f.name) && !seen[x.f.name]) { seen[x.f.name] = 1; keep.push(x.i); }
     });
     var vids = list.map(function (f, i) { return { f: f, i: i }; }).filter(function (x) { return /\.mp4$/i.test(x.f.name); });
-    if (vids.length) { var v = vids[vids.length - 1]; keep.push(v.i); var base = v.f.name.replace(/\.mp4$/i, ''); list.forEach(function (f, i) { if (i !== v.i && f.name.replace(/\.\w+$/, '') === base && keep.indexOf(i) < 0) keep.push(i); }); }
+    // The newest video, plus the newest still and GIF made with it (never older copies with the same name).
+    if (vids.length) { var v = vids[vids.length - 1]; keep.push(v.i); var base = v.f.name.replace(/\.mp4$/i, ''), got = {}; for (var k = list.length - 1; k >= 0; k--) { var nm = list[k].name, ext = (/\.(\w+)$/.exec(nm) || [0, ''])[1].toLowerCase(); if (k !== v.i && nm.replace(/\.\w+$/, '') === base && ext !== 'mp4' && !got[ext] && keep.indexOf(k) < 0) { got[ext] = 1; keep.push(k); } } }
     if (!keep.length) keep = [list.length - 1];
     return keep.sort(function (a, b) { return a - b; });
   }
@@ -1150,7 +1151,7 @@
       // final files can be tidied down to what will be sent.
       var holder = wrap;
       if (kind === 'design' && decided && list.length) { holder = el('details', { class: 'admin-more' }, [el('summary', { text: '📎 All the options sent (' + list.length + ')' })]); wrap.appendChild(holder); }
-      if (kind === 'final' && list.length > 3) {
+      if (kind === 'final' && (list.length > 3 || list.some(function (f, i) { return list.some(function (g, j) { return j > i && g.name === f.name; }); }))) {
         var keep = tidyKeep(list);
         if (keep.length < list.length) wrap.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🧹 Keep only what will be sent (' + keep.length + ' of ' + list.length + ')', onclick: function () {
           if (!window.confirm('Keep these ' + keep.length + ':\n' + keep.map(function (i) { return '• ' + list[i].name; }).join('\n') + '\n\nand remove the other ' + (list.length - keep.length) + ' from Final files?')) return;

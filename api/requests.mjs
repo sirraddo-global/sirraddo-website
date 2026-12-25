@@ -1591,7 +1591,7 @@ export default async function handler(req, res) {
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
       // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
-      if (/^desk_(file|file_remove|approval|deliver|changes)$/.test(body.action || "")) {
+      if (/^desk_(file|file_remove|approval|deliver|changes|src)$/.test(body.action || "")) {
         const L = await import("./_lib/desk-links.mjs");
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
@@ -1601,6 +1601,15 @@ export default async function handler(req, res) {
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });
+          }
+          // ⭐ The chosen design's editable file (to finish it, animate it or make their changes): staff only.
+          if (body.action === "desk_src") {
+            const r0 = await getRequest(id), f = (r0?.desk?.files?.design || [])[Number(body.i)];
+            if (!f) return res.status(404).json({ error: "Design not found." });
+            if (!f.src) return res.status(409).json({ error: "This design was sent before its editable file was kept: make it again in the editor." });
+            const { getPrivateFile } = await import("./_lib/platform.mjs"), raw = await getPrivateFile(f.src);
+            if (!raw) return res.status(404).json({ error: "The design's editable file is missing." });
+            return res.status(200).json({ data: JSON.parse(Buffer.from(raw.data || raw).toString("utf8")), size: f.src_size || "", name: f.option || f.name, brand: f.brand || null });
           }
           // ✏️ Make the customer's changes on a design that has its editable file (the result opens in the editor to check).
           if (body.action === "desk_changes") {

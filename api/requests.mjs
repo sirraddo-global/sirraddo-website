@@ -1147,7 +1147,7 @@ export default async function handler(req, res) {
         const logo = files.find((f) => /logo/i.test(f.name));
         const b = body.brief && typeof body.brief === "object" ? body.brief : {};
         const brief = { words: String(b.words || "").slice(0, 4000), business: String(b.business || r?.business || "").slice(0, 120), tagline: String(b.tagline || "").slice(0, 120), what: String(b.what || r?.interest || "").slice(0, 200),
-          occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200), purpose: /^[a-z]{3,12}$/.test(String(b.purpose || "")) ? String(b.purpose) : "" };
+          occasion: String(b.occasion || "").slice(0, 80), colours: String(b.colours || "").slice(0, 200), style: String(b.style || "").slice(0, 200), contact: String(b.contact || "").slice(0, 200), handles: String(b.handles || (r ? ((String(r.details || "").match(/^Social handles:\s*(.+)$/m) || [])[1] || "") : "")).slice(0, 300), purpose: /^[a-z]{3,12}$/.test(String(b.purpose || "")) ? String(b.purpose) : "" };
         // ✨ Fix everything: which way to push the layouts (more photo, fuller, airier) and the layouts to avoid.
         const fx = body.fix && typeof body.fix === "object" ? { photo: body.fix.photo === true, fill: body.fix.fill === true, airy: body.fix.airy === true, decor: body.fix.decor === true, avoid: Array.isArray(body.fix.avoid) ? body.fix.avoid.map(String).slice(0, 40) : [] } : null;
         try {

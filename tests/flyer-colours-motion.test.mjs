@@ -209,3 +209,10 @@ test("📱 social handles get their platform icon, styled with the icon font; a 
   const ed = applyEdits({ objects: [{ type: "Textbox", text: "0810" }] }, { edits: [{ n: 0, text: "0810\nIG @kassy_treatsmore" }] }, "add IG @kassy_treatsmore");
   assert.equal(ed.data.objects[0].text, "0810\n\uf16d\u00a0@kassy_treatsmore"); assert.ok(ed.data.objects[0].styles);
 });
+
+test("📱 the handles the customer typed in the order's Social handles box go on the designs, with icons", async () => {
+  const id = (await h.action({ action: "create", name: "Kassy", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design\n\nBusiness name: Kassy Treats\nSocial handles: IG @kassy_treatsmore, TikTok @kassytreatsmore\n\nWords to put on it:\nCake · Meat pie · Parfait\nCall 08000000000" })).json.id;
+  const p = await h.action({ action: "engine_pool", id, category: "flyer", size: "post", count: 2, brief: { business: "Kassy Treats", words: "Cake · Meat pie · Parfait\nCall 08000000000" } });
+  assert.equal(p.status, 200);
+  for (const c of p.json.candidates) { const t = c.data.objects.map((o) => o.text || "").join("\n"); assert.match(t, /\uf16d\u00a0@kassy_treatsmore/); assert.match(t, /\ue07b\u00a0@kassytreatsmore/); }
+});

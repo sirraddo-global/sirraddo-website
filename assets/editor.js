@@ -492,7 +492,7 @@
         checkedBox.appendChild(el('div', { class: 'ed-tpls ed-checked-grid' }, mine.map(function (x) {
           var info = { id: x.key, lookKey: x.brand.lookKey, palette: x.brand.palette, fonts: x.brand.fonts, name: x.name, look: x.look, data: x.data, back: x.back, thumb: x.thumb, width: x.width, height: x.height, size: x.size };
           return el('div', { class: 'ed-tpl' + (x.score >= 90 ? ' is-rec' : '') }, [
-            el('span', { class: 'ed-rec ed-rec--small', text: (x.score >= 90 ? '✅ ' : '⚠️ ') + x.score + '/100' + (x.fixed && x.before != null ? ' · ✨ fixed from ' + x.before : '') }),
+            el('span', { class: 'ed-rec ed-rec--small', text: (x.score >= 90 ? '✅ ' : '⚠️ ') + x.score + '/100' + (x.fixed && x.before != null && x.before < x.score ? ' · ✨ fixed from ' + x.before : '') }),
             el('span', { class: 'ed-tpl-pic' }, [el('img', { src: x.thumb, alt: x.name, loading: 'lazy' })]),
             el('b', { text: x.name }), el('small', { text: x.look + ' · checked ' + new Date(x.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + (x.fixes ? ' · ' + x.fixes + ' to fix' : '') }),
             x.summary ? el('small', { class: 'admin-hint', text: x.summary }) : null,
@@ -553,7 +553,8 @@
               var goal = before >= 90 ? 100 : 90; // already good → aim for 100; otherwise get it ready first
               if (up >= goal || round >= 2) {
                 fixBanner.textContent = '';
-                fixBanner.appendChild(el('b', { text: (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' }));
+                // Honest: a fix that didn't raise the score says so (what's left is usually a detail only the customer can give).
+                fixBanner.appendChild(el('b', { text: up > (before || 0) ? (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' : (up >= 90 ? '✅ ' : '⚠️ ') + 'Still ' + up + '/100 after fixing' }));
                 fixBanner.appendChild(el('span', { text: ' · ' + did.join(', ') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') }));
                 // The checked design is marked and kept first (the AI comparison may reorder the rest).
                 best.tile.classList.add('is-rec');
@@ -667,6 +668,8 @@
       function run(opts, append, then) {
         if (!opts && !append && !proofTried) return proofThen(function () { run(opts, append, then); });
         go.disabled = true; note.textContent = '🧩 Making the designs…';
+        if (append !== true) [].forEach.call(page.querySelectorAll('.ed-aicmp'), function (n) { n.remove(); }); // one AI note per set, not a pile
+        if (append === 'set' && !then && fixBanner.parentNode) fixBanner.remove(); // an old "Fixed" note doesn't sit over a new set
         if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
         else if (!append) { out.textContent = ''; shown = []; standard.hidden = true; }
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
@@ -748,7 +751,7 @@
         var ck = grid && grid.querySelector('.ed-rec--checked'); if (ck && ck.parentNode && grid) grid.insertBefore(ck.parentNode, grid.firstChild); // ✅ checked design stays first
         note.textContent = '🤖 The AI compared the top ' + top.length + ' and picked ' + r.best.length + ' (shown first)' + (r.usage ? ' · AI comparisons today: ' + r.usage.used + ' of ' + r.usage.limit : '') + '.';
         // The set check's score for every design, on each one.
-        (r.scores || []).forEach(function (x) { var t = top[x.n - 1]; if (t) { t.setScore = x.score; t.tile.appendChild(el('small', { class: 'ed-setscore', text: '🏆 Set check: ' + x.score + '/100' + (x.note ? ' · ' + x.note : '') })); } });
+        (r.scores || []).forEach(function (x) { var t = top[x.n - 1]; if (t) { t.setScore = x.score; var nm = t.tile.querySelector('b'), sc = el('small', { class: 'ed-setscore', text: '🏆 Set check: ' + x.score + '/100' + (x.note ? ' · ' + x.note : '') }); if (nm && nm.nextSibling) t.tile.insertBefore(sc, nm.nextSibling); else t.tile.appendChild(sc); } });
         return { picks: r.best.map(function (b) { return top[b.n - 1]; }).filter(Boolean), r: r };
       }).catch(function () { note.remove(); return null; });
     }

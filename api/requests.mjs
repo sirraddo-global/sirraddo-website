@@ -1591,7 +1591,7 @@ export default async function handler(req, res) {
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
       // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
-      if (/^desk_(file|file_remove|approval|deliver|changes|src)$/.test(body.action || "")) {
+      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections)$/.test(body.action || "")) {
         const L = await import("./_lib/desk-links.mjs");
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
@@ -1601,6 +1601,21 @@ export default async function handler(req, res) {
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });
+          }
+          // 🧠 The order's remembered corrections: list, add your own, remove one, or apply them all to a design (its file).
+          if (body.action === "desk_corrections") {
+            const r0 = await getRequest(id); if (!r0) return res.status(404).json({ error: "Not found" });
+            let list = Array.isArray(r0.desk?.corrections) ? r0.desk.corrections : [];
+            if (body.add) { list = L.remember(r0, String(body.add), by); await (await import("./_lib/desk.mjs")).setDesk(id, { corrections: list }); }
+            if (body.remove != null) { list = list.filter((_, k) => k !== Number(body.remove)); await (await import("./_lib/desk.mjs")).setDesk(id, { corrections: list }); }
+            if (body.apply && body.data && typeof body.data === "object") {
+              if (!list.length) return res.status(409).json({ error: "No corrections remembered for this order yet." });
+              const C = await import("./_lib/design-changes.mjs");
+              const out = await C.makeChanges({ data: body.data, request: "Apply these corrections the customer already asked for on another design of the same order (only where they fit this design):\n" + list.map((c) => "- " + c.text).join("\n"), order: r0 }, FUNCTION_BUDGET_MS() - 2000);
+              await logStaff(me, "Applied the order's remembered corrections to a design", id);
+              return res.status(200).json({ ...out, corrections: list });
+            }
+            return res.status(200).json({ corrections: list });
           }
           // ⭐ The chosen design's editable file (to finish it, animate it or make their changes): staff only.
           if (body.action === "desk_src") {
@@ -1621,6 +1636,7 @@ export default async function handler(req, res) {
             const data = JSON.parse(Buffer.from(raw.data || raw).toString("utf8"));
             const C = await import("./_lib/design-changes.mjs");
             const out = await C.makeChanges({ data, request: String(body.text || r0.desk?.reply?.request || r0.desk?.reply?.text || ""), order: r0 }, FUNCTION_BUDGET_MS() - 2000);
+            if (body.text) await (await import("./_lib/desk.mjs")).setDesk(id, { corrections: L.remember(r0, String(body.text), by) }); // remembered for the order's other designs
             await logStaff(me, "AI made a customer's changes (to check)", id);
             return res.status(200).json({ ...out, size: f.src_size || "", title: `${r0.business || r0.name} · ${f.option || f.name} (changes)` });
           }

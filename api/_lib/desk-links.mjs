@@ -181,7 +181,7 @@ export async function answerApproval(t, { action, text, picks, pick }) {
     }
     const note = clean(text, 2000), now = new Date().toISOString();
     const summary = parts.map((p) => `${p}: ${chosen[p].name}`).join(" · ");
-    await setDesk(r.id, { approval: { ...a, answer: "chosen", at: now, picks: chosen, note }, picks: chosen, reply: { kind: "chosen", text: `Chose ${summary}${note ? ` — note: ${note}` : ""}`, at: now } });
+    await setDesk(r.id, { approval: { ...a, answer: "chosen", at: now, picks: chosen, note }, picks: chosen, reply: { kind: "chosen", text: `Chose ${summary}${note ? ` — note: ${note}` : ""}`, at: now }, ...(note ? { corrections: remember(r, note, "Customer") } : {}) });
     await addHistory(r.id, { what: "chosen", by: "Customer", text: `Chose ${summary}${note ? ` (note: ${note})` : ""}` });
     // Chosen: the job leaves "Waiting for the customer" and goes back to In progress (finish the chosen design).
     if (r.job_stage === "options") await q(`UPDATE customer_requests SET job_stage = 'designing', updated_at = now() WHERE id = $1 AND job_stage = 'options'`, [r.id]);
@@ -213,7 +213,7 @@ export async function answerApproval(t, { action, text, picks, pick }) {
   const used = (r.desk?.revisions || 0) + 1;
   const paidRev = used > freeRevisions;
   await setDesk(r.id, { approval: { ...a, answer: "changes", at: new Date().toISOString() }, revisions: used, paid_revisions: (r.desk?.paid_revisions || 0) + (paidRev ? 1 : 0),
-    reply: { kind: "changes", text: `Revision ${used}${paidRev ? " (PAID: over the " + freeRevisions + " free)" : ""}: ${change}`, request: change, at: new Date().toISOString() } });
+    reply: { kind: "changes", text: `Revision ${used}${paidRev ? " (PAID: over the " + freeRevisions + " free)" : ""}: ${change}`, request: change, at: new Date().toISOString() }, corrections: remember(r, change, "Customer") });
   await q(`UPDATE customer_requests SET job_stage = 'changes', updated_at = now() WHERE id = $1`, [r.id]);
   await addHistory(r.id, { what: "changes", by: "Customer", text: `Revision ${used}${paidRev ? " (paid)" : ""}: ${change}` });
   await notifyOwner(r, `✏️ ${r.name} asked for changes (revision ${used}${paidRev ? ", paid" : ""})`, `<p><b>${esc(r.name)}</b> wants changes to their ${esc(r.interest)}:</p><blockquote style="border-left:3px solid #D9A21B;margin:0;padding:4px 12px;white-space:pre-wrap">${esc(change)}</blockquote><p>Revision ${used}; ${freeRevisions} free${paidRev ? " — <b>this one is paid</b>: agree the cost with them" : ""}.</p>`, "reply");
@@ -273,6 +273,13 @@ function page(res, code, body, title = "Your order") {
 .note{background:#FFF8E6;border:1px solid #F0D58A;border-radius:12px;padding:12px;margin-top:14px}.ok{background:#EAF6EE;border:1px solid #9BD3AE;border-radius:12px;padding:12px;margin-top:14px}
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div><script>${CONTRAST_JS}</script></body></html>`);
+}
+// 🧠 The order's corrections, remembered (their notes and change requests, and any you add): the next design for the
+// same order (another size, the status, the card) gets them in one tap. Last 20 kept.
+export function remember(r, text, by) {
+  const t = clean(text, 600); const list = Array.isArray(r.desk?.corrections) ? r.desk.corrections : [];
+  if (!t || list.some((c) => c.text === t)) return list;
+  return [...list, { text: t, by: clean(by, 40), at: new Date().toISOString() }].slice(-20);
 }
 // One design = one picture or video, or all the pages of one PDF (pictures with the same group), in page order.
 export function designUnits(list) {

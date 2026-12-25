@@ -1024,6 +1024,7 @@
         unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
         payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
         fromChoice: function (i, url) { return api('POST', { action: 'desk_final_from', id: r.id, i: i, url: url || '' }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        addFinal: function (b64, label) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
         render: function (data, size, maxSide) { var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}; return window.SirEditor.renderImage(data, z.w || Math.round(bg.width || 1080), z.h || Math.round(bg.height || 1350), maxSide || 1600); },

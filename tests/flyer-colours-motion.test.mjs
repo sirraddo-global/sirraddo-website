@@ -101,3 +101,44 @@ test("animation check: style verdict, score out of 100 and the exact changes for
   const none = await h.action({ action: "motion_check", frames: [], summary: "x", rules: [{ level: "fix", where: "Whole design", problem: "Confetti doesn't suit", style: true }], brief: "cake", look: "Classic & elegant" });
   assert.equal(none.json.source, "rules"); assert.equal(none.json.style.fit, false); assert.ok(none.json.score <= 85);
 });
+
+test("sets of 6: 6 different styles (a repeated look gets other colours), and old saved settings of 8 become 6", async () => {
+  const p = await buildPool(food, { category: "flyer", size: "post", count: 6 });
+  assert.equal(p.candidates.length, 6);
+  const combos = new Set(p.candidates.map((c) => c.look + "|" + c.palette));
+  assert.equal(combos.size, 6, [...combos].join(", "));
+  assert.match(p.purpose.best, /food \/ menu flyer works best fully designed/i);
+  const logo = await buildPool(food, { category: "logo", size: "logo", count: 6 });
+  assert.match(logo.purpose.best, /simple/);
+  const { setMeta } = await import("../api/_lib/store.mjs");
+  await setMeta("engine_settings", JSON.stringify({ poolDefault: 8, moreCount: 8 }));
+  const { engineSettings } = await import("../api/_lib/engine/looks.mjs");
+  const s = await engineSettings();
+  assert.equal(s.poolDefault, 6); assert.equal(s.moreCount, 6);
+});
+
+test("whole-set check: every design scored, the standard judged, and what to make more of (colours that suit)", async () => {
+  const IMG = "data:image/jpeg;base64," + Buffer.from("tiny").toString("base64");
+  globalThis.__CMP_REPLY__ = { scores: [{ n: 1, score: 82, note: "cold colours" }, { n: 2, score: 78 }, { n: 3, score: 85 }, { n: 4, score: 70 }], best: [{ n: 3, why: "Clear" }],
+    standard: true, more: { describe: "Fully designed menu, big food photos, warm colours.", fill: true, airy: true, photo: true, colours: { main: "#0F766E", accent: "#0EA5E9" } } };
+  try {
+    const r = await h.action({ action: "engine_ai_compare", category: "menu", images: [IMG, IMG, IMG, IMG], brief: { business: food.business, what: "food", words: food.words } });
+    assert.equal(r.status, 200, r.text);
+    assert.match(globalThis.__LAST_CMP_PROMPT__, /What fits best for this kind of work/);
+    assert.equal(r.json.scores.length, 4); assert.equal(r.json.top, 85);
+    assert.equal(r.json.standard, false, "the scores decide: 85 isn't the standard even if the AI says so");
+    assert.equal(r.json.more.fill, true); assert.equal(r.json.more.airy, false, "can't be both fuller and airier");
+    assert.equal(colourFit({ dark: r.json.more.colours.main, accent: r.json.more.colours.accent }, food).fit, true, "cold colours it suggested are replaced");
+    assert.match(r.json.more.describe, /warm colours/);
+  } finally { delete globalThis.__CMP_REPLY__; }
+});
+
+test("animation: the headline must come first; the fix brings it to 0.2 s and moves early photos after it", () => {
+  const e2 = [els[0], els[1], { i: 5, type: "photo", kind: "food", label: "zobo", box: { x: 50, y: 0, w: 50, h: 50 } }, els[2], els[3]];
+  const plan = M.makePlan(e2, { length: 7 }); plan.parts[1].start = 0; plan.parts[5].start = 0.3; plan.parts[2].start = 2.3;
+  const st = M.styleFor("cake zobo", "Classic & elegant");
+  assert.ok(M.styleIssues(e2, plan, st).some((x) => /headline comes in at 2.3/.test(x.problem) && x.level === "fix"));
+  const f = M.styleFix(e2, plan, st);
+  assert.equal(f.plan.parts[2].start, 0.2); assert.ok(f.plan.parts[1].start >= 0.6 && f.plan.parts[5].start > f.plan.parts[1].start);
+  assert.equal(M.styleIssues(e2, f.plan, st).length, 0);
+});

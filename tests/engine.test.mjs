@@ -28,10 +28,10 @@ test("every category has at least 15 layouts at every size", () => {
   for (const [k, c] of Object.entries(CATEGORIES)) for (const s of c.sizes) assert.ok(structuresFor(k, s).length >= 15, `${k} ${s}: ${structuresFor(k, s).length}`);
 });
 
-test("a pool: 8 different layouts, colours and looks vary, real editable text, allowed fonts, nothing off the page", async () => {
+test("a pool: 6 different layouts (sets of 6), colours and looks vary, real editable text, allowed fonts, nothing off the page", async () => {
   const p = await buildPool(flyer, { category: "flyer", size: "post", photos: ["/assets/samples-photos/cake.webp"] });
-  assert.equal(p.candidates.length, 8);
-  assert.equal(new Set(p.candidates.map((c) => c.structure)).size, 8, "no two designs share a layout");
+  assert.equal(p.candidates.length, 6);
+  assert.equal(new Set(p.candidates.map((c) => c.structure)).size, 6, "no two designs share a layout");
   assert.ok(new Set(p.candidates.map((c) => c.look + "/" + c.palette + "/" + c.mode)).size >= 5, "colours vary");
   assert.ok(new Set(p.candidates.map((c) => c.fontNames.join("+"))).size >= 3, "typography varies");
   for (const c of p.candidates) {
@@ -53,7 +53,7 @@ test("more designs than samples: 'Generate more' gives new layouts; logos go far
   const b = await buildPool(flyer, { category: "flyer", size: "a4", exclude: a.candidates.map((c) => c.structure), attempt: 1 });
   const all = [...a.candidates, ...b.candidates];
   assert.equal(new Set(all.map((c) => c.structure)).size, all.length, "the second batch never repeats a layout");
-  assert.ok(all.length >= 14, "far more than the 3 flyer samples");
+  assert.ok(all.length >= 12, "far more than the 3 flyer samples");
   const logos = new Set();
   for (const [i, name] of ["Grace Pharmacy", "Ola Homes", "Bright Academy", "Kassy Treats"].entries()) {
     const p = await buildPool({ business: name, what: ["pharmacy", "real estate", "school", "bakery"][i], words: name }, { category: "logo", size: "logo", count: 12 });
@@ -96,7 +96,7 @@ test("adding a look adds options and removes none; only allowed fonts can be sav
 test("admin API: staff build a pool; only the owner edits looks; nothing is sent to the customer", async () => {
   const sentBefore = h.sent.length;
   const r = await h.action({ action: "engine_pool", category: "menu", size: "a4", brief: { business: "Mama Put", what: "restaurant", words: "Our Menu\nJollof rice - ₦2,500\nZobo - ₦500\nCall 0800 000 0000" } });
-  assert.equal(r.status, 200, r.text); assert.equal(r.json.candidates.length, 8);
+  assert.equal(r.status, 200, r.text); assert.equal(r.json.candidates.length, 6);
   assert.ok(r.json.candidates.every((c) => texts(c).some((o) => o.name === "Item price" && o.text === "₦2,500")), "prices are exact, real text");
   assert.equal((await h.action({ action: "engine_pool", category: "flyer", size: "post", brief: { words: "" } })).status, 400);
   const looks = await h.action({ action: "engine_looks" });

@@ -151,6 +151,8 @@ export async function startHarness() {
       if (p.includes("SMART QUOTE")) return reply([{ text: '{"key":"business","reason":"You want to be found on Google, and it is only ₦40,000 for you, ready in 3 days."}' }]);
       if (p.includes("DESIGN COMPARE")) {
         globalThis.__CMP_CALLS__ = (globalThis.__CMP_CALLS__ || 0) + 1; globalThis.__LAST_CMP_PARTS__ = parts0;
+        globalThis.__LAST_CMP_PROMPT__ = p;
+        if (globalThis.__CMP_REPLY__) return reply([{ text: JSON.stringify(globalThis.__CMP_REPLY__) }]);
         return reply([{ text: JSON.stringify({ best: [{ n: 3, why: "Bold and clear" }, { n: 1, why: "Warm colours" }, { n: 3, why: "dup" }, { n: 99, why: "x" }, { n: 2, why: "Calm" }] }) }]);
       }
       if (p.includes("short enough for 2") || /Each has a HEADLINE/.test(p)) { globalThis.__LAST_IDEAS__ = p; return reply([{ text: JSON.stringify({ ideas: [{ headline: "Delicious Cakes & Drinks", line: "Fresh cakes, small chops and drinks in Ibadan" }, { headline: "Sweet Treats Daily", line: "Order today" }, { headline: "Party Ready", line: "Cakes for every party" }] }) }]); }

@@ -159,3 +159,17 @@ export function colourFit(pal = {}, brief = {}) {
   if (PARTY.test(t) && [pal.dark, pal.accent, pal.pop].filter(Boolean).every(isDull)) return { fit: false, why: "All the colours are dull or grey: a celebration needs rich, happy colours.", suggest: advice.palette };
   return { fit: true, why: "", suggest: null };
 }
+
+// 🏆 What would fit best, in plain words: shown when a set of designs isn't up to standard yet, with "Make 6 more that fit".
+const KIND_BEST = {
+  logo: "A strong logo is simple: one clear mark or wordmark that still reads when tiny (a WhatsApp profile picture), in two colours at most",
+  card: "A professional business card is calm: the name, title and phone easy to read at arm's length, the logo small, lots of space",
+  letterhead: "A letterhead is quiet: the logo and name at the top, the contact details in a thin footer, the middle left white for the letter",
+};
+const DENSITY_WORDS = { full: "fully designed with almost no empty space", balanced: "well filled but organised, facts easy to scan", airy: "clean and calm with plenty of space" };
+export function bestFit(brief = {}, key = "promo", category = "flyer") {
+  const cat = String(category || "").toLowerCase();
+  if (KIND_BEST[cat]) return `${KIND_BEST[cat]}; colours: ${colourAdvice(brief).words.split(" (")[0]}.`;
+  const P = PURPOSES[key] || PURPOSES.promo;
+  return `A ${P.label.toLowerCase()} flyer works best ${DENSITY_WORDS[P.density]}${P.photo ? ", led by a big clear photo" : ""}: ${P.about}; colours: ${colourAdvice(brief).words.split(" (")[0]}.`;
+}

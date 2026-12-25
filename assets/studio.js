@@ -2614,7 +2614,7 @@
       var promoSizes = isCard ? [['card', 'Business card', 'card']] : isMenu ? [['a4', 'A4 menu', 'menu'], ['post', 'Post', 'menu'], ['story', 'Status', 'menu']]
         : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
       var tabs = [];
-      if (isLogo) tabs.push({ part: 'Logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 8 });
+      if (isLogo) tabs.push({ part: 'Logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 6 });
       if (kit && !isCard) tabs.push({ part: 'Business card', label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
       if (!o.logoOnly) tabs.push({ part: isCard ? 'Business card' : isMenu ? 'Menu' : 'Flyer', label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : flyerWords, fold: oldBox, anim: !isCard, count: 6 });
       if (kit) tabs.push({ part: 'Letterhead', label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
@@ -3160,7 +3160,7 @@
         : Promise.resolve({ source: 'rules', issues: rules, score: Math.max(10, 100 - 15 * rules.filter(function (x) { return x.level === 'fix'; }).length - 7 * rules.filter(function (x) { return x.level === 'check'; }).length), style: { fit: !rules.some(function (x) { return x.style && x.level !== 'tip'; }), label: st.label, why: 'It should feel ' + st.label + ' to suit ' + st.why + '.' }, summary: rules.length ? rules.length + ' thing(s) to look at.' : 'Looks good.' });
       return go.then(function (j) {
         checkOut.textContent = '';
-        if (before) checkOut.appendChild(el('p', { class: 'ed-fixed', text: before.note + (j.score ? ' Score ' + before.score + ' → ' + j.score + '/100.' : '') }));
+        if (before) checkOut.appendChild(fixedNote(before.done, before.score, j.score));
         var sc100 = j.score || 0;
         checkOut.appendChild(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (sc100 >= 90 ? 'is-good' : sc100 >= 70 ? 'is-mid' : 'is-bad'), text: sc100 + '/100' }), ' ' + (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.summary || '') + (j.note ? ' ' + j.note : '')]));
         if (j.style) checkOut.appendChild(el('p', { class: 'admin-hint', text: (j.style.fit ? '🎯 Movement suits it: ' : '🎯 Movement doesn’t suit it yet: ') + (j.style.why || '') + (j.style.fit ? '' : ' Best: ' + st.label + '.') }));
@@ -3174,6 +3174,11 @@
         return j;
       }).catch(function (e) { checkOut.textContent = e.message || 'Couldn’t check.'; return null; });
     }
+    // Short: how many things changed and the score; the full list is folded.
+    function fixedNote(done, from, to) {
+      return el('div', { class: 'ed-fixed' }, [el('span', { text: '✨ Fixed ' + done.length + ' thing' + (done.length === 1 ? '' : 's') + (to ? ' · score ' + from + ' → ' + to + '/100' : '') + ' · ↩ Undo puts it back' }),
+        el('details', { class: 'mo-fixed-more' }, [el('summary', { text: 'What changed' }), el('ul', null, done.map(function (d) { return el('li', { text: d }); }))])]);
+    }
     function fixAnim(j, again) {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
       var els = sc.els, P = state.plan, done = [], st = animStyle();
@@ -3184,9 +3189,8 @@
       M.checkPlan(els, P).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
       P = M.styleFix(els, P, st).plan; // the style wins over anything above
       state.plan = P; setAnim({ length: P.length }); pushVersion('✨ Fixed by the check'); drawMotionBox(); animPreview();
-      var note = done.length ? '✨ Fixed: ' + done.slice(0, 8).join(' · ') + '. (↩ Undo puts it back.)' : '✨ Nothing could be changed automatically: use the 💬 buttons below.';
-      if (again && done.length) checkAnim({ note: note, score: j.score || 0 });
-      else checkOut.insertBefore(el('p', { class: 'ed-fixed', text: note }), checkOut.firstChild);
+      if (again && done.length) checkAnim({ note: '✨ Fixed ' + done.length + ' thing' + (done.length === 1 ? '' : 's') + '.', done: done, score: j.score || 0 });
+      else checkOut.insertBefore(done.length ? fixedNote(done, j.score || 0, null) : el('p', { class: 'ed-fixed', text: '✨ Nothing could be changed automatically: use the 💬 buttons below.' }), checkOut.firstChild);
     }
     function drawVersions() {
       verBox.textContent = '';

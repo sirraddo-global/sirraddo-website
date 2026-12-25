@@ -381,6 +381,9 @@
     if (plan.overlay && plan.overlay !== 'none' && st.overlays.indexOf(plan.overlay) < 0) out.push({ level: 'fix', where: 'Whole design', problem: OVERLAY[plan.overlay] + ' doesn\u2019t suit ' + st.why + '.', prompt: 'Remove the effect', apply: { overlay: 'none' }, style: true });
     var loud = els.filter(function (e) { var p = parts[e.i]; return p && (e.type === 'headline' || e.type === 'logo' || e.type === 'text') && st.noEnter.indexOf(p.enter) >= 0; });
     if (loud.length) out.push({ level: 'check', where: loud.map(function (e) { return e.label || e.type; }).slice(0, 2).join(', '), problem: '“' + ENTER[parts[loud[0].i].enter].label + '” looks out of place on ' + st.why + ': ' + ENTER[st.soft].label.toLowerCase() + ' suits it better.', prompt: 'Make the headline ' + ENTER[st.soft].label.toLowerCase(), apply: { enter: loud.map(function (e) { return e.i; }), to: st.soft }, style: true });
+    // The headline comes first (within 1 s): people must know what it is before the details and photos.
+    var hd = els.filter(function (e) { return e.type === 'headline' && parts[e.i]; })[0];
+    if (hd && parts[hd.i].enter !== 'none' && parts[hd.i].start > 1.0) out.push({ level: 'fix', where: hd.label || 'Headline', problem: 'The headline comes in at ' + (Math.round(parts[hd.i].start * 10) / 10) + ' s: it should come first, within 1 second, so people know what it is.', prompt: 'Make the headline come first', apply: { headlineFirst: hd.i }, style: true });
     var loops = Object.keys(parts).filter(function (k) { return parts[k].loop !== 'none' && byI[k] && byI[k].type !== 'shape' && byI[k].type !== 'photo'; });
     if (loops.length > st.maxLoops) out.push({ level: 'check', where: 'Whole animation', problem: loops.length + ' words, badges or logos keep moving: too busy for ' + st.why + '.', prompt: 'Less movement', apply: { still: loops.slice(st.maxLoops) }, style: true });
     if (st.food && st.key !== 'solemn') {
@@ -398,6 +401,12 @@
       if (a.overlay) { P.overlay = a.overlay; done.push('Removed ' + String(OVERLAY[plan.overlay] || 'effect').toLowerCase()); }
       if (a.enter) { a.enter.forEach(function (i) { var p = P.parts[i]; if (p) { p.enter = a.to; p.dur = a.to === 'typewriter' ? 1.4 : 0.8; p.ease = ENTER[a.to].ease || 'out'; } }); done.push('Headline/words: ' + ENTER[a.to].label.toLowerCase()); }
       if (a.still) { a.still.forEach(function (i) { if (P.parts[i]) P.parts[i].loop = 'none'; }); done.push('Fewer parts moving at once'); }
+      if (a.headlineFirst != null) {
+        var h0 = P.parts[a.headlineFirst], early = els.filter(function (e) { var q = P.parts[e.i]; return q && e.i !== a.headlineFirst && e.type !== 'background' && e.type !== 'protected' && q.enter !== 'none' && q.start < 0.6; }).sort(function (x, y) { return P.parts[x.i].start - P.parts[y.i].start; });
+        if (h0) { h0.start = 0.2; h0.dur = Math.min(h0.dur || 0.8, 0.9); }
+        early.forEach(function (e, n) { P.parts[e.i].start = Math.round((0.7 + n * 0.25) * 10) / 10; });
+        done.push('Headline comes first (0.2 s)');
+      }
       if (a.foodPhotos) { var steamed = false; a.foodPhotos.forEach(function (i) { var p = P.parts[i], e = els.filter(function (x) { return x.i === i; })[0]; if (!p) return; p.loop = !steamed && e && e.kind === 'food' && /hot|rice|jollof|soup|stew|grill|suya|meal|spaghetti|pie/i.test(e.label || '') ? 'steam' : 'zoom-in'; if (p.loop === 'steam') steamed = true; }); done.push('Food photos zoom slowly'); }
     });
     return { plan: cleanPlan(P, els), done: done };

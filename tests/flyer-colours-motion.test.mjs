@@ -142,3 +142,11 @@ test("animation: the headline must come first; the fix brings it to 0.2 s and mo
   assert.equal(f.plan.parts[2].start, 0.2); assert.ok(f.plan.parts[1].start >= 0.6 && f.plan.parts[5].start > f.plan.parts[1].start);
   assert.equal(M.styleIssues(e2, f.plan, st).length, 0);
 });
+
+test("a long list as the first line becomes a short headline, with nothing lost", async () => {
+  const { readContent } = await import("../api/_lib/engine/content.mjs");
+  const c = readContent({ business: "KASSYtreats&more", words: "Contact us for Cake, Meat Pie, Parfait, Zobo, Tigernut, Burger, Shawarma, Money Bouquet, and Snacks\nOrder now\n08108383146" });
+  assert.equal(c.headline, "Cake · Meat Pie · Parfait · Zobo");
+  assert.ok([c.sub, ...c.details].join(" ").includes("Tigernut · Burger · Shawarma · Money Bouquet · Snacks"));
+  assert.equal(readContent({ words: "Delicious treats and meals for you, made fresh every morning in Ibadan town" }).headline.length > 60, true, "a long sentence that isn't a list stays as typed");
+});

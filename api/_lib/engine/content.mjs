@@ -57,6 +57,16 @@ export function readContent(brief = {}) {
     plain.push(line);
   }
   if (!out.headline) out.headline = plain.shift() || clean(brief.occasion) || out.business || "";
+  // A long list as the first line ("Contact us for Cake, Meat pie, Parfait, Zobo, …") makes a poor headline: the first
+  // 4 things become a short headline ("Cake · Meat pie · Parfait · Zobo") and the rest the line under it. Nothing is lost.
+  if (out.headline.length > 60) {
+    const body = out.headline.replace(/^(contact us for|call us for|we (sell|offer|make|do)|available( now)?|order( now)?( for)?|get your)\s*[:\-]?\s*/i, "");
+    const parts = body.split(/\s*,\s*|\s+and\s+|\s*·\s*/i).map((x) => x.replace(/^and\s+/i, "").trim()).filter(Boolean);
+    if (parts.length >= 5 && parts.every((x) => x.length <= 30)) {
+      out.headline = parts.slice(0, 4).join(" · ");
+      plain.unshift(parts.slice(4).join(" · "));
+    }
+  }
   if (plain.length && plain[0].length <= 90) out.sub = plain.shift();
   out.details.push(...plain);
   // A single "Price" line (₦5,000 with no item name) is the offer.

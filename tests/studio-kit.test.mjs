@@ -249,6 +249,16 @@ test("📦 their choice goes into Final files on the server (once)", async () =>
   assert.deepEqual((await h.row(id)).desk.files.final.map((f) => f.name), ["kassy-treat-menu-final.jpg"]);
   assert.equal((await h.action({ action: "desk_final_from", id, i: 0 })).json.already, true);
   assert.equal((await h.row(id)).desk.files.final.length, 1);
+  // ✏️ A corrected version sent for approval (tagged with its part) replaces the old final, same name
+  await h.action({ action: "desk_approval", id });
+  await h.action({ action: "desk_file", id, kind: "design", name: "flyer-changes.jpg", data: pic, for_part: "Menu" });
+  const row = await h.row(id), nv = row.desk.files.design[1];
+  assert.equal(nv.for_part, "Menu"); assert.equal(nv.part, undefined);
+  const b = await h.action({ action: "desk_final_from", id, i: 1, url: nv.url, replace: true });
+  assert.equal(b.status, 200, b.text); assert.notEqual(b.json.already, true);
+  const fin = (await h.row(id)).desk.files.final;
+  assert.deepEqual(fin.map((f) => f.name), ["kassy-treat-menu-final.jpg"]); assert.equal(fin[0].from_url, nv.url);
+  assert.equal((await h.action({ action: "desk_final_from", id, i: 1, url: nv.url })).json.already, true);
 });
 
 test("🧹 tidy final files: keep only what's listed", async () => {

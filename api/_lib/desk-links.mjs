@@ -81,7 +81,7 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size, for_part, from_url }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
@@ -93,7 +93,11 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}),
     // The pages of one PDF, as pictures: shown together as ONE design on the approval link (page 1, 2…).
     ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}),
-    ...(by === "Video export" ? { from: "video" } : {}) };
+    ...(by === "Video export" ? { from: "video" } : {}),
+    // ✏️ A corrected version of their choice: which part it replaces (the approval page still shows it as one design).
+    ...(kind === "design" && !part && for_part ? { for_part: clean(for_part, 40) } : {}),
+    // 📦 A final made from a design: which design it came from (a newer choice replaces it).
+    ...(kind === "final" && from_url ? { from_url: clean(from_url, 500) } : {}) };
   // ✏️ The design's own editable file (from the studio or the editor), kept privately: the customer's changes can
   // then be made on it automatically. Never shown to the customer.
   if (kind === "design" && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {

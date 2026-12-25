@@ -260,3 +260,15 @@ test("🧹 tidy final files: keep only what's listed", async () => {
   assert.equal(t.status, 200, t.text);
   assert.deepEqual((await h.row(id)).desk.files.final.map((f) => f.name), ["menu-final.jpg"]);
 });
+
+test("⭐ their choice is found by its address even after other files were removed", async () => {
+  const pic = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==";
+  const src = { version: "6.9.1", objects: [{ type: "Textbox", text: "Option 3 words", fontSize: 40 }] };
+  const id = (await h.action({ action: "create", name: "Kassy Url", contact: "08000000000", interest: "Flyer design", details: "ORDER: Flyer design" })).json.id;
+  for (const n of [1, 2, 3]) await h.action({ action: "desk_file", id, kind: "design", name: `m${n}.jpg`, data: pic, part: "Menu", option: `Option ${n}`, src: n === 3 ? JSON.stringify(src) : undefined, size: "post" });
+  const url = (await h.row(id)).desk.files.design[2].url;
+  await h.action({ action: "desk_file_remove", id, kind: "design", i: 0 }); // positions shift: option 3 is now at 1
+  const r = await h.action({ action: "desk_src", id, i: 2, url });
+  assert.equal(r.status, 200, r.text); assert.equal(r.json.data.objects[0].text, "Option 3 words");
+  assert.equal((await h.action({ action: "desk_final_from", id, i: 2, url })).status, 200);
+});

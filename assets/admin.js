@@ -1023,7 +1023,7 @@
         video: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; var v = ((cur.desk && cur.desk.files && cur.desk.files.final) || []).filter(function (f) { return /\.mp4$/i.test(f.name); }); return v[v.length - 1] || null; },
         unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
         payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
-        fromChoice: function (i) { return api('POST', { action: 'desk_final_from', id: r.id, i: i }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        fromChoice: function (i, url) { return api('POST', { action: 'desk_final_from', id: r.id, i: i, url: url || '' }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
         render: function (data, size, maxSide) { var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}; return window.SirEditor.renderImage(data, z.w || Math.round(bg.width || 1080), z.h || Math.round(bg.height || 1350), maxSide || 1600); },
@@ -1042,7 +1042,7 @@
   function changesBox(r, D) {
     var designs = (D.files && D.files.design) || [], ap = D.approval || {}, isNote = D.reply.kind === 'chosen';
     var ask = isNote ? String(D.reply.text || '').replace(/^.*?note:\s*/, '') : (D.reply.request || String(D.reply.text || '').replace(/^Revision[^:]*:\s*/, ''));
-    var targets = isNote ? Object.keys(D.picks || {}).map(function (p) { return { i: D.picks[p].i, label: p + ' · ' + D.picks[p].name }; })
+    var targets = isNote ? Object.keys(D.picks || {}).map(function (p) { var fi = designs.findIndex(function (d) { return d.url === D.picks[p].url; }); return { i: fi >= 0 ? fi : D.picks[p].i, label: p + ' · ' + D.picks[p].name }; })
       : designs.map(function (d, i) { return { i: i, d: d }; }).filter(function (x) { return (x.d.version || 1) === ap.round && (x.d.image || x.d.src) && !x.d.group; }).map(function (x) { return { i: x.i, label: x.d.option ? (x.d.part ? x.d.part + ' · ' : '') + x.d.option : x.d.name }; });
     var out = el('div'), box = el('div', { class: 'admin-callout next-box' }, [el('b', { text: isNote ? '✏️ Their note on the choice' : '✏️ The changes they asked for' }), el('p', { class: 'admin-meta', text: '“' + ask + '”' })]);
     targets.forEach(function (tg) {
@@ -1280,10 +1280,10 @@
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       orderId: r.id, chose: (r.desk && r.desk.picks) || null, reply: (r.desk && r.desk.reply) || null,
-      srcApi: canDo('build') ? function (i) { return api('POST', { action: 'desk_src', id: r.id, i: i }); } : null,
+      srcApi: canDo('build') ? function (i, url) { return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }); } : null,
       // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
       finish: canDo('build') ? finishApi(r) : null,
-      changesApi: canDo('build') ? function (i, text) { return api('POST', { action: 'desk_changes', id: r.id, i: i, text: text }); } : null,
+      changesApi: canDo('build') ? function (i, text, url) { return api('POST', { action: 'desk_changes', id: r.id, i: i, text: text, url: url || '' }); } : null,
       uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.
       // After sending the finished design on WhatsApp from the studio: one tap marks the job delivered.

@@ -1617,6 +1617,8 @@ export default async function handler(req, res) {
             }
             return res.status(200).json({ corrections: list });
           }
+          // The design by its address first (positions shift when files are removed), else by its number.
+          function pickDesign(r0, b) { const list = r0?.desk?.files?.design || []; return (b.url && list.find((x) => x.url === String(b.url))) || list[Number(b.i)]; }
           // ✏️ One more correction, in words, on a design (the changed version): no editor needed. Remembered for the order
           // only when it's the customer's own (from_customer); your own fixes and the check's fixes are not.
           if (body.action === "desk_edit") {
@@ -1630,7 +1632,7 @@ export default async function handler(req, res) {
           }
           // 📦 Their choice (a design for approval) copied into Final files, at full size, on the server.
           if (body.action === "desk_final_from") {
-            const r0 = await getRequest(id), f = (r0?.desk?.files?.design || [])[Number(body.i)];
+            const r0 = await getRequest(id), f = pickDesign(r0, body);
             if (!f) return res.status(404).json({ error: "Design not found." });
             const { readStoredFile } = await import("./_lib/platform.mjs"), buf = await readStoredFile(f.url);
             if (!buf) return res.status(404).json({ error: "The design file is missing." });
@@ -1642,7 +1644,7 @@ export default async function handler(req, res) {
           }
           // ⭐ The chosen design's editable file (to finish it, animate it or make their changes): staff only.
           if (body.action === "desk_src") {
-            const r0 = await getRequest(id), f = (r0?.desk?.files?.design || [])[Number(body.i)];
+            const r0 = await getRequest(id), f = pickDesign(r0, body);
             if (!f) return res.status(404).json({ error: "Design not found." });
             if (!f.src) return res.status(409).json({ error: "This design was sent before its editable file was kept: make it again in the editor." });
             const { getPrivateFile } = await import("./_lib/platform.mjs"), raw = await getPrivateFile(f.src);
@@ -1651,7 +1653,7 @@ export default async function handler(req, res) {
           }
           // ✏️ Make the customer's changes on a design that has its editable file (the result opens in the editor to check).
           if (body.action === "desk_changes") {
-            const r0 = await getRequest(id), f = (r0?.desk?.files?.design || [])[Number(body.i)];
+            const r0 = await getRequest(id), f = pickDesign(r0, body);
             if (!f) return res.status(404).json({ error: "Design not found." });
             if (!f.src) return res.status(409).json({ error: "This design was added before changes could be made automatically: open it in 🎨 design and change it there." });
             const { getPrivateFile } = await import("./_lib/platform.mjs"), raw = await getPrivateFile(f.src);

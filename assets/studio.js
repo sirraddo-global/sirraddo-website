@@ -2658,7 +2658,7 @@
           host.textContent = ''; tb.started = true; pick.hidden = true; again.hidden = true; chip.textContent = tb.label + ' ✓';
           var rp = o.reply || {}, note = rp.kind === 'changes' ? (rp.request || String(rp.text || '').replace(/^Revision[^:]*:\s*/, '')) : rp.kind === 'chosen' && /note:/.test(rp.text || '') ? String(rp.text).replace(/^.*?note:\s*/, '') : '';
           var out = el('div', { class: 'st-finish-out' }), srcP = null;
-          function src() { if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
+          function src() { if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
           function dims(j) { var z = window.SirEditor && window.SirEditor.SIZES && window.SirEditor.SIZES[j.size]; var bg = (j.data.objects || [])[0] || {}; return z ? { w: z.w, h: z.h } : { w: Math.round(bg.width || 1080), h: Math.round(bg.height || 1350) }; }
           function openEd(data, size, title) { o.editApi({ draft: { size: size || 'post', title: title, data: data, source: 'engine' } }); }
           function fail(e) { out.textContent = '⚠ ' + (e.message || e); }
@@ -2670,7 +2670,7 @@
             el('div', { class: 'admin-actions' }, [
               note && o.changesApi ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make their changes', onclick: function (e) {
                 var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Making their changes…';
-                o.changesApi(ch.i, note).then(function (j) { b.disabled = false; changed(j); }).catch(function (er) { b.disabled = false; fail(er); });
+                o.changesApi(ch.i, note, ch.url).then(function (j) { b.disabled = false; changed(j); }).catch(function (er) { b.disabled = false; fail(er); });
               } }) : null,
               el('button', { class: 'admin-btn', type: 'button', text: '🖌 Edit their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
               tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null]),
@@ -2691,7 +2691,7 @@
               wrap.appendChild(el('b', { text: '📦 Send their choice' }));
               var ol = el('ol', { class: 'next-steps' });
               function step(done, text, btn) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(btn ? [btn] : []))); }
-              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i).then(draw).catch(fail); } }));
+              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i, ch.url).then(draw).catch(fail); } }));
               if (o.animated) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: 🎬 Animate their choice above → ✅ Check with AI → 🎬 Make the video (it goes into Final files by itself)');
               step(!owed, owed ? 'Payment: ₦' + Number(owed).toLocaleString('en-NG') + ' still to pay (the download link waits for it)' : 'Paid', owed && F.payLink && F.wa ? el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent('Hello ' + F.first + ', your design is ready 🎉 Please pay the balance here and we\'ll send your final files straight away: ' + F.payLink), text: 'Send the payment link' }) : null);
               step(false, 'Send the download link', el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Send download link', disabled: !hasPic || owed ? '' : null, onclick: function (e) {
@@ -2747,7 +2747,14 @@
               sent]));
             redraw();
           }
-          function animate(data, size) { var d = dims({ data: data, size: size }); var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h })[0]; b.click(); }
+          // 🎬 Their choice brought to life: the movement that suits it is picked (✨ Animate for me), then the
+          // professional check runs by itself and says what would make it better (✨ Fix everything does it).
+          function animate(data, size) {
+            var d = dims({ data: data, size: size });
+            var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h, after: function () {
+              Promise.resolve(animateForMe()).then(function () { setTimeout(function () { checkAnim(); if (checkOut && checkOut.scrollIntoView) checkOut.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 600); });
+            } })[0]; b.click();
+          }
           host.appendChild(box);
         }
         function show() {
@@ -2848,6 +2855,7 @@
           drawMotionBox();
           animWhat.textContent = '🎬 Animating: ' + info.name + (info.look ? ' (' + info.look + ')' : '') + (r[1] ? ' · every part moves on its own' : '');
           animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (info.after) info.after();
         }).catch(function (er) { animWhat.textContent = '⚠ ' + er.message; }).then(function () { b.disabled = false; b.textContent = '🎬 Animate this'; });
       } })];
     }
@@ -3200,7 +3208,7 @@
     function animateForMe() {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion; if (!sc) return;
       forMe.disabled = true;
-      (presetCache ? Promise.resolve(presetCache) : (o.chatApi ? o.chatApi({ action: 'anim_lib' }).then(function (j) { return j.presets; }) : Promise.reject())).catch(function () { return M.PRESETS; }).then(function (list) {
+      return (presetCache ? Promise.resolve(presetCache) : (o.chatApi ? o.chatApi({ action: 'anim_lib' }).then(function (j) { return j.presets; }) : Promise.reject())).catch(function () { return M.PRESETS; }).then(function (list) {
         presetCache = list; forMe.disabled = false;
         planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = '';
         var F = A.FORMATS[curAnim().format];

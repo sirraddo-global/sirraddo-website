@@ -263,7 +263,7 @@ export function compose(ctx) {
   }
   if (accentShape === "frame") parts.push(R({ name: "Frame", x: m * 0.45, y: m * 0.45, w: W - m * 0.9, h: H - m * 0.9, fill: "none", stroke: ro.accent, strokeWidth: Math.max(3, 4 * u) }));
   // 3) The words. Contact first (it sits at the bottom), then the stack from the top.
-  const contactText = [c.contact, c.handles.join("  ")].filter(Boolean).join("\n");
+  const contactText = [c.contact, c.handles.join("\u2003\u2003")].filter(Boolean).join("\n");
   let contactTop = area[3];
   const cStyle = cStyleOverride || st.contact;
   // Panels behind words that sit on a photo (never small text straight on a busy image).

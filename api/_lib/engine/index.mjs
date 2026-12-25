@@ -1,3 +1,4 @@
+import * as CT from "./content.mjs";
 // 🧩 The design engine: from a customer's brief it builds a POOL of new, different, editable designs by combining
 // independent parts — a layout structure, a look (fonts, palette, margins, scale, pattern) and an image treatment —
 // instead of filling one fixed template. No AI is needed (free, instant, works when the AI is down).
@@ -231,6 +232,7 @@ export async function buildPool(brief = {}, opts = {}) {
     const data = layoutToEditor({ background: res.background, parts: toPercent(res.parts, z.w, z.h) }, z.w, z.h, photos, logo, { maxParts: 160, labels });
     const back = res.back ? layoutToEditor({ background: res.back.background, parts: toPercent(res.back.parts, z.w, z.h) }, z.w, z.h, [], logo, { maxParts: 40 }) : null;
     // The checklist runs before anything is shown: a design failing a Must fix check is dropped and replaced.
+    CT.iconStyles(data); if (back) CT.iconStyles(back);
     const pf = partsFromEditor(data, z.w, z.h);
     const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours + (posterKind && scheme !== "duo" ? 1 : 0) });
     tried++;

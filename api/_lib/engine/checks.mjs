@@ -15,6 +15,7 @@ export const CHECKS = [
   { key: "contrast", label: "Contrast (every word readable on what's behind it)", severity: "must" },
   { key: "overlap", label: "No overlapping elements", severity: "must" },
   { key: "facts", label: "Prices and phone numbers exactly as the customer wrote them", severity: "must" },
+  { key: "socials", label: "Social handles show their platform's icon (not just @)", severity: "should" },
   { key: "hierarchy", label: "Clear hierarchy: headline, then offer/price, then contact", severity: "should" },
   { key: "margins", label: "Margins and safe zones", severity: "should" },
   { key: "photos", label: "Photos filled, never stretched", severity: "should" },
@@ -161,6 +162,11 @@ export function checkDesign(ctx) {
     const c = readContent(ctx.brief), all = texts.map((t) => t.text).join(" ").replace(/[\s -]/g, "");
     const facts = [...new Set([...c.phones, ...c.items.map((x) => x.price), ...(/₦\s?\d/.test(c.offer) ? [c.offer.match(/₦\s?[\d,.]+\s?[kmb]?/i)[0].trim()] : [])])]; // an offer's amount (its words may sit on another line)
     for (const f of facts) if (!all.includes(f.replace(/[\s -]/g, ""))) add("facts", null, `"${f}" from the customer's words isn't on the design.`, `Add "${f}" exactly as written, as its own line near the ${/₦|\d,\d{3}/.test(f) ? "item it belongs to" : "bottom (contact)"}, at least ${r0(minKey)}px. Don't change any other words.`);
+  }
+  // 📱 Social handles: an @handle needs its platform icon in front (Instagram, TikTok…), never a bare @ or a written name.
+  for (const t of texts) {
+    const bare = [...String(t.text).matchAll(/(^|[^\u00a0\ue000-\uf8ff])(@[A-Za-z0-9._]{3,})/g)].filter((m) => !/\.(com|ng|net|org)/i.test(t.text.slice(m.index, m.index + m[0].length + 5)));
+    if (bare.length) add("socials", t, `${bare.map((m) => m[2]).join(", ")} has no icon to show which social media it is.`, `Put the platform's icon (Instagram, TikTok, Facebook or X) before ${bare.map((m) => m[2]).join(" and ")}: write the platform before each handle in Social handles (e.g. IG @name) and make the design again, or tap ✨ Fix everything.`);
   }
   // 6) Hierarchy
   const head = texts.find((t) => /headline/i.test(t.name)) || [...texts].sort((a, b) => b.size - a.size)[0];

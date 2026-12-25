@@ -22,6 +22,30 @@ export function priceLine(line) {
   return { name: m[1].replace(/[\s:–—.-]+$/, "").trim(), price: (m[2] + (m[3] ? " " + m[3] : "")).trim() };
 }
 
+// 📱 Social handles show the platform's icon, never its name: "IG @kassy, TikTok @kassy2" → " @kassy", " @kassy2".
+// The icon is a character of the brand-icon font (Font Awesome Free brands, CC BY 4.0), styled by iconStyles().
+export const SOCIAL_ICONS = { ig: "\uf16d", tiktok: "\ue07b", fb: "\uf39e", x: "\ue61b", snap: "\uf2ab", yt: "\uf167", threads: "\ue618", li: "\uf0e1", wa: "\uf232" };
+const SOCIAL_WORDS = [[/\b(ig|insta|instagram)\b/i, "ig"], [/\b(tiktok|tik tok|tt)\b/i, "tiktok"], [/\b(fb|facebook)\b/i, "fb"], [/\b(x|twitter)\b/i, "x"], [/\b(snap|snapchat)\b/i, "snap"], [/\b(yt|youtube)\b/i, "yt"], [/\bthreads\b/i, "threads"], [/\blinkedin\b/i, "li"], [/\b(wa|whatsapp)\b/i, "wa"]];
+export function withIcons(text) {
+  const out = [], re = /@[A-Za-z0-9._]{2,}/g; let m, last = 0;
+  while ((m = re.exec(text))) { const before = text.slice(last, m.index); last = m.index + m[0].length;
+    const hit = SOCIAL_WORDS.find(([r]) => r.test(before)); out.push(hit ? SOCIAL_ICONS[hit[1]] + "\u00a0" + m[0] : m[0]); }
+  return out;
+}
+/** "IG @name" / "TikTok: @name" written in a design's words → the platform icon before the handle. */
+export function iconize(text) {
+  return String(text || "").replace(/\b(ig|insta|instagram|tiktok|tik tok|tt|fb|facebook|x|twitter|snap|snapchat|yt|youtube|threads|linkedin)\s*[:\-]?\s*(@[A-Za-z0-9._]{2,})/gi, (all, w) => withIcons(all)[0] || all);
+}
+/** Fabric text styles so the icon characters use the icon font (everything else keeps its own font). */
+export function iconStyles(data) {
+  for (const o of data?.objects || []) {
+    if (!/^(textbox|i-?text|text)$/i.test(String(o.type || "")) || !/[\ue000-\uf8ff]/.test(o.text || "")) continue;
+    const styles = {};
+    String(o.text).split("\n").forEach((ln, li) => { [...ln].forEach((ch, ci) => { if (/[\ue000-\uf8ff]/.test(ch)) { (styles[li] = styles[li] || {})[ci] = { fontFamily: "SirIcons", fontWeight: "normal", fontStyle: "normal" }; } }); });
+    o.styles = styles;
+  }
+  return data;
+}
 /**
  * brief: { words, business, tagline, what, occasion, contact, handles }
  * → { business, tagline, headline, sub, offer, items[], details[], date, venue, phones[], contact, handles[] }
@@ -43,7 +67,7 @@ export function readContent(brief = {}) {
       if (!out.contact) out.contact = line; else out.contact += "  ·  " + line;
       continue;
     }
-    if (handle.length && line.replace(/@[A-Za-z0-9._]{2,}/g, "").replace(/\b(ig|instagram|tiktok|facebook|fb|x|twitter|follow( us)?( on)?)\b[:\s]*/gi, "").trim().length < 3) { out.handles.push(...handle); continue; }
+    if (handle.length && line.replace(/@[A-Za-z0-9._]{2,}/g, "").replace(/\b(ig|instagram|tiktok|tik tok|tt|facebook|fb|x|twitter|snapchat|snap|youtube|yt|threads|linkedin|whatsapp|wa|follow( us)?( on)?)\b[:\s]*/gi, "").trim().length < 3) { out.handles.push(...withIcons(line)); continue; }
     if (label === "headline" || label === "title" || label === "heading") { out.headline = line; continue; }
     if (label === "business" || label === "name") { if (!out.business) out.business = line; continue; }
     if (label === "venue" || label === "address" || VENUE_RE.test(line)) { out.venue = out.venue ? out.venue + "\n" + line : line; continue; }
@@ -72,7 +96,8 @@ export function readContent(brief = {}) {
   // A single "Price" line (₦5,000 with no item name) is the offer.
   if (!out.offer && out.items.length === 1 && /^(price|only|now)$/i.test(out.items[0].name)) out.offer = out.items.shift().price;
   if (!out.contact && clean(brief.contact)) { out.contact = clean(brief.contact); out.phones.push(...(out.contact.match(PHONE_RE) || [])); }
-  out.handles = [...new Set([...out.handles, ...String(brief.handles || "").match(/@[A-Za-z0-9._]{2,}/g) || []])];
+  const bare = (h) => h.replace(/^[\ue000-\uf8ff]\u00a0/, "");
+  for (const h of withIcons(String(brief.handles || ""))) { const i = out.handles.findIndex((x) => bare(x) === bare(h)); if (i < 0) out.handles.push(h); else if (h !== out.handles[i] && /^[\ue000-\uf8ff]/.test(h)) out.handles[i] = h; }
   return out;
 }
 

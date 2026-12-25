@@ -4,6 +4,7 @@
 // price, date or name is only used if the customer wrote it; anything it can't do (a new photo, a logo they haven't
 // sent) is listed for you.
 import { getMeta, setMeta } from "./store.mjs";
+import { iconize, iconStyles } from "./engine/content.mjs";
 import { pickProvider, friendlyAiError, ensureAiBackup } from "./providers.mjs";
 
 const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
@@ -26,6 +27,7 @@ export function designParts(data) {
 const RULES = `DESIGN CHANGES. You are SIRRADDO's designer. A customer asked for changes to their design. You get the design's parts (numbered) and their request.
 Make exactly what they asked, nothing else. Edits you can make: "text" (new words for a text part), "colour" (#hex fill of a text or shape), "size" (a multiplier for a text part, 0.6–1.8: bigger = 1.25, much bigger = 1.5, smaller = 0.8), "font" (only a font already used in the design), "hide": true (remove a part), and "background" (#hex) for the whole design.
 Never invent facts: a phone number, price, date, @handle or name may only appear if it's already on the design or the customer wrote it.
+Social handles: write the platform before each handle ("IG @name", "TikTok @name"); the system turns that into the platform's icon.
 Anything you can't do with these edits (a new or different photo, their logo file, moving things around, a new layout) goes in "cannot", in plain words for the designer.
 Reply with ONLY JSON: {"summary":"one sentence","edits":[{"n":3,"text":"","colour":"#hex","size":1.25,"font":"","hide":false}],"background":"#hex or empty","cannot":["short"],"reply":"a short, warm WhatsApp message to the customer from SIRRADDO saying their changes are done and the new version is coming to check (mention anything we need from them)"}`;
 
@@ -47,6 +49,9 @@ export function applyEdits(data, j, request) {
     const k = Number(e.size); if (isText(o) && Number.isFinite(k) && k !== 1 && k >= 0.6 && k <= 1.8) { o.fontSize = Math.round((o.fontSize || 40) * k); done.push(`${label(o)}: ${k > 1 ? "bigger" : "smaller"}`); }
     if (isText(o) && e.font && fonts.has(e.font) && e.font !== o.fontFamily) { o.fontFamily = e.font; done.push(`${label(o)}: font ${e.font}`); }
   }
+  // 📱 Handles written with their platform ("IG @name") get the platform icon instead, styled with the icon font.
+  for (const o of objs) if (isText(o) && /@/.test(o.text || "")) { const t2 = iconize(o.text); if (t2 !== o.text) { o.text = t2; done.push("Social handles: platform icons added"); } }
+  iconStyles(D);
   if (HEX.test(j.background || "")) { D.background = j.background; objs.filter((o) => o.name === "Background").forEach((o) => { o.fill = j.background; }); done.push(`Background ${j.background}`); }
   return { data: D, done, skipped };
 }

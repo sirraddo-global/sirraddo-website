@@ -256,7 +256,8 @@
     var calmFirst = scored[0] && scored[0].key === 'remembrance';
     var chosen = scored.slice(0, n);
     (calmFirst ? [GENERAL[2], GENERAL[1]] : GENERAL).forEach(function (g) { if (chosen.length < n && !chosen.some(function (c) { return c.key === g.key; })) chosen.push(cleanPreset(g)); });
-    return chosen.slice(0, n).map(function (p, i) { var plan = presetPlan(els, p); plan.why = i < scored.length ? 'Matches “' + p.words.split(',').filter(function (w) { return text.indexOf(' ' + w + ' ') >= 0; }).slice(0, 2).join('”, “') + '” in the brief' : 'A ' + p.label.replace(/^\S+\s/, '').toLowerCase() + ' option'; return plan; });
+    var st = arguments[4] ? styleFor(brief, arguments[4]) : null;
+    return chosen.slice(0, n).map(function (p, i) { var plan = presetPlan(els, p); if (st && i === 0) { var fx = styleFix(els, plan, st); plan = Object.assign(fx.plan, { preset: p.key, label: p.label }); } plan.why = i < scored.length ? 'Matches “' + p.words.split(',').filter(function (w) { return text.indexOf(' ' + w + ' ') >= 0; }).slice(0, 2).join('”, “') + '” in the brief' : 'A ' + p.label.replace(/^\S+\s/, '').toLowerCase() + ' option'; if (st && i === 0) plan.why += ' · ' + st.label + ', to suit ' + st.why; return plan; });
   }
 
   // ---------- 💬 chat: plain-words changes to a plan (free, instant; the AI only for what this doesn't understand) ----------
@@ -347,7 +348,62 @@
     });
     return { plan: cleanPlan(P, els), done: done };
   }
-  var core = { applyChanges: applyChanges, chat: chat, checkPlan: checkPlan, describe: describe, ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
+  // ---------- 🎯 the style that suits THIS design (what a motion designer would choose) ----------
+  // By what it's for and how it looks: an elegant or minimal flyer moves calmly (fade, reveal, slow zoom, no confetti),
+  // a loud promo can pop and flash, a burial notice barely moves, food photos zoom slowly (steam on hot food).
+  var STYLES = {
+    solemn: { label: 'quiet and respectful', move: [0.3, 0.6], overlays: ['none'], noEnter: ['drop', 'pop', 'typewriter', 'zoom'], soft: 'fade', maxLoops: 1 },
+    calm: { label: 'calm and elegant', move: [0.5, 0.9], overlays: ['none', 'sparkles'], noEnter: ['drop', 'pop'], soft: 'reveal', maxLoops: 3 },
+    balanced: { label: 'lively but tidy', move: [0.8, 1.2], overlays: ['none', 'sparkles', 'flash'], noEnter: ['drop'], soft: 'slide-up', maxLoops: 4 },
+    lively: { label: 'bold and energetic', move: [1.1, 1.6], overlays: ['none', 'sparkles', 'flash', 'confetti'], noEnter: [], soft: 'pop', maxLoops: 5 },
+  };
+  function styleFor(brief, look) {
+    var t = ' ' + String(brief || '').toLowerCase() + ' ', L = String(look || '').toLowerCase(), key, why;
+    if (/burial|funeral|remembrance|memorial|\brip\b|in loving memory|condolence|transition/.test(t)) { key = 'solemn'; why = 'a remembrance notice'; }
+    else if (/\b(sale|promo|discount|% off|black friday|bonanza|clearance)\b/.test(t) || /bold|loud|promo|playful|street|sport/.test(L)) { key = 'lively'; why = /bold|loud|promo|playful|street|sport/.test(L) ? 'the ' + look + ' look' : 'a sale or promo'; }
+    else if (/classic|elegant|luxury|minimal|clean|corporate|faith|calm|beauty/.test(L)) { key = 'calm'; why = 'the ' + look + ' look'; }
+    else if (/\b(notice|vacancy|hiring|property|land|plot|apartment|clinic|hospital|law|legal|consult|corporate|wedding|engagement)\b/.test(t)) { key = 'calm'; why = 'what this flyer is for'; }
+    else { key = 'balanced'; why = look ? 'the ' + look + ' look' : 'this kind of flyer'; }
+    var S = STYLES[key], overlays = S.overlays.slice();
+    if (key !== 'solemn') {
+      if (/birthday|bday|party|celebrant/.test(t)) overlays.push('confetti', 'balloons');
+      if (/wedding|engagement|valentine|love/.test(t)) overlays.push('hearts');
+      if (/christmas|xmas|new year|festive/.test(t)) overlays.push('snow', 'sparkles');
+    }
+    return { key: key, label: S.label, why: why, move: S.move, overlays: overlays, noEnter: S.noEnter, soft: S.soft, maxLoops: S.maxLoops, food: /food|kitchen|chops|cake|pastr|bak|restaurant|cater|grill|shawarma|jollof|snack|meal|treats|zobo|parfait|meat ?pie|burger|drinks?|juice/.test(t) };
+  }
+  /** What doesn't suit the style, each with the exact change that fixes it ("apply"). */
+  function styleIssues(els, plan, st) {
+    var out = [], parts = plan.parts || {}, byI = {}; els.forEach(function (e) { byI[e.i] = e; });
+    var mv = plan.movement;
+    if (mv > st.move[1] + 0.01) out.push({ level: 'check', where: 'Style', problem: 'Too much movement for ' + st.why + ': it should feel ' + st.label + '.', prompt: 'Less movement', apply: { movement: st.move[1] }, style: true });
+    if (mv < st.move[0] - 0.01) out.push({ level: 'tip', where: 'Style', problem: 'Very little movement for ' + st.why + ': it can feel ' + st.label + ' with a bit more life.', prompt: 'More movement', apply: { movement: st.move[0] }, style: true });
+    if (plan.overlay && plan.overlay !== 'none' && st.overlays.indexOf(plan.overlay) < 0) out.push({ level: 'fix', where: 'Whole design', problem: OVERLAY[plan.overlay] + ' doesn\u2019t suit ' + st.why + '.', prompt: 'Remove the effect', apply: { overlay: 'none' }, style: true });
+    var loud = els.filter(function (e) { var p = parts[e.i]; return p && (e.type === 'headline' || e.type === 'logo' || e.type === 'text') && st.noEnter.indexOf(p.enter) >= 0; });
+    if (loud.length) out.push({ level: 'check', where: loud.map(function (e) { return e.label || e.type; }).slice(0, 2).join(', '), problem: '“' + ENTER[parts[loud[0].i].enter].label + '” looks out of place on ' + st.why + ': ' + ENTER[st.soft].label.toLowerCase() + ' suits it better.', prompt: 'Make the headline ' + ENTER[st.soft].label.toLowerCase(), apply: { enter: loud.map(function (e) { return e.i; }), to: st.soft }, style: true });
+    var loops = Object.keys(parts).filter(function (k) { return parts[k].loop !== 'none' && byI[k] && byI[k].type !== 'shape' && byI[k].type !== 'photo'; });
+    if (loops.length > st.maxLoops) out.push({ level: 'check', where: 'Whole animation', problem: loops.length + ' words, badges or logos keep moving: too busy for ' + st.why + '.', prompt: 'Less movement', apply: { still: loops.slice(st.maxLoops) }, style: true });
+    if (st.food && st.key !== 'solemn') {
+      var flat = els.filter(function (e) { var p = parts[e.i]; return e.type === 'photo' && p && p.loop === 'none'; });
+      if (flat.length) out.push({ level: 'tip', where: 'Photos', problem: 'Food photos look tastier with a slow zoom (and steam on hot food) than standing still.', prompt: 'Photos zoom slowly', apply: { foodPhotos: flat.map(function (e) { return e.i; }) }, style: true });
+    }
+    return out;
+  }
+  /** Every style issue fixed (and only what's needed), then the usual rules. */
+  function styleFix(els, plan, st) {
+    var P = JSON.parse(JSON.stringify(plan)), done = [];
+    styleIssues(els, P, st).forEach(function (x) {
+      var a = x.apply || {};
+      if (a.movement != null) { P.movement = a.movement; done.push((a.movement < plan.movement ? 'Calmer' : 'Livelier') + ' movement (' + st.label + ')'); }
+      if (a.overlay) { P.overlay = a.overlay; done.push('Removed ' + String(OVERLAY[plan.overlay] || 'effect').toLowerCase()); }
+      if (a.enter) { a.enter.forEach(function (i) { var p = P.parts[i]; if (p) { p.enter = a.to; p.dur = a.to === 'typewriter' ? 1.4 : 0.8; p.ease = ENTER[a.to].ease || 'out'; } }); done.push('Headline/words: ' + ENTER[a.to].label.toLowerCase()); }
+      if (a.still) { a.still.forEach(function (i) { if (P.parts[i]) P.parts[i].loop = 'none'; }); done.push('Fewer parts moving at once'); }
+      if (a.foodPhotos) { var steamed = false; a.foodPhotos.forEach(function (i) { var p = P.parts[i], e = els.filter(function (x) { return x.i === i; })[0]; if (!p) return; p.loop = !steamed && e && e.kind === 'food' && /hot|rice|jollof|soup|stew|grill|suya|meal|spaghetti|pie/i.test(e.label || '') ? 'steam' : 'zoom-in'; if (p.loop === 'steam') steamed = true; }); done.push('Food photos zoom slowly'); }
+    });
+    return { plan: cleanPlan(P, els), done: done };
+  }
+
+  var core = { styleFor: styleFor, styleIssues: styleIssues, styleFix: styleFix, STYLES: STYLES, applyChanges: applyChanges, chat: chat, checkPlan: checkPlan, describe: describe, ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
 
   // ===================== browser: drawing =====================

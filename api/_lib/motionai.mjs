@@ -32,15 +32,24 @@ export async function animChat({ text, summary }, ms = 30000) {
   } catch { return { ok: false, reply: "The AI couldn't answer right now. Try a simpler request, e.g. “less movement”." }; }
 }
 
-const CHECK = `ANIMATION CHECK. You check a short animated social-media video before a Nigerian design studio sends it to a paying customer.
-You get pictures of a few moments (start, middle, end), the plan (what each part does when), and rule checks already measured.
-List real problems only: words hard to read or on screen too briefly, phone/price/date/address moving or unreadable, too busy, the important message too late, effects covering words, an effect that doesn't suit the occasion (e.g. confetti on a burial notice).
-For each: "level" fix|check|tip, "where", "problem", and "prompt": ONE short instruction for our animation chat (e.g. "Make the headline pop in first", "Less movement", "Remove the confetti", "Make it 9 seconds").
-Reply with ONLY JSON: {"score":8,"summary":"","issues":[{"level":"fix","where":"","problem":"","prompt":""}],"good":["up to 3"]}`;
+const CHECK = `ANIMATION CHECK. You are a senior motion designer checking a short animated social-media video (a flyer brought to life) before a Nigerian design studio sends it to a paying customer.
+You get pictures of a few moments (start, middle, end), the flyer's look and what it's for, the plan (what each part does when), and rule checks already measured.
+Judge it the way a professional would:
+1. Does the WAY it moves suit the flyer's look and purpose? (elegant/minimal/classic → calm fades, reveals and slow zooms; loud promo → pops, quick slides, a flash; food → photos zoom slowly, steam on hot food; burial → barely moves; confetti only for celebrations, hearts for love, snow for Christmas.)
+2. Is it easy to read? Headline first within 1–2 s, words on screen long enough, phone/price/date/address still and sharp, effects never over words.
+3. Is it tidy? A clear order (photo or headline, then details, then contact), not everything at once, not too many parts moving.
+List real problems only. For each: "level" fix|check|tip, "where", "problem", and "prompt": ONE short instruction for our animation chat (e.g. "Make the headline fade in first", "Less movement", "Remove the confetti", "Make it 9 seconds").
+Also give "changes": the exact changes that would make it 100, in this form (parts by number): [{"part":"#3","enter":"reveal","loop":"none","start":0.2,"dur":0.8}], plus "overlay", "movement" (0.3–2) and "length" (5–30) only if they should change.
+Effects you may use — entrances: ${Object.keys(M.ENTER).join(", ")}; movements after: ${Object.keys(M.LOOP).join(", ")}; whole-design: ${Object.keys(M.OVERLAY).join(", ")}.
+"style": {"fit": true or false, "why": "one short sentence: does the movement suit this flyer's look and purpose"}.
+"score": 0–100 (100 = you would send it as it is; any "fix" means 85 at most; movement that doesn't suit the look means 80 at most).
+Reply with ONLY JSON: {"score":90,"summary":"","style":{"fit":true,"why":""},"issues":[{"level":"fix","where":"","problem":"","prompt":""}],"changes":[],"good":["up to 3"]}`;
 
-export async function animCheck({ frames, summary, rules, brief }, ms = 40000) {
-  const rule = (Array.isArray(rules) ? rules : []).slice(0, 20).map((x) => ({ level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "rules" }));
-  const fallback = (note) => ({ ok: true, source: "rules", note, score: Math.max(1, 10 - 3 * rule.filter((x) => x.level === "fix").length - rule.filter((x) => x.level === "check").length), summary: rule.length ? `${rule.length} thing(s) from the checklist.` : "The checklist found nothing to fix.", issues: rule, good: [] });
+export async function animCheck({ frames, summary, rules, brief, look }, ms = 40000) {
+  const st = M.styleFor(brief || "", look || "");
+  const rule = (Array.isArray(rules) ? rules : []).slice(0, 20).map((x) => ({ level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "rules", ...(x?.style ? { style: true } : {}) }));
+  const styleOk = !rule.some((x) => x.style && x.level !== "tip");
+  const fallback = (note) => ({ ok: true, source: "rules", note, score: Math.max(10, 100 - 15 * rule.filter((x) => x.level === "fix").length - 7 * rule.filter((x) => x.level === "check").length - 2 * rule.filter((x) => x.level === "tip").length), style: { fit: styleOk, key: st.key, label: st.label, why: styleOk ? `Moves in a way that suits ${st.why}.` : `It should feel ${st.label} to suit ${st.why}.` }, summary: rule.length ? `${rule.length} thing(s) from the checklist.` : "The checklist found nothing to fix.", issues: rule, changes: [], good: [] });
   const imgs = (Array.isArray(frames) ? frames : []).slice(0, 4).map((f) => /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(f || ""))).filter((m) => m && m[2].length < 1_200_000);
   const p = pickProvider();
   if (!p) return fallback("No AI is set up, so this list comes from the checklist.");
@@ -48,12 +57,21 @@ export async function animCheck({ frames, summary, rules, brief }, ms = 40000) {
   const b = await budget();
   if (b.used >= b.limit) return fallback(`Today's AI limit (${b.limit}) is used up, so this list comes from the checklist.`);
   try {
-    const prompt = `ANIMATION CHECK\n${brief ? `Brief: ${clip(brief, 600)}\n` : ""}PLAN\n${clip(summary, 4000)}\n\nCHECKLIST (measured)\n${rule.map((x) => `- ${x.where}: ${x.problem}`).join("\n") || "(all passed)"}\n\nThe pictures are moments of the animation, in order.`;
-    const out = await p.call(p.start([{ role: "user", content: prompt, images: imgs.map((m) => ({ mime: m[1], data: m[2] })) }]), CHECK, [], ms, { maxTokens: 2000, attemptMs: ms - 1500 });
+    const prompt = `ANIMATION CHECK\n${brief ? `Brief: ${clip(brief, 600)}\n` : ""}Flyer look: ${clip(look, 60) || "(a finished picture)"}\nThe movement style that suits it: ${st.label} (because of ${st.why}); effects that suit: ${st.overlays.join(", ")}.\nPLAN\n${clip(summary, 4000)}\n\nCHECKLIST (measured)\n${rule.map((x) => `- ${x.where}: ${x.problem}`).join("\n") || "(all passed)"}\n\nThe pictures are moments of the animation, in order.`;
+    const out = await p.call(p.start([{ role: "user", content: prompt, images: imgs.map((m) => ({ mime: m[1], data: m[2] })) }]), CHECK, [], ms, { maxTokens: 2500, attemptMs: ms - 1500 });
     await count(b);
     const j = json(out.text), order = { fix: 0, check: 1, tip: 2 };
     const ai = (Array.isArray(j.issues) ? j.issues : []).slice(0, 15).map((x) => ({ level: order[x?.level] != null ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "ai" }));
-    const must = rule.filter((x) => x.level === "fix" && !ai.some((y) => y.where.toLowerCase() === x.where.toLowerCase()));
-    return { ok: true, source: "ai", score: Math.max(1, Math.min(10, Math.round(Number(j.score) || 7))), summary: clip(j.summary, 300), issues: [...must, ...ai].sort((a, c) => order[a.level] - order[c.level]), good: (Array.isArray(j.good) ? j.good : []).slice(0, 3).map((g) => clip(g, 120)), usage: { used: b.used + 1, limit: b.limit } };
+    const must = rule.filter((x) => (x.level === "fix" || x.style) && !ai.some((y) => y.where.toLowerCase() === x.where.toLowerCase()));
+    const issues = [...must, ...ai].sort((a, c) => order[a.level] - order[c.level]);
+    const aiFit = !(j.style && j.style.fit === false), fit = aiFit && styleOk;
+    let score = Math.max(1, Math.min(100, Math.round(Number(j.score) || 75)));
+    if (Number(j.score) > 0 && Number(j.score) <= 10) score = Math.round(Number(j.score) * 10); // answered out of 10
+    if (issues.some((x) => x.level === "fix")) score = Math.min(score, 85);
+    if (!fit) score = Math.min(score, 80);
+    const changes = (Array.isArray(j.changes) ? j.changes : []).slice(0, 30).filter((c) => c && typeof c === "object");
+    return { ok: true, source: "ai", score, summary: clip(j.summary, 300), style: { fit, key: st.key, label: st.label, why: clip(j.style && j.style.why, 200) || (fit ? `Suits ${st.why}.` : `It should feel ${st.label} to suit ${st.why}.`) },
+      issues, changes, overlay: M.OVERLAY[j.overlay] ? j.overlay : undefined, movement: typeof j.movement === "number" ? j.movement : undefined, length: typeof j.length === "number" ? j.length : undefined,
+      good: (Array.isArray(j.good) ? j.good : []).slice(0, 3).map((g) => clip(g, 120)), usage: { used: b.used + 1, limit: b.limit } };
   } catch { return fallback("The AI couldn't look at it right now, so this list comes from the checklist."); }
 }

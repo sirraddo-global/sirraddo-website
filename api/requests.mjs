@@ -1069,7 +1069,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ url, name: r.business || r.name || "", interest: r.interest, primary: theme?.primary || "#13254F", accent: theme?.accent || "#D4AF37", png: "data:image/png;base64," + (await SQ.siteQrPng(url)).toString("base64") });
       }
       if (body.action === "motion_chat") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animChat({ text: body.text, summary: body.summary })); }
-      if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief })); }
+      if (body.action === "motion_check") { const MA = await import("./_lib/motionai.mjs"); return res.status(200).json(await MA.animCheck({ frames: body.frames, summary: body.summary, rules: body.rules, brief: body.brief, look: body.look })); }
       if (body.action === "motion_suggest_parts") { const MP = await import("./_lib/motionparts.mjs"); return res.status(200).json(await MP.suggestParts({ image: body.image })); }
       // ✅ The checklist on any design in the editor (parts measured by the editor with the real fonts).
       if (body.action === "editor_check" || body.action === "editor_ai_check") {

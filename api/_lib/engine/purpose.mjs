@@ -131,3 +131,31 @@ export function colourScheme(brief = {}, purpose = purposeOf(brief)) {
   return "trio";
 }
 export const SCHEME_WORDS = { duo: "two colours: one dark main colour and one accent (calm, trustworthy)", trio: "three colours: a dark main colour, an accent, and a third 'pop' colour only for the offer or price", multi: "festive/playful: three colours plus colourful decoration, still with one dominant colour" };
+// 🎨 Measured colour fit (no AI needed): the actual colours of a design judged against the kind of business, so a
+// cold blue or teal food flyer is always caught, by the engine before it shows a design and by the check after.
+//  food  → no cold blues, teals or cyans (dark, accent, pop, or a blue/teal-tinted background);
+//  party → not all dull/grey.
+function hsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || "")); if (!m) return null;
+  const n = parseInt(m[1], 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  if (!d) return { h: 0, s: 0, l };
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+  return { h: (h + 360) % 360, s, l };
+}
+export const isCold = (hex) => { const c = hsl(hex); return Boolean(c && c.h >= 165 && c.h <= 265 && c.s >= 0.22 && c.l >= 0.18 && c.l <= 0.985); };
+const isDull = (hex) => { const c = hsl(hex); return !c || c.s < 0.25; };
+const FOOD = /food|kitchen|chops|cake|parfait|pastr|bak|restaurant|cater|grill|shawarma|pizza|jollof|snack|meal|chef|treats?\b|zobo|tigernut|meat ?pie|burger|spaghetti/i;
+const PARTY = /birthday|party|kids|children|carnival|festival|christmas|xmas|sallah|eid/i;
+/** pal: { dark, accent, light, pop }. → { fit, why, suggest } (suggest: the palette that suits, for ✨ Fix everything). */
+export function colourFit(pal = {}, brief = {}) {
+  const t = [brief.words, brief.what, brief.business, brief.occasion].join(" ");
+  const advice = colourAdvice(brief);
+  if (FOOD.test(t) && !/christmas|xmas|sallah|eid/i.test(t)) {
+    const cold = [["main colour", pal.dark], ["accent", pal.accent], ["third colour", pal.pop], ["background", pal.light]].filter(([, c]) => c && isCold(c)).map(([k]) => k);
+    if (cold.length) return { fit: false, why: `Cold blue/teal ${cold.join(" and ")} ${cold.length > 1 ? "make" : "makes"} food look less appetising: warm colours (red, orange, mustard, chocolate, cream) sell food better.`, suggest: advice.palette };
+  }
+  if (PARTY.test(t) && [pal.dark, pal.accent, pal.pop].filter(Boolean).every(isDull)) return { fit: false, why: "All the colours are dull or grey: a celebration needs rich, happy colours.", suggest: advice.palette };
+  return { fit: true, why: "", suggest: null };
+}

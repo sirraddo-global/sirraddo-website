@@ -3,7 +3,7 @@
 // improve. It never changes the work: staff decide. Nothing is saved.
 import { pickProvider, friendlyAiError } from "./providers.mjs";
 import { orderSources } from "./cv.mjs";
-import { purposeOf, purposeBrief, missingFor, PURPOSES, colourAdvice, colourScheme, SCHEME_WORDS } from "./engine/purpose.mjs";
+import { purposeOf, purposeBrief, missingFor, PURPOSES, colourAdvice, colourScheme, SCHEME_WORDS, colourFit } from "./engine/purpose.mjs";
 
 // ✨ Fix everything: every problem the check finds comes with one of these, so the system can fix it by itself.
 export const FIX_ACTIONS = ["words", "fill", "airy", "photo", "headline", "contrast", "colours", "layout", "decor", "fonts"];
@@ -69,7 +69,6 @@ Judge ONLY this one design. Other things in the order (an animated status, other
       ...(fx ? { action: FIX_ACTIONS.includes(x?.action) ? x.action : "words" } : {}),
     })).filter((x) => x.problem);
     const order2 = { fix: 0, check: 1, tip: 2 }; issues.sort((a, b) => order2[a.level] - order2[b.level]);
-    const verdict = issues.some((x) => x.level === "fix") ? "fix first" : "ready";
     const extra = fx ? {
       purpose: { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },
       actions: [...new Set(issues.filter((x) => x.level !== "check").map((x) => x.action))],
@@ -85,12 +84,37 @@ Judge ONLY this one design. Other things in the order (an animated status, other
       corrected: { business: clip(j.corrected && j.corrected.business, 80), words: clip(j.corrected && j.corrected.words, 900) },
       directions: (Array.isArray(j.directions) ? j.directions : []).slice(0, 5).map((d) => clip(d, 200)).filter(Boolean),
     } : {};
+    // 🎨 Measured colours: the design's real colours judged by rule, so a cold food flyer is caught even when the AI
+    // calls it fine (brand colours the customer chose are left alone).
+    if (fx && !fx.colours) {
+      const pal = await usedPalette(fields);
+      const m = pal ? colourFit(pal, { words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }) : null;
+      if (m && !m.fit) {
+        if (!issues.some((x) => x.action === "colours" && x.level === "fix")) issues.unshift({ level: "fix", where: "Colours", problem: m.why, fix: `Use ${advice.words.split(" (")[0]}.`, action: "colours" });
+        extra.colours = { ...extra.colours, fit: false, why: extra.colours.why && extra.colours.fit === false ? extra.colours.why : m.why, suggest: extra.colours.suggest || (m.suggest ? { ...m.suggest, name: "" } : null) };
+        if (extra.colours.suggest && scheme === "duo") delete extra.colours.suggest.pop;
+        if (!extra.actions.includes("colours")) extra.actions.push("colours");
+        extra.score = Math.min(extra.score || 80, 80);
+        if (!extra.directions.some((d) => /colou?r/i.test(d))) extra.directions.unshift("Change the colours to ones that suit this flyer (✨ Fix everything does it)");
+        extra.directions = extra.directions.slice(0, 5);
+      }
+    }
     if (fx) { if (extra.corrected.business === fx.business) extra.corrected.business = ""; if (extra.corrected.words === fx.words) extra.corrected.words = ""; }
+    const verdict = issues.some((x) => x.level === "fix") ? "fix first" : "ready";
     return { ok: true, verdict, summary: clip(j.summary, 240), issues, ...extra, good: (Array.isArray(j.good) ? j.good : []).slice(0, 3).map((g) => clip(g, 160)).filter(Boolean) };
   } catch (err) {
     console.error("review failed", err.code, err.message);
     return { ok: false, error: friendlyAiError(err) };
   }
+}
+
+// The colours a design really uses: sent by the editor (new designs), else worked out from its look and palette number.
+const HEX = /^#[0-9a-f]{6}$/i;
+async function usedPalette(f = {}) {
+  const p = f.pal && typeof f.pal === "object" ? f.pal : null;
+  if (p && HEX.test(p.dark) && HEX.test(p.accent)) return { dark: p.dark, accent: p.accent, light: HEX.test(p.light) ? p.light : null, pop: HEX.test(p.pop) ? p.pop : null };
+  if (!f.look || f.palette == null || !Number.isFinite(Number(f.palette))) return null;
+  try { const { getLooks } = await import("./engine/looks.mjs"); const L = (await getLooks()).find((x) => x.key === String(f.look)); return L ? L.palettes[Number(f.palette) % L.palettes.length] || null : null; } catch { return null; }
 }
 
 // ✨ Too few words: the design fills its space badly. Fuller words built only from what the customer gave.

@@ -204,8 +204,18 @@ export async function buildPool(brief = {}, opts = {}) {
     let L = brandLook || top[(out.length + (whole && i >= structs.length ? Math.ceil(top.length / 2) : 0)) % top.length];
     // The variety guard: if recent customers in this business type got this layout with this look, try another look.
     if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
-    const palIdx = opts.brand?.palette != null ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
-    const pal = posterKind ? withPop(brandPal || L.palettes[palIdx]) : brandPal || L.palettes[palIdx];
+    const palIdx = opts.brand?.palette != null && Number.isFinite(Number(opts.brand.palette)) ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
+    let palTag = brandPal ? "brand" : String(palIdx);
+    let pal = posterKind ? withPop(brandPal || L.palettes[palIdx]) : brandPal || L.palettes[palIdx];
+    // 🎨 Colours that don't suit the business (cold blue on a food flyer) are never shown: another palette of the
+    // same look, else the colours that suit this kind of business on a warm light background.
+    if (!brandPal && posterKind && !PU.colourFit(pal, brief).fit) {
+      const ai = L.palettes.findIndex((x) => PU.colourFit(withPop(x), brief).fit), alt = ai >= 0 ? withPop(L.palettes[ai]) : null;
+      palTag = ai >= 0 ? String(ai) : "suits";
+      const sg = PU.colourFit(pal, brief).suggest;
+      pal = alt || (sg ? withPop({ dark: sg.main, accent: sg.accent, light: "#FFF8EF", ink: L.palettes[0].ink || "#1F2937", ...(sg.pop ? { pop: sg.pop } : {}) }) : pal);
+      if (!PU.colourFit(pal, brief).fit && pal.pop && PU.isCold(pal.pop)) pal = { ...pal, pop: (sg && sg.pop) || "#C0392B" };
+    }
     const fontIdx = opts.brand?.fonts != null ? Number(opts.brand.fonts) % L.fonts.length : (out.length + i) % L.fonts.length;
     const fonts = L.fonts[fontIdx];
     const mode = st.mode || (rand() < L.dark ? "dark" : "light");
@@ -224,7 +234,7 @@ export async function buildPool(brief = {}, opts = {}) {
     tried++;
     (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
       id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
-      lookStatus: L.status, palette: brandPal ? "brand" : String(palIdx), fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data, ...(back ? { back } : {}),
+      lookStatus: L.status, palette: palTag, pal: { dark: pal.dark, accent: pal.accent, light: pal.light, ...(pal.pop ? { pop: pal.pop } : {}) }, fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data, ...(back ? { back } : {}),
       reference: Boolean(refLook && opts.styleNotes),
       checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },
     });

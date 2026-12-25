@@ -204,7 +204,9 @@ export async function buildPool(brief = {}, opts = {}) {
     let L = brandLook || top[(out.length + (whole && i >= structs.length ? Math.ceil(top.length / 2) : 0)) % top.length];
     // The variety guard: if recent customers in this business type got this layout with this look, try another look.
     if (!brandLook && (recent.get(st.id + "|" + L.key) || 0) > 0) L = top.find((x) => !(recent.get(st.id + "|" + x.key))) || L;
-    const palIdx = opts.brand?.palette != null && Number.isFinite(Number(opts.brand.palette)) ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
+    let palIdx = opts.brand?.palette != null && Number.isFinite(Number(opts.brand.palette)) ? Number(opts.brand.palette) % L.palettes.length : (out.length + Math.floor(rand() * 3)) % L.palettes.length;
+    // A look used twice in one set gets different colours the second time, so the 6 designs are 6 different styles.
+    if (!(opts.brand?.palette != null)) { const used = new Set(out.filter((c) => c.look === L.key).map((c) => String(c.palette))); for (let k = 0; k < L.palettes.length && used.has(String(palIdx)); k++) palIdx = (palIdx + 1) % L.palettes.length; }
     let palTag = brandPal ? "brand" : String(palIdx);
     let pal = posterKind ? withPop(brandPal || L.palettes[palIdx]) : brandPal || L.palettes[palIdx];
     // 🎨 Colours that don't suit the business (cold blue on a food flyer) are never shown: another palette of the
@@ -253,7 +255,7 @@ export async function buildPool(brief = {}, opts = {}) {
   // Crowded designs (words that don't fit) are never shown; the pool says how many were left out.
   return {
     category, size, width: z.w, height: z.h, businessType: type, occasion: occ, brand: Boolean(brandPal), draftsUsed,
-    purpose: { key: purpose, label: P.label, density: P.density, scheme, missing: posterKind ? PU.missingFor(brief, purpose, photos.length) : [] },
+    purpose: { key: purpose, label: P.label, density: P.density, scheme, photo: !!P.photo, best: PU.bestFit(brief, purpose, opts.category), missing: posterKind ? PU.missingFor(brief, purpose, photos.length) : [] },
     // Too few passed: a shorter version of their words (the extra lines left out, facts kept) for you to approve.
     shorter: out.length < count ? shorterWords(content) : "",
     candidates: out, whole, skipped: backup.length, built: tried, passedCount: out.length, short: out.length < count, layoutsLeft: Math.max(0, structs.length - out.length), settings: { poolDefault: set.poolDefault, moreCount: set.moreCount, sameBrandCount: set.sameBrandCount, aiCompare: set.aiCompare },

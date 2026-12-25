@@ -53,7 +53,7 @@ export const PATTERNS = ["none", "dots", "stripes", "confetti", "sparkle", "anka
 export const SHAPES = ["line", "frame", "badge", "slant", "pill", "circle", "bar"];
 export const PHOTO_STYLES = ["rect", "rounded", "circle", "full"];
 export const STATUSES = ["draft", "approved", "retired"];
-export const DEFAULT_SETTINGS = { poolDefault: 8, poolMin: 4, poolMax: 12, moreCount: 8, sameBrandCount: 3, recentOrders: 20, minLayoutsWarn: 15, maxColours: 5, recommendCount: 3, aiCheckDaily: 40, aiCompare: 1, aiCompareDaily: 40, autoSend: 0 };
+export const DEFAULT_SETTINGS = { poolDefault: 6, poolMin: 4, poolMax: 12, moreCount: 6, sameBrandCount: 3, recentOrders: 20, minLayoutsWarn: 15, maxColours: 5, recommendCount: 3, aiCheckDaily: 40, aiCompare: 1, aiCompareDaily: 40, autoSend: 0, setsOf6: 1 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const hex = (v, d) => (HEX.test(String(v || "").trim()) ? String(v).trim().toUpperCase() : d);
@@ -122,8 +122,10 @@ export async function engineSettings() {
   try { s = JSON.parse((await getMeta(["engine_settings"])).engine_settings || "{}") || {}; } catch { s = {}; }
   const out = { ...DEFAULT_SETTINGS };
   for (const k of Object.keys(DEFAULT_SETTINGS)) if (Number.isFinite(Number(s[k]))) out[k] = Number(s[k]);
-  out.poolMin = numIn(out.poolMin, 1, 12, 4); out.poolMax = numIn(out.poolMax, out.poolMin, 12, 12); out.poolDefault = numIn(out.poolDefault, out.poolMin, out.poolMax, 8);
-  out.moreCount = numIn(out.moreCount, 1, 12, 8); out.sameBrandCount = numIn(out.sameBrandCount, 1, 6, 3); out.recentOrders = numIn(out.recentOrders, 0, 200, 20); out.minLayoutsWarn = numIn(out.minLayoutsWarn, 1, 100, 15); out.maxColours = numIn(out.maxColours, 3, 8, 5); out.recommendCount = numIn(out.recommendCount, 0, 6, 3); out.aiCheckDaily = numIn(out.aiCheckDaily, 0, 500, 40); out.aiCompare = out.aiCompare ? 1 : 0; out.aiCompareDaily = numIn(out.aiCompareDaily, 0, 500, 40); out.autoSend = out.autoSend ? 1 : 0;
+  // Sets of 6 (Dec 2026): settings saved before then still had the old default of 8, which becomes 6.
+  if (!s.setsOf6) { if (out.poolDefault === 8) out.poolDefault = 6; if (out.moreCount === 8) out.moreCount = 6; out.setsOf6 = 1; }
+  out.poolMin = numIn(out.poolMin, 1, 12, 4); out.poolMax = numIn(out.poolMax, out.poolMin, 12, 12); out.poolDefault = numIn(out.poolDefault, out.poolMin, out.poolMax, 6);
+  out.moreCount = numIn(out.moreCount, 1, 12, 6); out.sameBrandCount = numIn(out.sameBrandCount, 1, 6, 3); out.recentOrders = numIn(out.recentOrders, 0, 200, 20); out.minLayoutsWarn = numIn(out.minLayoutsWarn, 1, 100, 15); out.maxColours = numIn(out.maxColours, 3, 8, 5); out.recommendCount = numIn(out.recommendCount, 0, 6, 3); out.aiCheckDaily = numIn(out.aiCheckDaily, 0, 500, 40); out.aiCompare = out.aiCompare ? 1 : 0; out.aiCompareDaily = numIn(out.aiCompareDaily, 0, 500, 40); out.autoSend = out.autoSend ? 1 : 0;
   return out;
 }
 export async function saveEngineSettings(input = {}) {

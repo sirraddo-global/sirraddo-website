@@ -306,7 +306,7 @@
       var cat = el('select', { 'aria-label': 'What it is' }), count = el('select', { 'aria-label': 'How many' });
       // 🎯 What it's for: decides what the design must show and how full it should be (auto-detected from the words).
       var purpose = el('select', { 'aria-label': 'What it\'s for' }, [el('option', { value: '', text: '🎯 Work it out from the words' })]);
-      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === (pre.count || 8) })); });
+      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === (pre.count || 6) })); });
       var business = el('input', { maxlength: '120', value: pre.business || od.business || od.name || '', placeholder: 'Business name' });
       var what = el('input', { maxlength: '200', value: pre.what || od.interest || '', placeholder: 'What they do, e.g. bakery, church, salon' });
       var words = el('textarea', { rows: '7', maxlength: '4000', placeholder: 'The words, one per line: headline, offer or price, items with prices (Meatpie - ₦1,500), date, venue, phone number…' }); words.value = pre.words != null ? pre.words : od.words || '';
@@ -343,7 +343,21 @@
       body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🖼 Their reference design (optional)', onclick: function () { refPick.click(); } }), refPick]));
       body.appendChild(refBox);
       (inline ? page : body).appendChild(el('div', { class: 'admin-actions' }, [count, go]));
-      page.appendChild(note); page.appendChild(out); page.appendChild(more);
+      // 🕘 One set of designs on screen at a time: asking for more moves the current set in here (folded), never lost.
+      var earlier = el('details', { class: 'ed-earlier', hidden: '' }, [el('summary', { text: '🕘 Earlier designs' })]), earlierN = 0, setNo = 1;
+      var standard = el('div', { class: 'ed-standard', role: 'status', 'aria-live': 'polite', hidden: '' });
+      function newSet() {
+        var tiles = [].slice.call(out.children).filter(function (t) { return !t.classList.contains('is-rejected'); });
+        if (tiles.length) {
+          var grp = el('div', { class: 'ed-tpls' }); tiles.forEach(function (t) { grp.appendChild(t); });
+          earlier.insertBefore(el('div', { class: 'ed-earlier-set' }, [el('p', { class: 'admin-meta', text: 'Set ' + setNo + ' · ' + tiles.length + ' designs' }), grp]), earlier.children[1] || null);
+          earlierN += tiles.length; setNo++;
+          var sets = earlier.querySelectorAll('.ed-earlier-set'); for (var k = 4; k < sets.length; k++) { earlierN -= sets[k].querySelectorAll('.ed-tpl').length; sets[k].remove(); } // last 4 sets kept
+          earlier.firstChild.textContent = '🕘 Earlier designs (' + earlierN + ')'; earlier.hidden = false;
+        }
+        out.textContent = ''; standard.hidden = true; standard.textContent = '';
+      }
+      page.appendChild(note); page.appendChild(standard); page.appendChild(out); page.appendChild(more); page.appendChild(earlier);
       api({ action: 'engine_cats', size: sizeKey }).then(function (j) {
         (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); });
         (j.purposes || []).forEach(function (p) { purpose.appendChild(el('option', { value: p.key, text: p.label + (p.density === 'full' ? ' (fully designed)' : p.density === 'airy' ? ' (clean, spacious)' : '') })); });
@@ -529,7 +543,7 @@
         var words0 = needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve();
         words0.then(function () {
           say('making ' + 4 + ' fixed designs in the same style…');
-          run({ count: 4, brand: brand, fix: fix }, false, function (drawn) {
+          run({ count: 4, brand: brand, fix: fix, exclude: [] }, 'set', function (drawn) {
             var best = drawn.filter(function (x) { return x.chk; })[0];
             if (!best) { fixBanner.textContent = '✨ Fixed designs are below. (Open the order to check them with AI.)'; return; }
             say('checking the best new design…');
@@ -552,6 +566,48 @@
             }).catch(function (e) { fixBanner.textContent = '⚠ The fixed designs are below, but the check didn\'t run: ' + (e.message || e); });
           });
         });
+      }
+      // 🏆 Is this set up to the professional standard? The best design (the AI's first pick, else the top score) is
+      // checked once. 90+ → it's marked ✅. Below → what would fit best for this kind of work, with ✨ Fix the best one
+      // or ＋ Make 6 more that fit (a new set built for its purpose: fuller or airier, photo-led, colours that suit).
+      function judgeSet(j, drawn, cmp) {
+        if (!od || !od.id || !drawn.length) return;
+        function low(sc, describe, more, top, r) {
+          standard.textContent = ''; standard.className = 'ed-standard is-low'; standard.hidden = false;
+          standard.appendChild(el('p', { text: '⚠️ Not at the professional standard yet: the best of these scored ' + sc + '/100.' }));
+          if (describe) standard.appendChild(el('p', { class: 'admin-hint', text: '🏆 What would fit best: ' + describe }));
+          standard.appendChild(el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '＋ Make ' + ((j.settings && j.settings.moreCount) || 6) + ' more that fit', onclick: function () { makeFit(j, r, more); } }),
+            top && top.chk ? el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix the best one', onclick: function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = '🔍 Checking it first…'; (r && r.actions ? Promise.resolve(r) : top.chk.run()).then(function (rr) { autoFix(top.d, rr, 1, rr.score || sc); }).catch(function (er) { b.textContent = '⚠ ' + (er.message || er); }); } }) : null]));
+        }
+        function ok(sc, top) {
+          standard.textContent = ''; standard.className = 'ed-standard is-ok'; standard.hidden = false;
+          standard.appendChild(el('p', { text: '✅ Meets the standard: “' + top.d.structureName + '” scored ' + sc + '/100 (marked ✅ below).' }));
+          top.tile.classList.add('is-rec'); top.tile.insertBefore(el('span', { class: 'ed-rec ed-rec--checked', text: '✅ Best: ' + sc + '/100' }), top.tile.firstChild); if (top.tile.parentNode === out) out.insertBefore(top.tile, out.firstChild);
+        }
+        Promise.resolve(cmp).then(function (c) {
+          if (drawn[0] && drawn[0].tile.parentNode !== out) return; // a newer set is showing
+          // 🏆 The whole set was judged together: every design scored, and what to make if none is good enough.
+          if (c && c.r && c.r.top != null) {
+            var best = drawn.filter(function (x) { return x.setScore != null; }).sort(function (a, b) { return b.setScore - a.setScore; })[0] || c.picks[0];
+            if (c.r.standard && best) return ok(c.r.top, best);
+            return low(c.r.top, c.r.more && c.r.more.describe || (j.purpose && j.purpose.best), c.r.more || null, best || c.picks[0], null);
+          }
+          // No set check (AI comparison off, today's limit used, or fewer than 4 designs): the top design is checked alone.
+          var top = drawn.filter(function (x) { return x.chk; }).sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); })[0];
+          if (!top) return;
+          standard.className = 'ed-standard'; standard.hidden = false; standard.textContent = '🔍 Checking the best design against the professional standard…';
+          return top.chk.run().then(function (r) { var sc = r.score || 0; if (sc >= 90) ok(sc, top); else low(sc, j.purpose && j.purpose.best, null, top, r); });
+        }).catch(function () { standard.hidden = true; });
+      }
+      function makeFit(j, r, more) {
+        var p = j.purpose || {}, acts = (r && r.actions) || [], poster = /flyer|post|menu|story|status/i.test(cat.value || ''), m = more || {};
+        var fix = { fill: m.fill || poster && p.density === 'full' || acts.indexOf('fill') >= 0, airy: m.airy || poster && p.density === 'airy' || acts.indexOf('airy') >= 0, photo: m.photo || poster && !!p.photo || acts.indexOf('photo') >= 0, decor: m.decor || acts.indexOf('decor') >= 0, avoid: [] };
+        if (fix.fill && fix.airy) fix.airy = false;
+        var cs = m.colours || r && r.colours && r.colours.fit === false && r.colours.suggest;
+        if (cs && !colours.value.trim()) colours.value = [cs.main, cs.accent, cs.pop].filter(Boolean).join(' ') + (cs.name ? ' (' + cs.name + ')' : '');
+        if (r && r.corrected && r.corrected.words) words.value = r.corrected.words;
+        run({ count: (j.settings && j.settings.moreCount) || 6, fix: fix }, 'set');
       }
       // 🎯 What the flyer is for, and what it should show that the words don't have yet (one tap adds it from the order).
       function purposeNote(j) {
@@ -592,7 +648,7 @@
       var proofBox = el('div', { class: 'ed-short ed-proof', role: 'status' }), proofTried = false;
       function proofKey() { var t = business.value + '|' + words.value, h = 0; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return 'sir-proof-' + od.id + '-' + h; }
       function proofThen(go) {
-        if (proofTried || !od || !od.id || !words.value.trim()) return go();
+        if (proofTried || !od || !od.id || !words.value.trim()) { proofTried = true; return go(); } // marked tried first, or empty words would loop forever
         proofTried = true;
         try { if (localStorage.getItem(proofKey())) return go(); } catch (e) {}
         note.textContent = '✨ Proofreading the words first…';
@@ -611,7 +667,8 @@
       function run(opts, append, then) {
         if (!opts && !append && !proofTried) return proofThen(function () { run(opts, append, then); });
         go.disabled = true; note.textContent = '🧩 Making the designs…';
-        if (!append) { out.textContent = ''; shown = []; }
+        if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
+        else if (!append) { out.textContent = ''; shown = []; standard.hidden = true; }
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
           last = j;
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
@@ -620,7 +677,7 @@
           var drawn = [];
           (function next(i) {
             if (i >= j.candidates.length) {
-              aiCompare(j, drawn, brief()); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
+              var cmp = aiCompare(j, drawn, brief()); if (!then && append !== true) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
               if (then) { drawn.sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); }); then(drawn); }
               return;
             }
@@ -655,7 +712,7 @@
                   var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + d.structureName + ' (back)', data: ready.back.data, source: 'engine' };
                   if (o.onPick) o.onPick(dr); else startDraft(dr);
                 } }) : null,
-                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, true); } })
+                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '3 more in this style', onclick: function () { run({ count: (j.settings && j.settings.sameBrandCount) || 3, brand: { look: d.look, palette: d.palette === 'brand' ? 0 : Number(d.palette), fonts: d.fonts } }, 'set'); } })
               ].concat(pre.extra ? pre.extra({ id: d.id + '.' + (d.structure || ''), lookKey: d.look, palette: d.palette, fonts: d.fonts, recommended: !!d.recommended, name: d.structureName, look: d.lookName, data: ready.data, back: ready.back ? ready.back.data : null, thumb: ready.thumb, width: j.width, height: j.height, size: sizeKey }) || [] : [])));
               setTimeout(function () { next(i + 1); }, 20);
             }).catch(function (e) { tile.querySelector('.ed-tpl-pic').textContent = e.message; next(i + 1); });
@@ -665,8 +722,8 @@
           var few = fewWordsNote(); if (few) more.appendChild(few);
           if (j.shorter && j.shorter !== words.value.trim()) more.appendChild(el('div', { class: 'ed-short' }, [el('p', { class: 'admin-hint', text: '✂ Shorter words that fit better (optional lines left out; prices, phone numbers, names and dates unchanged):' }), el('pre', { class: 'ed-short-pre', text: j.shorter }),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Use these words', onclick: function () { words.value = j.shorter; run(null, false); } })]));
-          if (!j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '⭐ Best ' + Number(count.value) + ' from the whole library', title: 'Tries every layout with your looks, scores them all and shows only the best', onclick: function () { shown = []; run({ whole: true, exclude: [] }, false); } }));
-          if (j.layoutsLeft > 0 && !j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Generate ' + ((j.settings && j.settings.moreCount) || 8) + ' more (different layouts)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 8 }, true); } }));
+          if (!j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '⭐ Best ' + Number(count.value) + ' from the whole library', title: 'Tries every layout with your looks, scores them all and shows only the best', onclick: function () { run({ whole: true, exclude: [] }, 'set'); } }));
+          if (j.layoutsLeft > 0 && !j.whole) more.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '＋ Show ' + ((j.settings && j.settings.moreCount) || 6) + ' more (different styles)', onclick: function () { run({ count: (j.settings && j.settings.moreCount) || 6 }, 'set'); } }));
         }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } }).then(function () { go.disabled = false; });
       }
       go.onclick = function () { run(null, false); };
@@ -674,12 +731,12 @@
     // 🤖 AI comparison: the set's best-scoring designs (up to 10) go to the AI once; its 3 picks become ⭐ Recommended
     // (first, with a reason). Off in Settings → Design engine, no AI or the daily limit used → the score's picks stay.
     function aiCompare(j, drawn, bf) {
-      if (!(j.settings && j.settings.aiCompare) || drawn.length < 4) return;
+      if (!(j.settings && j.settings.aiCompare) || drawn.length < 4) return null;
       var top = drawn.slice().sort(function (a, b) { return (b.d.score || 0) - (a.d.score || 0); }).slice(0, 10);
       var grid = top[0].tile.parentNode, note = el('p', { class: 'admin-meta ed-aicmp', text: '🤖 Comparing the top ' + top.length + ' with AI…' });
       if (grid && grid.parentNode) grid.parentNode.insertBefore(note, grid);
-      api({ action: 'engine_ai_compare', images: top.map(function (x) { return x.thumb; }), brief: { business: (bf || {}).business || '', what: (bf || {}).what || '', words: (bf || {}).words || '' } }).then(function (r) {
-        if (!r.ok) { note.textContent = r.reason === 'limit' ? '⭐ Recommended by score (today\'s AI comparison limit is used).' : r.reason === 'off' ? '' : '⭐ Recommended by score.'; if (!note.textContent) note.remove(); return; }
+      return api({ action: 'engine_ai_compare', images: top.map(function (x) { return x.thumb; }), category: j.category || '', brief: { business: (bf || {}).business || '', what: (bf || {}).what || '', words: (bf || {}).words || '', purpose: (bf || {}).purpose || '' } }).then(function (r) {
+        if (!r.ok) { note.textContent = r.reason === 'limit' ? '⭐ Recommended by score (today\'s AI comparison limit is used).' : r.reason === 'off' ? '' : '⭐ Recommended by score.'; if (!note.textContent) note.remove(); return null; }
         drawn.forEach(function (x) { var b = x.tile.querySelector('.ed-rec'); if (b) b.remove(); x.tile.classList.remove('is-rec'); });
         r.best.slice().reverse().forEach(function (b, k) {
           var x = top[b.n - 1]; if (!x) return;
@@ -690,7 +747,10 @@
         });
         var ck = grid && grid.querySelector('.ed-rec--checked'); if (ck && ck.parentNode && grid) grid.insertBefore(ck.parentNode, grid.firstChild); // ✅ checked design stays first
         note.textContent = '🤖 The AI compared the top ' + top.length + ' and picked ' + r.best.length + ' (shown first)' + (r.usage ? ' · AI comparisons today: ' + r.usage.used + ' of ' + r.usage.limit : '') + '.';
-      }).catch(function () { note.remove(); });
+        // The set check's score for every design, on each one.
+        (r.scores || []).forEach(function (x) { var t = top[x.n - 1]; if (t) { t.setScore = x.score; t.tile.appendChild(el('small', { class: 'ed-setscore', text: '🏆 Set check: ' + x.score + '/100' + (x.note ? ' · ' + x.note : '') })); } });
+        return { picks: r.best.map(function (b) { return top[b.n - 1]; }).filter(Boolean), r: r };
+      }).catch(function () { note.remove(); return null; });
     }
     // 👍 Good / 👎 Poor (with a reason): teaches the engine which looks work (ranking, ⭐ Recommended, monthly report).
     var REASONS = [['crowded', 'Too crowded'], ['colours', 'Colours don\'t work'], ['fonts', 'Fonts don\'t work'], ['layout', 'Layout doesn\'t work'], ['style', 'Not their style'], ['words', 'Words wrong or cut off'], ['other', 'Other']];

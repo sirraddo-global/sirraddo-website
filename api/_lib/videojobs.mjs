@@ -181,7 +181,11 @@ async function runJob(j, { jobSecondsOverride } = {}) {
       "-vf", st.preview ? "scale='trunc(min(iw,480*iw/min(iw,ih))/2)*2':-2,fps=30,format=yuv420p" : "scale=trunc(iw/2)*2:trunc(ih/2)*2,fps=30,format=yuv420p", "-c:v", "libx264", "-preset", "veryfast", "-crf", "24", "-maxrate", "3500k", "-bufsize", "7000k", "-threads", "1", "-movflags", "+faststart", mp4];
     await ff(bin, args, { timeoutMs: timeoutMs - (Date.now() - t0), onTime: (s) => setPct((s / len) * 100 * (1 - gifShare)) });
     const outputs = [];
-    const { addFile } = await import("./desk-links.mjs");
+    const { addFile, removeWhere } = await import("./desk-links.mjs");
+    // A new video replaces the last one (and its still and GIF), so final files don't pile up with every try.
+    { const { getRequest: gr } = await import("./store.mjs"); const rr = await gr(j.request_id), next = (rr?.desk?.design_round || 0) + 1;
+      if (st.preview) await removeWhere(j.request_id, "design", (f) => f.from === "video" && (f.version || 1) === next, "Video export");
+      else await removeWhere(j.request_id, "final", (f) => f.from === "video", "Video export"); }
     const mp4Buf = await readFile(mp4);
     const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, st.preview ? "design" : "final", { name: st.preview && !/-preview\./.test(fname) ? fname.replace(/\.(\w+)$/, "-preview.$1") : fname, data: buf }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
     // 📦 About 10 MB at most (Settings): too big → made again at the bitrate that fits, sound kept.

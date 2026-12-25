@@ -1156,3 +1156,7 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .next-steps li.is-done span { opacity: 0.75; }
 .next-steps .admin-btn { margin-top: 4px; }
 .st-changed-pic { width: 100%; max-width: 360px; border-radius: 10px; display: block; margin: 8px 0; background: #fff; }
+.choice-card { border: 2px solid #22c55e; border-radius: 14px; padding: 10px; margin: 8px 0; background: rgba(34, 197, 94, 0.08); display: grid; gap: 8px; }
+.choice-card figure { margin: 0; }
+.choice-card img, .choice-card video { width: 100%; max-width: 420px; border-radius: 10px; display: block; background: #fff; }
+.choice-card figcaption { font-size: 0.9em; opacity: 0.85; margin-top: 4px; }

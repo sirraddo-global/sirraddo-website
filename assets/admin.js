@@ -1212,6 +1212,14 @@
       prefer: orderField(details, 'Look they picked in the preview'),
       orderId: r.id, chose: (r.desk && r.desk.picks) || null, reply: (r.desk && r.desk.reply) || null,
       srcApi: canDo('build') ? function (i) { return api('POST', { action: 'desk_src', id: r.id, i: i }); } : null,
+      // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
+      finish: canDo('build') ? {
+        finals: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).map(function (f) { return f.name; }); },
+        unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
+        payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
+        fromChoice: function (i) { return api('POST', { action: 'desk_final_from', id: r.id, i: i }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        deliver: function () { return deliveryGate(r, 'Send the download link').then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
+      } : null,
       changesApi: canDo('build') ? function (i, text) { return api('POST', { action: 'desk_changes', id: r.id, i: i, text: text }); } : null,
       uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.

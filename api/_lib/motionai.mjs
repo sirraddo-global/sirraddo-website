@@ -45,7 +45,7 @@ Effects you may use — entrances: ${Object.keys(M.ENTER).join(", ")}; movements
 "score": 0–100 (100 = you would send it as it is; any "fix" means 85 at most; movement that doesn't suit the look means 80 at most).
 Reply with ONLY JSON: {"score":90,"summary":"","style":{"fit":true,"why":""},"issues":[{"level":"fix","where":"","problem":"","prompt":""}],"changes":[],"good":["up to 3"]}`;
 
-export async function animCheck({ frames, summary, rules, brief, look }, ms = 40000) {
+export async function animCheck({ frames, summary, rules, brief, look, facts }, ms = 40000) {
   const st = M.styleFor(brief || "", look || "");
   const rule = (Array.isArray(rules) ? rules : []).slice(0, 20).map((x) => ({ level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "rules", ...(x?.style ? { style: true } : {}) }));
   const styleOk = !rule.some((x) => x.style && x.level !== "tip");
@@ -57,16 +57,25 @@ export async function animCheck({ frames, summary, rules, brief, look }, ms = 40
   const b = await budget();
   if (b.used >= b.limit) return fallback(`Today's AI limit (${b.limit}) is used up, so this list comes from the checklist.`);
   try {
-    const prompt = `ANIMATION CHECK\n${brief ? `Brief: ${clip(brief, 600)}\n` : ""}Flyer look: ${clip(look, 60) || "(a finished picture)"}\nThe movement style that suits it: ${st.label} (because of ${st.why}); effects that suit: ${st.overlays.join(", ")}.\nPLAN\n${clip(summary, 4000)}\n\nCHECKLIST (measured)\n${rule.map((x) => `- ${x.where}: ${x.problem}`).join("\n") || "(all passed)"}\n\nThe pictures are moments of the animation, in order.`;
+    const fx = facts && typeof facts === "object" ? facts : {}, hs = Number(fx.headline);
+    const factLines = [Number.isFinite(hs) && hs <= 1 ? `The headline comes in at ${hs} s: that is first and correct, don't ask to move it.` : "", fx.protectedStill ? "Phone numbers, prices, dates and addresses already stay perfectly still after they appear (a built-in rule): don't ask for that." : ""].filter(Boolean).join("\n");
+    const prompt = `ANIMATION CHECK\n${factLines ? `MEASURED FACTS (true; never list these as problems)\n${factLines}\n` : ""}${brief ? `Brief: ${clip(brief, 600)}\n` : ""}Flyer look: ${clip(look, 60) || "(a finished picture)"}\nThe movement style that suits it: ${st.label} (because of ${st.why}); effects that suit: ${st.overlays.join(", ")}.\nPLAN\n${clip(summary, 4000)}\n\nCHECKLIST (measured)\n${rule.map((x) => `- ${x.where}: ${x.problem}`).join("\n") || "(all passed)"}\n\nThe pictures are moments of the animation, in order.`;
     const out = await p.call(p.start([{ role: "user", content: prompt, images: imgs.map((m) => ({ mime: m[1], data: m[2] })) }]), CHECK, [], ms, { maxTokens: 2500, attemptMs: ms - 1500 });
     await count(b);
     const j = json(out.text), order = { fix: 0, check: 1, tip: 2 };
-    const ai = (Array.isArray(j.issues) ? j.issues : []).slice(0, 15).map((x) => ({ level: order[x?.level] != null ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "ai" }));
+    // Held to the facts: a "problem" that the measurements say is already right is dropped (no endless nitpicks).
+    const wrong = (x) => { const t = `${x.where} ${x.problem} ${x.prompt}`.toLowerCase();
+      if (Number.isFinite(hs) && hs <= 1 && /headline/.test(t) && /(earlier|enter|start|first|0\.\d\s*s|timing|lead)/.test(t)) return true;
+      if (fx.protectedStill && /(phone|price|date|address|number)/.test(t) && /(static|still|stop moving|not move|stay)/.test(t)) return true;
+      return false; };
+    const ai = (Array.isArray(j.issues) ? j.issues : []).slice(0, 15).map((x) => ({ level: order[x?.level] != null ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), prompt: clip(x?.prompt, 200), source: "ai" })).filter((x) => !wrong(x));
+    const dropped = (Array.isArray(j.issues) ? j.issues.length : 0) - ai.length;
     const must = rule.filter((x) => (x.level === "fix" || x.style) && !ai.some((y) => y.where.toLowerCase() === x.where.toLowerCase()));
     const issues = [...must, ...ai].sort((a, c) => order[a.level] - order[c.level]);
     const aiFit = !(j.style && j.style.fit === false), fit = aiFit && styleOk;
     let score = Math.max(1, Math.min(100, Math.round(Number(j.score) || 75)));
     if (Number(j.score) > 0 && Number(j.score) <= 10) score = Math.round(Number(j.score) * 10); // answered out of 10
+    if (dropped > 0 && !issues.length) score = Math.max(score, 95); // its only "problems" were already right
     if (issues.some((x) => x.level === "fix")) score = Math.min(score, 85);
     if (!fit) score = Math.min(score, 80);
     const changes = (Array.isArray(j.changes) ? j.changes : []).slice(0, 30).filter((c) => c && typeof c === "object");

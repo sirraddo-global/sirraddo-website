@@ -173,3 +173,22 @@ test("animation: pattern shapes coming in one by one are fixed to fade in togeth
   const c = M.chat("Group the pattern dots and make them fade in together", e4, plan);
   assert.equal(new Set([8, 9, 10, 11, 12, 13].map((k) => c.plan.parts[k].start)).size, 1);
 });
+
+test("animation check: nitpicks against measured facts are dropped (headline already first, phone already still)", async () => {
+  const prev = globalThis.fetch; let seen = "";
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("ANIMATION CHECK")) {
+      seen = String(o.body);
+      const reply = JSON.stringify({ score: 85, summary: "Good, but the headline should enter earlier.", style: { fit: true, why: "Suits" }, issues: [{ level: "fix", where: "#11 headline", problem: "Headline enters at 0.2s but should lead within the first second.", prompt: "Make the headline enter at 0.1s" }, { level: "check", where: "Phone", problem: "Phone numbers should remain static for clarity.", prompt: "Keep the phone static" }], changes: [] });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: "STOP" }] }), { status: 200 });
+    }
+    return prev(u, o);
+  };
+  try {
+    const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const r = await h.action({ action: "motion_check", frames: [PNG], summary: "x", rules: [], brief: "cake", look: "Warm food & bakery", facts: { headline: 0.2, protectedStill: true } });
+    assert.equal(r.status, 200, r.text);
+    assert.match(seen, /MEASURED FACTS/);
+    assert.equal(r.json.issues.length, 0); assert.ok(r.json.score >= 95, "score " + r.json.score);
+  } finally { globalThis.fetch = prev; }
+});

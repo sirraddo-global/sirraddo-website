@@ -294,9 +294,11 @@
     LOOP_WORDS.some(function (x) { if (x[0].test(t)) { loop = x[1]; return true; } });
     if (enter === 'zoom' && loop === 'zoom-in') enter = null;
     var first = /\b(first|before everything|at the start|straight away|immediately)\b/.test(t), last = /\b(last|at the end|after everything)\b/.test(t);
-    var sooner = /\b(earlier|sooner|quicker to appear|faster to appear)\b/.test(t), later = /\b(later)\b/.test(t);
+    var sooner = /\b(earlier|sooner|quicker to appear|faster to appear)\b/.test(t), later = /\b(later)\b/.test(t), together = /\b(together|at once|same time|all at once|group)\b/.test(t);
+    var t0 = together && targets.length > 1 ? Math.min.apply(null, targets.map(function (e) { return P.parts[e.i] ? P.parts[e.i].start : 99; })) : null;
     targets.forEach(function (e) {
       var pp = P.parts[e.i]; if (!pp) return;
+      if (t0 != null && t0 < 99 && pp.start !== t0) { pp.start = t0; if (!enter) { pp.enter = pp.enter === 'none' ? 'none' : 'fade'; pp.dur = 0.8; } hit = true; }
       var c = choices(e), what = [];
       if (atT || sooner || later) { var was = pp.start; pp.start = atT ? Math.max(0, Math.min(P.length - 1, Number(atT[1]))) : sooner ? Math.max(0.2, Math.min(was - 1, 1.5)) : Math.min(P.length - 2, was + 1); pp.start = Math.round(pp.start * 10) / 10; if (pp.enter === 'none' && e.type !== 'background') { pp.enter = 'fade'; pp.dur = 0.8; } if (pp.start !== was) what.push('comes in at ' + pp.start + ' s'); }
       if (enter && (c.enter.indexOf(enter) >= 0 || enter === 'none')) { pp.enter = enter; pp.dur = enter === 'none' ? 0 : enter === 'typewriter' ? 1.4 : 0.8; what.push(ENTER[enter].label.toLowerCase()); }
@@ -388,6 +390,10 @@
     // The headline comes first (within 1 s): people must know what it is before the details and photos.
     var hd = els.filter(function (e) { return e.type === 'headline' && parts[e.i]; })[0];
     if (hd && parts[hd.i].enter !== 'none' && parts[hd.i].start > 1.0) out.push({ level: 'fix', where: hd.label || 'Headline', problem: 'The headline comes in at ' + (Math.round(parts[hd.i].start * 10) / 10) + ' s: it should come first, within 1 second, so people know what it is.', prompt: 'Make the headline come first', apply: { headlineFirst: hd.i }, style: true });
+    // Decoration (pattern dots, small shapes) comes in together, in one soft fade: one by one is visual noise.
+    var deco = els.filter(function (e) { var p = parts[e.i]; return e.type === 'shape' && p && p.enter !== 'none'; });
+    if (deco.length >= 3) { var ds = deco.map(function (e) { return parts[e.i].start; }), loud2 = deco.some(function (e) { return ['pop', 'drop', 'zoom'].indexOf(parts[e.i].enter) >= 0; });
+      if (Math.max.apply(null, ds) - Math.min.apply(null, ds) > 0.15 || loud2) out.push({ level: 'fix', where: 'Pattern shapes', problem: deco.length + ' small decoration shapes come in one by one: they should fade in together, quietly.', prompt: 'Make the pattern shapes fade in together', apply: { decoTogether: deco.map(function (e) { return e.i; }) }, style: true }); }
     // Phone, price, date: fully on screen at least 3 s before the end, so people can read and save it.
     var late = els.filter(function (e) { var p = parts[e.i]; return e.type === 'protected' && p && p.start + (p.dur || 0) > plan.length - 3; });
     if (late.length) out.push({ level: 'fix', where: late[0].label || late[0].kind, problem: 'The ' + (late[0].kind || 'phone') + ' comes in too late to read and save.', prompt: 'Make the phone come in earlier', apply: { contact: late.map(function (e) { return e.i; }) }, style: true });
@@ -414,6 +420,7 @@
         early.forEach(function (e, n) { P.parts[e.i].start = Math.round((0.7 + n * 0.25) * 10) / 10; });
         done.push('Headline comes first (0.2 s)');
       }
+      if (a.decoTogether) { var t0 = Math.min.apply(null, a.decoTogether.map(function (i) { return P.parts[i] ? P.parts[i].start : 0; })); a.decoTogether.forEach(function (i) { var q = P.parts[i]; if (!q) return; q.start = Math.round(Math.min(t0, 0.4) * 10) / 10; q.enter = 'fade'; q.dur = 0.8; q.ease = 'out'; }); done.push('Pattern shapes fade in together'); }
       if (a.contact) { a.contact.forEach(function (i, n) { var q = P.parts[i]; if (!q) return; q.start = Math.round(Math.max(0.6, Math.min(q.start, P.length - 3.8, 1.8 + n * 0.3)) * 10) / 10; if (q.enter === 'none') { q.enter = 'fade'; } q.dur = 0.8; }); done.push('Phone/price comes in earlier, with time to read it'); }
       if (a.foodPhotos) { var steamed = false; a.foodPhotos.forEach(function (i) { var p = P.parts[i], e = els.filter(function (x) { return x.i === i; })[0]; if (!p) return; p.loop = !steamed && e && e.kind === 'food' && /hot|rice|jollof|soup|stew|grill|suya|meal|spaghetti|pie/i.test(e.label || '') ? 'steam' : 'zoom-in'; if (p.loop === 'steam') steamed = true; }); done.push('Food photos zoom slowly'); }
     });

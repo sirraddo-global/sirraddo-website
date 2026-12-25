@@ -161,3 +161,15 @@ test("animation: phone too late gets a one-tap fix; 'at 1 second' is when it com
   const c = M.chat("Make the phone number appear earlier at 1.0 seconds", e3, plan);
   assert.equal(c.plan.length, 7, "length unchanged"); assert.equal(c.plan.parts[3].start, 1);
 });
+
+test("animation: pattern shapes coming in one by one are fixed to fade in together; the chat understands 'together'", () => {
+  const e4 = [els[0], els[2]]; for (let k = 8; k <= 13; k++) e4.push({ i: k, type: "shape", kind: "shape", label: "Pattern", box: { x: 80, y: k, w: 2, h: 2 } });
+  const plan = M.makePlan(e4, { length: 7 }); for (let k = 8; k <= 13; k++) plan.parts[k].start = 0.3 + (k - 8) * 0.2;
+  const st = M.styleFor("cake", "Warm food & bakery");
+  assert.ok(M.styleIssues(e4, plan, st).some((x) => /one by one/.test(x.problem)));
+  const f = M.styleFix(e4, plan, st);
+  assert.equal(new Set([8, 9, 10, 11, 12, 13].map((k) => f.plan.parts[k].start)).size, 1);
+  assert.equal(M.styleIssues(e4, f.plan, st).length, 0);
+  const c = M.chat("Group the pattern dots and make them fade in together", e4, plan);
+  assert.equal(new Set([8, 9, 10, 11, 12, 13].map((k) => c.plan.parts[k].start)).size, 1);
+});

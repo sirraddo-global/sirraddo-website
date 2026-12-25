@@ -1015,6 +1015,27 @@
       }); }, Promise.resolve()).then(function () { return out; });
     }).catch(function (e) { throw new Error('Couldn’t read the PDF (' + (e.message || e) + '). Export the design as a picture and add that instead.'); });
   }
+  // 📦✏️ Finishing helpers for one order (used by the studio and the order card): Final files, payment, the download
+  // link, and the changed design corrected in words, checked, and sent for approval without the editor.
+  function finishApi(r) {
+    return {
+        finals: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).map(function (f) { return f.name; }); },
+        unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
+        payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
+        fromChoice: function (i) { return api('POST', { action: 'desk_final_from', id: r.id, i: i }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
+        edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
+        render: function (data, size, maxSide) { var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}; return window.SirEditor.renderImage(data, z.w || Math.round(bg.width || 1080), z.h || Math.round(bg.height || 1350), maxSide || 1600); },
+        check: function (b64) { return api('POST', { action: 'review_work', id: r.id, kind: 'design', images: ['data:image/jpeg;base64,' + b64], fields: { business: r.business || '', words: '', what: r.interest || '' } }); },
+        forApproval: function (data, size, b64, label) {
+          var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'changes').toLowerCase().replace(/\W+/g, '-') + '-' + Date.now().toString(36) + '.jpg';
+          return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: name, data: b64, src: JSON.stringify(data), size: size || '' })
+            .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); })
+            .then(function (j) { if (j.row) replaceRequest(j.row); return { link: j.link, text: 'Hello ' + String(r.name || '').split(' ')[0] + ', we\'ve made your changes 🎨\nPlease check the new version here and tap Approve (or tell us what to change): ' + j.link }; });
+        },
+        deliver: function () { return deliveryGate(r, 'Send the download link').then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
+      };
+  }
   // ✏️ They asked for changes (or chose with a note): one tap makes them on the design's editable file, then it opens
   // in the editor for you to check → ➕ Add to the order for approval → 👀 Send for approval (a new version to check).
   function changesBox(r, D) {
@@ -1034,9 +1055,17 @@
           if (j.cannot.length) out.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + j.cannot.join(' · ') }));
           var draft = el('textarea', { rows: '3' }); draft.value = j.reply || '';
           var num = waNumber(r.contact);
+          var F = finishApi(r), pic = el('img', { class: 'st-changed-pic', alt: 'The changed design' }), b64 = null, sent = el('div');
+          out.appendChild(pic);
+          F.render(j.data, j.size || 'post', 1600).then(function (x) { b64 = x; pic.src = 'data:image/jpeg;base64,' + x; }).catch(function () {});
           out.appendChild(el('div', { class: 'admin-actions' }, [
-            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖌 Open it in the editor to check', onclick: function () { openEditor(r, { draft: { size: j.size || 'post', title: j.title, data: j.data, source: 'changes' } }); } })]));
-          out.appendChild(el('p', { class: 'admin-meta', text: 'In the editor: check it, then ➕ Add to the order for approval, then 👀 Send for approval here. Message for them (optional):' }));
+            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✅ Looks right: send it for approval', onclick: function (ev) {
+              var bb = ev.currentTarget; if (!b64) return; bb.disabled = true;
+              F.forApproval(j.data, j.size, b64, 'changes').then(function (a) { sent.textContent = ''; sent.appendChild(el('p', { class: 'admin-hint', text: '✅ The new version is on their approval link. Open it first, then send it.' })); sent.appendChild(el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: a.link, text: '👀 See what they’ll see' })); if (num) sent.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(a.text), text: 'Send it on WhatsApp' })); }).catch(function (er) { bb.disabled = false; sent.textContent = '⚠ ' + (er.message || er); });
+            } }),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌 Edit by hand (optional)', onclick: function () { openEditor(r, { draft: { size: j.size || 'post', title: j.title, data: j.data, source: 'changes' } }); } })]));
+          out.appendChild(sent);
+          out.appendChild(el('p', { class: 'admin-meta', text: 'More corrections or the automatic check: open 🎨 design (their choice). Message for them (optional):' }));
           out.appendChild(draft);
           if (num) out.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', text: 'Send on WhatsApp', href: '#', onclick: function (ev) { ev.currentTarget.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(draft.value); } }));
         }).catch(function (er) { b.disabled = false; out.textContent = '⚠ ' + (er.message || er); });
@@ -1140,6 +1169,7 @@
     } }), r.approve_token ? el('button', { class: 'admin-btn', type: 'button', text: 'Copy approval link', onclick: function (e) { copyText(location.origin + '/approve?t=' + r.approve_token, 'Approval link', e.currentTarget); } }) : null]));
     var L = state.deskLink && state.deskLink.id === r.id ? state.deskLink : null;
     if (L) box.appendChild(el('div', { class: 'admin-callout' }, [el('p', { class: 'admin-meta', text: L.link }), el('div', { class: 'admin-actions' }, [
+      el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: L.link, text: '👀 See what they’ll see' }),
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(L.text), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
     if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : D.reply.kind === 'chosen' ? '⭐ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
@@ -1213,13 +1243,7 @@
       orderId: r.id, chose: (r.desk && r.desk.picks) || null, reply: (r.desk && r.desk.reply) || null,
       srcApi: canDo('build') ? function (i) { return api('POST', { action: 'desk_src', id: r.id, i: i }); } : null,
       // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
-      finish: canDo('build') ? {
-        finals: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).map(function (f) { return f.name; }); },
-        unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
-        payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
-        fromChoice: function (i) { return api('POST', { action: 'desk_final_from', id: r.id, i: i }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
-        deliver: function () { return deliveryGate(r, 'Send the download link').then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
-      } : null,
+      finish: canDo('build') ? finishApi(r) : null,
       changesApi: canDo('build') ? function (i, text) { return api('POST', { action: 'desk_changes', id: r.id, i: i, text: text }); } : null,
       uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.

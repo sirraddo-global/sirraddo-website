@@ -160,3 +160,39 @@ test("🛡 a PDF for approval: its pages show as ONE design (watermarked); the P
   assert.equal(ok.status, 200, ok.text);
   assert.equal((await h.row(id)).desk.approval.pick.group, "menu.pdf", "the approved design knows its PDF");
 });
+
+test("✏️ the customer's changes are made on the design's editable file (no invented facts), to check in the editor", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const ffmpeg = (await import("ffmpeg-static")).default;
+  const jpg = join(mkdtempSync(join(tmpdir(), "chg-")), "a.jpg");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=400x500", "-frames:v", "1", jpg]);
+  const src = { version: "6.9.1", background: "#4A2417", objects: [{ type: "Rect", name: "Background", fill: "#4A2417" },
+    { type: "Textbox", name: "Headline", text: "Cake sale", fontSize: 80, fontFamily: "Poppins", fill: "#FFFFFF" },
+    { type: "Textbox", name: "Phone", text: "Call 0800 000 0000", fontSize: 30, fontFamily: "Poppins", fill: "#D9A85B" }] };
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Chg", contact: "08000004450" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.4" })).json.ref.replace(/\D/g, ""));
+  assert.equal((await h.action({ action: "desk_file", id, kind: "design", name: "flyer.jpg", data: readFileSync(jpg).toString("base64"), src: JSON.stringify(src), size: "post" })).status, 200);
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  assert.equal((await h.call("POST", "/approve", { t, action: "changes", text: "Make the phone number bigger and change the headline to Christmas Cake Sale, use green" }, { "content-type": "application/json" })).status, 200);
+  const row = await h.row(id);
+  assert.match(row.desk.reply.request, /phone number bigger/);
+  assert.ok(row.desk.files.design[0].src, "the editable file is kept (privately)");
+  const prev = globalThis.fetch;
+  globalThis.fetch = async (u, o) => {
+    if (String(u).includes("generativelanguage") && String(o?.body || "").includes("DESIGN CHANGES")) {
+      const reply = JSON.stringify({ summary: "Done", edits: [{ n: 1, text: "Christmas Cake Sale", colour: "#2E7D32" }, { n: 2, size: 1.4, text: "Call 0812 345 6789" }, { n: 9, text: "x" }], background: "", cannot: [], reply: "Hello! Your changes are done." });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: reply }] }, finishReason: "STOP" }] }), { status: 200 });
+    }
+    return prev(u, o);
+  };
+  try {
+    const r = await h.action({ action: "desk_changes", id, i: 0 });
+    assert.equal(r.status, 200, r.text);
+    assert.equal(r.json.data.objects[1].text, "Christmas Cake Sale"); assert.equal(r.json.data.objects[1].fill, "#2E7D32");
+    assert.equal(r.json.data.objects[2].fontSize, 42, "phone bigger");
+    assert.equal(r.json.data.objects[2].text, "Call 0800 000 0000", "a phone number they never gave isn't used");
+    assert.ok(r.json.cannot.some((x) => /0812 345 6789/.test(x)));
+    assert.equal(r.json.size, "post"); assert.match(r.json.reply, /changes are done/);
+  } finally { globalThis.fetch = prev; }
+});

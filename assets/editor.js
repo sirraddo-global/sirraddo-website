@@ -1132,7 +1132,7 @@
     }
     function startDraft(dr) {
       build(dr.size in SIZES ? dr.size : 'post'); S.title = dr.title || 'AI draft'; S.source = dr.source || 'ai'; titleInput.value = S.title;
-      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status((S.source === 'engine' ? 'New design' : S.source === 'template' ? 'From your template' : 'AI draft') + ': every word, shape and colour can be changed.'); });
+      load(dr.data).then(function () { snapshot(true); S.dirty = true; mark(); status(S.source === 'changes' ? '✏️ The customer\'s changes are made. Check them, then tap ✅ Checklist and ➕ Add to the order for approval.' : (S.source === 'engine' ? 'New design' : S.source === 'template' ? 'From your template' : 'AI draft') + ': every word, shape and colour can be changed.'); });
     }
     function busy(msg) { if (!canvas) { box.textContent = ''; box.appendChild(el('p', { class: 'admin-hint', style: 'padding:16px', text: msg })); } else status(msg); }
 
@@ -1668,7 +1668,7 @@
           if (fails.length && !window.confirm('These checks fail:\n• ' + fails.map(function (x) { return x.label; }).join('\n• ') + '\n\nAdd it to the order anyway? (Nothing is sent to the customer until you send the approval link.)')) return;
           var btn = e.currentTarget; btn.disabled = true; status('Adding the design to the order…');
           var data = render().split(',')[1];
-          api({ action: 'desk_file', id: S.requestId, kind: 'design', name: fileName('png'), data: data, checklist: fails.length ? 'confirmed with failing items: ' + fails.map(function (x) { return x.label; }).join('; ') : 'all checks passed' })
+          api({ action: 'desk_file', id: S.requestId, kind: 'design', name: fileName('png'), data: data, src: JSON.stringify(json()), size: S.size || '', checklist: fails.length ? 'confirmed with failing items: ' + fails.map(function (x) { return x.label; }).join('; ') : 'all checks passed' })
             .then(function () { status('Added to the order. Send the approval link from the order when you\'re ready.'); btn.textContent = 'Added ✓'; })
             .catch(function (er) { btn.disabled = false; status(er.message, true); });
         } })]));

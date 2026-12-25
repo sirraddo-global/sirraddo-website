@@ -1,0 +1,72 @@
+// ✏️ The customer's changes, made for you: their words ("make the phone bigger, use our green, change the date to
+// 20 December") + the design's own editable file → exact edits (text, colour, size, font, hide, background), applied.
+// You check the result in the editor before anything goes back to them. It never invents facts: a new phone number,
+// price, date or name is only used if the customer wrote it; anything it can't do (a new photo, a logo they haven't
+// sent) is listed for you.
+import { getMeta, setMeta } from "./store.mjs";
+import { pickProvider, friendlyAiError, ensureAiBackup } from "./providers.mjs";
+
+const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
+const LIMIT = () => Number(process.env.AI_HELPER_DAILY_LIMIT || 60);
+const dayKey = () => `ai_changes:${new Date(Date.now() + 3600000).toISOString().slice(0, 10)}`;
+const HEX = /^#[0-9a-f]{6}$/i;
+const isText = (o) => /^(textbox|i-?text|text)$/i.test(String(o?.type || ""));
+const FACT = /(\+?\d[\d\s-]{6,}\d)|(₦\s?[\d,.]+[km]?)|(\b\d{1,2}(st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*)|(@[\w.]{2,})/gi;
+const digits = (s) => String(s).replace(/[^\d₦@a-z]/gi, "").toLowerCase();
+
+/** The parts of a design the AI may change, numbered. */
+export function designParts(data) {
+  return (data?.objects || []).map((o, n) => ({ n, o })).filter(({ o }) => isText(o) || o.name || o.type === "Image").map(({ n, o }) => ({
+    n, kind: isText(o) ? "text" : o.type === "Image" ? "photo" : "shape", name: clip(o.name, 40),
+    ...(isText(o) ? { text: clip(o.text, 300), size: Math.round(o.fontSize || 0), font: clip(o.fontFamily, 40), weight: o.fontWeight || "" } : {}),
+    ...(HEX.test(o.fill || "") ? { colour: o.fill } : {}),
+  }));
+}
+
+const RULES = `DESIGN CHANGES. You are SIRRADDO's designer. A customer asked for changes to their design. You get the design's parts (numbered) and their request.
+Make exactly what they asked, nothing else. Edits you can make: "text" (new words for a text part), "colour" (#hex fill of a text or shape), "size" (a multiplier for a text part, 0.6–1.8: bigger = 1.25, much bigger = 1.5, smaller = 0.8), "font" (only a font already used in the design), "hide": true (remove a part), and "background" (#hex) for the whole design.
+Never invent facts: a phone number, price, date, @handle or name may only appear if it's already on the design or the customer wrote it.
+Anything you can't do with these edits (a new or different photo, their logo file, moving things around, a new layout) goes in "cannot", in plain words for the designer.
+Reply with ONLY JSON: {"summary":"one sentence","edits":[{"n":3,"text":"","colour":"#hex","size":1.25,"font":"","hide":false}],"background":"#hex or empty","cannot":["short"],"reply":"a short, warm WhatsApp message to the customer from SIRRADDO saying their changes are done and the new version is coming to check (mention anything we need from them)"}`;
+
+/** Apply edits safely: unknown parts, bad colours, invented facts are skipped (and said). */
+export function applyEdits(data, j, request) {
+  const D = JSON.parse(JSON.stringify(data)), done = [], skipped = [];
+  const objs = D.objects || [], fonts = new Set(objs.filter(isText).map((o) => o.fontFamily).filter(Boolean));
+  const known = digits(objs.filter(isText).map((o) => o.text).join(" ") + " " + request);
+  const label = (o) => (isText(o) ? `“${clip(o.text, 30)}”` : o.name || o.type);
+  for (const e of (Array.isArray(j.edits) ? j.edits : []).slice(0, 40)) {
+    const o = objs[Math.round(Number(e?.n))]; if (!o) continue;
+    if (e.hide === true) { o.visible = false; done.push(`Removed ${label(o)}`); continue; }
+    if (isText(o) && typeof e.text === "string" && e.text.trim() && e.text !== o.text) {
+      const facts = (e.text.match(FACT) || []).filter((f) => !known.includes(digits(f)));
+      if (facts.length) skipped.push(`Didn't put “${facts[0]}” on the design: it isn't on the design or in their message`);
+      else { done.push(`${label(o)} → “${clip(e.text, 60)}”`); o.text = clip(e.text, 2000); }
+    }
+    if (HEX.test(e.colour || "") && e.colour !== o.fill) { o.fill = e.colour; done.push(`${label(o)}: colour ${e.colour}`); }
+    const k = Number(e.size); if (isText(o) && Number.isFinite(k) && k !== 1 && k >= 0.6 && k <= 1.8) { o.fontSize = Math.round((o.fontSize || 40) * k); done.push(`${label(o)}: ${k > 1 ? "bigger" : "smaller"}`); }
+    if (isText(o) && e.font && fonts.has(e.font) && e.font !== o.fontFamily) { o.fontFamily = e.font; done.push(`${label(o)}: font ${e.font}`); }
+  }
+  if (HEX.test(j.background || "")) { D.background = j.background; objs.filter((o) => o.name === "Background").forEach((o) => { o.fill = j.background; }); done.push(`Background ${j.background}`); }
+  return { data: D, done, skipped };
+}
+
+export async function makeChanges({ data, request, order }, budgetMs = 40000) {
+  const ask = clip(request, 2000);
+  if (ask.length < 3) throw Object.assign(new Error("There's no change request to make."), { status: 400 });
+  const used = Number((await getMeta([dayKey()]))[dayKey()] || 0);
+  if (used >= LIMIT()) throw Object.assign(new Error(`Today's AI limit (${LIMIT()}) is used up. It resets tomorrow.`), { status: 429 });
+  await ensureAiBackup();
+  const provider = pickProvider();
+  if (!provider) throw Object.assign(new Error("No AI is set up yet (Admin → Settings → Keys & connections)."), { status: 400 });
+  await setMeta(dayKey(), String(used + 1));
+  const parts = designParts(data);
+  const prompt = `DESIGN CHANGES\nOrder: ${clip(order?.interest, 60)} for ${clip(order?.business || order?.name, 80)}\nBackground: ${clip(data?.background, 20)}\nPARTS\n${parts.map((p) => JSON.stringify(p)).join("\n")}\n\nTHE CUSTOMER'S REQUEST\n${ask}`;
+  let out;
+  try { out = await provider.call(provider.start([{ role: "user", content: prompt }]), RULES, [], budgetMs, { maxTokens: 2500, attemptMs: budgetMs - 1500 }); }
+  catch (e) { throw Object.assign(new Error(friendlyAiError(e)), { status: 400 }); }
+  const t = String(out.text || ""); let j;
+  try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw Object.assign(new Error("The AI didn't return usable changes. Try again."), { status: 400 }); }
+  const res = applyEdits(data, j, ask);
+  return { data: res.data, done: res.done, cannot: [...(Array.isArray(j.cannot) ? j.cannot : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 8), ...res.skipped], summary: clip(j.summary, 300), reply: clip(j.reply, 1200), usage: { used: used + 1, limit: LIMIT() } };
+}

@@ -1015,6 +1015,37 @@
       }); }, Promise.resolve()).then(function () { return out; });
     }).catch(function (e) { throw new Error('Couldn’t read the PDF (' + (e.message || e) + '). Export the design as a picture and add that instead.'); });
   }
+  // ✏️ They asked for changes (or chose with a note): one tap makes them on the design's editable file, then it opens
+  // in the editor for you to check → ➕ Add to the order for approval → 👀 Send for approval (a new version to check).
+  function changesBox(r, D) {
+    var designs = (D.files && D.files.design) || [], ap = D.approval || {}, isNote = D.reply.kind === 'chosen';
+    var ask = isNote ? String(D.reply.text || '').replace(/^.*?note:\s*/, '') : (D.reply.request || String(D.reply.text || '').replace(/^Revision[^:]*:\s*/, ''));
+    var targets = isNote ? Object.keys(D.picks || {}).map(function (p) { return { i: D.picks[p].i, label: p + ' · ' + D.picks[p].name }; })
+      : designs.map(function (d, i) { return { i: i, d: d }; }).filter(function (x) { return (x.d.version || 1) === ap.round && (x.d.image || x.d.src) && !x.d.group; }).map(function (x) { return { i: x.i, label: x.d.option ? (x.d.part ? x.d.part + ' · ' : '') + x.d.option : x.d.name }; });
+    var out = el('div'), box = el('div', { class: 'admin-callout next-box' }, [el('b', { text: isNote ? '✏️ Their note on the choice' : '✏️ The changes they asked for' }), el('p', { class: 'admin-meta', text: '“' + ask + '”' })]);
+    targets.forEach(function (tg) {
+      var d = designs[tg.i] || {};
+      if (!d.src) { box.appendChild(el('p', { class: 'admin-hint', text: tg.label + ': added before changes could be made automatically. Open it in 🎨 design and change it there.' })); return; }
+      box.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make the changes on ' + tg.label, onclick: function (e) {
+        var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Making the changes…';
+        api('POST', { action: 'desk_changes', id: r.id, i: tg.i, text: ask }).then(function (j) {
+          b.disabled = false; out.textContent = '';
+          out.appendChild(el('p', { text: (j.done.length ? '✅ Done: ' : '⚠️ Nothing could be changed automatically. ') + j.done.join(' · ') }));
+          if (j.cannot.length) out.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + j.cannot.join(' · ') }));
+          var draft = el('textarea', { rows: '3' }); draft.value = j.reply || '';
+          var num = waNumber(r.contact);
+          out.appendChild(el('div', { class: 'admin-actions' }, [
+            el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖌 Open it in the editor to check', onclick: function () { openEditor(r, { draft: { size: j.size || 'post', title: j.title, data: j.data, source: 'changes' } }); } })]));
+          out.appendChild(el('p', { class: 'admin-meta', text: 'In the editor: check it, then ➕ Add to the order for approval, then 👀 Send for approval here. Message for them (optional):' }));
+          out.appendChild(draft);
+          if (num) out.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', text: 'Send on WhatsApp', href: '#', onclick: function (ev) { ev.currentTarget.href = 'https://wa.me/' + num + '?text=' + encodeURIComponent(draft.value); } }));
+        }).catch(function (er) { b.disabled = false; out.textContent = '⚠ ' + (er.message || er); });
+      } }));
+    });
+    if (!targets.length) box.appendChild(el('p', { class: 'admin-hint', text: 'No design in this round to change.' }));
+    box.appendChild(out);
+    return box;
+  }
   // ➡️ After the customer chooses or approves: what's left, in order, with a tick for what's done.
   // 1 their choice → 2 the final design files (one tap copies their choice in) → 3 the video (animated orders) →
   // 4 payment → 5 the download link. Nothing goes to the customer until you send the link.
@@ -1113,6 +1144,7 @@
       el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
     if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : D.reply.kind === 'chosen' ? '⭐ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
     if (D.reply && (D.reply.kind === 'chosen' || D.reply.kind === 'approved')) box.appendChild(nextSteps(r, D, after, msg));
+    if (D.reply && (D.reply.kind === 'changes' || D.reply.kind === 'chosen' && /note:/.test(D.reply.text || ''))) box.appendChild(changesBox(r, D));
     box.appendChild(fileList('final', 'Final files to deliver'));
     box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🔍 Delivery check', onclick: function () { proCheckView({ id: r.id, name: r.name }); } })]));
     var days = el('input', { type: 'number', min: '1', max: '365', value: String(state.settings.delivery_days || 7), 'aria-label': 'Link works for (days)', style: 'max-width:80px' });
@@ -1187,7 +1219,7 @@
         return boardCol(cur) === 'delivered' ? Promise.resolve() : moveOrder(cur, 'delivered');
       } : null,
       shortlistApi: canDo('build') ? function (files, onStep) {
-        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand }); }); }, Promise.resolve())
+        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand, src: f.src || null, size: f.size || '' }); }); }, Promise.resolve())
           .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); });
       } : null,
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],

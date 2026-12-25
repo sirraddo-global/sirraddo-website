@@ -2681,7 +2681,7 @@
       function lab() { var on = inShort(info.id); b.textContent = on ? '★ Shortlisted' : '☆ Shortlist'; b.classList.toggle('is-on', on); }
       b.onclick = function () {
         if (inShort(info.id)) state.short = state.short.filter(function (x) { return x.id !== info.id; });
-        else state.short.push({ id: info.id, part: part, name: info.name, look: info.look, brand: { look: info.lookKey, palette: info.palette, fonts: info.fonts }, data: info.data, back: info.back, width: info.width, height: info.height, thumb: info.thumb });
+        else state.short.push({ id: info.id, part: part, name: info.name, look: info.look, brand: { look: info.lookKey, palette: info.palette, fonts: info.fonts }, data: info.data, back: info.back, width: info.width, height: info.height, thumb: info.thumb, size: info.size });
         saveShort();
       };
       starLabs.push(lab); lab(); return b;
@@ -2722,7 +2722,7 @@
           return o.uploadApi({ name: 'logo-option-' + ci, type: 'image/png', data: p64 }).then(function (up) { brand.logo_url = up.url; });
         }).catch(function () {}) : Promise.resolve();
         return png.then(function () { return window.SirEditor.renderImage(x.data, x.width, x.height, 1600, x.back); }).then(function (b64) {
-          files.push({ name: x.part.toLowerCase().replace(/\W+/g, '-') + '-option-' + ci + '-' + stamp + '.jpg', data: b64, part: x.part, option: 'Option ' + ci + (x.back ? ' (front and back)' : ''), brand: brand });
+          files.push({ name: x.part.toLowerCase().replace(/\W+/g, '-') + '-option-' + ci + '-' + stamp + '.jpg', data: b64, part: x.part, option: 'Option ' + ci + (x.back ? ' (front and back)' : ''), brand: brand, src: x.back ? null : JSON.stringify(x.data), size: x.size || '' }); // the editable file: changes can be made on it later
         });
       }); }, Promise.resolve()).then(function () {
         return o.shortlistApi(files, function (i, t) { trayMsg.textContent = 'Uploading ' + i + ' of ' + t + '…'; });

@@ -306,7 +306,7 @@
       var cat = el('select', { 'aria-label': 'What it is' }), count = el('select', { 'aria-label': 'How many' });
       // 🎯 What it's for: decides what the design must show and how full it should be (auto-detected from the words).
       var purpose = el('select', { 'aria-label': 'What it\'s for' }, [el('option', { value: '', text: '🎯 Work it out from the words' })]);
-      [4, 6, 8, 10, 12].forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === (pre.count || 6) })); });
+      [4, 6, 8, 10, 12].concat([4, 6, 8, 10, 12].indexOf(pre.count) < 0 && pre.count ? [pre.count] : []).sort(function (a, b) { return a - b; }).forEach(function (n) { count.appendChild(el('option', { value: String(n), text: n + ' designs', selected: n === (pre.count || 6) })); });
       var business = el('input', { maxlength: '120', value: pre.business || od.business || od.name || '', placeholder: 'Business name' });
       var what = el('input', { maxlength: '200', value: pre.what || od.interest || '', placeholder: 'What they do, e.g. bakery, church, salon' });
       var words = el('textarea', { rows: '7', maxlength: '4000', placeholder: 'The words, one per line: headline, offer or price, items with prices (Meatpie - ₦1,500), date, venue, phone number…' }); words.value = pre.words != null ? pre.words : od.words || '';
@@ -342,7 +342,8 @@
       } });
       body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🖼 Their reference design (optional)', onclick: function () { refPick.click(); } }), refPick]));
       body.appendChild(refBox);
-      (inline ? page : body).appendChild(el('div', { class: 'admin-actions' }, [count, go]));
+      (inline ? page : body).appendChild(el('div', { class: 'admin-actions', hidden: pre.lite ? '' : null }, [count, go]));
+      if (pre.lite) body.hidden = true; // lite (e.g. the status version of their choice): only the designs show
       // 🕘 One set of designs on screen at a time: asking for more moves the current set in here (folded), never lost.
       var earlier = el('details', { class: 'ed-earlier', hidden: '' }, [el('summary', { text: '🕘 Earlier designs' })]), earlierN = 0, setNo = 1;
       var standard = el('div', { class: 'ed-standard', role: 'status', 'aria-live': 'polite', hidden: '' });
@@ -358,6 +359,7 @@
         out.textContent = ''; standard.hidden = true; standard.textContent = '';
       }
       page.appendChild(note); page.appendChild(standard); page.appendChild(out); page.appendChild(more); page.appendChild(earlier);
+      if (pre.lite) more.hidden = true;
       api({ action: 'engine_cats', size: sizeKey }).then(function (j) {
         (j.categories || []).forEach(function (c) { cat.appendChild(el('option', { value: c.key, text: c.label })); });
         (j.purposes || []).forEach(function (p) { purpose.appendChild(el('option', { value: p.key, text: p.label + (p.density === 'full' ? ' (fully designed)' : p.density === 'airy' ? ' (clean, spacious)' : '') })); });
@@ -511,7 +513,7 @@
         })));
       }
       cat.addEventListener('change', function () { drawChecked(); });
-      if (od && od.id) {
+      if (od && od.id && !pre.lite) {
         page.insertBefore(checkedBox, note);
         api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {}); // folded: only the 6 new designs show until you open it
       }
@@ -684,7 +686,7 @@
           var drawn = [];
           (function next(i) {
             if (i >= j.candidates.length) {
-              var cmp = aiCompare(j, drawn, brief()); if (!then && append !== true) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
+              var cmp = aiCompare(j, drawn, brief()); if (!then && append !== true && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
               if (then) { drawn.sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); }); then(drawn); }
               return;
             }

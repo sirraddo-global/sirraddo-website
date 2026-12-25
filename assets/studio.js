@@ -2679,8 +2679,27 @@
               src().then(function (j) { return o.finish.edit(j.data, txt, false).then(function (r) { b.disabled = false; ta.value = ''; changed({ data: r.data, size: j.size, done: r.done, cannot: r.cannot, title: (f.business.value || 'Design') + ' · ' + ch.name }); }); }).catch(function (er) { b.disabled = false; fail(er); });
             } })])) : null,
             note ? el('p', { class: 'admin-meta', text: 'After their changes: in the editor ✅ Checklist → ➕ Add to the order for approval, then 👀 Send for approval on the order.' }) : null,
-            out, sendBox(),
+            out, statusBox(), sendBox(),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; pick.hidden = false; again.hidden = false; start(); } })]);
+          // 📱 Their choice made again in the tall 9:16 shape (WhatsApp status, TikTok): same look, colours and fonts,
+          // laid out for the tall screen, so the status fills the screen with the design (no plain bands). Pick one →
+          // ✅ it goes into Final files, then 🎬 Animate it for the status video.
+          function statusBox() {
+            var x = tb.list.filter(function (s) { return s[0] === 'story'; })[0]; if (!x || !o.editApi || x[0] === (ch.size || '')) return null;
+            var w = el('div', { class: 'st-statusbox' }), shost = el('div');
+            var go = el('button', { class: 'admin-btn', type: 'button', text: '📱 Make the 9:16 status version', onclick: function () {
+              go.hidden = true; shost.textContent = '';
+              var b = ch.brand && ch.brand.look ? { look: ch.brand.look, palette: ch.brand.palette === 'brand' || ch.brand.palette === '' ? null : Number(ch.brand.palette), fonts: ch.brand.fonts } : null;
+              w.insertBefore(el('p', { class: 'admin-hint', text: b ? 'Same look, colours and fonts as their choice, laid out for the tall screen. Pick the one that matches best:' : 'Pick the status version that matches their choice best:' }), shost);
+              o.editApi({ inline: shost, engine: { size: 'story', category: x[2], auto: true, count: 3, lite: true, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', brand: b, logoUrl: (ch.brand && ch.brand.logo_url) || null,
+                extra: function (info) { return [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✅ Use as their status', onclick: function (e) {
+                  var bt = e.currentTarget; bt.disabled = true; bt.textContent = 'Adding…';
+                  window.SirEditor.renderImage(info.data, info.width, info.height, 1920).then(function (b64) { return o.finish.addFinal(b64, 'status'); }).then(function () { bt.textContent = '✅ In Final files (their status picture)'; }).catch(function (er) { bt.disabled = false; bt.textContent = '⚠ ' + (er.message || er); });
+                } })].concat(tb.anim ? animButton(Object.assign({}, info, { name: ch.name + ' (status)' })) : []); } },
+                onPick: function (dr) { o.editApi({ draft: dr }); } });
+            } });
+            w.appendChild(go); w.appendChild(shost); return w;
+          }
           // 📦 Send it: their choice into Final files → (the video, for animated orders) → payment → the download link.
           function sendBox() {
             var F = o.finish; if (!F) return null;

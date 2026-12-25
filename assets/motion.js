@@ -277,7 +277,9 @@
     // whole design
     var mv = /more movement|livelier|more lively|more energy|more action|busier/.test(t) ? 1.4 : /less movement|calmer|more subtle|subtle|gentler|less busy|too much movement|too busy/.test(t) ? 0.7 : 0;
     if (mv) { P.movement = Math.max(0.3, Math.min(2, Math.round(P.movement * mv * 10) / 10)); done.push((mv > 1 ? 'More' : 'Less') + ' movement'); hit = true; }
-    var len = /(\d{1,2}(\.\d)?)\s*(s\b|sec|second)/.exec(t);
+    // "at 1.0 seconds" / "after 2 s" is WHEN a part comes in, not the video's length.
+    var atT = /\b(?:at|after|by|within)\s+(\d{1,2}(?:\.\d)?)\s*(?:s\b|sec|second)/.exec(t);
+    var len = atT ? null : /(\d{1,2}(\.\d)?)\s*(s\b|sec|second)/.exec(t);
     if (len) { P.length = Math.max(5, Math.min(30, Number(len[1]))); done.push('Length ' + P.length + ' s'); hit = true; }
     var ov = Object.keys(OVERLAY).filter(function (k) { return k !== 'none' && t.indexOf(k.replace(/s$/, '')) >= 0; })[0];
     if (/no (confetti|effect|sparkle|snow|heart|balloon|flash|overlay)|remove (the )?(confetti|effect|sparkles|snow|hearts|balloons|flash)|without (confetti|effects?)/.test(t)) { P.overlay = 'none'; done.push('No whole-design effect'); hit = true; }
@@ -292,9 +294,11 @@
     LOOP_WORDS.some(function (x) { if (x[0].test(t)) { loop = x[1]; return true; } });
     if (enter === 'zoom' && loop === 'zoom-in') enter = null;
     var first = /\b(first|before everything|at the start|straight away|immediately)\b/.test(t), last = /\b(last|at the end|after everything)\b/.test(t);
+    var sooner = /\b(earlier|sooner|quicker to appear|faster to appear)\b/.test(t), later = /\b(later)\b/.test(t);
     targets.forEach(function (e) {
       var pp = P.parts[e.i]; if (!pp) return;
       var c = choices(e), what = [];
+      if (atT || sooner || later) { var was = pp.start; pp.start = atT ? Math.max(0, Math.min(P.length - 1, Number(atT[1]))) : sooner ? Math.max(0.2, Math.min(was - 1, 1.5)) : Math.min(P.length - 2, was + 1); pp.start = Math.round(pp.start * 10) / 10; if (pp.enter === 'none' && e.type !== 'background') { pp.enter = 'fade'; pp.dur = 0.8; } if (pp.start !== was) what.push('comes in at ' + pp.start + ' s'); }
       if (enter && (c.enter.indexOf(enter) >= 0 || enter === 'none')) { pp.enter = enter; pp.dur = enter === 'none' ? 0 : enter === 'typewriter' ? 1.4 : 0.8; what.push(ENTER[enter].label.toLowerCase()); }
       if (loop && c.loop.indexOf(loop) >= 0) { pp.loop = loop; what.push(loop === 'none' ? 'then stays still' : LOOP[loop].label.toLowerCase()); }
       else if (loop && e.type === 'protected') what.push('🔒 stays still (phone, price, date and address never move)');
@@ -384,6 +388,9 @@
     // The headline comes first (within 1 s): people must know what it is before the details and photos.
     var hd = els.filter(function (e) { return e.type === 'headline' && parts[e.i]; })[0];
     if (hd && parts[hd.i].enter !== 'none' && parts[hd.i].start > 1.0) out.push({ level: 'fix', where: hd.label || 'Headline', problem: 'The headline comes in at ' + (Math.round(parts[hd.i].start * 10) / 10) + ' s: it should come first, within 1 second, so people know what it is.', prompt: 'Make the headline come first', apply: { headlineFirst: hd.i }, style: true });
+    // Phone, price, date: fully on screen at least 3 s before the end, so people can read and save it.
+    var late = els.filter(function (e) { var p = parts[e.i]; return e.type === 'protected' && p && p.start + (p.dur || 0) > plan.length - 3; });
+    if (late.length) out.push({ level: 'fix', where: late[0].label || late[0].kind, problem: 'The ' + (late[0].kind || 'phone') + ' comes in too late to read and save.', prompt: 'Make the phone come in earlier', apply: { contact: late.map(function (e) { return e.i; }) }, style: true });
     var loops = Object.keys(parts).filter(function (k) { return parts[k].loop !== 'none' && byI[k] && byI[k].type !== 'shape' && byI[k].type !== 'photo'; });
     if (loops.length > st.maxLoops) out.push({ level: 'check', where: 'Whole animation', problem: loops.length + ' words, badges or logos keep moving: too busy for ' + st.why + '.', prompt: 'Less movement', apply: { still: loops.slice(st.maxLoops) }, style: true });
     if (st.food && st.key !== 'solemn') {
@@ -407,6 +414,7 @@
         early.forEach(function (e, n) { P.parts[e.i].start = Math.round((0.7 + n * 0.25) * 10) / 10; });
         done.push('Headline comes first (0.2 s)');
       }
+      if (a.contact) { a.contact.forEach(function (i, n) { var q = P.parts[i]; if (!q) return; q.start = Math.round(Math.max(0.6, Math.min(q.start, P.length - 3.8, 1.8 + n * 0.3)) * 10) / 10; if (q.enter === 'none') { q.enter = 'fade'; } q.dur = 0.8; }); done.push('Phone/price comes in earlier, with time to read it'); }
       if (a.foodPhotos) { var steamed = false; a.foodPhotos.forEach(function (i) { var p = P.parts[i], e = els.filter(function (x) { return x.i === i; })[0]; if (!p) return; p.loop = !steamed && e && e.kind === 'food' && /hot|rice|jollof|soup|stew|grill|suya|meal|spaghetti|pie/i.test(e.label || '') ? 'steam' : 'zoom-in'; if (p.loop === 'steam') steamed = true; }); done.push('Food photos zoom slowly'); }
     });
     return { plan: cleanPlan(P, els), done: done };

@@ -2692,6 +2692,7 @@
       tray.classList.toggle('is-empty', !state.short.length);
       if (trayBody.hidden) return;
       trayBody.textContent = '';
+      if (o.animated) trayBody.appendChild(el('p', { class: 'admin-hint', text: '🎬 This order has an animated video: before sending, tap 🎬 Animate this on your favourite, then 👀 Free preview for the customer. The preview goes with these options, so they watch it while choosing.' }));
       if (!state.short.length) { trayBody.appendChild(el('p', { class: 'admin-hint', text: 'Tap ☆ Shortlist on the designs you like best in each tab (2 or 3 per part is ideal).' })); return; }
       var parts = []; state.short.forEach(function (x) { if (parts.indexOf(x.part) < 0) parts.push(x.part); });
       parts.forEach(function (p) {
@@ -3165,7 +3166,7 @@
         checkOut.appendChild(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (sc100 >= 90 ? 'is-good' : sc100 >= 70 ? 'is-mid' : 'is-bad'), text: sc100 + '/100' }), ' ' + (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.summary || '') + (j.note ? ' ' + j.note : '')]));
         if (j.style) checkOut.appendChild(el('p', { class: 'admin-hint', text: (j.style.fit ? '🎯 Movement suits it: ' : '🎯 Movement doesn’t suit it yet: ') + (j.style.why || '') + (j.style.fit ? '' : ' Best: ' + st.label + '.') }));
         var fixable = (j.issues || []).some(function (x) { return x.level !== 'check' || x.prompt; }) || (j.changes || []).length || (j.style && !j.style.fit);
-        if (sc100 < 100 && fixable) checkOut.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { e.currentTarget.disabled = true; fixAnim(j, !before); } })]));
+        if (sc100 < 100 && fixable) checkOut.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { var bt = e.currentTarget; bt.disabled = true; bt.textContent = '✨ Fixing…'; try { if (!fixAnim(j, !before)) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; } } catch (er) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; checkOut.insertBefore(el('p', { class: 'admin-error', text: '⚠ Couldn’t fix it: ' + (er.message || er) }), checkOut.firstChild); } checkOut.scrollIntoView({ block: 'start', behavior: 'smooth' }); } })]));
         (j.issues || []).forEach(function (x) {
           checkOut.appendChild(el('div', { class: 'mo-issue is-' + x.level }, [el('b', { text: (x.level === 'fix' ? '⛔ ' : x.level === 'check' ? '⚠️ ' : '💡 ') + x.where }), el('span', { text: ' ' + x.problem }),
             x.prompt ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '💬 ' + x.prompt, onclick: function () { sendChat(x.prompt); } }) : null]));
@@ -3188,9 +3189,10 @@
       var f = M.styleFix(els, P, st); P = f.plan; add(f.done);
       M.checkPlan(els, P).forEach(function (x) { if (!x.prompt) return; var r = M.chat(x.prompt, els, P); if (r.understood) { P = r.plan; add(r.done); } });
       P = M.styleFix(els, P, st).plan; // the style wins over anything above
-      state.plan = P; setAnim({ length: P.length }); pushVersion('✨ Fixed by the check'); drawMotionBox(); animPreview();
+      if (done.length) { state.plan = P; setAnim({ length: P.length }); pushVersion('✨ Fixed by the check'); drawMotionBox(); animPreview(); }
       if (again && done.length) checkAnim({ note: '✨ Fixed ' + done.length + ' thing' + (done.length === 1 ? '' : 's') + '.', done: done, score: j.score || 0 });
       else checkOut.insertBefore(done.length ? fixedNote(done, j.score || 0, null) : el('p', { class: 'ed-fixed', text: '✨ Nothing could be changed automatically: use the 💬 buttons below.' }), checkOut.firstChild);
+      return done.length > 0;
     }
     function drawVersions() {
       verBox.textContent = '';

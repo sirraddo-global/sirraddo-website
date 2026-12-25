@@ -997,6 +997,31 @@
     return box;
   }
 
+  // ➡️ After the customer chooses or approves: what's left, in order, with a tick for what's done.
+  // 1 their choice → 2 the final design files (one tap copies their choice in) → 3 the video (animated orders) →
+  // 4 payment → 5 the download link. Nothing goes to the customer until you send the link.
+  function nextSteps(r, D, after, msg) {
+    var finals = (D.files && D.files.final) || [], picks = D.picks || {}, parts = Object.keys(picks);
+    var hasImg = finals.some(function (f) { return f.image || /\.(png|jpe?g|webp|pdf)$/i.test(f.name || ''); }), hasVid = finals.some(function (f) { return /\.mp4$/i.test(f.name || '') || /^video\//.test(f.type || ''); });
+    var animated = (D.addons || []).indexOf('animated') >= 0, unpaid = isUnpaid(r);
+    var ol = el('ol', { class: 'next-steps' });
+    function step(done, text, extra) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(extra || []))); }
+    step(true, D.reply.kind === 'chosen' ? 'They chose: ' + parts.map(function (p) { return p + ' · ' + picks[p].name; }).join(', ') : 'They approved the design');
+    var copy = parts.length && !hasImg ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put their choice in Final files', onclick: function (e) {
+      var b = e.currentTarget; b.disabled = true; msg.textContent = 'Copying their choice…';
+      parts.reduce(function (pr, p) { return pr.then(function () {
+        return fetch(picks[p].url, { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error('Couldn’t open ' + picks[p].name); return res.blob(); })
+          .then(function (bl) { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(bl); }); })
+          .then(function (data) { var ext = (/\.(\w+)(?:\?|$)/.exec(picks[p].url) || [0, 'jpg'])[1]; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + p.toLowerCase().replace(/\W+/g, '-') + '-final.' + ext, data: data }); })
+          .then(function (j) { replaceRequest(j.row); });
+      }); }, Promise.resolve()).then(function () { msg.textContent = ''; after(null, 'Their choice is in Final files'); }).catch(function (er) { b.disabled = false; msg.textContent = '⚠ ' + (er.message || er); });
+    } }) : null;
+    step(hasImg, hasImg ? 'Final design files are in (check them full size)' : 'Final design files: their choice at full size' + (D.reply.text && /note:/.test(D.reply.text) ? ' (make the small change in their note first: open it in 🎨 design)' : ''), copy ? [copy] : []);
+    if (animated) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: in 🎨 design, 🎬 Animate this on their choice, then 🎬 Make the video (it lands in Final files by itself)');
+    step(!unpaid, unpaid ? 'Payment: not paid yet (the download link asks them to pay first)' : 'Paid');
+    step(false, 'Send the download link below (📦 Send download link), then mark it Delivered');
+    return el('div', { class: 'admin-callout next-box' }, [el('b', { text: '➡️ What’s next' }), ol]);
+  }
   // 📁 The order's folder (what they sent, designs for approval, final files), the approval link and the download link.
   function deskBlock(r) {
     var box = el('details', { class: 'admin-fold desk-block' });
@@ -1056,6 +1081,7 @@
       num ? el('a', { class: 'admin-btn admin-btn--wa', href: 'https://wa.me/' + num + '?text=' + encodeURIComponent(L.text), target: '_blank', rel: 'noopener', text: 'Send on WhatsApp' }) : null,
       el('button', { class: 'admin-btn', type: 'button', text: 'Copy message', onclick: function (e) { copyText(L.text, 'Message', e.currentTarget); } })])]));
     if (D.reply) box.appendChild(el('p', { class: 'admin-callout', text: (D.reply.kind === 'approved' ? '✅ ' : D.reply.kind === 'chosen' ? '⭐ ' : '✏️ ') + D.reply.text + ' · ' + when(D.reply.at) }));
+    if (D.reply && (D.reply.kind === 'chosen' || D.reply.kind === 'approved')) box.appendChild(nextSteps(r, D, after, msg));
     box.appendChild(fileList('final', 'Final files to deliver'));
     box.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🔍 Delivery check', onclick: function () { proCheckView({ id: r.id, name: r.name }); } })]));
     var days = el('input', { type: 'number', min: '1', max: '365', value: String(state.settings.delivery_days || 7), 'aria-label': 'Link works for (days)', style: 'max-width:80px' });

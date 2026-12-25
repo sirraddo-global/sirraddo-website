@@ -81,7 +81,7 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option, brand, group, page }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
@@ -93,6 +93,11 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}),
     // The pages of one PDF, as pictures: shown together as ONE design on the approval link (page 1, 2…).
     ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}) };
+  // ✏️ The design's own editable file (from the studio or the editor), kept privately: the customer's changes can
+  // then be made on it automatically. Never shown to the customer.
+  if (kind === "design" && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
+    try { const js = JSON.parse(src); if (js && Array.isArray(js.objects)) { const { putPrivateFile } = await import("./platform.mjs"); entry.src = await putPrivateFile(`orders/${r.id}/src/${f.name}.json`, Buffer.from(JSON.stringify(js)), "application/json"); entry.src_size = clean(size || "", 20); } } catch { /* not a design file: the picture is still added */ }
+  }
   const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
@@ -208,7 +213,7 @@ export async function answerApproval(t, { action, text, picks, pick }) {
   const used = (r.desk?.revisions || 0) + 1;
   const paidRev = used > freeRevisions;
   await setDesk(r.id, { approval: { ...a, answer: "changes", at: new Date().toISOString() }, revisions: used, paid_revisions: (r.desk?.paid_revisions || 0) + (paidRev ? 1 : 0),
-    reply: { kind: "changes", text: `Revision ${used}${paidRev ? " (PAID: over the " + freeRevisions + " free)" : ""}: ${change}`, at: new Date().toISOString() } });
+    reply: { kind: "changes", text: `Revision ${used}${paidRev ? " (PAID: over the " + freeRevisions + " free)" : ""}: ${change}`, request: change, at: new Date().toISOString() } });
   await q(`UPDATE customer_requests SET job_stage = 'changes', updated_at = now() WHERE id = $1`, [r.id]);
   await addHistory(r.id, { what: "changes", by: "Customer", text: `Revision ${used}${paidRev ? " (paid)" : ""}: ${change}` });
   await notifyOwner(r, `✏️ ${r.name} asked for changes (revision ${used}${paidRev ? ", paid" : ""})`, `<p><b>${esc(r.name)}</b> wants changes to their ${esc(r.interest)}:</p><blockquote style="border-left:3px solid #D9A21B;margin:0;padding:4px 12px;white-space:pre-wrap">${esc(change)}</blockquote><p>Revision ${used}; ${freeRevisions} free${paidRev ? " — <b>this one is paid</b>: agree the cost with them" : ""}.</p>`, "reply");

@@ -1023,15 +1023,17 @@
         video: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; var v = ((cur.desk && cur.desk.files && cur.desk.files.final) || []).filter(function (f) { return /\.mp4$/i.test(f.name); }); return v[v.length - 1] || null; },
         unpaid: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return isUnpaid(cur) ? balance(cur) : 0; },
         payLink: r.doc_token ? location.origin + '/pay?t=' + r.doc_token : '', wa: waNumber(r.contact), first: String(r.name || '').split(' ')[0],
-        fromChoice: function (i, url) { return api('POST', { action: 'desk_final_from', id: r.id, i: i, url: url || '' }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        // Is this design (their current choice) already in Final files?
+        hasFinalFrom: function (url, newer) { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).some(function (f) { return /\.(jpe?g|png|webp|pdf)$/i.test(f.name) && (f.from_url ? f.from_url === url : !newer); }); },
+        fromChoice: function (i, url, replace, part) { return api('POST', { action: 'desk_final_from', id: r.id, i: i, url: url || '', replace: !!replace, part: part || '' }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         addFinal: function (b64, label) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
         render: function (data, size, maxSide) { var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}; return window.SirEditor.renderImage(data, z.w || Math.round(bg.width || 1080), z.h || Math.round(bg.height || 1350), maxSide || 1600); },
         check: function (b64) { return api('POST', { action: 'review_work', id: r.id, kind: 'design', images: ['data:image/jpeg;base64,' + b64], fields: { business: r.business || '', words: '', what: r.interest || '' } }); },
-        forApproval: function (data, size, b64, label) {
+        forApproval: function (data, size, b64, label, part) {
           var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'changes').toLowerCase().replace(/\W+/g, '-') + '-' + Date.now().toString(36) + '.jpg';
-          return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: name, data: b64, src: JSON.stringify(data), size: size || '' })
+          return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: name, data: b64, src: JSON.stringify(data), size: size || '', for_part: part || '' })
             .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); })
             .then(function (j) { if (j.row) replaceRequest(j.row); return { link: j.link, text: 'Hello ' + String(r.name || '').split(' ')[0] + ', we\'ve made your changes 🎨\nPlease check the new version here and tap Approve (or tell us what to change): ' + j.link }; });
         },
@@ -1077,12 +1079,26 @@
     box.appendChild(out);
     return box;
   }
+  // ⭐ Their choice NOW: what they picked, or the newest corrected version of it sent for approval since (tagged with
+  // its part; older corrected versions with no tag count when only one part was picked). Approved pick wins.
+  function currentPicks(D) {
+    var picks = D.picks || {}, parts = Object.keys(picks), designs = (D.files && D.files.design) || [], ap = D.approval || {}, out = {};
+    parts.forEach(function (p) {
+      var pk = picks[p], base = designs.filter(function (d) { return d.url === pk.url; })[0], bv = base ? (base.version || 1) : 0;
+      var newer = designs.map(function (d, i) { return { d: d, i: i }; }).filter(function (x) { return x.d.image && !x.d.group && (x.d.version || 1) > bv && (x.d.for_part === p || (parts.length === 1 && !x.d.part && !x.d.for_part)); });
+      if (ap.pick && ap.pick.url) { var ok = newer.filter(function (x) { return x.d.url === ap.pick.url; }); if (ok.length) newer = ok; }
+      var n = newer[newer.length - 1];
+      out[p] = n ? { i: n.i, url: n.d.url, name: pk.name + ' (corrected · version ' + (n.d.version || 1) + ')', brand: pk.brand, newer: true } : pk;
+    });
+    return out;
+  }
   // ➡️ After the customer chooses or approves: what's left, in order, with a tick for what's done.
   // 1 their choice → 2 the final design files (one tap copies their choice in) → 3 the video (animated orders) →
   // 4 payment → 5 the download link. Nothing goes to the customer until you send the link.
   function nextSteps(r, D, after, msg) {
-    var finals = (D.files && D.files.final) || [], picks = D.picks || {}, parts = Object.keys(picks);
-    var hasImg = finals.some(function (f) { return f.image || /\.(png|jpe?g|webp|pdf)$/i.test(f.name || ''); }), hasVid = finals.some(function (f) { return /\.mp4$/i.test(f.name || '') || /^video\//.test(f.type || ''); });
+    var finals = (D.files && D.files.final) || [], picks = currentPicks(D), parts = Object.keys(picks), anyNewer = parts.some(function (p) { return picks[p].newer; });
+    // A final copied from an older version of their choice doesn't count: the corrected one replaces it.
+    var hasImg = finals.some(function (f) { return (f.image || /\.(png|jpe?g|webp|pdf)$/i.test(f.name || '')) && (f.from_url ? parts.some(function (p) { return picks[p].url === f.from_url; }) || !parts.length : !anyNewer); }), hasVid = finals.some(function (f) { return /\.mp4$/i.test(f.name || '') || /^video\//.test(f.type || ''); });
     var animated = (D.addons || []).indexOf('animated') >= 0, unpaid = isUnpaid(r);
     var ol = el('ol', { class: 'next-steps' });
     function step(done, text, extra) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(extra || []))); }
@@ -1095,9 +1111,11 @@
       var chosen = pk ? (pk.group ? pdfs.filter(function (d) { return d.name === pk.group; }) : round.filter(function (d) { return d.url === pk.url; })) : (pdfs.length ? pdfs : round.filter(function (d) { return d.image; }));
       src = chosen.map(function (d) { return { url: d.url, name: d.name.replace(/\.\w+$/, '') + '-final' }; });
     }
+    if (parts.length) src = parts.map(function (p) { return { url: picks[p].url, i: picks[p].i, server: true, replace: !!picks[p].newer, name: p }; });
     var copy = src.length && !hasImg ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: D.reply.kind === 'chosen' ? '📦 Put their choice in Final files' : '📦 Put the approved design in Final files', onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; msg.textContent = 'Copying…';
       src.reduce(function (pr, x) { return pr.then(function () {
+        if (x.server) return api('POST', { action: 'desk_final_from', id: r.id, i: x.i, url: x.url, replace: x.replace, part: x.name }).then(function (j) { if (j.row) replaceRequest(j.row); });
         return fetch(x.url, { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error('Couldn’t open ' + x.name); return res.blob(); })
           .then(function (bl) { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(bl); }); })
           .then(function (data) { var ext = (/\.(\w+)(?:\?|$)/.exec(x.url) || [0, 'jpg'])[1]; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: x.name + '.' + ext, data: data }); })
@@ -1124,7 +1142,7 @@
   }
   // ⭐ Their choice, big, at the top of the order's folder (and the newest video once it's made).
   function choiceCard(r, D) {
-    var picks = D.picks || {}, parts = Object.keys(picks), ap = D.approval || {};
+    var picks = currentPicks(D), parts = Object.keys(picks), ap = D.approval || {};
     var items = parts.map(function (p) { return { label: p + ' · ' + picks[p].name, url: picks[p].url }; });
     if (!items.length && D.reply.kind === 'approved') { var round = ((D.files && D.files.design) || []).filter(function (d) { return (d.version || 1) === ap.round && d.image; }); var pk = ap.pick; var one = pk ? round.filter(function (d) { return d.url === pk.url || d.group === pk.group; })[0] : round[0]; if (one) items.push({ label: 'Approved: ' + (pk ? pk.name : one.name), url: one.url }); }
     var vids = ((D.files && D.files.final) || []).filter(function (f) { return /\.mp4$/i.test(f.name); }), vid = vids[vids.length - 1];
@@ -1281,7 +1299,7 @@
     window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, music: (r.desk && r.desk.music) || null, videoApi: canDo('build') ? function (blob, meta, msg, out) { videoExport(r, blob, meta, msg, out); } : null, musicApi: canDo('build') ? function (m) { return api('POST', Object.assign({ action: 'video_music', id: r.id }, m)); } : null, sound: (r.desk && r.desk.sound && r.desk.sound.pack) || '', beat: (r.desk && r.desk.sound && r.desk.sound.beat) || '', soundApi: canDo('build') ? function (pk, bt) { return api('POST', { action: 'video_sound', id: r.id, pack: pk, beat: bt || '' }).then(function (j) { r.desk = r.desk || {}; if (j.sound) r.desk.sound = j.sound; else delete r.desk.sound; return j; }); } : null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
-      orderId: r.id, chose: (r.desk && r.desk.picks) || null, reply: (r.desk && r.desk.reply) || null,
+      orderId: r.id, chose: r.desk && r.desk.picks ? currentPicks(r.desk) : null, reply: (r.desk && r.desk.reply) || null,
       srcApi: canDo('build') ? function (i, url) { return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }); } : null,
       // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
       finish: canDo('build') ? finishApi(r) : null,

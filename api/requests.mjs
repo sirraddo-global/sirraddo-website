@@ -1597,7 +1597,7 @@ export default async function handler(req, res) {
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
           if (body.action === "desk_file") {
-            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option, brand: body.brand, group: body.group, page: body.page, src: body.src, size: body.size }, by);
+            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option, brand: body.brand, group: body.group, page: body.page, src: body.src, size: body.size, for_part: body.for_part }, by);
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });
@@ -1637,9 +1637,11 @@ export default async function handler(req, res) {
             const { readStoredFile } = await import("./_lib/platform.mjs"), buf = await readStoredFile(f.url);
             if (!buf) return res.status(404).json({ error: "The design file is missing." });
             const base = String(r0.business || r0.name || "design").replace(/\W+/g, "-").toLowerCase(), ext = (/\.(\w+)$/.exec(f.name) || [0, "jpg"])[1];
-            const name = `${base}-${String(f.part || "design").toLowerCase().replace(/\W+/g, "-")}-final.${ext}`;
-            if ((r0.desk?.files?.final || []).some((x) => x.name === name)) return res.status(200).json({ row: r0, already: true });
-            await L.addFile(id, "final", { name, data: Buffer.from(buf).toString("base64") }, by);
+            const name = `${base}-${String(f.part || f.for_part || String(body.part || "").slice(0, 40) || "design").toLowerCase().replace(/\W+/g, "-")}-final.${ext}`;
+            // Already there from this same design → nothing to do. From an older version → the new one replaces it.
+            const had = (r0.desk?.files?.final || []).find((x) => x.name === name);
+            if (had && (had.from_url === f.url || (!had.from_url && !body.replace))) return res.status(200).json({ row: r0, already: true });
+            await L.addFile(id, "final", { name, data: Buffer.from(buf).toString("base64"), from_url: f.url }, by);
             return res.status(200).json({ row: await getRequest(id) });
           }
           // ⭐ The chosen design's editable file (to finish it, animate it or make their changes): staff only.

@@ -1591,7 +1591,7 @@ export default async function handler(req, res) {
       }
       // Staff & sales records and the Branches add-on: only you switch them on/off per store (and set the branch limit).
       // Order desk: the order's folder (designs for approval, final files), the approval link and the delivery link.
-      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections|final_from)$/.test(body.action || "")) {
+      if (/^desk_(file|file_remove|approval|deliver|changes|src|corrections|final_from|edit)$/.test(body.action || "")) {
         const L = await import("./_lib/desk-links.mjs");
         const id = Number(body.id), by = me?.name || "Owner";
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
@@ -1616,6 +1616,17 @@ export default async function handler(req, res) {
               return res.status(200).json({ ...out, corrections: list });
             }
             return res.status(200).json({ corrections: list });
+          }
+          // ✏️ One more correction, in words, on a design (the changed version): no editor needed. Remembered for the order
+          // only when it's the customer's own (from_customer); your own fixes and the check's fixes are not.
+          if (body.action === "desk_edit") {
+            const r0 = await getRequest(id); if (!r0) return res.status(404).json({ error: "Not found" });
+            if (!body.data || typeof body.data !== "object" || !Array.isArray(body.data.objects)) return res.status(400).json({ error: "No design to change." });
+            const C = await import("./_lib/design-changes.mjs");
+            const out = await C.makeChanges({ data: body.data, request: String(body.text || ""), order: r0 }, FUNCTION_BUDGET_MS() - 2000);
+            if (body.remember) await (await import("./_lib/desk.mjs")).setDesk(id, { corrections: L.remember(r0, String(body.text || ""), by) });
+            await logStaff(me, "AI corrected a design in words", id);
+            return res.status(200).json(out);
           }
           // 📦 Their choice (a design for approval) copied into Final files, at full size, on the server.
           if (body.action === "desk_final_from") {

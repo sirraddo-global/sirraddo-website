@@ -2667,16 +2667,14 @@
             el('div', { class: 'admin-actions' }, [
               note && o.changesApi ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make their changes', onclick: function (e) {
                 var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Making their changes…';
-                o.changesApi(ch.i, note).then(function (j) {
-                  b.disabled = false; out.textContent = '';
-                  out.appendChild(el('p', { text: (j.done.length ? '✅ Done: ' + j.done.join(' · ') : '⚠️ Nothing could be changed automatically.') }));
-                  if (j.cannot.length) out.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + j.cannot.join(' · ') }));
-                  out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🖌 Open it to check', onclick: function () { openEd(j.data, j.size, j.title); } }),
-                    tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate the changed design', onclick: function () { animate(j.data, j.size); } }) : null]));
-                }).catch(function (er) { b.disabled = false; fail(er); });
+                o.changesApi(ch.i, note).then(function (j) { b.disabled = false; changed(j); }).catch(function (er) { b.disabled = false; fail(er); });
               } }) : null,
               el('button', { class: 'admin-btn', type: 'button', text: '🖌 Edit their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
               tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null]),
+            o.finish ? el('div', { class: 'admin-actions' }, [(function () { var ta = el('textarea', { rows: '2', maxlength: '600', placeholder: 'Anything to correct on their choice? Type it, e.g. Make the phone number bigger' }); return ta; })()].concat([el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Correct it (no editor)', onclick: function (e) {
+              var ta = e.currentTarget.previousSibling, txt = ta.value.trim(); if (txt.length < 3) { ta.focus(); return; } var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Correcting…';
+              src().then(function (j) { return o.finish.edit(j.data, txt, false).then(function (r) { b.disabled = false; ta.value = ''; changed({ data: r.data, size: j.size, done: r.done, cannot: r.cannot, title: (f.business.value || 'Design') + ' · ' + ch.name }); }); }).catch(function (er) { b.disabled = false; fail(er); });
+            } })])) : null,
             note ? el('p', { class: 'admin-meta', text: 'After their changes: in the editor ✅ Checklist → ➕ Add to the order for approval, then 👀 Send for approval on the order.' }) : null,
             out, sendBox(),
             el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; pick.hidden = false; again.hidden = false; start(); } })]);
@@ -2696,7 +2694,8 @@
               step(false, 'Send the download link', el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Send download link', disabled: !hasPic || owed ? '' : null, onclick: function (e) {
                 var b = e.currentTarget; b.disabled = true; res.textContent = '';
                 F.deliver().then(function (j) { b.disabled = false; if (!j) return; var txt = 'Hello ' + F.first + ', your final files are ready 🎉\nDownload them here (the link works for ' + j.days + ' day' + (j.days > 1 ? 's' : '') + '): ' + j.link + '\nThank you for choosing SIRRADDO!';
-                  res.appendChild(el('p', { class: 'admin-hint', text: '✅ Download link ready.' }));
+                  res.appendChild(el('p', { class: 'admin-hint', text: '✅ Download link ready. Open it first to check the files, then send it.' }));
+                  res.appendChild(el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: j.link, text: '👀 See what they’ll get' }));
                   if (F.wa) res.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(txt), text: 'Send it on WhatsApp' }));
                   if (o.markDelivered) res.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✅ Mark as delivered', onclick: function (ev) { ev.currentTarget.disabled = true; Promise.resolve(o.markDelivered()).then(function () { res.appendChild(el('p', { class: 'admin-meta', text: '✅ Marked delivered.' })); }); } }));
                 }).catch(function (er) { b.disabled = false; res.textContent = '⚠ ' + (er.message || er); });
@@ -2704,6 +2703,46 @@
               wrap.appendChild(ol); wrap.appendChild(res);
             }
             draw(); return wrap;
+          }
+          // ✏️ The changed design, all without the editor: see it, the check runs by itself, ✨ fix what it found or type
+          // another correction, then ✅ send it to them for approval. (🖌 Edit by hand stays as an option.)
+          function changed(j) {
+            var F = o.finish, data = j.data, size = j.size || 'post', round = 0;
+            out.textContent = '';
+            var pic = el('img', { class: 'st-changed-pic', alt: 'The changed design' }), info = el('div'), chk = el('div', { class: 'admin-hint' }), sent = el('div');
+            var more = el('textarea', { rows: '2', maxlength: '600', placeholder: 'Another correction? e.g. Make the phone number white and the headline a bit smaller' });
+            function say(done, cannot) { info.textContent = ''; info.appendChild(el('p', { text: done.length ? '✅ ' + done.join(' · ') : '👍 Nothing needed changing.' })); if ((cannot || []).length) info.appendChild(el('p', { class: 'admin-hint', text: '🙋 Needs you: ' + cannot.join(' · ') })); }
+            function redraw() {
+              if (!F) return Promise.resolve();
+              pic.removeAttribute('src'); chk.textContent = '🖼 Drawing it…';
+              return F.render(data, size, 1600).then(function (b64) { pic.src = 'data:image/jpeg;base64,' + b64; last64 = b64; chk.textContent = '🔍 Checking it…';
+                return F.check(b64).then(function (r) {
+                  chk.textContent = '';
+                  var fixes = (r.issues || []).filter(function (x) { return x.level !== 'tip' && x.fix; });
+                  chk.appendChild(el('p', { text: (r.score >= 90 ? '✅ ' : '⚠️ ') + 'Check: ' + (r.score || '?') + '/100' + (r.summary ? ' · ' + r.summary : '') }));
+                  if (fixes.length && round < 3) chk.appendChild(el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Fix what the check found (' + fixes.length + ')', onclick: function (e) { e.currentTarget.disabled = true; correct(fixes.map(function (x) { return (x.where ? x.where + ': ' : '') + x.fix; }).join('\n'), false); } }));
+                }).catch(function () { chk.textContent = ''; });
+              });
+            }
+            var last64 = null;
+            function correct(text, fromCustomer) {
+              if (!F || text.trim().length < 3) return; round++; info.textContent = '✨ Correcting…';
+              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; say(r.done, r.cannot); return redraw(); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
+            }
+            say(j.done, j.cannot);
+            out.appendChild(el('div', { class: 'st-changed' }, [pic, info, chk,
+              el('div', { class: 'admin-actions' }, [more, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Correct it', onclick: function () { correct(more.value, false); more.value = ''; } })]),
+              el('div', { class: 'admin-actions' }, [
+                el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✅ Looks right: send it for approval', onclick: function (e) {
+                  var b = e.currentTarget; if (!last64) return; b.disabled = true; sent.textContent = 'Adding it to the order…';
+                  F.forApproval(data, size, last64, ch.name + ' changes').then(function (a) { sent.textContent = ''; sent.appendChild(el('p', { class: 'admin-hint', text: '✅ The new version is on their approval link. Open it first to see exactly what they’ll get, then send it.' }));
+                    sent.appendChild(el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: a.link, text: '👀 See what they’ll see' }));
+                    if (F.wa) sent.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(a.text), text: 'Send it on WhatsApp' })); }).catch(function (er) { b.disabled = false; sent.textContent = '⚠ ' + (er.message || er); });
+                } }),
+                tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate it', onclick: function () { animate(data, size); } }) : null,
+                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌 Edit by hand (optional)', onclick: function () { openEd(data, size, j.title); } })]),
+              sent]));
+            redraw();
           }
           function animate(data, size) { var d = dims({ data: data, size: size }); var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h })[0]; b.click(); }
           host.appendChild(box);

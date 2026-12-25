@@ -1155,3 +1155,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .next-steps { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
 .next-steps li.is-done span { opacity: 0.75; }
 .next-steps .admin-btn { margin-top: 4px; }
+.st-changed-pic { width: 100%; max-width: 360px; border-radius: 10px; display: block; margin: 8px 0; background: #fff; }

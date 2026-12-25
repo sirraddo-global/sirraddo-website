@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 export const BUILT_IN = ["none", "fade", "slide-left", "slide-right", "slide-bottom", "zoom-in", "bounce", "pop-in", "typewriter", "wipe"];
-export const FORMATS = ["story", "square", "portrait", "wide"];
+export const FORMATS = ["design", "story", "square", "portrait", "wide"];
 const EASES = ["smooth", "out", "back", "bounce", "linear"];
 const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 
@@ -56,7 +56,7 @@ export async function cleanSettings(s = {}, lib, lim) {
   lib = lib || (await library()); lim = lim || (await limits());
   const ids = [...BUILT_IN, ...lib.custom.map((c) => c.id)].filter((id) => !lib.off[id] || id === "none");
   return { style: ids.includes(s.style) ? s.style : "slide-bottom", speed: n(s.speed, 0.5, 2, 1), first: s.first === "text" ? "text" : "picture", gap: n(s.gap, 0, 2, 0.3),
-    loop: s.loop !== false, format: FORMATS.includes(s.format) ? s.format : "story", length: n(s.length, 3, lim.max_len, Math.min(10, lim.max_len)) };
+    loop: s.loop !== false, format: FORMATS.includes(s.format) ? s.format : "design", length: n(s.length, 3, lim.max_len, Math.min(10, lim.max_len)) };
 }
 /** { all, per: { "0": {...} } } for an order. */
 export async function cleanOrderAnim(a = {}) {

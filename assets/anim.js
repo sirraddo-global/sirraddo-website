@@ -25,8 +25,11 @@
   var SUGGEST = [[/cake|bak|pastr|chin|party|birthday|kids|toy|sweet|snack/i, 'bounce'], [/clinic|hospital|pharm|health|law|church|mosque|school|bank|insur|consult/i, 'fade'],
     [/fashion|boutique|salon|hair|beauty|makeup|wig|spa|jewel/i, 'wipe'], [/food|restaurant|kitchen|chops|grill|catering|drink|zobo/i, 'slide-bottom'],
     [/tech|phone|gadget|computer|software|digital|print/i, 'typewriter'], [/sale|discount|promo|offer|deal/i, 'pop-in']];
-  var FORMATS = { story: { w: 1080, h: 1920, label: 'Vertical 9:16 (TikTok, WhatsApp status)' }, square: { w: 1080, h: 1080, label: 'Square 1:1 (Instagram)' }, portrait: { w: 1080, h: 1350, label: 'Portrait 4:5 (Instagram, Facebook feed)' }, wide: { w: 1920, h: 1080, label: 'Horizontal 16:9' } };
-  var DEFAULTS = { style: 'slide-bottom', speed: 1, first: 'picture', gap: 0.3, loop: true, format: 'story', length: 10 };
+  // "design": the video takes the design's own shape (an A4 or 4:5 flyer stays that shape: no empty bands, like any
+  // flyer people post). Its size is set when a design is animated (setDesignShape).
+  var FORMATS = { design: { w: 1080, h: 1350, label: 'Same shape as the design (no empty space)' }, story: { w: 1080, h: 1920, label: 'Vertical 9:16 (TikTok, WhatsApp status)' }, square: { w: 1080, h: 1080, label: 'Square 1:1 (Instagram)' }, portrait: { w: 1080, h: 1350, label: 'Portrait 4:5 (Instagram, Facebook feed)' }, wide: { w: 1920, h: 1080, label: 'Horizontal 16:9' } };
+  var DEFAULTS = { style: 'slide-bottom', speed: 1, first: 'picture', gap: 0.3, loop: true, format: 'design', length: 10 };
+  function setDesignShape(w, h) { if (!(w > 0 && h > 0)) return; var W = 1080, H = Math.round(W * h / w / 2) * 2; if (H > 1920) { H = 1920; W = Math.round(H * w / h / 2) * 2; } FORMATS.design.w = W; FORMATS.design.h = H; }
 
   function setStyles(list, offMap) { custom = (list || []).filter(function (s) { return s && s.id && s.label; }); off = offMap || {}; }
   function all() { return BUILT_IN.concat(custom.filter(function (c) { return !BUILT_IN.some(function (b) { return b.id === c.id; }); })); }
@@ -149,5 +152,5 @@
     return { picture: pic, texts: texts, w: w, h: h, bg: bg };
   }
 
-  window.SirAnim = { styles: styles, all: all, byId: byId, setStyles: setStyles, suggest: suggest, clean: clean, frame: frame, preview: preview, layersFrom: layersFrom, timing: timing, FORMATS: FORMATS, DEFAULTS: DEFAULTS, BUILT_IN: BUILT_IN };
+  window.SirAnim = { setDesignShape: setDesignShape, styles: styles, all: all, byId: byId, setStyles: setStyles, suggest: suggest, clean: clean, frame: frame, preview: preview, layersFrom: layersFrom, timing: timing, FORMATS: FORMATS, DEFAULTS: DEFAULTS, BUILT_IN: BUILT_IN };
 })();

@@ -499,7 +499,7 @@
             saidFold(x),
             el('div', { class: 'admin-actions' }, [
               el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🔍 Check again', onclick: function (e) { recheck(x, e.currentTarget); } }),
-              x.score < 100 && (x.issues || []).some(function (i) { return i.level !== 'check'; }) ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✨ Fix everything', onclick: function (e) { e.currentTarget.disabled = true; checkedBox.open = true; autoFix(savedD(x), x, 1, x.score); } }) : null,
+              x.score < 100 && (x.issues || []).some(function (i) { return i.level !== 'check'; }) ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✨ Fix everything', onclick: function (e) { e.currentTarget.disabled = true; checkedBox.open = true; autoFix(savedD(x), x, 1, x.score, x.key); } }) : null,
               el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: 'Open in editor', onclick: function () {
                 var dr = { size: sizeKey, title: (business.value || 'Design') + ' · ' + x.name, data: x.data, source: 'engine' };
                 if (o.onPick) o.onPick(dr); else startDraft(dr);
@@ -513,10 +513,10 @@
       cat.addEventListener('change', function () { drawChecked(); });
       if (od && od.id) {
         page.insertBefore(checkedBox, note);
-        api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); if (checkedList.some(function (c) { return c.size === sizeKey; })) checkedBox.open = true; }).catch(function () {});
+        api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {}); // folded: only the 6 new designs show until you open it
       }
       var fixBanner = el('div', { class: 'ed-fixrun', role: 'status', 'aria-live': 'polite' });
-      function autoFix(d, r, round, before) {
+      function autoFix(d, r, round, before, fromKey) {
         var acts = r.actions || [], did = [];
         if (!fixBanner.parentNode) page.insertBefore(fixBanner, out);
         fixBanner.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -555,7 +555,11 @@
                 fixBanner.textContent = '';
                 // Honest: a fix that didn't raise the score says so (what's left is usually a detail only the customer can give).
                 fixBanner.appendChild(el('b', { text: up > (before || 0) ? (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' : (up >= 90 ? '✅ ' : '⚠️ ') + 'Still ' + up + '/100 after fixing' }));
-                fixBanner.appendChild(el('span', { text: ' · ' + did.join(', ') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') }));
+                fixBanner.appendChild(el('span', { text: ' · ' + did.join(', ') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') + (fromKey && up > (before || 0) ? ' In ✅ Checked designs the fixed one replaces the old ' + before + '/100 design.' : '') }));
+                // Fixing a kept design replaces it: the old version leaves ✅ Checked designs once the fixed one scores higher.
+                if (fromKey && up > (before || 0)) setTimeout(function () {
+                  api({ action: 'design_checked_remove', id: od.id, key: fromKey }).then(function () { return api({ action: 'design_checked_list', id: od.id }); }).then(function (y) { checkedList = y.items || []; drawChecked(); }).catch(function () {});
+                }, 1500);
                 // The checked design is marked and kept first (the AI comparison may reorder the rest).
                 best.tile.classList.add('is-rec');
                 best.tile.insertBefore(el('span', { class: 'ed-rec ed-rec--checked', text: '✅ Checked: ' + up + '/100' }), best.tile.firstChild);
@@ -563,7 +567,7 @@
                 return;
               }
               say(up + '/100 after round 1: fixing what\'s left…');
-              autoFix(best.d, r2, round + 1, before);
+              autoFix(best.d, r2, round + 1, before, fromKey);
             }).catch(function (e) { fixBanner.textContent = '⚠ The fixed designs are below, but the check didn\'t run: ' + (e.message || e); });
           });
         });
@@ -671,7 +675,7 @@
         if (append !== true) [].forEach.call(page.querySelectorAll('.ed-aicmp'), function (n) { n.remove(); }); // one AI note per set, not a pile
         if (append === 'set' && !then && fixBanner.parentNode) fixBanner.remove(); // an old "Fixed" note doesn't sit over a new set
         if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
-        else if (!append) { out.textContent = ''; shown = []; standard.hidden = true; }
+        else if (!append) { newSet(); shown = []; } // Make the designs again: the old set folds into 🕘 Earlier designs
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
           last = j;
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
@@ -697,7 +701,7 @@
               // The similarity check: too close to one of your saved references → not shown, and a new one is made.
               api({ action: 'engine_similar', id: od.id, images: [ready.thumb] }).then(function (sj) {
                 var r = (sj.results || [])[0] || {};
-                if (r.tooClose) { tile.classList.add('is-rejected'); tile.textContent = ''; tile.appendChild(el('small', { text: '❌ Too close to ' + r.title + ' (' + Math.round(r.score * 100) + '%): not shown. Making another…' })); shown.push(d.structure); run({ count: 1 }, true); }
+                if (r.tooClose) { tile.remove(); drawn = drawn.filter(function (x) { return x.tile !== tile; }); note.textContent += ' One was too close to “' + r.title + '”, so it was swapped for a new one.'; shown.push(d.structure); run({ count: 1 }, true); } // swapped in place: still 6
               }).catch(function () {});
               if (d.reference) tile.querySelector('small').textContent += ' · style of their reference';
               tile.appendChild(rateRow(d, j));

@@ -201,7 +201,10 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     if (st.still_key) { const sf = await getPrivateFile(st.still_key); if (sf) await addOut(`${j.name}.${/png$/.test(st.still_key) ? "png" : "jpg"}`, Buffer.from(sf.data), "image"); }
     if (st.gif) {
       const gif = join(dir, "out.gif"), w = Number(st.gif_width) || 480;
-      await ff(bin, ["-hide_banner", "-y", "-t", String(len), "-i", mp4, "-vf", `fps=10,scale=${w}:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer`, "-threads", "1", gif],
+      // The GIF starts on the finished design (the end moved to the front), so a phone's thumbnail and the first
+      // frame show the whole flyer, not an empty background; it still loops the full animation.
+      const T = Math.max(0, len - 2.5).toFixed(2);
+      await ff(bin, ["-hide_banner", "-y", "-t", String(len), "-i", mp4, "-filter_complex", `[0:v]split[s1][s2];[s1]trim=start=${T},setpts=PTS-STARTPTS[a];[s2]trim=end=${T},setpts=PTS-STARTPTS[b];[a][b]concat=n=2:v=1:a=0,fps=10,scale=${w}:-2:flags=lanczos,split[x][y];[x]palettegen=max_colors=128[p];[y][p]paletteuse=dither=bayer`, "-threads", "1", gif],
         { timeoutMs: Math.max(5000, timeoutMs - (Date.now() - t0)), onTime: (s) => setPct(65 + (s / len) * 34) });
       const g = await readFile(gif);
       if (g.length <= 10 * 1024 * 1024) await addOut(`${j.name}.gif`, g, "gif");

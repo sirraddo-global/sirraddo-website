@@ -91,12 +91,18 @@
   }
   // Where the design sits in the chosen format: fills it when the shapes match, otherwise centred on a soft backdrop.
   function fitBox(W, H, aw, ah) { var k = Math.min(W / aw, H / ah), w = aw * k, h = ah * k; return { x: (W - w) / 2, y: (H - h) / 2, w: w, h: h }; }
+  // The space around a design of another shape takes the design's own edge colour (clean, no blurry photo bands).
+  var edgeCache = typeof WeakMap === 'function' ? new WeakMap() : null;
   function backdrop(c, W, H, src, bg) {
-    c.fillStyle = bg || '#13254F'; c.fillRect(0, 0, W, H);
-    if (!src) return;
-    var k = Math.max(W / src.width, H / src.height);
-    c.save(); c.globalAlpha = 0.35; if ('filter' in c) c.filter = 'blur(' + Math.round(Math.max(W, H) / 40) + 'px)';
-    c.drawImage(src, (W - src.width * k) / 2, (H - src.height * k) / 2, src.width * k, src.height * k); c.restore();
+    var col = bg || '#13254F';
+    if (src && src.width) {
+      var hit = edgeCache && edgeCache.get(src);
+      if (!hit) { try { var T = document.createElement('canvas'); T.width = src.width; T.height = src.height; var x = T.getContext('2d'); x.drawImage(src, 0, 0);
+        var r = 0, g = 0, b = 0; [[2, 2], [src.width - 3, 2], [2, src.height - 3], [src.width - 3, src.height - 3]].forEach(function (p) { var d = x.getImageData(p[0], p[1], 1, 1).data; r += d[0]; g += d[1]; b += d[2]; });
+        hit = 'rgb(' + Math.round(r / 4) + ',' + Math.round(g / 4) + ',' + Math.round(b / 4) + ')'; if (edgeCache) edgeCache.set(src, hit); } catch (e) { hit = null; } }
+      if (hit) col = hit;
+    }
+    c.fillStyle = col; c.fillRect(0, 0, W, H);
   }
   /** One frame. t in seconds. */
   function frame(c, W, H, layers, st, t) {

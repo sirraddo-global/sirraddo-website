@@ -507,11 +507,17 @@
     if (plan.overlay && plan.overlay !== 'none') overlay(c, scene, plan, t, scene.parts.filter(function (p) { return p.el.type === 'protected' || p.el.type === 'headline' || p.el.type === 'text' || p.el.type === 'qr'; }));
     c.restore();
   }
+  // When the video's shape differs from the design (an A4 or 4:5 flyer in a 9:16 status), the space above and below
+  // is filled with the design's own edge colour, so it looks like one clean design (no blurry photo bands).
+  function edgeColour(src) {
+    try { var T = tmpCanvas(src.width, src.height), x = T.getContext('2d'); x.drawImage(src, 0, 0);
+      var pts = [[2, 2], [src.width - 3, 2], [2, src.height - 3], [src.width - 3, src.height - 3]], r = 0, g = 0, b = 0;
+      pts.forEach(function (p) { var d = x.getImageData(p[0], p[1], 1, 1).data; r += d[0]; g += d[1]; b += d[2]; });
+      return 'rgb(' + Math.round(r / 4) + ',' + Math.round(g / 4) + ',' + Math.round(b / 4) + ')'; } catch (e) { return null; }
+  }
   function backdrop(c, W, H, scene) {
-    c.fillStyle = scene.bg; c.fillRect(0, 0, W, H);
-    var src = scene.whole, k = Math.max(W / src.width, H / src.height);
-    c.save(); c.globalAlpha = 0.35; if ('filter' in c) c.filter = 'blur(' + Math.round(Math.max(W, H) / 40) + 'px)';
-    c.drawImage(src, (W - src.width * k) / 2, (H - src.height * k) / 2, src.width * k, src.height * k); c.restore();
+    if (!scene.edge) scene.edge = (scene.whole && edgeColour(scene.whole)) || scene.bg;
+    c.fillStyle = scene.edge; c.fillRect(0, 0, W, H);
   }
   function drawPart(c, p, st, scene) {
     if (st.alpha <= 0.001 || st.reveal <= 0.001) return;

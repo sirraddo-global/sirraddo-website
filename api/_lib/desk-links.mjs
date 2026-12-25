@@ -99,7 +99,9 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
   if (kind === "design" && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
     try { const js = JSON.parse(src); if (js && Array.isArray(js.objects)) { const { putPrivateFile } = await import("./platform.mjs"); entry.src = await putPrivateFile(`orders/${r.id}/src/${f.name}.json`, Buffer.from(JSON.stringify(js)), "application/json"); entry.src_size = clean(size || "", 20); } } catch { /* not a design file: the picture is still added */ }
   }
-  const files = { ...(r.desk?.files || {}), [kind]: [...list, entry] };
+  // A final file with the same name as one already there is its new version: it replaces the old one.
+  const kept = kind === "final" ? list.filter((x) => x.name !== entry.name) : list;
+  const files = { ...(r.desk?.files || {}), [kind]: [...kept, entry] };
   await setDesk(id, { files });
   await addHistory(id, { what: "file", by, text: `${kind === "design" ? "Design for approval" : "Final file"} added: ${f.name}` });
   return entry;
@@ -444,7 +446,9 @@ export async function getPage(req, res, ip) {
   const r = await byToken("deliver_token", qy.t).catch(() => null);
   if (!r || !r.desk?.delivery?.sent_at) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   if (new Date(r.desk.delivery.expires) < new Date()) return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Message us on WhatsApp and we'll send a new one.</p>`);
-  const files = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
+  // Same file name twice → only the newest is offered (an older version never reaches the customer).
+  const all = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
+  const files = all.filter((f) => !all.some((g) => g.i > f.i && g.name === f.name));
   if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false, req); }
   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).

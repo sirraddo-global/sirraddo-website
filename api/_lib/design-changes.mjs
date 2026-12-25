@@ -4,7 +4,7 @@
 // price, date or name is only used if the customer wrote it; anything it can't do (a new photo, a logo they haven't
 // sent) is listed for you.
 import { getMeta, setMeta } from "./store.mjs";
-import { iconize, iconStyles } from "./engine/content.mjs";
+import { iconize, iconStyles, withIcons } from "./engine/content.mjs";
 import { pickProvider, friendlyAiError, ensureAiBackup } from "./providers.mjs";
 
 const clip = (v, n) => String(v ?? "").replace(/\r/g, "").trim().slice(0, n);
@@ -56,6 +56,53 @@ export function applyEdits(data, j, request) {
   return { data: D, done, skipped };
 }
 
+const PHONE_RE = /(\+?234|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/;
+const bareOf = (h) => (String(h).match(/@[\w.]{2,}/) || [""])[0].toLowerCase();
+/** The handles to put on: ones written in the request ("IG @x"), or, when the request is about social handles/icons,
+ * the order's Social handles box. Each with its platform icon. */
+export function wantedHandles(request, order) {
+  const ask = String(request || ""), fromAsk = withIcons((ask.match(/\b(?:ig|insta|instagram|tiktok|tik tok|tt|fb|facebook|x|twitter|snap|snapchat|yt|youtube|threads|linkedin|whatsapp|wa)\s*[:\-]?\s*@[\w.]{2,}/gi) || []).join(", "));
+  if (fromAsk.length) return fromAsk;
+  if (!/social|handle|instagram|tiktok|facebook|\bicons?\b|@/i.test(ask)) return [];
+  return withIcons(((String(order?.details || "").match(/^Social handles:\s*(.+)$/m) || [])[1] || "")).filter((h) => /@/.test(h));
+}
+/** 📱 Puts the handles on the design (deterministic, no AI): a bare "@x" already there gets its icon; missing ones go
+ * on a line under the phone number (a bit smaller), with the phone line, the line above it and the contact bar moved
+ * up so nothing falls off the bottom. */
+export function addHandles(D, handles) {
+  const objs = D.objects || [], done = [];
+  if (!handles.length) return done;
+  const texts = objs.filter(isText);
+  for (const h of handles) for (const o of texts) {
+    const b = bareOf(h); if (!b) continue;
+    const re = new RegExp("(^|[^\\w\u00a0])" + b.replace(/[.]/g, "\\.") + "(?![\\w.])", "i");
+    if (re.test(o.text || "") && !(o.text || "").toLowerCase().includes("\u00a0" + b)) { o.text = o.text.replace(re, (m, pre) => pre + h); done.push(`Icon added to ${b}`); }
+  }
+  const all = texts.map((o) => String(o.text || "").toLowerCase()).join("\n");
+  const missing = handles.filter((h) => bareOf(h) && !all.includes(bareOf(h)));
+  if (!missing.length) return done;
+  const phone = objs.find((o) => isText(o) && o.visible !== false && /phone|contact/i.test(o.name || "")) || [...texts].reverse().find((o) => PHONE_RE.test(o.text || ""));
+  if (phone) {
+    const fs = Math.round((phone.fontSize || 40) * 0.8), lh = fs * (phone.lineHeight || 1.16), lines = String(phone.text || "").split("\n").length;
+    phone.text = String(phone.text || "") + "\n" + missing.join("\u2003\u2003");
+    phone.styles = phone.styles || {}; const row = {}; [...missing.join("\u2003\u2003")].forEach((ch, k) => { row[k] = { fontSize: fs }; }); phone.styles[lines] = row;
+    const top = phone.top || 0;
+    for (const o of objs) {
+      if (o === phone) continue;
+      const t = o.top || 0, hgt = (o.height || 0) * (o.scaleY || 1);
+      if (o.type === "Rect" && /contact bar/i.test(o.name || "") && t <= top && t + hgt >= top) { o.top = t - lh; o.height = (o.height || 0) + lh / (o.scaleY || 1); }
+      else if (!isText(o) && o.type !== "Image" && hgt > 0 && hgt <= 20 && t < top && t > top - 90) o.top = t - lh;
+    }
+    phone.top = top - lh;
+    done.push("Social handles added under the phone number: " + missing.map(bareOf).join(", "));
+  } else {
+    const W = D.width || objs.find((o) => o.name === "Background")?.width || 1080, H = D.height || objs.find((o) => o.name === "Background")?.height || 1350, ref = texts[0] || {};
+    objs.push({ type: "Textbox", name: "Social handles", text: missing.join("\u2003\u2003"), left: 76, top: H - 120, width: W - 152, fontSize: 30, fontFamily: ref.fontFamily || "Poppins", fontWeight: "600", fill: ref.fill || "#111111", textAlign: "center", lineHeight: 1.16 });
+    done.push("Social handles added at the bottom: " + missing.map(bareOf).join(", "));
+  }
+  return done;
+}
+
 export async function makeChanges({ data, request, order }, budgetMs = 40000) {
   const ask = clip(request, 2000);
   if (ask.length < 3) throw Object.assign(new Error("There's no change request to make."), { status: 400 });
@@ -73,5 +120,7 @@ export async function makeChanges({ data, request, order }, budgetMs = 40000) {
   const t = String(out.text || ""); let j;
   try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw Object.assign(new Error("The AI didn't return usable changes. Try again."), { status: 400 }); }
   const res = applyEdits(data, j, ask);
+  const hd = addHandles(res.data, wantedHandles(ask, order));
+  if (hd.length) { iconStyles(res.data); res.done.push(...hd); j.cannot = (Array.isArray(j.cannot) ? j.cannot : []).filter((x) => !/social|handle|@/i.test(String(x))); }
   return { data: res.data, done: res.done, cannot: [...(Array.isArray(j.cannot) ? j.cannot : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 8), ...res.skipped], summary: clip(j.summary, 300), reply: clip(j.reply, 1200), usage: { used: used + 1, limit: LIMIT() } };
 }

@@ -216,3 +216,24 @@ test("📱 the handles the customer typed in the order's Social handles box go o
   assert.equal(p.status, 200);
   for (const c of p.json.candidates) { const t = c.data.objects.map((o) => o.text || "").join("\n"); assert.match(t, /\uf16d\u00a0@kassy_treatsmore/); assert.match(t, /\ue07b\u00a0@kassytreatsmore/); }
 });
+
+test("📱 'add IG @… and TikTok @…' puts the handles under the phone number with icons, even with no slot for them", async () => {
+  const C = await import("../api/_lib/design-changes.mjs");
+  const order = { details: "Business name: Kassy\nSocial handles: IG @kassy_treatsmore, TikTok @kassytreatsmore" };
+  assert.equal(C.wantedHandles("add IG @kassy_treatsmore and TikTok @kassytreatsmore", null).length, 2);
+  assert.equal(C.wantedHandles("The social handles lack their platform icons", order).length, 2);
+  assert.equal(C.wantedHandles("make the phone bigger", order).length, 0);
+  const D = { objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350, top: 0 }, { type: "Rect", name: "Contact bar", top: 1228, height: 122, width: 1080 }, { type: "Rect", name: "Line", top: 1200, height: 4 }, { type: "Textbox", name: "Phone", top: 1266, fontSize: 40, lineHeight: 1.15, text: "0810 838 3146" }] };
+  const done = C.addHandles(D, C.wantedHandles("add IG @kassy_treatsmore and TikTok @kassytreatsmore"));
+  const ph = D.objects[3];
+  assert.equal(ph.text, "0810 838 3146\n\uf16d\u00a0@kassy_treatsmore\u2003\u2003\ue07b\u00a0@kassytreatsmore");
+  assert.ok(ph.top < 1266 && D.objects[1].top < 1228 && D.objects[2].top < 1200, "footer moved up");
+  (await import("../api/_lib/engine/content.mjs")).iconStyles(D);
+  assert.equal(ph.styles[1][0].fontFamily, "SirIcons"); assert.equal(ph.styles[1][0].fontSize, 32); assert.equal(ph.styles[1][2].fontSize, 32);
+  assert.ok(done.length);
+  // Already there bare → icon added, nothing duplicated
+  const E = { objects: [{ type: "Textbox", text: "Follow @kassy_treatsmore" }] };
+  C.addHandles(E, C.wantedHandles("social", order));
+  assert.equal(E.objects[0].text, "Follow \uf16d\u00a0@kassy_treatsmore");
+  assert.equal(E.objects[1].text, "\ue07b\u00a0@kassytreatsmore");
+});

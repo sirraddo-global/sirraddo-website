@@ -896,14 +896,17 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .insp-dupes { border: 2px solid #D4AF37; border-radius: 12px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
 .insp-busy .insp-add .admin-btn { opacity: .6; pointer-events: none; }
 .job-tools { border: 2px solid #D4AF37; border-radius: 12px; padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; }
-/* Long button labels wrap instead of pushing the order card wider than the phone (seen with large phone text sizes). */
+/* Order card never gets wider than the phone, even with large phone text: grid/flex children may shrink,
+   buttons wrap between words (never mid-word), long names wrap. */
 .job-tools { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .req-body, .req-item { min-width: 0; max-width: 100%; }
-.req-body .admin-btn, .job-tools .admin-btn, .admin-actions > .admin-btn { white-space: normal; max-width: 100%; text-align: center; overflow-wrap: anywhere; }
-.req-body { overflow-wrap: anywhere; }
+.req-body :is(div, details, summary, section, form, label, p, fieldset, ul, li, article, a, span, small, b, h4, h5, pre, select, input, textarea) { min-width: 0; max-width: 100%; }
 .req-body pre, .req-body code { white-space: pre-wrap; word-break: break-word; }
-.req-body img, .req-body video, .req-body canvas, .req-body table { max-width: 100%; }
-.req-body .admin-actions > * { min-width: 0; max-width: 100%; }
+.req-body img, .req-body video, .req-body canvas, .req-body table, .req-body iframe { max-width: 100%; }
+.req-body .admin-btn { white-space: normal; max-width: 100%; text-align: center; overflow-wrap: normal; word-break: normal; }
+.admin-doc-row { grid-template-columns: minmax(56px, auto) repeat(3, auto); flex-wrap: wrap; }
+.admin-doc-row .admin-btn { white-space: nowrap; }
+@media (max-width: 420px) { .admin-doc-row { display: flex; flex-wrap: wrap; align-items: center; } .admin-doc-row > span { flex: 1 0 100%; } }
 .job-tools-title { margin: 0; font-weight: 800; }
 .board-tools summary { font-weight: 800; cursor: pointer; padding: 4px 0; min-height: 36px; display: flex; align-items: center; }
 .draft-box { display: grid; gap: 8px; margin: 8px 0; padding: 10px; border: 1px solid #D4AF37; border-radius: 12px; }
@@ -1030,7 +1033,7 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .admin-list { grid-template-columns: minmax(0, 1fr); }
 .req-item, .req-body, .req-body > .admin-card { min-width: 0; max-width: 100%; }
 .req-body > .admin-card img, .req-body > .admin-card canvas, .req-body > .admin-card video, .req-body > .admin-card iframe { max-width: 100%; }
-.req-body > .admin-card { overflow-wrap: anywhere; }
+.req-body > .admin-card { overflow-wrap: break-word; }
 /* Long links, codes or emails anywhere in admin (and the studio/editor windows) wrap instead of pushing the page sideways. */
 .admin-main, .admin-card { overflow-wrap: break-word; }
 .admin-hint, .admin-meta, .admin-callout, .admin-card p { overflow-wrap: anywhere; }
@@ -1136,3 +1139,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .wk-vers { display: grid; gap: 6px; }
 .wk-vers:empty { display: none; }
 .wk-ver { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 10px; border-radius: 10px; background: rgba(127,127,127,.08); font-size: 14px; }
+/* Fold arrow stays on the title line; wrapped badges keep a soft rectangle instead of a circle. */
+.admin-fold > summary .admin-fold-title { flex: 1 1 0; min-width: 0; }
+.req-item .admin-badge { border-radius: 12px; }

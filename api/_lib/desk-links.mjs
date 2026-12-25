@@ -267,6 +267,34 @@ function page(res, code, body, title = "Your order") {
 ${DARK_PAGE_CSS}</style><script src="/assets/theme.js"></script></head><body><div class="w"><div class="c"><div class="logo"><span class="ln">SI</span><b>RR</b><span class="ln">A</span><b>DD</b><span class="ln">O</span></div>
 ${body}</div><p class="muted" style="text-align:center">${COMPANY.name} · ${COMPANY.rc}</p></div><script>${CONTRAST_JS}</script></body></html>`);
 }
+// 🛡 Until the order is paid in full, design pictures on the approval link are proofs: smaller (1000 px) with
+// "PREVIEW · SIRRADDO" across the whole picture, so a saved copy or screenshot isn't usable. Paid → the clean file.
+// (Videos are already short, small and watermarked; final files only go out with the download link.)
+export const needsProof = (r) => !(r.quote_amount != null && Number(r.quote_amount) > 0 && !unpaid(r));
+const proofCache = new Map();
+export async function proofImage(buf) {
+  const { execFile } = await import("node:child_process"), { writeFile, readFile, rm, mkdtemp } = await import("node:fs/promises");
+  const { join, dirname } = await import("node:path"), { tmpdir } = await import("node:os"), { fileURLToPath } = await import("node:url");
+  const ffmpeg = (await import("ffmpeg-static")).default, mark = join(dirname(fileURLToPath(import.meta.url)), "proof-mark.png");
+  const dir = await mkdtemp(join(tmpdir(), "proof-")), src = join(dir, "in"), out = join(dir, "out.jpg");
+  try {
+    await writeFile(src, buf);
+    await new Promise((ok, bad) => execFile(ffmpeg, ["-loglevel", "error", "-y", "-i", src, "-i", mark, "-filter_complex",
+      "[0:v]scale=1000:-2[b];[b][1:v]overlay=0:0,format=yuvj420p", "-frames:v", "1", "-q:v", "5", out], { timeout: 20000 }, (e) => (e ? bad(e) : ok())));
+    return await readFile(out);
+  } finally { rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+async function streamProof(res, f) {
+  let jpg = proofCache.get(f.url);
+  if (!jpg) {
+    const data = await readStoredFile(f.url);
+    if (!data) { res.statusCode = 404; return res.end("Not found"); }
+    try { jpg = await proofImage(data); } catch (e) { console.error("proof failed", e.message); res.statusCode = 503; return res.end("Preview not available right now"); } // never the clean file by mistake
+    proofCache.set(f.url, jpg); if (proofCache.size > 60) proofCache.delete(proofCache.keys().next().value);
+  }
+  res.statusCode = 200; res.setHeader("Content-Type", "image/jpeg"); res.setHeader("Cache-Control", "private, no-store"); res.setHeader("Content-Disposition", "inline; filename=preview.jpg");
+  return res.end(jpg);
+}
 async function streamFile(res, f, inline, req) {
   let data = await readStoredFile(f.url);
   if (!data) { res.statusCode = 404; return res.end("Not found"); }
@@ -323,7 +351,7 @@ export async function approvePage(req, res, ip) {
   if (!r) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   const a = r.desk?.approval || {}, round = a.round || 0;
   const designs = (r.desk?.files?.design || []).map((d, i) => ({ ...d, i })).filter((d) => (d.version || 1) === round);
-  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, true, req); }
+  if (qy.f !== undefined) { const f = designs.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return needsProof(r) && f.image ? streamProof(res, f) : streamFile(res, f, true, req); }
   const freeRevisions = (await deskSettings()).freeRevisions + (Number(r.desk?.extra_revisions) || 0);
   const used = r.desk?.revisions || 0;
   const parts = [...new Set(designs.filter((d) => d.part).map((d) => d.part))];
@@ -359,10 +387,12 @@ function choicesPage(res, t, r, a, designs, parts) {
     return `<section class="grp"><h2>${n + 1}. ${esc(p)} <span class="muted">· ${opts.length} option${opts.length === 1 ? "" : "s"}</span></h2>
 <div class="opts">${opts.map((d) => `<button type="button" class="opt${chosen === d.i ? " on" : ""}" data-p="${esc(p)}" data-i="${d.i}" aria-pressed="${chosen === d.i}">${d.image ? `<img src="/approve?t=${T}&amp;f=${d.i}" alt="${esc(d.option || d.name)}" loading="lazy">` : `<span>📄 ${esc(d.name)}</span>`}<b>${esc(d.option || d.name)}</b><span class="tick">✓ Chosen</span></button>`).join("")}</div></section>`;
   }).join("");
+  // 🎬 A moving preview made for this round (watermarked): shown with the choices, to watch.
+  const vids = designs.filter((d) => !d.part && /^video\//.test(d.type || "")).map((d) => `<figure class="dz"><video class="pic" src="/approve?t=${T}&amp;f=${d.i}" controls playsinline loop muted autoplay preload="metadata"></video><p class="muted">👀 The moving version (a short preview with a watermark). After you choose and pay, you get the full video without it.</p></figure>`).join("");
   const done = a.answer === "chosen" ? `<div class="ok"><b>⭐ We have your choices:</b> ${esc(parts.map((p) => `${p}: ${a.picks?.[p]?.name || "-"}`).join(" · "))}. We'll finish them and send them here for you to check.</div>` : "";
-  return page(res, 200, `<h1>Hello ${esc(first(r))}, pick your favourites</h1><p class="muted">Order ${esc(reference(r.id))} · ${esc(r.interest)}. Tap the one you like best in each group. You can add a note for small changes.</p>
+  return page(res, 200, `<h1>Hello ${esc(first(r))}, pick your favourites</h1><p class="muted">Order ${esc(reference(r.id))} · ${esc(r.interest)}. Tap the one you like best in each group. You can add a note for small changes.${needsProof(r) ? " These are previews marked PREVIEW: your final files come clean and full size after payment." : ""}</p>
 <style>.grp{margin:18px 0}.grp h2{font-size:1.05rem;color:#13254F;margin:0 0 8px}.opts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.opt{display:grid;gap:6px;justify-items:center;padding:8px;border:2px solid #E1E6EF;border-radius:14px;background:#fff;font:inherit;color:#1B2433;cursor:pointer;text-align:center}.opt img{width:100%;border-radius:8px;background:#eee}.opt b{font-size:.85rem}.opt .tick{display:none;color:#127A3E;font-weight:800;font-size:.85rem}.opt.on{border-color:#127A3E;box-shadow:0 0 0 3px #CDEBD8}.opt.on .tick{display:block}</style>
-${groups}${done || `<form id="f"><textarea id="tx" maxlength="2000" placeholder="Optional note, e.g. Use the logo from option 2 but in our green"></textarea>
+${groups}${vids}${(r.desk?.addons || []).includes("animated") ? animBox(t, r, designs.filter((d) => d.image && d.part)) : ""}${done || `<form id="f"><textarea id="tx" maxlength="2000" placeholder="Optional note, e.g. Use the logo from option 2 but in our green"></textarea>
 <button class="btn" type="button" id="ok">⭐ Send my choices</button><p class="muted" id="m"></p></form>
 <script>(function(){var P=${js(parts)},picks={},m=document.getElementById('m');
 [].forEach.call(document.querySelectorAll('.opt'),function(b){b.onclick=function(){var p=b.getAttribute('data-p');picks[p]=+b.getAttribute('data-i');[].forEach.call(document.querySelectorAll('.opt'),function(x){if(x.getAttribute('data-p')===p){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);}});m.textContent='';};});

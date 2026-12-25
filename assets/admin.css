@@ -1152,3 +1152,6 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .ed-earlier > summary { cursor: pointer; font-weight: 600; }
 .ed-setscore { display: block; margin-top: 4px; color: #fcd34d; }
 .mo-fixed-more { margin-top: 4px; font-weight: 400; }
+.next-steps { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; }
+.next-steps li.is-done span { opacity: 0.75; }
+.next-steps .admin-btn { margin-top: 4px; }

@@ -150,3 +150,14 @@ test("a long list as the first line becomes a short headline, with nothing lost"
   assert.ok([c.sub, ...c.details].join(" ").includes("Tigernut · Burger · Shawarma · Money Bouquet · Snacks"));
   assert.equal(readContent({ words: "Delicious treats and meals for you, made fresh every morning in Ibadan town" }).headline.length > 60, true, "a long sentence that isn't a list stays as typed");
 });
+
+test("animation: phone too late gets a one-tap fix; 'at 1 second' is when it comes in, not the video length", () => {
+  const e3 = [els[0], els[2], els[3]];
+  const plan = M.makePlan(e3, { length: 7 }); plan.parts[3].start = 5;
+  const st = M.styleFor("cake", "Warm food & bakery");
+  assert.ok(M.styleIssues(e3, plan, st).some((x) => /too late to read/.test(x.problem)));
+  const f = M.styleFix(e3, plan, st);
+  assert.ok(f.plan.parts[3].start + f.plan.parts[3].dur <= f.plan.length - 3);
+  const c = M.chat("Make the phone number appear earlier at 1.0 seconds", e3, plan);
+  assert.equal(c.plan.length, 7, "length unchanged"); assert.equal(c.plan.parts[3].start, 1);
+});

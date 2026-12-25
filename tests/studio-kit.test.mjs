@@ -94,3 +94,45 @@ test("🔳 business card backs carry a QR code (WhatsApp chat from their number,
     assert.ok(c.checks.passed, "the QR isn't mistaken for a photo by the checks");
   }
 });
+
+test("🎬 the choose page shows the moving preview and the movement picker (animated orders)", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const ffmpeg = (await import("ffmpeg-static")).default;
+  const dir = mkdtempSync(join(tmpdir(), "kitv-"));
+  const jpg = join(dir, "a.jpg"), mp4 = join(dir, "p.mp4");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=400x400", "-frames:v", "1", jpg]);
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=320x320:d=1", "-pix_fmt", "yuv420p", mp4]);
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", addons: ["animated"], words: "Kassy Treat & More", name: "Kassy Vid", contact: "08000004445" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.9" })).json.ref.replace(/\D/g, ""));
+  const row = await h.row(id);
+  if (!(row.desk?.addons || []).includes("animated")) await h.sql(`UPDATE customer_requests SET desk = COALESCE(desk, '{}'::jsonb) || '{"addons":["animated"]}'::jsonb WHERE id = $1`, [id]);
+  for (const n of [1, 2]) assert.equal((await h.action({ action: "desk_file", id, kind: "design", name: `Flyer-${n}.jpg`, data: readFileSync(jpg).toString("base64"), part: "Flyer", option: `Option ${n}` })).status, 200);
+  const v = await h.action({ action: "desk_file", id, kind: "design", name: "flyer-preview.mp4", data: readFileSync(mp4).toString("base64") });
+  assert.equal(v.status, 200, v.text);
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  const html = (await h.call("GET", `/approve?t=${t}`)).text;
+  assert.match(html, /pick your favourites/); assert.match(html, /<video class="pic"/); assert.match(html, /The moving version/);
+  assert.match(html, /How should your animated video move/);
+});
+
+test("🛡 until paid, approval pictures are watermarked proofs (never the clean file)", async () => {
+  const { needsProof } = await import("../api/_lib/desk-links.mjs");
+  assert.equal(needsProof({ quote_amount: null }), true, "no price agreed yet → proof");
+  assert.equal(needsProof({ quote_amount: 8000, payments: [] }), true, "balance owed → proof");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, readFileSync } = await import("node:fs");
+  const { join } = await import("node:path"); const { tmpdir } = await import("node:os");
+  const ffmpeg = (await import("ffmpeg-static")).default;
+  const f = join(mkdtempSync(join(tmpdir(), "pr-")), "a.jpg");
+  execFileSync(ffmpeg, ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1600x1200", "-frames:v", "1", f]);
+  const orig = readFileSync(f);
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Proof", contact: "08000004447" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.8" })).json.ref.replace(/\D/g, ""));
+  await h.action({ action: "desk_file", id, kind: "design", name: "flyer.jpg", data: orig.toString("base64") });
+  const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
+  const r = await fetch(`${h.base}/approve?t=${t}&f=0`);
+  assert.equal(r.status, 200); assert.equal(r.headers.get("content-type"), "image/jpeg");
+  const got = Buffer.from(await r.arrayBuffer());
+  assert.notDeepEqual(got, orig, "not the clean file");
+  const sof = got.indexOf(Buffer.from([0xff, 0xc0])); assert.equal(got.readUInt16BE(sof + 7), 1000, "1000 px wide");
+});

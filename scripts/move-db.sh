@@ -81,7 +81,12 @@ cmd_copy() {
   if ! isneon "$NEON"; then die "The site already uses $(host "$NEON") (not Neon). Nothing to copy. Check: bash scripts/move-db.sh status"; fi
   SRC=$(direct "$NEON")
   say "🔌 Checking Neon answers…"
-  psql -X -Atq "$SRC" -c "SELECT 1" >/dev/null 2>&1 || die "Neon refused the connection (allowance used up?). The site is unchanged. Try again later, or upgrade Neon for a day to copy."
+  # The direct address first; if that's refused, Neon's pooled address (the one the site uses).
+  if ! psql -X -Atq "$SRC" -c "SELECT 1" >/dev/null 2>/tmp/move-db.err; then
+    say "   direct address: $(tail -1 /tmp/move-db.err | sed -E 's#postgres(ql)?://[^ ]+#(address)#g')"
+    if psql -X -Atq "$NEON" -c "SELECT 1" >/dev/null 2>/tmp/move-db.err; then SRC="$NEON"; say "   ✅ the pooled address answers: using it"
+    else die "Neon refused: $(tail -1 /tmp/move-db.err | sed -E 's#postgres(ql)?://[^ ]+#(address)#g'). The site is unchanged."; fi
+  fi
   [ -d "$APP/node_modules/pg" ] || (cd "$APP" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1) || die "Couldn't install the site's packages"
   say "⏸️  Pausing the site so nothing changes during the copy…"
   pm2 stop "$PM2_NAME" >/dev/null 2>&1

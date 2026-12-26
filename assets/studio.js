@@ -2645,6 +2645,7 @@
         tb.started = false;
         function start() {
           if (ch && !tb.forceNew) return finish(); // they chose: work on their choice only
+          tb.finishing = false; trayFor(tb);
           var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
           var locked = lock && lock.checked;
           o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
@@ -2656,6 +2657,7 @@
         // animate it, check it, then send. "Make new designs anyway" is there if they change their mind.
         function finish() {
           host.textContent = ''; tb.started = true; pick.hidden = true; again.hidden = true; chip.textContent = tb.label + ' ✓';
+          tb.finishing = true; trayFor(tb); // their choice only: nothing to shortlist, so the shortlist bar steps aside
           var rp = o.reply || {}, note = rp.kind === 'changes' ? (rp.request || String(rp.text || '').replace(/^Revision[^:]*:\s*/, '')) : rp.kind === 'chosen' && /note:/.test(rp.text || '') ? String(rp.text).replace(/^.*?note:\s*/, '') : '';
           var out = el('div', { class: 'st-finish-out' }), srcP = null;
           function src() { if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
@@ -2690,6 +2692,13 @@
             // 📱 Their exact design on the tall screen: the same picture, centred, over a soft blurred copy of itself
             // (how professional status/story versions are made), so nothing about it changes.
             function fitted() {
+              var F0 = o.finish;
+              return (F0 && F0.statusData ? F0.statusData(ch.i, ch.url) : Promise.resolve(null)).then(function (st) {
+                if (st && st.height / st.width > 1.7) return window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (b64) { return 'data:image/jpeg;base64,' + b64; });
+                return blurred();
+              });
+            }
+            function blurred() {
               return new Promise(function (ok, bad) {
                 var im = new Image(); im.crossOrigin = 'anonymous';
                 im.onload = function () {
@@ -2712,7 +2721,7 @@
                   o.finish.addFinal(url.split(',')[1], 'status').then(function () { use.textContent = '✅ In Final files (their status picture)'; }).catch(function (e) { use.disabled = false; use.textContent = '⚠ ' + (e.message || e); });
                 } });
                 shost.appendChild(el('div', { class: 'st-statusfit' }, [el('img', { src: url, alt: 'Status version of their design', style: 'width:100%;max-width:240px;border-radius:12px;display:block;margin:6px 0' }),
-                  el('small', { class: 'admin-hint', text: 'Exactly their design, centred for the tall screen.' }), el('div', { class: 'admin-actions' }, [use])]));
+                  el('small', { class: 'admin-hint', text: 'Their design laid out for the tall screen: same words, photos, colours and fonts, no empty space.' }), el('div', { class: 'admin-actions' }, [use])]));
               }).catch(function (e) { exact.disabled = false; exact.textContent = '📱 Make the status version (their exact design)'; shost.textContent = '⚠ ' + (e.message || e); });
             } });
             w.appendChild(exact);
@@ -2739,7 +2748,7 @@
               wrap.appendChild(el('b', { text: '📦 Send their choice' }));
               var ol = el('ol', { class: 'next-steps' });
               function step(done, text, btn) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(btn ? [btn] : []))); }
-              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i, ch.url, ch.newer, tb.part).then(function () { return F.makeStatus ? F.makeStatus(ch.url).catch(function () {}) : null; }).then(draw).catch(fail); } }));
+              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i, ch.url, ch.newer, tb.part).then(function () { return F.makeStatus ? F.makeStatus(ch.url, ch.i).catch(function () {}) : null; }).then(draw).catch(fail); } }));
               var hasStatus = finals.some(function (n) { return /-status\.jpg$/i.test(n); }), hasStatusVid = finals.some(function (n) { return /-status\.mp4$/i.test(n); });
               step(hasStatus, hasStatus ? 'Their 9:16 status picture is in Final files' : 'The 9:16 status picture is made by itself when their choice goes into Final files');
               if (o.animated) step(hasStatusVid, hasStatusVid ? 'The status video (9:16) is in Final files' : 'The status video is recorded by itself right after 🎬 Make the video');
@@ -2811,7 +2820,7 @@
         function show() {
           [].forEach.call(chips.children, function (c) { c.classList.toggle('is-on', c === chip); });
           [].forEach.call(panels.children, function (p) { p.hidden = p !== panel; });
-          tabs.forEach(function (t) { t.isOn = t === tb; });
+          tabs.forEach(function (t) { t.isOn = t === tb; }); trayFor(tb);
           if (!tb.started || tb.stale) { tb.stale = false; start(); }
         }
         tb.start = start; tb.isOn = !n;
@@ -2828,6 +2837,8 @@
     var trayCount = el('b'), trayMsg = el('p', { class: 'admin-hint', role: 'status' }), trayBody = el('div', { class: 'st-traybody', hidden: '' });
     var trayBtn = el('button', { class: 'admin-btn admin-btn--primary admin-btn--small', type: 'button', text: 'View & send', onclick: function () { trayBody.hidden = !trayBody.hidden; trayBtn.textContent = trayBody.hidden ? 'View & send' : 'Hide'; drawTray(); } });
     var tray = el('div', { class: 'st-tray' }, [el('div', { class: 'st-traybar' }, [trayCount, trayBtn]), trayBody]);
+    // ★ The shortlist bar only shows where there are designs to shortlist (not on a part the customer already chose).
+    function trayFor(tb) { if (typeof tray !== 'undefined' && tray) tray.hidden = !!(tb && tb.finishing) && !state.short.length; }
     function inShort(id) { return state.short.some(function (x) { return x.id === id; }); }
     function saveShort() {
       try { localStorage.setItem(SKEY, JSON.stringify(state.short)); } catch (e) { trayMsg.textContent = '⚠ This phone is short of space for the shortlist: send it soon.'; }
@@ -3489,7 +3500,7 @@
       c.save(); c.globalAlpha = 0.85; c.fillStyle = '#0F1B3D'; var bh = Math.round(H * 0.06); c.fillRect(0, H - bh, W, bh);
       c.fillStyle = '#FFFFFF'; c.font = '700 ' + Math.round(bh * 0.42) + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Preview only · the full video comes without the watermark', W / 2, H - bh / 2); c.restore();
     }
-    function makeVideo(isPreview, variant) {
+    function makeVideo(isPreview, variant, eng) {
       if (state.mode === 'card') { vidMsg.textContent = 'Videos are for posts and flyers, not business cards.'; return; }
       if (!A) { vidMsg.textContent = 'Animation isn\'t loaded yet. Try again in a moment.'; return; }
       if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { vidMsg.textContent = 'Tap 🎬 Animate this on a design first.'; return; }
@@ -3498,7 +3509,7 @@
       var loopIt = curAnim().loop !== false;
       var a = A.clean(Object.assign({}, curAnim(), { loop: false }, variant === 'status' ? { format: 'story' } : {})), F = A.FORMATS[a.format], k = (isPreview ? 480 : 720) / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = isPreview ? 4 : Math.max(5, a.length), FPS = 30;
       if (isPreview) loopIt = false;
-      var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
+      var layers = eng && eng.layers ? eng.layers : animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
       var c = cv.getContext('2d');
       var rec = new MediaRecorder(cv.captureStream(FPS), { mimeType: mime, videoBitsPerSecond: o.videoApi ? 3500000 : 6000000 }), chunks = [];
@@ -3519,7 +3530,17 @@
         // 🖼 The still picture: the finished moment at full size (1080 on the short side).
         var still = isPreview ? null : stillShot();
         if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
-        if (thenStatus) setTimeout(function () { makeVideo(false, 'status'); }, 600);
+        // The status video animates the design re-laid out for the tall screen (no empty bands); without its
+        // editable file, the same animation in the tall frame.
+        if (thenStatus) setTimeout(function () {
+          var F1 = o.finish, chs = o.chose && Object.keys(o.chose).map(function (k) { return o.chose[k]; })[0];
+          (F1 && F1.statusData && chs ? F1.statusData(chs.i, chs.url) : Promise.resolve(null)).then(function (st) {
+            if (!st || st.height / st.width < 1.7) return null;
+            return Promise.all([window.SirEditor.animLayers(st.data, st.width, st.height, 720), window.SirMotion ? window.SirMotion.build(st.data, st.width, st.height, { res: 1100 }) : null]).then(function (rr) {
+              return { layers: rr[0], motion: rr[1], plan: rr[1] ? window.SirMotion.makePlan(rr[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null };
+            });
+          }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
+        }, 600);
         if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: still, preview: !!isPreview }, vidMsg, vidOut);
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
@@ -3528,8 +3549,9 @@
       if (variant === 'status') { so = el('div', { class: 'st-statusvid' }); sm = el('p', { class: 'admin-hint' }); vidOut.appendChild(el('b', { text: '📱 Status video (9:16)' })); vidOut.appendChild(sm); vidOut.appendChild(so); }
       else vidOut.innerHTML = '';
       vidBtn.disabled = true; if (prevBtn) prevBtn.disabled = true; sm.textContent = 'Recording… 0 / ' + DUR + ' s';
-      var MO = state.animEng && state.animEng.motion && state.plan ? Object.assign({}, state.plan, { length: DUR, loop: false }) : null;
-      var raw = MO ? function (x, w, h, t) { window.SirMotion.frame(x, w, h, state.animEng.motion, MO, t); } : function (x, w, h, t) { A.frame(x, w, h, layers, a, t); };
+      var MOT = eng ? eng.motion : state.animEng && state.animEng.motion, PL = eng ? eng.plan : state.plan;
+      var MO = MOT && PL ? Object.assign({}, PL, { length: DUR, loop: false }) : null;
+      var raw = MO ? function (x, w, h, t) { window.SirMotion.frame(x, w, h, MOT, MO, t); } : function (x, w, h, t) { A.frame(x, w, h, layers, a, t); };
       // 🔁 Loop: the last half-second fades into the first frame, so the video joins up when it plays again.
       var first = loopIt ? el('canvas') : null; if (first) { first.width = W; first.height = H; raw(first.getContext('2d'), W, H, 0); }
       var paint = function (t) {

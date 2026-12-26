@@ -46,9 +46,12 @@ export async function saveTax(input = {}) {
 // Prices on the site are what the customer pays: with VAT on, the invoice shows the VAT inside the total.
 export const vatInside = (total, rate) => (rate ? Math.round(Number(total) * rate / (100 + Number(rate))) : 0);
 
-async function nextNumber(kind, year) {
+// Always carries on after the highest number already issued, even if the counter was lost (e.g. after a restore).
+export async function nextNumber(kind, year) {
   await schema();
-  const [row] = await q(`INSERT INTO doc_counters (kind, year, last) VALUES ($1, $2, 1) ON CONFLICT (kind, year) DO UPDATE SET last = doc_counters.last + 1 RETURNING last`, [kind, year]);
+  const [m] = await q(`SELECT COALESCE(MAX(CAST(right(number, 5) AS INTEGER)), 0) AS m FROM invoice_records WHERE number LIKE $1 AND right(number, 5) ~ '^[0-9]{5}$'`, [`SGL-${kind}-${year}-%`]);
+  const next = Number(m?.m || 0) + 1;
+  const [row] = await q(`INSERT INTO doc_counters (kind, year, last) VALUES ($1, $2, $3) ON CONFLICT (kind, year) DO UPDATE SET last = GREATEST(doc_counters.last + 1, $3) RETURNING last`, [kind, year, next]);
   return row.last;
 }
 const lagosYear = () => Number(new Date(Date.now() + 3600e3).toISOString().slice(0, 4));

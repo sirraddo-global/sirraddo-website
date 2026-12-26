@@ -330,3 +330,6 @@ export async function buyTool({ tool, name, contact, email, cv, layout, poster }
   return { ref: reference(saved.id), pay: `/pay?t=${row.doc_token}`, id: saved.id };
 }
 export async function toolPrices() { const s = await dlSettings(); return { cv: s.cv_price, qr: s.qr_price, on: s.tools_on }; }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

@@ -152,3 +152,6 @@ export async function faqHtml() {
   const list = (await getFaq()).list.filter((x) => x.on);
   return list.map((x, i) => `<details class="faq-item" id="q${i + 1}"><summary>${esc(x.q)}</summary><p>${linkify(x.a)}</p></details>`).join("\n");
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

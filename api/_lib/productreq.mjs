@@ -193,3 +193,6 @@ export async function declineProductRequest(id, note = "") {
   const emailed = await tell(r, `About your new product “${pr.name}”`, [`We couldn't add <b>${esc(pr.name)}</b> to your website.${note ? ` ${esc(note)}` : ""}`, "Reply to this email or message us on WhatsApp if you have questions."]);
   return { ...(await adminProductRequests()), emailed };
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

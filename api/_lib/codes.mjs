@@ -104,3 +104,6 @@ export async function referralCode({ type, id, name, value = 10, kind = "percent
   for (let i = 0; (await q(`SELECT 1 FROM promo_codes WHERE code = $1`, [code])).length && i < 20; i++) code = base + id + String.fromCharCode(65 + i);
   return saveCode({ code, kind, value, owner_type: type, owner_id: id, owner_name: name, note: "Referral code" }, { isNew: true });
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

@@ -349,3 +349,6 @@ export async function renewKeepFiles(id, now = new Date()) {
   await (await import("./policies.mjs")).recordConsent({ form: "files:keep-renewed", requestId: id, contact: r.contact, consent: { keep_files: true, at } }).catch(() => {});
   return addMonths(at, (await dpSettings()).retention.files_months);
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

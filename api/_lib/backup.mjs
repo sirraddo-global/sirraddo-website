@@ -67,7 +67,7 @@ export async function dailyLocalBackup(now = new Date(), keepDays = 14) {
     try { await run("tar", ["-czf", join(dir, `files-${b.day}.tar.gz`), "-C", files, "."]); out.files = `files-${b.day}.tar.gz`; }
     catch (e) { out.errors.push("files: " + e.message); }
   }
-  try { const m = await mirrorToNeon(now); if (m) { out.neon = m.ok ? "copied to Neon" : "Neon copy failed: " + m.error; if (!m.ok) out.errors.push("Neon copy: " + m.error); } } catch (e) { out.errors.push("Neon copy: " + e.message); }
+  try { const m = await mirrorToNeon(now); if (m) { out.neon = m.ok ? "copied to Neon" : m.paused ? "Neon copy paused: " + m.error : "Neon copy failed: " + m.error; if (!m.ok && !m.paused) out.errors.push("Neon copy: " + m.error); } } catch (e) { out.errors.push("Neon copy: " + e.message); }
   const cutoff = Date.now() - Math.max(1, Number(keepDays) || 14) * 86400000;
   for (const name of await readdir(dir).catch(() => [])) {
     const m = /^(db|files)-(\d{4}-\d{2}-\d{2})\.(json|tar)\.gz$/.exec(name);
@@ -92,6 +92,12 @@ export async function mirrorToNeon(now = new Date()) {
   });
   // Notices about settings or objects an older Neon version doesn't know are harmless; any other ERROR is a failure.
   const errors = String(res.err).split("\n").filter((l) => /ERROR/.test(l) && !/unrecognized configuration parameter|does not exist, skipping|transaction_timeout/.test(l));
+  // Neon's free monthly allowance used up: not a failure, the copy simply waits for the reset.
+  if (/exceeded the quota|data transfer quota|compute time quota/i.test(res.err)) {
+    const p = { at: now.toISOString(), ok: false, paused: true, error: "Neon's monthly allowance is used up; copies start again when it resets" };
+    const { setMeta } = await import("./store.mjs"); await setMeta("neon_mirror", JSON.stringify(p)).catch(() => {});
+    return p;
+  }
   const out = { at: now.toISOString(), ok: res.code === 0 && !errors.length, error: res.code === 0 && !errors.length ? "" : (errors[0] || String(res.err).trim().split("\n").pop() || "copy failed").replace(/postgres(ql)?:\/\/[^\s]+/g, "(address)").slice(0, 200) };
   const { setMeta } = await import("./store.mjs"); await setMeta("neon_mirror", JSON.stringify(out)).catch(() => {});
   return out;
@@ -112,6 +118,8 @@ export async function restoreBackup(gz, { tables = null } = {}) {
   const doc = JSON.parse(gunzipSync(gz).toString("utf8"));
   if (doc.app !== "sirraddo-website" || !doc.tables) throw new Error("This isn't a SIRRADDO backup file");
   await ensureSchema();
+  // Tables that are made the first time their feature is used: make them now, so their rows come back too.
+  for (const m of ["profit", "downloads", "codes", "dataprotect", "followup", "support", "productreq"]) { try { const mod = await import(`./${m}.mjs`); if (mod.ensureTables) await mod.ensureTables(); } catch {} }
   const report = {};
   for (const [t, rows] of Object.entries(doc.tables)) {
     if (!/^[a-z_][a-z0-9_]*$/.test(t) || (tables && !tables.includes(t))) continue;

@@ -25,8 +25,11 @@ export async function planFor(r) {
 }
 
 /** Runs the check for a non-website order. ticks: { [stepIndex]: true }, domain: "theirname.com.ng". */
-export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000 } = {}) {
+export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000, part = "" } = {}) {
   const plan = await planFor(r);
+  // 🖼 / 🎬 One step of a flyer with animation: only its pictures (flyer + tall status picture) or only its videos
+  // (the moving flyer + the status video, looked at as frames). Each step is checked on its own page.
+  if (part === "pictures" || part === "videos") return partCheck(r, part, budgetMs);
   const findings = [], passes = [];
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
   const ok = (area, title) => passes.push({ area, title });
@@ -123,6 +126,81 @@ async function review(r, kind, payload, budgetMs) {
   catch (e) { return { ok: false, error: e.message }; }
 }
 /** Our stored pictures as small WebP data URLs for the AI (same look, a fraction of the size). */
+/** The newest final file of each name. */
+const newestFinals = (r) => { const fl = r.desk?.files?.final || []; return fl.filter((f, i, a) => !a.some((g, k) => k > i && g.name === f.name)); };
+/** Which final files belong to a step. */
+export function partFiles(r, part) {
+  const fl = newestFinals(r);
+  if (part === "pictures") return fl.filter((f) => f.from !== "video" && /-(final|status)\.(png|jpe?g|webp)$/i.test(f.name || ""));
+  if (part === "videos") return fl.filter((f) => /\.mp4$/i.test(f.name || ""));
+  return [];
+}
+/** Two moments of a video as JPEG pictures: while it animates (about 40% in) and how it ends (the last frame). */
+async function videoFrames(buf) {
+  const { ffmpegPath } = await import("./videojobs.mjs");
+  const bin = await ffmpegPath(); if (!bin) return [];
+  const { mkdtemp, writeFile, readFile, rm } = await import("node:fs/promises"), { tmpdir } = await import("node:os"), { join } = await import("node:path"), { spawn } = await import("node:child_process");
+  const dir = await mkdtemp(join(tmpdir(), "sgl-frames-")), inp = join(dir, "in.mp4");
+  const run = (args) => new Promise((ok) => { const p = spawn(bin, args, { stdio: ["ignore", "ignore", "pipe"] }); let e = ""; p.stderr.on("data", (d) => { e = (e + d).slice(-4000); }); const t = setTimeout(() => p.kill("SIGKILL"), 20000); p.on("close", () => { clearTimeout(t); ok(e); }); p.on("error", () => { clearTimeout(t); ok(e); }); });
+  try {
+    await writeFile(inp, buf);
+    const info = await run(["-hide_banner", "-i", inp]);
+    const m = info.match(/Duration: (\d+):(\d+):(\d+(?:\.\d+)?)/), dur = m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : 6;
+    const out = [];
+    for (const [i, t] of [[0, dur * 0.4], [1, Math.max(0, dur - 0.25)]]) {
+      const f = join(dir, `f${i}.jpg`);
+      await run(["-hide_banner", "-loglevel", "error", "-ss", t.toFixed(2), "-i", inp, "-frames:v", "1", "-vf", "scale='min(1080,iw)':-2", "-q:v", "3", "-y", f]);
+      try { out.push(await readFile(f)); } catch { out.push(null); }
+    }
+    return out;
+  } finally { rm(dir, { recursive: true, force: true }).catch(() => {}); }
+}
+async function partCheck(r, part, budgetMs) {
+  const findings = [], passes = [], checked = []; let summary = "";
+  const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
+  const ok = (area, title) => passes.push({ area, title });
+  const files = partFiles(r, part), area = part === "pictures" ? "Pictures" : "Animation";
+  const place = part === "pictures" ? "Studio → their choice → 1 Pictures → correct it" : "Studio → their choice → 2 Animation → make the videos again";
+  const addReview = (rv) => {
+    if (!rv || !rv.ok) { add("ai_down", area, "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.", place); return; }
+    const lv = { fix: "must", check: "should", tip: "tip" };
+    for (const i of rv.issues || []) add("ai_" + findings.length, area, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.", place);
+    for (const g of (rv.good || []).slice(0, 3)) ok(area, cut(g, 120));
+    if (!(rv.issues || []).length) ok(area, cut(rv.summary || "Nothing to fix", 140));
+    summary = cut(rv.summary || "", 220);
+  };
+  let images = [], labels = [];
+  if (part === "pictures") {
+    const fl = files.filter((f) => /-final\./i.test(f.name)).slice(-1).concat(files.filter((f) => /-status\./i.test(f.name)).slice(-1));
+    if (!fl.some((f) => /-final\./i.test(f.name))) add("no_flyer", area, "must", "The flyer isn't in Final files yet", [], "Put their choice in Final files (or make a correction), then check again.", place);
+    if (!fl.some((f) => /-status\./i.test(f.name))) add("no_status", area, "should", "The tall status picture isn't made yet", [], "It is made by itself with the flyer; correct the flyer once or check again in a moment.", place);
+    images = await asDataUrls(fl.map((f) => f.url));
+    labels = fl.map((f) => (/-final\./i.test(f.name) ? "the flyer (final file)" : "the same flyer laid out for the tall 9:16 phone screen (WhatsApp status)")).slice(0, images.length);
+  } else {
+    const { readStoredFile } = await import("./platform.mjs");
+    const main = files.filter((f) => !/-status\.mp4$/i.test(f.name)).slice(-1), st = files.filter((f) => /-status\.mp4$/i.test(f.name)).slice(-1);
+    if (!main.length) add("no_video", area, "must", "The moving flyer isn't made yet", [], "Animate their choice, then 🎬 Make the video.", place);
+    if (!st.length) add("no_status_video", area, "must", "The status video (9:16) isn't made yet", [], "It is recorded by itself right after the moving flyer: keep the screen open until it's done.", place);
+    for (const [f, name] of [[main[0], "the moving flyer"], [st[0], "the status video (tall 9:16 version of the same flyer)"]]) {
+      if (!f) continue;
+      try {
+        const raw = await readStoredFile(f.url); if (!raw) continue;
+        const fr = await videoFrames(Buffer.isBuffer(raw) ? raw : Buffer.from(raw.data || raw));
+        if (fr[0]) { images.push("data:image/jpeg;base64," + fr[0].toString("base64")); labels.push(`${name}: a moment while it animates (parts may still be coming in or moving; that's normal, only flag text that is cut off, overlapping or unreadable)`); }
+        if (fr[1]) { images.push("data:image/jpeg;base64," + fr[1].toString("base64")); labels.push(`${name}: the last frame, how it ends (everything must be fully on screen, readable, nothing cut off, same words as the flyer)`); }
+      } catch { /* checked below */ }
+    }
+    if ((main.length || st.length) && !images.length) add("unreadable", area, "should", "The videos couldn't be opened for checking", files.map((f) => f.name), "Make the videos again, then check again.", place);
+  }
+  if (images.length) { checked.push(`${area.toLowerCase()} (${images.length} picture${images.length === 1 ? "" : "s"})`); addReview(await review(r, "design", { images, labels }, budgetMs)); }
+  const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
+  const score = Math.max(0, 100 - findings.reduce((n, f) => n + (W[f.sev] || 0), 0));
+  const newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
+  return { at: new Date().toISOString(), kind: "work", part, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
+    verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
+    ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: true };
+}
+
 async function asDataUrls(urls) {
   const { readStoredFile } = await import("./platform.mjs");
   const { makeCopies } = await import("./menuphotos.mjs");

@@ -313,3 +313,23 @@ test("a fixed flyer kept in Final files keeps its size (else it's drawn zoomed)"
   const j = await h.action({ action: "desk_src", id, final: true });
   assert.equal(j.status, 200, j.text); assert.equal(j.json.size, "flyer");
 });
+
+test("flyer steps: the pictures and the videos each have their own check, stale after a change", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Steps", contact: "08000004451" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.14" })).json.ref.replace(/\D/g, ""));
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-flyer-final.png", data: png });
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-status.png", data: png });
+  const none = await h.action({ action: "procheck_get", id, part: "pictures" });
+  assert.equal(none.json.result, null);
+  const pc = await h.action({ action: "procheck", id, part: "pictures" });
+  assert.equal(pc.status, 200, pc.text); assert.equal(pc.json.result.part, "pictures"); assert.ok(pc.json.fresh);
+  assert.ok(!pc.json.result.findings.some((f) => f.key === "no_flyer"));
+  assert.ok((await h.action({ action: "procheck_get", id, part: "pictures" })).json.fresh);
+  await new Promise((r) => setTimeout(r, 15));
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-flyer-final.png", data: png });
+  assert.equal((await h.action({ action: "procheck_get", id, part: "pictures" })).json.fresh, false, "a corrected flyer needs checking again");
+  const vc = await h.action({ action: "procheck", id, part: "videos" });
+  assert.ok(vc.json.result.findings.some((f) => f.key === "no_video" && f.sev === "must"));
+  // The full Delivery check is kept apart.
+  assert.equal((await h.action({ action: "procheck_get", id })).json.result, null);
+});

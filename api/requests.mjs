@@ -831,6 +831,17 @@ export default async function handler(req, res) {
         const id = Number(body.id);
         if (!Number.isInteger(id)) throw new Bad("Missing id");
         const { getMeta, setMeta } = await import("./_lib/store.mjs");
+        // 🖼 / 🎬 A step's own check (the flyer's pictures, or its videos): saved apart from the full Delivery check.
+        const part = body.part === "pictures" || body.part === "videos" ? body.part : "";
+        if (part) {
+          const WKp = await import("./_lib/workcheck.mjs"), key = `procheck_${id}_${part}`;
+          const rowp = await getRequest(id); if (!rowp) throw new Bad("Not found");
+          const newest = WKp.partFiles(rowp, part).reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
+          if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} return res.status(200).json({ result: saved, fresh: Boolean(saved && newest && saved.files_at >= newest) }); }
+          const result = await WKp.workCheck(rowp, { part, budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+          await setMeta(key, JSON.stringify(result));
+          return res.status(200).json({ result, fresh: true });
+        }
         if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta(["procheck_" + id]))["procheck_" + id] || "null"); } catch {} return res.status(200).json({ result: saved }); }
         const row = { ...(await getRequest(id)), ...(await getPreviewById(id)) };
         // Designs, CVs, domain + email and setup services have their own check (same report).

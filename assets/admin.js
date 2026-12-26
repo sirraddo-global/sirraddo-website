@@ -1080,7 +1080,10 @@
             .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); })
             .then(function (j) { if (j.row) replaceRequest(j.row); return { link: j.link, text: 'Hello ' + String(r.name || '').split(' ')[0] + ', we\'ve made your changes 🎨\nPlease check the new version here and tap Approve (or tell us what to change): ' + j.link }; });
         },
-        deliver: function () { return deliveryGate(r, 'Send the download link').then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
+        // 🖼 / 🎬 A step's own check (the pictures, or the videos) and whether it still matches the files.
+        partGet: function (part) { return api('POST', { action: 'procheck_get', id: r.id, part: part }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
+        partCheck: function (part) { return api('POST', { action: 'procheck', id: r.id, part: part }); },
+        deliver: function () { var self = this; return stepsPassed(self).then(function (ok) { return ok ? true : deliveryGate(r, 'Send the download link'); }).then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
       };
   }
   // ✏️ They asked for changes (or chose with a note): one tap makes them on the design's editable file, then it opens
@@ -6819,6 +6822,13 @@
 
   // 🔍 Delivery check: a professional audit before handover (or of any address). Shows the last result, with
   // every finding's page, the exact bit, how to fix it and where to fix it in admin.
+  // A flyer finished in steps: the pictures (and the videos, when made) each passed their own check, after the last change.
+  function stepsPassed(F) {
+    var names = (F.finals && F.finals()) || [], vids = names.some(function (n) { return /\.mp4$/i.test(n); });
+    return Promise.all([F.partGet('pictures'), vids ? F.partGet('videos') : Promise.resolve({ fresh: true, result: { counts: { must: 0 } } })]).then(function (xs) {
+      return xs.every(function (x) { return x && x.fresh && x.result && !x.result.counts.must; });
+    }).catch(function () { return false; });
+  }
   function deliveryGate(r, verb) {
     return api('POST', { action: 'procheck_get', id: r.id }).then(function (j) {
       var x = j.result;

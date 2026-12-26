@@ -2863,7 +2863,8 @@
                 tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate it', onclick: function () { animate(data, size); } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌 Edit by hand (optional)', onclick: function () { openEd(data, size, j.title); } })]),
               sent]));
-            redraw().then(function () { if (!j.checkOnly && (j.done || []).length) applyFix(); });
+            // A kept fix that was drawn at the wrong size (zoomed) is remade at the right size the first time it's opened here.
+            redraw().then(function () { if ((!j.checkOnly && (j.done || []).length) || state.repairSize) { state.repairSize = false; applyFix(); } });
           }
           // 🎬 Their choice brought to life: the movement that suits it is picked (✨ Animate for me), then the
           // professional check runs by itself and says what would make it better (✨ Fix everything does it).

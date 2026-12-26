@@ -37,7 +37,6 @@ count() { psql -X -Atq "$1" -c "SELECT count(*) FROM \"$2\""; }
 cmd_install() {
   if ! [ -x /usr/lib/postgresql/18/bin/postgres ]; then
     say "📦 Installing PostgreSQL 18 (official PostgreSQL packages; nothing else is upgraded)…"
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql-common >/dev/null || die "Couldn't install postgresql-common"
     # The official PostgreSQL package list (apt.postgresql.org), added by hand so any error shows.
     local codename; codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-noble}")
     # If the server already has this list (set up earlier, e.g. for another app), use it as it is: adding a second
@@ -51,6 +50,8 @@ cmd_install() {
     fi
     say "🔄 Reading the package lists (this is not an upgrade)…"
     apt-get update -q 2>&1 | grep -E "^(E|W):" | grep -v "^W: .*(changed its|is configured multiple)" || true
+    # The package list is sorted out first (above), so apt can read its lists before anything is installed.
+    dpkg -s postgresql-common >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql-common >/dev/null || die "Couldn't install postgresql-common"
     apt-cache show postgresql-18 >/dev/null 2>&1 || die "PostgreSQL 18 isn't in the package list (see the E: lines above)"
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql-18 2>&1 | grep -E "^(E|W):" ; [ -x /usr/lib/postgresql/18/bin/postgres ] || die "Couldn't install postgresql-18"
   else say "✅ PostgreSQL 18 already installed"; fi

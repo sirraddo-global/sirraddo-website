@@ -1334,6 +1334,8 @@
       srcApi: canDo('build') ? function (i, url) { return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }); } : null,
       // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
       finish: canDo('build') ? finishApi(r) : null,
+      // ✨ A fix asked for from the delivery check: the studio makes it on their choice straight away.
+      prefillFix: state.fixPrefill && state.fixPrefill.id === r.id ? (function () { var t = state.fixPrefill.text; state.fixPrefill = null; return t; })() : '',
       changesApi: canDo('build') ? function (i, text, url) { return api('POST', { action: 'desk_changes', id: r.id, i: i, text: text, url: url || '' }); } : null,
       uploadApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'editor_upload' }, b)); } : null,
       // ★ The shortlist: each option uploaded as a design to choose from (grouped by part), then the approval link.
@@ -6897,6 +6899,10 @@
           body.appendChild(lst);
         }
       }
+      var designMust = o.id ? x.findings.filter(function (f) { return f.sev === 'must' && /design/i.test(f.area || '') && !f.auto; }) : [];
+      if (designMust.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix all ' + designMust.length + ' design must-fix items on their design', onclick: function () {
+        var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: designMust.map(function (f) { return (f.title + (f.fix ? ' → ' + f.fix : '')).replace(/\s+/g, ' ').trim(); }).join('\n') }; openStudio(rq);
+      } }));
       var autos = o.id ? x.findings.filter(function (f) { return f.auto; }) : [];
       if (autos.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix the ' + autos.length + ' automatic ones', onclick: function (e) {
         var b = e.currentTarget; b.disabled = true; b.textContent = 'Fixing…';
@@ -6928,6 +6934,12 @@
             d.appendChild(form);
           }
           var acts = el('div', { class: 'admin-actions pc-acts' });
+          // 🎨 A design problem: the fix as words to copy, or one tap makes it on their chosen design in the studio.
+          if (/design/i.test(f.area || '') && o.id && !f.auto) {
+            var fixText = (f.title + (f.fix ? ' → ' + f.fix : '')).replace(/\s+/g, ' ').trim();
+            acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix it on their design', onclick: function () { var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: fixText }; openStudio(rq); } }));
+            acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '📋 Copy the fix', onclick: function (e) { var bb = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(fixText) : Promise.reject()).then(function () { bb.textContent = '✅ Copied'; }).catch(function () { prompt('Copy this:', fixText); }); } }));
+          }
           if (f.auto && o.id) acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: f.autoLabel || '✨ Fix it', onclick: function (e) { pcFix(f, d, e.currentTarget); } }));
           var rr = reqById(o.id), noForm = (f.go === 'form' || f.go === 'photos') && !(rr && rr.brief_token);
           if (f.go && f.go !== 'builder' && f.go !== 'host' && o.id && !noForm) acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: f.go === 'form' || f.go === 'photos' ? 'Open their form ↗' : 'Go there →', onclick: function () { pcGo(o, f); } }));

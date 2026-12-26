@@ -106,6 +106,13 @@ export function addHandles(D, handles) {
 export async function makeChanges({ data, request, order }, budgetMs = 40000) {
   const ask = clip(request, 2000);
   if (ask.length < 3) throw Object.assign(new Error("There's no change request to make."), { status: 400 });
+  // 📱 Social handles are added without the AI, so that part never fails (no AI, the limit used, or a bad answer).
+  const wh = wantedHandles(ask, order);
+  const handlesOnly = () => { const D = JSON.parse(JSON.stringify(data || {})); const done = addHandles(D, wh); if (!done.length) return null; iconStyles(D); return { data: D, done, cannot: [], summary: done.join("; ") }; };
+  try { return await aiChanges(ask, data, order, budgetMs, wh); }
+  catch (e) { const h = wh.length ? handlesOnly() : null; if (h) return { ...h, cannot: [`The other changes need the AI: ${e.message}`].filter(() => !/^\s*(add|put)\b.*@/i.test(ask)) }; throw e; }
+}
+async function aiChanges(ask, data, order, budgetMs, wh) {
   const used = Number((await getMeta([dayKey()]))[dayKey()] || 0);
   if (used >= LIMIT()) throw Object.assign(new Error(`Today's AI limit (${LIMIT()}) is used up. It resets tomorrow.`), { status: 429 });
   await ensureAiBackup();
@@ -120,7 +127,7 @@ export async function makeChanges({ data, request, order }, budgetMs = 40000) {
   const t = String(out.text || ""); let j;
   try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw Object.assign(new Error("The AI didn't return usable changes. Try again."), { status: 400 }); }
   const res = applyEdits(data, j, ask);
-  const hd = addHandles(res.data, wantedHandles(ask, order));
+  const hd = addHandles(res.data, wh);
   if (hd.length) { iconStyles(res.data); res.done.push(...hd); j.cannot = (Array.isArray(j.cannot) ? j.cannot : []).filter((x) => !/social|handle|@/i.test(String(x))); }
   return { data: res.data, done: res.done, cannot: [...(Array.isArray(j.cannot) ? j.cannot : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 8), ...res.skipped], summary: clip(j.summary, 300), reply: clip(j.reply, 1200), usage: { used: used + 1, limit: LIMIT() } };
 }

@@ -2007,5 +2007,68 @@
       });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf };
+  // 📱 The same design re-laid out for the tall 9:16 screen (WhatsApp status, Stories), the way a designer would:
+  // nothing new is added and nothing is cut. The extra height goes to the photos (taller cells, still cropped to fill)
+  // and to the space between the text blocks; the contact bar and anything at the bottom stay at the bottom;
+  // backgrounds and full-height panels stretch. Text keeps its size. Returns { data, width, height } or null.
+  function toStatus(data) {
+    var d = JSON.parse(JSON.stringify(data || {})), objs = d.objects || [];
+    var bg = objs.filter(function (o) { return o.name === 'Background'; })[0] || objs[0]; if (!bg) return null;
+    // Photos already placed in the design go back to being photo spots, so they can grow and be re-cropped to fill.
+    objs.forEach(function (o, i) {
+      if (!((o.type === 'Image' || o.type === 'image') && o.src && !/logo|qr|background/i.test(o.name || ''))) return;
+      var bw = (o.width || 0) * (o.scaleX || 1), bh = (o.height || 0) * (o.scaleY || 1), cx = o.originX === 'center' ? o.left : o.left + bw / 2, cy = o.originY === 'center' ? o.top : o.top + bh / 2;
+      var shape = o.clipPath ? (/circle/i.test(o.clipPath.type || '') ? 'circle' : 'rounded') : 'rect';
+      objs[i] = { type: 'Rect', name: o.name || 'Photo', left: cx - bw / 2, top: cy - bh / 2, width: bw, height: bh, fill: '#D9DEE7', strokeWidth: 0, originX: 'left', originY: 'top', opacity: o.opacity == null ? 1 : o.opacity, angle: o.angle || 0, slot: { url: o.src, shape: shape, focus: o.focus || null, as: o.name || null } };
+    });
+    var W = Math.round((bg.width || 0) * (bg.scaleX || 1)), H0 = Math.round((bg.height || 0) * (bg.scaleY || 1)); if (!W || !H0) return null;
+    var H = Math.round(W * 16 / 9), extra = H - H0; if (extra <= W * 0.02) return { data: d, width: W, height: H0 };
+    function hOf(o) { return (o.height || 0) * (o.scaleY || 1); }
+    function topOf(o) { return (o.originY === 'center' ? (o.top || 0) - hOf(o) / 2 : o.top || 0); }
+    var isPhoto = function (o) { return (o.slot || o.type === 'Image' || o.type === 'image') && !/logo|qr|background/i.test(o.name || ''); };
+    var photos = objs.filter(isPhoto);
+    // Bottom-anchored: the contact bar and anything starting in the last 16% of the page.
+    var bottomStart = H0 * 0.84;
+    objs.forEach(function (o) { if (o !== bg && /contact|phone/i.test(o.name || '') && topOf(o) > H0 * 0.6) bottomStart = Math.min(bottomStart, topOf(o)); });
+    var P0 = photos.length ? Math.min.apply(null, photos.map(topOf)) : null, P1 = photos.length ? Math.max.apply(null, photos.map(function (o) { return topOf(o) + hOf(o); })) : null;
+    var pts = [[0, 0]];
+    if (photos.length && P1 <= bottomStart) { var ex = Math.round(extra * 0.55); pts.push([P0, P0], [P1, P1 + ex]); }
+    pts.push([bottomStart, bottomStart + extra], [H0, H]);
+    function f(y) { for (var i = 1; i < pts.length; i++) { var a = pts[i - 1], b = pts[i]; if (y <= b[0]) return b[0] === a[0] ? b[1] : a[1] + (y - a[0]) * (b[1] - a[1]) / (b[0] - a[0]); } return y + extra; }
+    objs.forEach(function (o) {
+      if (o === bg) { o.height = H / (o.scaleY || 1); return; }
+      var t = topOf(o), h = hOf(o), b = t + h;
+      // Photos and panels (rectangles) stretch with the space they cover; text, circles and shapes keep their size.
+      var stretch = isPhoto(o) || (o.type === 'Rect' && !/line|pill|contact/i.test(o.name || '') && h > H0 * 0.05);
+      if (stretch) { var nt = f(t), nb = f(b); o.height = Math.max(1, (nb - nt) / (o.scaleY || 1)); o.top = o.originY === 'center' ? nt + (nb - nt) / 2 : nt; }
+      else { var dy = f(t + h / 2) - (t + h / 2); o.top = (o.top || 0) + dy; }
+      if (o.clipPath && stretch && o.clipPath.height) o.clipPath.height = o.height;
+    });
+    d.width = W; d.height = H;
+    return { data: d, width: W, height: H };
+  }
+  // 📱 The tall version, ready to use: re-laid out (toStatus) and every photo cropped again to fill its taller spot
+  // (keeping the part of the photo that matters in view). Resolves with { data, width, height }.
+  function statusDesign(data) {
+    var st = toStatus(data); if (!st) return Promise.resolve(null);
+    return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
+      var c = new fabric.StaticCanvas(document.createElement('canvas'), { width: st.width, height: st.height, renderOnAddRemove: false, enableRetinaScaling: false });
+      return c.loadFromJSON(st.data).then(function () {
+        return Promise.all(c.getObjects().filter(function (r) { return r.slot && r.slot.url; }).map(function (r) {
+          return fabric.FabricImage.fromURL(local(r.slot.url), { crossOrigin: 'anonymous' }).then(function (img) {
+            if (!img.width) return;
+            var bw = r.width * (r.scaleX || 1), bh = r.height * (r.scaleY || 1), k = Math.max(bw / img.width, bh / img.height), cw = bw / k, ch = bh / k;
+            var f = r.slot.focus || {}, fx = f.x == null ? 0.5 : f.x, fy = f.y == null ? 0.5 : f.y;
+            var cxp = Math.max(0, Math.min(img.width - cw, fx * img.width - cw / 2)), cyp = Math.max(0, Math.min(img.height - ch, fy * img.height - ch * (f.face ? 0.4 : 0.5)));
+            var ctr = r.getCenterPoint(), m = Math.min(cw, ch);
+            img.set({ cropX: cxp, cropY: cyp, width: cw, height: ch, originX: 'center', originY: 'center', left: ctr.x, top: ctr.y, scaleX: k, scaleY: k, angle: r.angle || 0, opacity: r.opacity == null ? 1 : r.opacity, name: r.slot.as || 'Photo', focus: r.slot.focus || null });
+            if (r.slot.shape === 'circle') img.set('clipPath', new fabric.Circle({ radius: m / 2, originX: 'center', originY: 'center' }));
+            if (r.slot.shape === 'rounded') img.set('clipPath', new fabric.Rect({ width: cw, height: ch, rx: m * 0.08, ry: m * 0.08, originX: 'center', originY: 'center' }));
+            var i = c.getObjects().indexOf(r); c.remove(r); c.insertAt(i, img);
+          }).catch(function () {});
+        }));
+      }).then(function () { var out = { data: c.toObject(PROPS), width: st.width, height: st.height }; out.data.width = st.width; out.data.height = st.height; c.dispose(); return out; });
+    });
+  }
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign };
 })();

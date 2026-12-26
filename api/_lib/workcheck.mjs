@@ -35,12 +35,18 @@ export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000 }
 
   // ---------- Designs: the AI's eyes on the files about to be sent ----------
   if (plan.design) {
-    const list = (files.final && files.final.length ? files.final : files.design || []).filter((f) => f.image || /\.(png|jpe?g|webp)$/i.test(f.name || f.url || ""));
+    // The final files when there are any (newest of each name, what the customer gets); otherwise the designs for approval.
+    const useFinal = Boolean(files.final && files.final.length), src0 = useFinal ? files.final.filter((f, i, a) => !a.some((g, k) => k > i && g.name === f.name)) : files.design || [];
+    const list = src0.filter((f) => f.image || /\.(png|jpe?g|webp)$/i.test(f.name || f.url || ""));
     if (!list.length) add("no_files", "Design", "must", "No design files to check yet", [], "Add the designs (or final files) in Files, approval & delivery, then check again.", "Requests → their card → 📁 Files, approval & delivery", { go: "desk" });
     else {
-      const images = await asDataUrls(list.slice(0, 4).map((f) => f.url));
-      checked.push(`${images.length} design${images.length === 1 ? "" : "s"}${list === files.final ? " (final files)" : " (designs for approval)"}`);
-      if (images.length) addReview(await review(r, "design", { images }, budgetMs), "Design", "Requests → their card → 📁 Files, approval & delivery → change the design in the studio and upload it again");
+      // The flyer first, then its tall status version, then anything else; video stills are left out (the flyer covers them).
+      const rank = (f) => (/-final\./i.test(f.name) ? 0 : /-status\./i.test(f.name) ? 1 : f.from === "video" ? 9 : 2);
+      const pick = list.filter((f) => !(useFinal && f.from === "video" && list.some((g) => g.from !== "video"))).sort((a, b) => rank(a) - rank(b)).slice(0, 4);
+      const labels = useFinal ? pick.map((f) => (/-final\./i.test(f.name) ? "the flyer (final file)" : /-status\./i.test(f.name) ? "the same flyer laid out for the tall 9:16 phone screen (WhatsApp status)" : `final file ${f.name}`)) : null;
+      const images = await asDataUrls(pick.map((f) => f.url));
+      checked.push(`${images.length} design${images.length === 1 ? "" : "s"}${useFinal ? " (final files)" : " (designs for approval)"}`);
+      if (images.length) addReview(await review(r, "design", { images, labels }, budgetMs), "Design", "Requests → their card → 📁 Files, approval & delivery → change the design in the studio and upload it again");
       else add("unreadable", "Design", "should", "The design files couldn't be opened for checking", list.map((f) => f.name), "Open each file to make sure it isn't broken, then check again.", "Requests → their card → 📁 Files, approval & delivery", { go: "desk" });
     }
   }

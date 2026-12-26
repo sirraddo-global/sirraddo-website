@@ -1160,3 +1160,11 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .choice-card figure { margin: 0; }
 .choice-card img, .choice-card video { width: 100%; max-width: 420px; border-radius: 10px; display: block; background: #fff; }
 .choice-card figcaption { font-size: 0.9em; opacity: 0.85; margin-top: 4px; }
+
+/* 📦 What they'll get (choice page): the four deliverables first */
+.st-pkg { display: grid; gap: 8px; margin: 0 0 12px; padding: 10px; border: 1px solid rgba(201,162,77,.45); border-radius: 14px; }
+.st-pkg-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.st-pkg-tile { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.st-pkg-tile img, .st-pkg-tile video { width: 100%; border-radius: 10px; display: block; background: rgba(255,255,255,.06); }
+.st-pkg-tile small { font-size: .78rem; line-height: 1.3; }
+.st-pkg-empty { min-height: 120px; border: 1px dashed rgba(255,255,255,.25); border-radius: 10px; padding: 10px; font-size: .78rem; display: grid; place-items: center; text-align: center; opacity: .8; }

@@ -2049,8 +2049,10 @@
   }
   // 📱 The tall version, ready to use: re-laid out (toStatus) and every photo cropped again to fill its taller spot
   // (keeping the part of the photo that matters in view). Resolves with { data, width, height }.
-  function statusDesign(data) {
-    var st = toStatus(data); if (!st) return Promise.resolve(null);
+  function statusDesign(data) { return filledDesign(toStatus(data)); }
+  // Photo spots in a design filled with their photos (cropped to fill, focus kept). st: { data, width, height }.
+  function filledDesign(st) {
+    if (!st) return Promise.resolve(null);
     return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
       var c = new fabric.StaticCanvas(document.createElement('canvas'), { width: st.width, height: st.height, renderOnAddRemove: false, enableRetinaScaling: false });
       return c.loadFromJSON(st.data).then(function () {
@@ -2070,5 +2072,5 @@
       }).then(function () { var out = { data: c.toObject(PROPS), width: st.width, height: st.height }; out.data.width = st.width; out.data.height = st.height; c.dispose(); return out; });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign };
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign, filledDesign: filledDesign };
 })();

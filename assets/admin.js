@@ -1057,10 +1057,18 @@
             return statusPicture(url);
           }).then(function (b64) { return b64 ? self.addFinal(b64, 'status') : null; });
         },
+        // Final files with their links, the newest of each name (what the download page gives them).
+        finalFiles: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r, all = ((cur.desk && cur.desk.files && cur.desk.files.final) || []); return all.filter(function (f, i) { return !all.some(function (g, k) { return k > i && g.name === f.name; }); }); },
         addFinal: function (b64, label) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
-        render: function (data, size, maxSide) { var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}; return window.SirEditor.renderImage(data, z.w || Math.round(bg.width || 1080), z.h || Math.round(bg.height || 1350), maxSide || 1600); },
+        render: function (data, size, maxSide) {
+          var z = window.SirEditor.SIZES[size] || {}, bg = (data.objects || [])[0] || {}, W = z.w || Math.round(bg.width || 1080), H = z.h || Math.round(bg.height || 1350);
+          // Empty photo spots are filled with their photos first (a design saved before its photos were placed).
+          var hasSlots = (data.objects || []).some(function (x) { return x.slot && x.slot.url; });
+          return (hasSlots && window.SirEditor.filledDesign ? window.SirEditor.filledDesign({ data: data, width: W, height: H }).then(function (f) { return f ? f.data : data; }) : Promise.resolve(data))
+            .then(function (d) { return window.SirEditor.renderImage(d, W, H, maxSide || 1600); });
+        },
         check: function (b64) { return api('POST', { action: 'review_work', id: r.id, kind: 'design', images: ['data:image/jpeg;base64,' + b64], fields: { business: r.business || '', words: '', what: r.interest || '' } }); },
         forApproval: function (data, size, b64, label, part) {
           var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'changes').toLowerCase().replace(/\W+/g, '-') + '-' + Date.now().toString(36) + '.jpg';
@@ -6838,7 +6846,7 @@
     setTimeout(function () { var t = document.querySelector('[data-fold="' + r.id + ':' + key + '"]'); if (t) { t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 400);
   }
   function proCheckView(o) {
-    var area = $('print-area'); area.innerHTML = '';
+    var area = $('print-area'); area.innerHTML = ''; document.body.style.overflow = ''; // a studio closed underneath can leave the page locked
     document.body.classList.add('printing', 'viewing'); window.scrollTo(0, 0);
     var shut = function () { document.body.classList.remove('printing', 'viewing'); area.innerHTML = ''; };
     area.appendChild(el('button', { class: 'btn btn--navy admin-view-close', type: 'button', text: 'Close', onclick: shut }));

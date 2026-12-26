@@ -1174,10 +1174,10 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-stepbtn.is-on { background: #13214a; border-color: #13214a; color: #fff; }
 .st-stepbtn.is-done:not(.is-on) { border-color: #2e9e6b; color: #1f7a50; background: #effaf4; }
 .st-step { display: grid; gap: 10px; }
-.st-stepcheck { display: grid; gap: 8px; padding: 12px; border: 1px solid #d8dde8; border-radius: 12px; }
+.st-stepcheck { display: grid; gap: 8px; padding: 12px; border: 1px solid rgba(127,127,127,.4); border-radius: 12px; }
 .st-score { font-weight: 700; margin: 0; }
 .st-score.is-good { color: #1f7a50; } .st-score.is-bad { color: #b4570b; }
-.st-finding { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: #f4f6fa; }
+.st-finding { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.12); color: inherit; }
 .st-finding small { opacity: .85; }
 .st-next { width: 100%; min-height: 48px; }
 .st-warn { color: #b4570b; margin: 6px 0 0; }

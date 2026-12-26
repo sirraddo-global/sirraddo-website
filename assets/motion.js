@@ -435,9 +435,18 @@
   function script(src) { return window.fabric ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('Couldn’t load the drawing engine')); }; document.head.appendChild(s); }); }
 
   /** Draws each part once. res = the longest side in pixels (600 for previews, 1100 for videos). */
+  // The social icons (Instagram, TikTok…) are characters of the "SirIcons" font: loaded before any part is drawn, or
+  // the video would show the handle without its icon (the "@" pushed against an empty space).
+  var iconsP = null;
+  function iconFontReady() {
+    if (iconsP) return iconsP;
+    if (!window.FontFace || !document.fonts) return Promise.resolve();
+    var has = false; try { document.fonts.forEach(function (f) { if (/SirIcons/.test(f.family) && f.status === 'loaded') has = true; }); } catch (e) {}
+    return (iconsP = has ? Promise.resolve() : new FontFace('SirIcons', 'url(/assets/fonts/fa-brands-400.woff2)').load().then(function (f) { document.fonts.add(f); }).catch(function () {}));
+  }
   function build(data, W, H, opts) {
     opts = opts || {};
-    return script('/assets/vendor/fabric.min.js').then(function () { return document.fonts && document.fonts.ready; }).then(function () {
+    return script('/assets/vendor/fabric.min.js').then(iconFontReady).then(function () { return document.fonts && document.fonts.ready; }).then(function () {
       var k = Math.min(1, (opts.res || 1000) / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k);
       var full = canvas(w, h), sc = new fabric.StaticCanvas(full, { width: w, height: h, renderOnAddRemove: false, enableRetinaScaling: false });
       return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () {

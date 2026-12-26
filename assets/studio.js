@@ -2735,11 +2735,14 @@
             var wrap = el('div', { class: 'st-sendbox' }), res = el('div');
             function draw() {
               wrap.textContent = '';
-              var finals = F.finals(), owed = F.unpaid(), hasPic = F.hasFinalFrom ? F.hasFinalFrom(ch.url, ch.newer) : finals.some(function (n) { return /\.(jpe?g|png|webp|pdf)$/i.test(n); }), hasVid = finals.some(function (n) { return /\.mp4$/i.test(n); });
+              var finals = F.finals(), owed = F.unpaid(), hasPic = F.hasFinalFrom ? F.hasFinalFrom(ch.url, ch.newer) : finals.some(function (n) { return /\.(jpe?g|png|webp|pdf)$/i.test(n); }), hasVid = finals.some(function (n) { return /\.mp4$/i.test(n) && !/-status\.mp4$/i.test(n); });
               wrap.appendChild(el('b', { text: '📦 Send their choice' }));
               var ol = el('ol', { class: 'next-steps' });
               function step(done, text, btn) { ol.appendChild(el('li', { class: done ? 'is-done' : '' }, [el('span', { text: (done ? '✅ ' : '⬜ ') + text })].concat(btn ? [btn] : []))); }
-              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i, ch.url, ch.newer, tb.part).then(draw).catch(fail); } }));
+              step(hasPic, hasPic ? 'Their choice is in Final files' : 'Put their choice in Final files', hasPic ? null : el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Put it in Final files', onclick: function (e) { e.currentTarget.disabled = true; F.fromChoice(ch.i, ch.url, ch.newer, tb.part).then(function () { return F.makeStatus ? F.makeStatus(ch.url).catch(function () {}) : null; }).then(draw).catch(fail); } }));
+              var hasStatus = finals.some(function (n) { return /-status\.jpg$/i.test(n); }), hasStatusVid = finals.some(function (n) { return /-status\.mp4$/i.test(n); });
+              step(hasStatus, hasStatus ? 'Their 9:16 status picture is in Final files' : 'The 9:16 status picture is made by itself when their choice goes into Final files');
+              if (o.animated) step(hasStatusVid, hasStatusVid ? 'The status video (9:16) is in Final files' : 'The status video is recorded by itself right after 🎬 Make the video');
               if (o.animated) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: 🎬 Animate their choice above → ✅ Check with AI → 🎬 Make the video (it goes into Final files by itself)');
               step(!owed, owed ? 'Payment: ₦' + Number(owed).toLocaleString('en-NG') + ' still to pay (the download link waits for it)' : 'Paid', owed && F.payLink && F.wa ? el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent('Hello ' + F.first + ', your design is ready 🎉 Please pay the balance here and we\'ll send your final files straight away: ' + F.payLink), text: 'Send the payment link' }) : null);
               step(false, 'Send the download link', el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Send download link', disabled: !hasPic || owed ? '' : null, onclick: function (e) {
@@ -3486,14 +3489,14 @@
       c.save(); c.globalAlpha = 0.85; c.fillStyle = '#0F1B3D'; var bh = Math.round(H * 0.06); c.fillRect(0, H - bh, W, bh);
       c.fillStyle = '#FFFFFF'; c.font = '700 ' + Math.round(bh * 0.42) + 'px Inter, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('Preview only · the full video comes without the watermark', W / 2, H - bh / 2); c.restore();
     }
-    function makeVideo(isPreview) {
+    function makeVideo(isPreview, variant) {
       if (state.mode === 'card') { vidMsg.textContent = 'Videos are for posts and flyers, not business cards.'; return; }
       if (!A) { vidMsg.textContent = 'Animation isn\'t loaded yet. Try again in a moment.'; return; }
       if (animSlot && !state.animEng && !(oldBox && oldBox.open)) { vidMsg.textContent = 'Tap 🎬 Animate this on a design first.'; return; }
       var mime = pickMime();
       if (!mime || !HTMLCanvasElement.prototype.captureStream) { vidMsg.textContent = 'This browser can\'t record video. Open admin in Chrome and try again.'; return; }
       var loopIt = curAnim().loop !== false;
-      var a = A.clean(Object.assign({}, curAnim(), { loop: false })), F = A.FORMATS[a.format], k = (isPreview ? 480 : 720) / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = isPreview ? 4 : Math.max(5, a.length), FPS = 30;
+      var a = A.clean(Object.assign({}, curAnim(), { loop: false }, variant === 'status' ? { format: 'story' } : {})), F = A.FORMATS[a.format], k = (isPreview ? 480 : 720) / Math.min(F.w, F.h), W = Math.round(F.w * k), H = Math.round(F.h * k), DUR = isPreview ? 4 : Math.max(5, a.length), FPS = 30;
       if (isPreview) loopIt = false;
       var layers = animLayers(Math.max(W, H) >= 1280 && a.format === 'wide' ? 720 : 720);
       var cv = el('canvas', { style: 'position:fixed;left:-9999px;top:0' }); cv.width = W; cv.height = H; document.body.appendChild(cv);
@@ -3503,17 +3506,28 @@
       rec.onstop = function () {
         cv.remove(); vidBtn.disabled = false; if (prevBtn) prevBtn.disabled = false;
         var mp4 = /mp4/.test(mime), blob = new Blob(chunks, { type: mp4 ? 'video/mp4' : 'video/webm' }), url = URL.createObjectURL(blob);
-        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + '-' + a.format + (isPreview ? '-preview' : '') + '.' + (mp4 ? 'mp4' : 'webm');
+        var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + (variant === 'status' ? '-status' : '-' + a.format) + (isPreview ? '-preview' : '') + '.' + (mp4 ? 'mp4' : 'webm');
+        // 📱 The status video (9:16) is recorded straight after the main video, for an order with their choice.
+        var thenStatus = !isPreview && !variant && o.finish && o.animated && a.format !== 'story';
+        if (variant === 'status') {
+          so.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', style: 'max-width:200px' }));
+          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false }, sm, so); else sm.textContent = 'Done.';
+          return; }
         vidOut.innerHTML = '';
         vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
         vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
         // 🖼 The still picture: the finished moment at full size (1080 on the short side).
         var still = isPreview ? null : stillShot();
         if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
+        if (thenStatus) setTimeout(function () { makeVideo(false, 'status'); }, 600);
         if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: still, preview: !!isPreview }, vidMsg, vidOut);
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };
-      vidBtn.disabled = true; if (prevBtn) prevBtn.disabled = true; vidOut.innerHTML = ''; vidMsg.textContent = 'Recording… 0 / ' + DUR + ' s';
+      // The status video gets its own place under the main one (the main video's progress stays visible).
+      var so = null, sm = vidMsg;
+      if (variant === 'status') { so = el('div', { class: 'st-statusvid' }); sm = el('p', { class: 'admin-hint' }); vidOut.appendChild(el('b', { text: '📱 Status video (9:16)' })); vidOut.appendChild(sm); vidOut.appendChild(so); }
+      else vidOut.innerHTML = '';
+      vidBtn.disabled = true; if (prevBtn) prevBtn.disabled = true; sm.textContent = 'Recording… 0 / ' + DUR + ' s';
       var MO = state.animEng && state.animEng.motion && state.plan ? Object.assign({}, state.plan, { length: DUR, loop: false }) : null;
       var raw = MO ? function (x, w, h, t) { window.SirMotion.frame(x, w, h, state.animEng.motion, MO, t); } : function (x, w, h, t) { A.frame(x, w, h, layers, a, t); };
       // 🔁 Loop: the last half-second fades into the first frame, so the video joins up when it plays again.
@@ -3532,7 +3546,7 @@
       (function tick() {
         var t = (performance.now() - t0) / 1000;
         if (t >= DUR) { paint(DUR); setTimeout(function () { rec.stop(); }, 120); return; }
-        paint(t); vidMsg.textContent = 'Recording… ' + Math.floor(t) + ' / ' + DUR + ' s (keep this screen open)';
+        paint(t); sm.textContent = 'Recording' + (variant === 'status' ? ' the status video' : '') + '… ' + Math.floor(t) + ' / ' + DUR + ' s (keep this screen open)';
         requestAnimationFrame(tick);
       })();
     }

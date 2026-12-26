@@ -118,3 +118,17 @@ test("🥁 beat: chosen in admin or on the approval link (with or without effect
   assert.equal((await h.call("POST", "/approve", { t, action: "sound", pack: "", beat: "highlife" }, J)).status, 200);
   assert.equal((await h.row(id)).desk.sound.beat, "highlife");
 });
+
+test("📱 the status video (9:16) and the main video each keep their own place in Final files", async () => {
+  const id = await newOrder();
+  const a = await wait((await h.action({ action: "video_job", id, data: webm(2), name: "kassy-pop-design", anim: { style: "pop-in", length: 2 }, gif: false })).json.job.id);
+  assert.equal(a.status, "done");
+  const s = await wait((await h.action({ action: "video_job", id, data: webm(2), name: "kassy-pop-status", anim: { style: "pop-in", length: 2, format: "story", variant: "status" }, gif: false })).json.job.id);
+  assert.equal(s.status, "done");
+  let fin = (await h.row(id)).desk.files.final.map((f) => f.name).filter((n) => /\.mp4$/.test(n));
+  assert.deepEqual(fin.sort(), ["kassy-pop-design.mp4", "kassy-pop-status.mp4"]);
+  // A new main video replaces only the main one
+  await wait((await h.action({ action: "video_job", id, data: webm(2), name: "kassy-slide-design", anim: { style: "slide-left", length: 2 }, gif: false })).json.job.id);
+  fin = (await h.row(id)).desk.files.final.map((f) => f.name).filter((n) => /\.mp4$/.test(n));
+  assert.deepEqual(fin.sort(), ["kassy-pop-status.mp4", "kassy-slide-design.mp4"]);
+});

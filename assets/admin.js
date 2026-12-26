@@ -1017,6 +1017,23 @@
   }
   // 📦✏️ Finishing helpers for one order (used by the studio and the order card): Final files, payment, the download
   // link, and the changed design corrected in words, checked, and sent for approval without the editor.
+  // 📱 Their exact design on the tall 9:16 screen: centred over a soft blurred copy of itself (how professional
+  // status/story versions are made). Resolves with JPEG base64.
+  function statusPicture(url) {
+    return new Promise(function (ok, bad) {
+      var im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = function () {
+        if (im.height / im.width > 1.7) return ok(null); // already tall: it is the status version
+        var W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d');
+        var cover = Math.max(W / im.width, H / im.height), cw = im.width * cover, chh = im.height * cover;
+        x.filter = 'blur(42px) brightness(0.72)'; x.drawImage(im, (W - cw) / 2 - 40, (H - chh) / 2 - 40, cw + 80, chh + 80); x.filter = 'none';
+        var fit = Math.min((W - 64) / im.width, (H - 64) / im.height), fw = im.width * fit, fh = im.height * fit;
+        x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 36; x.shadowOffsetY = 10; x.drawImage(im, (W - fw) / 2, (H - fh) / 2, fw, fh);
+        try { ok(c.toDataURL('image/jpeg', 0.92).split(',')[1]); } catch (e) { bad(e); }
+      };
+      im.onerror = function () { bad(new Error('Couldn\u2019t open the design')); }; im.src = url;
+    });
+  }
   function finishApi(r) {
     return {
         finals: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).map(function (f) { return f.name; }); },
@@ -1026,6 +1043,8 @@
         // Is this design (their current choice) already in Final files?
         hasFinalFrom: function (url, newer) { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r; return ((cur.desk && cur.desk.files && cur.desk.files.final) || []).some(function (f) { return /\.(jpe?g|png|webp|pdf)$/i.test(f.name) && (f.from_url ? f.from_url === url : !newer); }); },
         fromChoice: function (i, url, replace, part) { return api('POST', { action: 'desk_final_from', id: r.id, i: i, url: url || '', replace: !!replace, part: part || '' }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        // 📱 The status picture of their choice, made and put in Final files automatically (replaces an older one).
+        makeStatus: function (url) { var self = this; return statusPicture(url).then(function (b64) { return b64 ? self.addFinal(b64, 'status') : null; }); },
         addFinal: function (b64, label) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
@@ -1115,7 +1134,7 @@
     var copy = src.length && !hasImg ? el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: D.reply.kind === 'chosen' ? '📦 Put their choice in Final files' : '📦 Put the approved design in Final files', onclick: function (e) {
       var b = e.currentTarget; b.disabled = true; msg.textContent = 'Copying…';
       src.reduce(function (pr, x) { return pr.then(function () {
-        if (x.server) return api('POST', { action: 'desk_final_from', id: r.id, i: x.i, url: x.url, replace: x.replace, part: x.name }).then(function (j) { if (j.row) replaceRequest(j.row); });
+        if (x.server) return api('POST', { action: 'desk_final_from', id: r.id, i: x.i, url: x.url, replace: x.replace, part: x.name }).then(function (j) { if (j.row) replaceRequest(j.row); return finishApi(r).makeStatus(x.url).catch(function () {}); });
         return fetch(x.url, { credentials: 'same-origin' }).then(function (res) { if (!res.ok) throw new Error('Couldn’t open ' + x.name); return res.blob(); })
           .then(function (bl) { return new Promise(function (ok, bad) { var rd = new FileReader(); rd.onload = function () { ok(String(rd.result).split(',')[1]); }; rd.onerror = bad; rd.readAsDataURL(bl); }); })
           .then(function (data) { var ext = (/\.(\w+)(?:\?|$)/.exec(x.url) || [0, 'jpg'])[1]; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: x.name + '.' + ext, data: data }); })

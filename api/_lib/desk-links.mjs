@@ -81,7 +81,7 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size, for_part, from_url }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size, for_part, from_url, variant }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
@@ -93,7 +93,7 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     ...(kind === "design" && part ? { part: clean(part, 40), option: clean(option || "", 60), ...(cleanBrand(brand) ? { brand: cleanBrand(brand) } : {}) } : {}),
     // The pages of one PDF, as pictures: shown together as ONE design on the approval link (page 1, 2…).
     ...(kind === "design" && group && f.image ? { group: clean(group, 120), page: Math.max(1, Math.min(50, Math.round(Number(page) || 1))) } : {}),
-    ...(by === "Video export" ? { from: "video" } : {}),
+    ...(by === "Video export" ? { from: "video", ...(variant ? { variant: clean(variant, 20) } : {}) } : {}),
     // ✏️ A corrected version of their choice: which part it replaces (the approval page still shows it as one design).
     ...(kind === "design" && !part && for_part ? { for_part: clean(for_part, 40) } : {}),
     // 📦 A final made from a design: which design it came from (a newer choice replaces it).
@@ -444,6 +444,19 @@ ${groups}${vids}${(r.desk?.addons || []).includes("animated") ? animBox(t, r, de
 document.getElementById('ok').onclick=function(){var miss=P.filter(function(p){return picks[p]==null;});if(miss.length){m.textContent='Please choose one for: '+miss.join(', ')+'.';return;}m.textContent='Sending…';
 fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${js(String(t))},action:'choices',picks:picks,text:document.getElementById('tx').value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="ok"><b>⭐ </b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});};})();</script>`}`, "Choose your designs");
 }
+// 📦 What each delivered file is for, shown with its picture on the download page (in plain words).
+export function useFor(f) {
+  const n = String(f.name || "").toLowerCase(), vid = /\.(mp4|webm)$/.test(n), status = /-status\.(mp4|webm|jpe?g|png)$/.test(n);
+  if (status && vid) return { order: 3, tall: true, icon: "📱", title: "Status video (tall, moving)", where: ["WhatsApp status: post it as a video status", "Instagram Reels and Stories, TikTok, Facebook Stories", "It fills the whole phone screen"] };
+  if (status) return { order: 1, tall: true, icon: "📱", title: "Status picture (tall)", where: ["WhatsApp status and WhatsApp Business status", "Instagram and Facebook Stories", "Made for the full phone screen, nothing cut off"] };
+  if (vid) return { order: 2, icon: "🎬", title: "Moving flyer (video)", where: ["Post it on your Instagram, Facebook and TikTok page", "Send it to customers in chats and groups", "Videos catch more eyes than still pictures"] };
+  if (f.from === "video" && /\.(jpe?g|png)$/.test(n)) return { order: 2.5, icon: "🖼", title: "Still picture from the video", where: ["Use it where a video can't go: a printed copy, a profile cover", "Send it in chats as a picture"] };
+  if (/\.gif$/.test(n)) return { order: 4, icon: "✨", title: "Moving picture (GIF, no sound)", where: ["Chats and email: it moves without pressing play", "Your website or online shop"] };
+  if (/logo/.test(n)) return { order: 0, icon: "🔤", title: "Your logo", where: ["Profile picture on WhatsApp, Instagram and Facebook", "Signboard, packaging, stickers, receipts", "Every flyer and post you make"] };
+  if (/\.pdf$/.test(n)) return { order: 5, icon: "📄", title: "Print-ready file (PDF)", where: ["Give it to a print shop for paper copies", "Email it or attach it to documents"] };
+  if (/card/.test(n)) return { order: 0, icon: "🪪", title: "Business card", where: ["Give a print shop the file for cards", "Send it in chats as your digital card"] };
+  return { order: 0, icon: "🖼", title: "Your design", where: ["Post it on WhatsApp, Instagram and Facebook", "Send it to customers and groups in chats", "A print shop can print it for paper copies"] };
+}
 export async function getPage(req, res, ip) {
   const qy = req.query || {};
   if (limited(ip, "get", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
@@ -458,7 +471,10 @@ export async function getPage(req, res, ip) {
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).
   let share = ""; try { const AP = await import("./animatepage.mjs"); const s0 = await AP.settings(); if (s0.share_on) share = s0.share_text; } catch { share = ""; }
   return page(res, 200, `<h1>Your files are ready, ${esc(first(r))} 🎉</h1><p class="muted">${esc(r.interest)} · order ${esc(reference(r.id))}. Save them on your phone or computer. This link works until ${new Date(r.desk.delivery.expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
-${files.map((f) => `<div class="file"><span>${f.image ? "🖼" : /\.(mp4|webm|gif)$/i.test(f.name) ? "🎬" : "📄"} ${esc(f.name)} <span class="muted">(${kb(f.size || 0)})</span></span><a class="btn btn3" href="/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}">Download</a></div>${share && /\.mp4$/i.test(f.name) ? `<button class="btn btn2 shr" type="button" data-f="${f.i}" data-n="${esc(f.name)}">📲 Share the video on WhatsApp</button>` : ""}`).join("")}
+<style>.fcards{display:grid;gap:14px;margin:14px 0}.fcard{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #E1E6EF;border-radius:16px;background:#fff}.fprev{width:116px;border-radius:10px;overflow:hidden;background:#F2F4F8;display:grid;place-items:center}.fprev img,.fprev video{width:100%;display:block}.fprev.tall{width:84px;margin:0 auto;border:5px solid #13254F;border-radius:16px}.fprev .doc{font-size:2rem;padding:24px 0}.fcard h3{margin:0 0 4px;font-size:1rem;color:#13254F}.fcard .use{margin:4px 0 8px;font-size:.88rem;line-height:1.45}.fcard .use li{margin:2px 0}.fcard .use ul{margin:0;padding-left:18px}@media(max-width:360px){.fcard{grid-template-columns:90px 1fr}.fprev{width:90px}.fprev.tall{width:70px}}</style>
+<div class="fcards">${files.map((f) => ({ f, u: useFor(f) })).sort((a, b) => a.u.order - b.u.order).map(({ f, u }) => { const src = `/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}`; return `<div class="fcard"><div class="fprev${u.tall ? " tall" : ""}">${/\.(mp4|webm)$/i.test(f.name) ? `<video src="${src}" muted playsinline loop autoplay preload="metadata"></video>` : f.image || /\.gif$/i.test(f.name) ? `<img src="${src}" alt="${esc(u.title)}" loading="lazy">` : `<span class="doc">📄</span>`}</div>
+<div><h3>${u.icon} ${esc(u.title)}</h3><div class="use"><b>Where to use it:</b><ul>${u.where.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div><span class="muted">${esc(f.name)} · ${kb(f.size || 0)}</span><br><a class="btn btn3" href="${src}">Download</a></div></div>${share && /\.mp4$/i.test(f.name) ? `<button class="btn btn2 shr" type="button" data-f="${f.i}" data-n="${esc(f.name)}">📲 Share the video on WhatsApp</button>` : ""}`; }).join("")}
+</div>
 ${share && files.some((f) => /\.mp4$/i.test(f.name)) ? `<p class="muted" id="shm"></p><script>(function(){var txt=${JSON.stringify(share).replace(/</g, "\\u003c")};Array.prototype.forEach.call(document.querySelectorAll('.shr'),function(b){b.onclick=function(){var m=document.getElementById('shm');m.textContent='Getting the video ready…';fetch('/get?t='+encodeURIComponent(${JSON.stringify(String(qy.t || ""))})+'&f='+b.getAttribute('data-f')).then(function(r){return r.blob();}).then(function(bl){var file=new File([bl],b.getAttribute('data-n'),{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[file]})){m.textContent='';return navigator.share({files:[file],text:txt});}m.textContent='Your phone can’t share it straight from here: tap Download, then share it from your gallery to WhatsApp.';}).catch(function(e){if(e&&e.name==='AbortError'){m.textContent='';return;}m.textContent='Tap Download, then share it from your gallery to WhatsApp.';});};});})();</script>` : ""}
 ${r.doc_token ? `<a class="btn btn2" href="/track?t=${encodeURIComponent(r.doc_token)}">See your order and leave a review</a>` : ""}`, "Your files");
 }

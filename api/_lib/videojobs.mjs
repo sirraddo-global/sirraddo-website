@@ -96,8 +96,8 @@ export async function enqueue(id, { data, name, anim = {}, gif, still, preview }
   const sm = String(still || "").match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/);
   if (sm && !preview) { const sb = Buffer.from(sm[2], "base64"); if (sb.length > 6 * 1024 * 1024) throw bad("The still picture is too big."); stillKey = await putPrivateFile(`video-in/${r.id}/still.${sm[1] === "png" ? "png" : "jpg"}`, sb, `image/${sm[1]}`); }
   // 👀 A preview: 4 s at most, small, no GIF or still; it goes to the designs for approval (never to the final files).
-  const settings = { preview: Boolean(preview), rule_based: anim.ai !== true, still_key: stillKey, max_mb: preview ? 2 : lim.max_mb, length: preview ? Math.min(4, Math.max(2, Number(anim.length) || 4)) : Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: preview ? false : gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
-    style: String(anim.style || "").slice(0, 40), format: String(anim.format || "design").slice(0, 10),
+  const settings = { preview: Boolean(preview), rule_based: anim.ai !== true, still_key: stillKey, max_mb: preview ? 2 : lim.max_mb, length: preview ? Math.min(4, Math.max(2, Number(anim.length) || 4)) : Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: preview || anim.variant === "status" ? false : gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
+    style: String(anim.style || "").slice(0, 40), format: String(anim.format || "design").slice(0, 10), variant: anim.variant === "status" ? "status" : "",
     speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "", beat: r.desk?.sound?.beat || "" };
   const base = String(name || `${r.business || r.name || "design"}-${settings.style || "video"}`).replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 60) || "video";
   const [job] = await q(`INSERT INTO video_jobs (request_id, input_key, music_key, settings, name, created_by) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
@@ -185,9 +185,10 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     // A new video replaces the last one (and its still and GIF), so final files don't pile up with every try.
     { const { getRequest: gr } = await import("./store.mjs"); const rr = await gr(j.request_id), next = (rr?.desk?.design_round || 0) + 1;
       if (st.preview) await removeWhere(j.request_id, "design", (f) => f.from === "video" && (f.version || 1) === next, "Video export");
-      else await removeWhere(j.request_id, "final", (f) => f.from === "video", "Video export"); }
+      // The status video (9:16) and the main video each replace only their own older version.
+      else await removeWhere(j.request_id, "final", (f) => f.from === "video" && (f.variant || "") === (st.variant || ""), "Video export"); }
     const mp4Buf = await readFile(mp4);
-    const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, st.preview ? "design" : "final", { name: st.preview && !/-preview\./.test(fname) ? fname.replace(/\.(\w+)$/, "-preview.$1") : fname, data: buf }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
+    const addOut = async (fname, buf, kind) => { const e = await addFile(j.request_id, st.preview ? "design" : "final", { name: st.preview && !/-preview\./.test(fname) ? fname.replace(/\.(\w+)$/, "-preview.$1") : fname, data: buf, variant: st.variant || "" }, "Video export"); outputs.push({ name: e.name, url: e.url, size: e.size, kind }); };
     // 📦 About 10 MB at most (Settings): too big → made again at the bitrate that fits, sound kept.
     let outBuf = mp4Buf;
     const cap = (Number(st.max_mb) || 10) * 1024 * 1024;

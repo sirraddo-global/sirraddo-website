@@ -38,3 +38,12 @@ test("🗄️ a restore brings back every table, including ones made on first us
   } finally { await h.close(); }
 });
 
+
+test("📦 each delivered file says where to use it", async () => {
+  const { useFor } = await import("../api/_lib/desk-links.mjs");
+  assert.equal(useFor({ name: "kassy-status.jpg" }).tall, true);
+  assert.match(useFor({ name: "kassy-bounce-status.mp4" }).where.join(" "), /WhatsApp status/);
+  assert.match(useFor({ name: "kassy-bounce-design.mp4" }).title, /video/i);
+  assert.equal(useFor({ name: "kassy-bounce-design.jpg", from: "video" }).title, "Still picture from the video");
+  assert.equal(useFor({ name: "kassy-flyer-final.jpg" }).title, "Your design");
+});

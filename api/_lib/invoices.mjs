@@ -652,3 +652,6 @@ export async function ownerEmails(now = new Date(), { send, site, max = 60 } = {
   }
   return out;
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

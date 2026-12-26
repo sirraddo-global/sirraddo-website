@@ -75,3 +75,6 @@ export async function monthlyReport(month) {
     aiChecks: Object.values(meta).reduce((t, v) => t + (Number(v) || 0), 0),
   };
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

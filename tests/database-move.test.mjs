@@ -18,3 +18,22 @@ test("🛟 the daily copy goes to Neon's direct address, and only when the site 
     assert.equal(await B.mirrorToNeon(), null, "no backup address: no copy");
   } finally { process.env.DATABASE_URL = keep.DATABASE_URL; process.env.BACKUP_DATABASE_URL = keep.BACKUP_DATABASE_URL; if (keep.DATABASE_URL === undefined) delete process.env.DATABASE_URL; if (keep.BACKUP_DATABASE_URL === undefined) delete process.env.BACKUP_DATABASE_URL; }
 });
+
+test("🗄️ a restore brings back every table, including ones made on first use", async () => {
+  const { startHarness } = await import("./harness.mjs");
+  const h = await startHarness();
+  try {
+    const { q } = await import("../api/_lib/store.mjs");
+    const B = await import("../api/_lib/backup.mjs");
+    // Every table the code can create, made once, then backed up
+    const { readdirSync, readFileSync } = await import("node:fs");
+    const files = [...readdirSync("api/_lib").map((f) => "api/_lib/" + f), ...readdirSync("api/_lib/engine").map((f) => "api/_lib/engine/" + f)].filter((f) => f.endsWith(".mjs"));
+    const made = new Set(); for (const f of files) for (const m of readFileSync(f, "utf8").matchAll(/CREATE TABLE IF NOT EXISTS\s+"?([a-z_]+)/g)) made.add(m[1]);
+    const doc = { app: "sirraddo-website", made: new Date().toISOString(), tables: Object.fromEntries([...made].map((t) => [t, []])) };
+    const { gzipSync } = await import("node:zlib");
+    const report = await B.restoreBackup(gzipSync(JSON.stringify(doc)));
+    const skipped = Object.entries(report).filter(([, v]) => typeof v !== "number").map(([k]) => k);
+    assert.deepEqual(skipped, [], "skipped: " + skipped.join(", "));
+    assert.ok((await q("SELECT count(*)::int AS n FROM doc_counters")).length);
+  } finally { await h.close(); }
+});

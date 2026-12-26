@@ -93,3 +93,6 @@ export async function runDesigns(id) {
   if (!f) throw Object.assign(new Error("That run's designs are gone."), { status: 404 });
   return JSON.parse(gunzipSync(Buffer.from(f.data)).toString("utf8"));
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

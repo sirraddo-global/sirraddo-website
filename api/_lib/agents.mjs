@@ -510,3 +510,6 @@ export async function inviterName(code) {
   const [a] = await q(`SELECT name FROM agents WHERE lower(code) = lower($1) AND status = 'active'`, [code]);
   return a ? firstName(a.name) : null;
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

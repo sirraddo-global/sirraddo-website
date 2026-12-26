@@ -215,3 +215,6 @@ export async function isAiPicture(url) {
   await schema();
   return (await q(`SELECT 1 FROM ai_pictures WHERE url = $1 LIMIT 1`, [String(url)])).length > 0;
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

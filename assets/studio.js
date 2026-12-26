@@ -2738,10 +2738,10 @@
             var pages = { pictures: el('div', { class: 'st-step' }), animation: el('div', { class: 'st-step' }), send: el('div', { class: 'st-step' }) };
             function stepOk(k) { var x = stState[k]; return !!(x && x.fresh && x.result && !x.result.counts.must); }
             function drawBar() {
-              bar.textContent = '';
+              bar.textContent = ''; drawNexts();
               order.forEach(function (k, i) {
-                var done = k !== 'send' && stepOk(k);
-                bar.appendChild(el('button', { class: 'st-stepbtn' + ((tb.step || 'pictures') === k ? ' is-on' : '') + (done ? ' is-done' : ''), type: 'button', role: 'tab', text: (done ? '✅ ' : (i + 1) + '. ') + names[k], onclick: function () { go(k); } }));
+                var done = k !== 'send' && stepOk(k), open = !i || readyUpTo(order[i - 1]);
+                bar.appendChild(el('button', { class: 'st-stepbtn' + ((tb.step || 'pictures') === k ? ' is-on' : '') + (done ? ' is-done' : ''), type: 'button', role: 'tab', disabled: open ? null : '', title: open ? '' : whyNot(order[i - 1]), text: (done ? '✅ ' : open ? (i + 1) + '. ' : '🔒 ') + names[k], onclick: function () { if (open) go(k); } }));
               });
             }
             window.__stepsRedraw = function () { if (bar.isConnected) loadState(); };
@@ -2775,13 +2775,22 @@
               var left = order.filter(function (k) { return k !== 'send' && !stepOk(k); }).map(function (k) { return names[k]; });
               sendHint.textContent = left.length ? '⚠ Not checked yet (or changed since): ' + left.join(', ') + '. Go back and check first.' : '✅ Each part passed its own check. Open the link first to see what they’ll get, then send it.';
             }
+            // A page opens only when this one and every page before it passed its check (after the last change).
+            function readyUpTo(k) { var i = order.indexOf(k); return order.slice(0, i + 1).every(function (n) { return n === 'send' || stepOk(n); }); }
+            function whyNot(k) {
+              var n = order.slice(0, order.indexOf(k) + 1).filter(function (m) { return m !== 'send' && !stepOk(m); })[0]; if (!n) return '';
+              var x = stState[n], rs = x && x.result;
+              return !rs ? 'Run the professional check on ' + names[n] + ' first.' : !x.fresh ? names[n] + ' changed after the check: check again.' : 'Fix the must-fix items on ' + names[n] + ', then check again.';
+            }
+            var nexts = [];
             function nextBtn(k) {
               var i = order.indexOf(k), nx = order[i + 1]; if (!nx) return null;
-              return el('button', { class: 'admin-btn admin-btn--primary st-next', type: 'button', text: 'Next: ' + names[nx] + ' →', onclick: function () {
-                if (!stepOk(k) && !confirm(names[k].replace(/^\S+ /, '') + ' haven’t passed the professional check yet' + (stState[k] && stState[k].result && !stState[k].fresh ? ' (they changed after it)' : '') + '. Go on anyway?')) return;
-                go(nx);
-              } });
+              var b = el('button', { class: 'admin-btn admin-btn--primary st-next', type: 'button', disabled: '', text: 'Next: ' + names[nx] + ' →', onclick: function () { if (readyUpTo(k)) go(nx); } });
+              var why = el('small', { class: 'admin-hint st-nextwhy' });
+              nexts.push({ k: k, b: b, why: why });
+              return el('div', { class: 'st-nextwrap' }, [b, why]);
             }
+            function drawNexts() { nexts.forEach(function (n) { var ok = readyUpTo(n.k); n.b.disabled = !ok; n.why.textContent = ok ? '' : '🔒 ' + whyNot(n.k); }); }
             // 1. Pictures: the flyer and the tall status picture, corrected here until they're right.
             pages.pictures.append(picsBody, checkBox.pictures, nextBtn('pictures') || '');
             // 2. Animation: only the videos, made from the checked pictures.
@@ -2793,6 +2802,7 @@
             // 3. Send: everything together, the payment and the download link. Nothing to check here.
             var sendHint = el('p', { class: 'admin-hint' }); pages.send.append(sendHint, sendBox());
             function go(k) {
+              var i0 = order.indexOf(k); if (i0 > 0 && !readyUpTo(order[i0 - 1])) k = order.filter(function (n, j) { return j === 0 || readyUpTo(order[j - 1]); }).pop();
               tb.step = k; Object.keys(pages).forEach(function (n) { pages[n].hidden = n !== k; });
               pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar();
               // The animation tools live on the Animation page only.
@@ -2800,7 +2810,7 @@
               bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
             box.append(bar, pages.pictures, pages.animation, pages.send);
-            setTimeout(function () { go(tb.step || 'pictures'); loadState(); }, 0);
+            setTimeout(function () { var want = tb.step; go('pictures'); loadState().then(function () { if (want && want !== 'pictures') go(want); }); }, 0);
           }
           // 📱 Their choice made again in the tall 9:16 shape (WhatsApp status, TikTok): same look, colours and fonts,
           // laid out for the tall screen, so the status fills the screen with the design (no plain bands). Pick one →

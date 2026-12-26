@@ -237,3 +237,15 @@ test("📱 'add IG @… and TikTok @…' puts the handles under the phone number
   assert.equal(E.objects[0].text, "Follow \uf16d\u00a0@kassy_treatsmore");
   assert.equal(E.objects[1].text, "\ue07b\u00a0@kassytreatsmore");
 });
+
+test("📱 'add the handles' works even when the AI can't answer", async () => {
+  const C = await import("../api/_lib/design-changes.mjs");
+  const keep = globalThis.fetch;
+  globalThis.fetch = async (u, o) => (String(u).includes("generativelanguage") ? new Response("busy", { status: 503 }) : keep(u, o));
+  try {
+    const D = { objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350 }, { type: "Textbox", name: "Phone", top: 1266, fontSize: 40, text: "0810 838 3146" }] };
+    const r = await C.makeChanges({ data: D, request: "Add IG @kassy_treatsmore and TikTok @kassytreatsmore under the phone", order: {} });
+    assert.match(r.data.objects[1].text, /\uf16d\u00a0@kassy_treatsmore/);
+    assert.ok(r.done.length);
+  } finally { globalThis.fetch = keep; }
+});

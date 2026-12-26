@@ -83,6 +83,8 @@ export async function mirrorToNeon(now = new Date()) {
   const src = process.env.DATABASE_URL, dst = process.env.BACKUP_DATABASE_URL;
   const { dbDriverFor } = await import("./store.mjs");
   if (!src || !dst || dbDriverFor(src) === "neon" || dbDriverFor(dst) !== "neon") return null;
+  // The server's twice-daily schedule (scripts/move-app-db.sh … schedule) already copies to Neon: don't do it a third time.
+  try { const { existsSync } = await import("node:fs"); if (existsSync("/etc/cron.d/sirraddo-website-db")) return null; } catch {}
   const { spawn } = await import("node:child_process");
   const res = await new Promise((ok) => {
     const p = spawn("bash", ["-c", 'set -o pipefail; pg_dump --no-owner --no-acl --clean --if-exists --schema=public "$SRC" | psql -q -X "$DST"'],

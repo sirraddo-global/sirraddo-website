@@ -1181,3 +1181,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-finding small { opacity: .85; }
 .st-next { width: 100%; min-height: 48px; }
 .st-warn { color: #b4570b; margin: 6px 0 0; }
+.st-nextwrap { display: grid; gap: 4px; }
+.st-next:disabled, .st-stepbtn:disabled { opacity: .45; cursor: not-allowed; filter: grayscale(1); }

@@ -6900,8 +6900,8 @@
         }
       }
       var designMust = o.id ? x.findings.filter(function (f) { return f.sev === 'must' && /design/i.test(f.area || '') && !f.auto; }) : [];
-      if (designMust.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix all ' + designMust.length + ' design must-fix items on their design', onclick: function () {
-        var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: designMust.map(function (f) { return (f.title + (f.fix ? ' → ' + f.fix : '')).replace(/\s+/g, ' ').trim(); }).join('\n') }; openStudio(rq);
+      if (designMust.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix all ' + designMust.length + ' design problems on their design', onclick: function () {
+        var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: designMust.map(function (f) { return (f.title + (f.fix ? ' → ' + f.fix : '')).replace(/\s+/g, ' ').trim(); }).join('\n') }; shut(); pcBackPill(o); openStudio(rq);
       } }));
       var autos = o.id ? x.findings.filter(function (f) { return f.auto; }) : [];
       if (autos.length > 1) body.appendChild(el('button', { class: 'admin-btn admin-btn--primary pc-all', type: 'button', text: '✨ Fix the ' + autos.length + ' automatic ones', onclick: function (e) {
@@ -6937,7 +6937,7 @@
           // 🎨 A design problem: the fix as words to copy, or one tap makes it on their chosen design in the studio.
           if (/design/i.test(f.area || '') && o.id && !f.auto) {
             var fixText = (f.title + (f.fix ? ' → ' + f.fix : '')).replace(/\s+/g, ' ').trim();
-            acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix it on their design', onclick: function () { var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: fixText }; openStudio(rq); } }));
+            acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix it on their design', onclick: function () { var rq = reqById(o.id); if (!rq) return; state.fixPrefill = { id: rq.id, text: fixText }; shut(); pcBackPill(o); openStudio(rq); } }));
             acts.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '📋 Copy the fix', onclick: function (e) { var bb = e.currentTarget; (navigator.clipboard ? navigator.clipboard.writeText(fixText) : Promise.reject()).then(function () { bb.textContent = '✅ Copied'; }).catch(function () { prompt('Copy this:', fixText); }); } }));
           }
           if (f.auto && o.id) acts.appendChild(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: f.autoLabel || '✨ Fix it', onclick: function (e) { pcFix(f, d, e.currentTarget); } }));
@@ -6952,7 +6952,9 @@
       body.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Check again', onclick: run }),
         el('button', { class: 'admin-btn', type: 'button', text: 'Copy report', onclick: function (e) { copyText(plainReport(x), 'Report', e.currentTarget); } })]));
     }
-    if (o.id) api('POST', { action: 'procheck_get', id: o.id }).then(function (j) { if (j.result) draw(j.result); else run(); }).catch(run); else run();
+    // A result older than the newest file (a fix, a new final, a new design) is out of date: it checks again by itself.
+    function newestFile(id) { var rq = reqById(id), F2 = (rq && rq.desk && rq.desk.files) || {}; return [].concat(F2.final || [], F2.design || []).reduce(function (m, f) { return f.at && f.at > m ? f.at : m; }, ''); }
+    if (o.id) api('POST', { action: 'procheck_get', id: o.id }).then(function (j) { var nf = newestFile(o.id); if (j.result && !(nf && j.result.at && nf > j.result.at)) draw(j.result); else run(); }).catch(run); else run();
   }
   // Any address (a prospect's site, or one of ours elsewhere): the same professional check.
   function proCheckUrlCard() {

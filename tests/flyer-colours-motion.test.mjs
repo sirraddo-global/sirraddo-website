@@ -249,3 +249,13 @@ test("📱 'add the handles' works even when the AI can't answer", async () => {
     assert.ok(r.done.length);
   } finally { globalThis.fetch = keep; }
 });
+
+test("📱 a handles line too long for its box is made to fit on one line", async () => {
+  const C = await import("../api/_lib/design-changes.mjs");
+  const D = { objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350 }, { type: "Textbox", name: "Phone", top: 1266, width: 560, fontSize: 40, text: "0810 838 3146\n\uf16d\u00a0@kassy_treatsmore\u2003\u2003\ue07b\u00a0@kassytreatsmore", styles: { 1: { 0: { fontSize: 32 } } } }] };
+  assert.equal(C.fitHandleLines(D).length, 1);
+  assert.ok(D.objects[1].styles[1][0].fontSize < 32);
+  const E = { objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350 }, { type: "Textbox", name: "Phone", top: 1266, width: 560, fontSize: 40, text: "0810 838 3146" }] };
+  C.addHandles(E, C.wantedHandles("add IG @kassy_treatsmore and TikTok @kassytreatsmore"));
+  assert.ok(E.objects[1].styles[1][0].fontSize <= 27, "new handles line sized to fit");
+});

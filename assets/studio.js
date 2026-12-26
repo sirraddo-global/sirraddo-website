@@ -2823,7 +2823,7 @@
             // when the videos were made, they're made again from the fixed design: the four things at the top stay current.
             function applyFix() {
               if (!F || !F.addFinal || !last64) return Promise.resolve();
-              latest = { data: data, size: size };
+              latest = { data: data, size: size }; state.latestDesign = latest; // the videos are made from this version
               sent.textContent = '📦 Putting the fixed flyer in Final files…';
               return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final').then(function () {
                 sent.textContent = '📱 Making the status picture again…';
@@ -3579,7 +3579,9 @@
         // editable file, the same animation in the tall frame.
         if (thenStatus) setTimeout(function () {
           var F1 = o.finish, chs = o.chose && Object.keys(o.chose).map(function (k) { return o.chose[k]; })[0];
-          (F1 && F1.statusData && chs ? F1.statusData(chs.i, chs.url) : Promise.resolve(null)).then(function (st) {
+          // From the latest fixed version when there is one (not their original choice).
+          (state.latestDesign && window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(state.latestDesign.data)
+            : F1 && F1.statusData && chs ? F1.statusData(chs.i, chs.url) : Promise.resolve(null)).then(function (st) {
             if (!st || st.height / st.width < 1.7) return null;
             return Promise.all([window.SirEditor.animLayers(st.data, st.width, st.height, 720), window.SirMotion ? window.SirMotion.build(st.data, st.width, st.height, { res: 1100 }) : null]).then(function (rr) {
               return { layers: rr[0], motion: rr[1], plan: rr[1] ? window.SirMotion.makePlan(rr[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null };

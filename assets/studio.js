@@ -2682,7 +2682,8 @@
             var files = F0.finalFiles ? F0.finalFiles() : [], find = function (re) { return files.filter(function (f) { return re.test(f.name); }).pop(); };
             var flyer = find(/-final\.(jpe?g|png|webp)$/i), stat = find(/-status\.(jpe?g|png)$/i), vid = find(/^(?!.*-status\.mp4$).*\.mp4$/i), svid = find(/-status\.mp4$/i);
             pkg.textContent = '';
-            pkg.appendChild(el('b', { text: '📦 What they’ll get' + (o.animated ? ' (4 things)' : '') }));
+            var stp = tb.step || 'pictures', showPics = stp !== 'animation', showVids = o.animated && stp !== 'pictures';
+            pkg.appendChild(el('b', { text: stp === 'pictures' ? '🖼 The pictures (flyer + status picture)' : stp === 'animation' ? '🎬 The videos (moving flyer + status video)' : '📦 What they’ll get' + (o.animated ? ' (4 things)' : '') }));
             function tile(n, label, f, fallback, isVid, wait) {
               // The newest copy (a same-name replacement mustn't show the old one from the phone's cache); videos show a
               // moment near the end, when the whole design is on screen, not the empty first frame.
@@ -2691,20 +2692,22 @@
                 : fallback ? el('img', { src: fallback, alt: label, style: 'opacity:.55' }) : el('div', { class: 'st-pkg-empty', text: wait });
               return el('div', { class: 'st-pkg-tile' + (f ? ' is-done' : '') }, [media, el('small', { text: (f ? '✅ ' : '⬜ ') + n + '. ' + label })]);
             }
-            var grid = el('div', { class: 'st-pkg-grid' }, [
-              tile(1, 'Flyer', flyer, ch.url, false, ''), tile(2, 'Status picture (9:16)', stat, null, false, 'Made by itself when the flyer goes into Final files')]
-              .concat(o.animated ? [tile(3, 'Moving flyer', vid, null, true, 'Tap 🎬 Animate their choice, then 🎬 Make the video'), tile(4, 'Status video (9:16)', svid, null, true, 'Recorded by itself right after the moving flyer')] : []));
+            var grid = el('div', { class: 'st-pkg-grid' }, (showPics ? [
+              tile(1, 'Flyer', flyer, ch.url, false, ''), tile(2, 'Status picture (9:16)', stat, null, false, 'Made by itself when the flyer goes into Final files')] : [])
+              .concat(showVids ? [tile(3, 'Moving flyer', vid, null, true, 'Tap 🎬 Animate their choice, then 🎬 Make the video'), tile(4, 'Status video (9:16)', svid, null, true, 'Recorded by itself right after the moving flyer')] : []));
             pkg.appendChild(grid);
-            if (!flyer) pkg.appendChild(el('small', { class: 'admin-hint', text: 'The flyer shows their choice until it’s in Final files (📦 Put it in Final files below).' }));
+            // The pictures changed after the videos were made: the videos show the old version.
+            if (showVids && stp === 'animation' && vid && flyer && String(flyer.at || '') > String(vid.at || '')) pkg.appendChild(el('p', { class: 'st-warn', text: '⚠ The pictures were corrected after these videos were made. Make the videos again so they match.' }));
+            if (showPics && !flyer) pkg.appendChild(el('small', { class: 'admin-hint', text: 'The flyer shows their choice until it’s in Final files (📦 Put it in Final files below).' }));
           }
-          window.__pkgRedraw = function () { if (pkg.isConnected) pkgDraw(); };
+          window.__pkgRedraw = function () { if (pkg.isConnected) pkgDraw(); if (window.__stepsRedraw) window.__stepsRedraw(); };
           function dims(j) { var z = window.SirEditor && window.SirEditor.SIZES && window.SirEditor.SIZES[j.size]; var bg = (j.data.objects || [])[0] || {}; return z ? { w: z.w, h: z.h } : { w: Math.round(bg.width || 1080), h: Math.round(bg.height || 1350) }; }
           function openEd(data, size, title) { o.editApi({ draft: { size: size || 'post', title: title, data: data, source: 'engine' } }); }
           function fail(e) { out.textContent = '⚠ ' + (e.message || e); }
           var vid = o.finish && o.finish.video && o.finish.video();
           pkgDraw();
-          var box = el('div', { class: 'st-finish' }, [
-            o.finish ? pkg : ch.url ? el('a', { href: ch.url, target: '_blank', rel: 'noopener', title: 'See it full size' }, [el('img', { class: 'st-changed-pic', src: ch.url, alt: 'Their choice: ' + ch.name })]) : null,
+          var picsBody = el('div', {}, [
+            !o.finish && ch.url ? el('a', { href: ch.url, target: '_blank', rel: 'noopener', title: 'See it full size' }, [el('img', { class: 'st-changed-pic', src: ch.url, alt: 'Their choice: ' + ch.name })]) : null,
             !o.finish && vid ? el('video', { class: 'st-changed-pic', src: vid.url, controls: '', playsinline: '', muted: '', preload: 'metadata' }) : null,
             el('p', { class: 'admin-hint', text: '⭐ Working on their choice only (no new designs here). ' + (note ? 'Their note: “' + note + '”' : 'They didn’t ask for changes.') }),
             el('div', { class: 'admin-actions' }, [
@@ -2713,16 +2716,92 @@
                 o.changesApi(ch.i, note, ch.url).then(function (j) { b.disabled = false; changed(j); }).catch(function (er) { b.disabled = false; fail(er); });
               } }) : null,
               el('button', { class: 'admin-btn', type: 'button', text: '🖌 Edit their choice', onclick: function () { src().then(function (j) { openEd(j.data, j.size, (f.business.value || 'Design') + ' · ' + ch.name); }).catch(fail); } }),
-              tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null,
+              tb.anim && !o.finish ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } }) : null,
               // 🔍 The professional check of their choice: score, what to fix, ✨ one tap fixes it (then re-checked).
-              o.finish ? el('button', { class: 'admin-btn', type: 'button', text: '🔍 Professional check', onclick: function () { out.textContent = '🔍 Getting their design…'; src().then(function (j) { changed({ data: j.data, size: j.size, done: [], cannot: [], title: (f.business.value || 'Design') + ' · ' + ch.name, checkOnly: true }); out.scrollIntoView({ behavior: 'smooth', block: 'start' }); }).catch(fail); } }) : null]),
+              // (The professional check is the step's own check, below.)
+            ]),
             o.finish ? el('div', { class: 'admin-actions' }, [(function () { var ta = el('textarea', { rows: '2', maxlength: '600', placeholder: 'Anything to correct on their choice? Type it, e.g. Make the phone number bigger' }); return ta; })()].concat([el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Correct it (no editor)', onclick: function (e) {
               var ta = e.currentTarget.previousSibling, txt = ta.value.trim(); if (txt.length < 3) { ta.focus(); return; } var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Correcting…';
               src().then(function (j) { return o.finish.edit(j.data, txt, false).then(function (r) { b.disabled = false; ta.value = ''; changed({ data: r.data, size: j.size, done: r.done, cannot: r.cannot, title: (f.business.value || 'Design') + ' · ' + ch.name }); }); }).catch(function (er) { b.disabled = false; fail(er); });
             } })])) : null,
             note ? el('p', { class: 'admin-meta', text: 'After their changes: in the editor ✅ Checklist → ➕ Add to the order for approval, then 👀 Send for approval on the order.' }) : null,
-            out, statusBox(), sendBox(),
-            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; pick.hidden = false; again.hidden = false; start(); } })]);
+            out, statusBox(), o.finish ? null : sendBox(),
+            el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↻ Make new designs anyway (only if they want something different)', onclick: function () { if (!confirm('They already chose ' + ch.name + '. Make new designs anyway?')) return; tb.forceNew = true; if (animSlot) { animSlot.hidden = false; panel.insertBefore(animSlot, host.nextSibling); } pick.hidden = false; again.hidden = false; start(); } })]);
+          // 1️⃣ Pictures → 2️⃣ Animation → 3️⃣ Send: each step on its own page with its own check, so a correction on the
+          // flyer never touches videos that were already good, and the last page only brings everything together to send.
+          var box = el('div', { class: 'st-finish' });
+          if (!o.finish) { box.appendChild(picsBody); }
+          else {
+            var SF = o.finish, order = o.animated ? ['pictures', 'animation', 'send'] : ['pictures', 'send'];
+            var names = { pictures: '🖼 Pictures', animation: '🎬 Animation', send: '📦 Send' }, partOf = { pictures: 'pictures', animation: 'videos' };
+            var stState = {}, bar = el('div', { class: 'st-steps', role: 'tablist' });
+            var pages = { pictures: el('div', { class: 'st-step' }), animation: el('div', { class: 'st-step' }), send: el('div', { class: 'st-step' }) };
+            function stepOk(k) { var x = stState[k]; return !!(x && x.fresh && x.result && !x.result.counts.must); }
+            function drawBar() {
+              bar.textContent = '';
+              order.forEach(function (k, i) {
+                var done = k !== 'send' && stepOk(k);
+                bar.appendChild(el('button', { class: 'st-stepbtn' + ((tb.step || 'pictures') === k ? ' is-on' : '') + (done ? ' is-done' : ''), type: 'button', role: 'tab', text: (done ? '✅ ' : (i + 1) + '. ') + names[k], onclick: function () { go(k); } }));
+              });
+            }
+            window.__stepsRedraw = function () { if (bar.isConnected) loadState(); };
+            function loadState() {
+              return Promise.all(['pictures', 'animation'].filter(function (k) { return order.indexOf(k) >= 0; }).map(function (k) {
+                return SF.partGet ? SF.partGet(partOf[k]).then(function (j) { stState[k] = j || null; }) : null;
+              })).then(function () { drawBar(); drawChecks(); });
+            }
+            // The step's own check: score, what's wrong and how to fix it.
+            var checkBox = { pictures: el('div', { class: 'st-stepcheck' }), animation: el('div', { class: 'st-stepcheck' }) };
+            function drawCheck(k) {
+              var w = checkBox[k], x = stState[k], rs = x && x.result; w.textContent = '';
+              var btn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🔍 Professional check (' + (k === 'pictures' ? 'the 2 pictures' : 'the 2 videos') + ')', onclick: function (e) {
+                var b = e.currentTarget; b.disabled = true; b.textContent = '🔍 Checking… (about a minute)';
+                SF.partCheck(partOf[k]).then(function (j) { stState[k] = j; drawBar(); drawChecks(); }).catch(function (er) { b.disabled = false; b.textContent = '🔍 Try the check again'; w.appendChild(el('p', { class: 'st-warn', text: '⚠ ' + (er.message || er) })); });
+              } });
+              w.appendChild(btn);
+              if (!rs) { w.appendChild(el('p', { class: 'admin-hint', text: k === 'pictures' ? 'Checks the flyer and status picture they’ll get, word for word against the order.' : 'Checks the moving flyer and status video they’ll get: how they move and how they end.' })); return; }
+              var must = rs.findings.filter(function (f) { return f.sev === 'must'; }), should = rs.findings.filter(function (f) { return f.sev === 'should'; });
+              w.appendChild(el('p', { class: 'st-score ' + (must.length ? 'is-bad' : 'is-good'), text: (must.length ? '⚠ ' : '✅ ') + rs.score + '/100 · ' + (x.fresh ? rs.verdict : 'Changed since this check: check again') }));
+              if (rs.summary) w.appendChild(el('p', { class: 'admin-hint', text: rs.summary }));
+              must.concat(should).forEach(function (f) { w.appendChild(el('div', { class: 'st-finding' }, [el('b', { text: (f.sev === 'must' ? '🔴 ' : '🟠 ') + f.title }), f.fix ? el('small', { text: 'Fix: ' + f.fix }) : null])); });
+              if (k === 'pictures' && (must.length || should.length) && x.fresh) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix these on the flyer', onclick: function () {
+                var txt = must.concat(should).map(function (f) { return f.fix || f.title; }).join('. ');
+                var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
+              } }));
+              if (k === 'animation' && must.length && x.fresh) w.appendChild(el('p', { class: 'admin-hint', text: 'Change the movement above (or ✨ Fix everything in the animation check), then 🎬 Make the video again and check again.' }));
+            }
+            function drawChecks() {
+              drawCheck('pictures'); if (o.animated) drawCheck('animation');
+              var left = order.filter(function (k) { return k !== 'send' && !stepOk(k); }).map(function (k) { return names[k]; });
+              sendHint.textContent = left.length ? '⚠ Not checked yet (or changed since): ' + left.join(', ') + '. Go back and check first.' : '✅ Each part passed its own check. Open the link first to see what they’ll get, then send it.';
+            }
+            function nextBtn(k) {
+              var i = order.indexOf(k), nx = order[i + 1]; if (!nx) return null;
+              return el('button', { class: 'admin-btn admin-btn--primary st-next', type: 'button', text: 'Next: ' + names[nx] + ' →', onclick: function () {
+                if (!stepOk(k) && !confirm(names[k].replace(/^\S+ /, '') + ' haven’t passed the professional check yet' + (stState[k] && stState[k].result && !stState[k].fresh ? ' (they changed after it)' : '') + '. Go on anyway?')) return;
+                go(nx);
+              } });
+            }
+            // 1. Pictures: the flyer and the tall status picture, corrected here until they're right.
+            pages.pictures.append(picsBody, checkBox.pictures, nextBtn('pictures') || '');
+            // 2. Animation: only the videos, made from the checked pictures.
+            var animHost = el('div');
+            if (o.animated) pages.animation.append(
+              el('p', { class: 'admin-hint', text: 'The videos are made from the checked pictures. Correcting the pictures doesn’t change videos already made here.' }),
+              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } })]),
+              animHost, checkBox.animation, nextBtn('animation'));
+            // 3. Send: everything together, the payment and the download link. Nothing to check here.
+            var sendHint = el('p', { class: 'admin-hint' }); pages.send.append(sendHint, sendBox());
+            function go(k) {
+              tb.step = k; Object.keys(pages).forEach(function (n) { pages[n].hidden = n !== k; });
+              pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar();
+              // The animation tools live on the Animation page only.
+              if (animSlot) { if (k === 'animation') { animSlot.hidden = false; animHost.appendChild(animSlot); } else { animSlot.hidden = true; panel.insertBefore(animSlot, host.nextSibling); } }
+              bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            box.append(bar, pages.pictures, pages.animation, pages.send);
+            setTimeout(function () { go(tb.step || 'pictures'); loadState(); }, 0);
+          }
           // 📱 Their choice made again in the tall 9:16 shape (WhatsApp status, TikTok): same look, colours and fonts,
           // laid out for the tall screen, so the status fills the screen with the design (no plain bands). Pick one →
           // ✅ it goes into Final files, then 🎬 Animate it for the status video.
@@ -2846,8 +2925,8 @@
               }).then(function () {
                 if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw();
                 var hadVid = (F.finals() || []).some(function (n) { return /\.mp4$/i.test(n); });
-                if (tb.anim && hadVid) { sent.textContent = '🎬 Remaking the videos with the fix (keep this screen open)…'; animate(data, size, function () { makeVideo(false); }); }
-                else sent.textContent = '✅ Fixed and in Final files (shown at the top).';
+                // Only the pictures change here. The videos are made on the Animation page (from this fixed version).
+                sent.textContent = '✅ Fixed: the flyer and status picture at the top are updated. Check them again' + (tb.anim && hadVid ? ', then make the videos again on 🎬 Animation.' : '.');
                 pkg.scrollIntoView({ behavior: 'smooth', block: 'start' });
               }).catch(function (er) { sent.textContent = '⚠ ' + (er.message || er); });
             }

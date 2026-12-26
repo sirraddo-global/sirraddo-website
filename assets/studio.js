@@ -2664,7 +2664,12 @@
           function src() {
             if (latest) return Promise.resolve(latest);
             if (!srcP) srcP = (o.finish && o.finish.latestSrc ? o.finish.latestSrc() : Promise.resolve(null)).then(function (fx) {
-              if (fx) { latest = { data: fx.data, size: fx.size || '' }; state.latestDesign = latest; return latest; } // the last fix kept in Final files
+              // The last fix kept in Final files. Its size comes from their original choice when it wasn't kept with it
+              // (fixes saved before), else the design would be drawn on the wrong canvas and look zoomed in.
+              if (fx && fx.size) { latest = { data: fx.data, size: fx.size }; state.latestDesign = latest; return latest; }
+              var orig = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.'));
+              if (fx) return orig.then(function (or) { state.repairSize = true; latest = { data: fx.data, size: (or && or.size) || '' }; state.latestDesign = latest; return latest; }, function () { latest = { data: fx.data, size: '' }; state.latestDesign = latest; return latest; });
+              return orig;
               return o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.'));
             });
             srcP.catch(function () { srcP = null; }); return srcP;
@@ -2826,7 +2831,7 @@
             var last64 = null;
             function correct(text, fromCustomer) {
               if (!F || text.trim().length < 3) return; round++; info.textContent = '✨ Correcting…';
-              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; var did = (r.done || []).length; if (did) edited = true; say(r.done, r.cannot); return redraw().then(function () { if (did) return applyFix(); }); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
+              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; var did = (r.done || []).length; if (did) edited = true; say(r.done, r.cannot); return redraw().then(function () { if (did || state.repairSize) { state.repairSize = false; return applyFix(); } }); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
             }
             say(j.done, j.cannot);
             // ✨ A fix goes straight into Final files (replacing the flyer, the status picture made again from it) and,
@@ -2835,7 +2840,7 @@
               if (!F || !F.addFinal || !last64) return Promise.resolve();
               latest = { data: data, size: size }; state.latestDesign = latest; // the videos are made from this version
               sent.textContent = '📦 Putting the fixed flyer in Final files…';
-              return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final', data).then(function () {
+              return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final', data, size).then(function () {
                 sent.textContent = '📱 Making the status picture again…';
                 return window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) { return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (s64) { return F.addFinal(s64, 'status'); }) : null; }) : null;
               }).then(function () {

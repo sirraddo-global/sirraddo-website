@@ -303,3 +303,13 @@ test("desk_row returns the order as it is now", async () => {
   const r = await h.action({ action: "desk_row", id });
   assert.equal(r.status, 200, r.text); assert.equal(Number(r.json.row.id), id);
 });
+
+test("a fixed flyer kept in Final files keeps its size (else it's drawn zoomed)", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Size", contact: "08000004450" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.13" })).json.ref.replace(/\D/g, ""));
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const src = JSON.stringify({ objects: [{ type: "rect", width: 1080, height: 1350 }] });
+  const f = await h.action({ action: "desk_file", id, kind: "final", name: "kassy-flyer-final.png", data: png, src, size: "flyer" });
+  assert.equal(f.status, 200, f.text);
+  const j = await h.action({ action: "desk_src", id, final: true });
+  assert.equal(j.status, 200, j.text); assert.equal(j.json.size, "flyer");
+});

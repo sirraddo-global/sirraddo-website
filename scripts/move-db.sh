@@ -40,9 +40,15 @@ cmd_install() {
     DEBIAN_FRONTEND=noninteractive apt-get install -y -q postgresql-common >/dev/null || die "Couldn't install postgresql-common"
     # The official PostgreSQL package list (apt.postgresql.org), added by hand so any error shows.
     local codename; codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-noble}")
-    install -d /usr/share/postgresql-common/pgdg
-    curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc || die "Couldn't download the PostgreSQL signing key"
-    echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+    # If the server already has this list (set up earlier, e.g. for another app), use it as it is: adding a second
+    # copy with a different key file makes apt refuse to read any list.
+    if grep -rlsq "apt.postgresql.org" /etc/apt/sources.list /etc/apt/sources.list.d --exclude=pgdg.list; then
+      rm -f /etc/apt/sources.list.d/pgdg.list; say "✅ The PostgreSQL package list is already on this server"
+    else
+      install -d /usr/share/postgresql-common/pgdg
+      curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc || die "Couldn't download the PostgreSQL signing key"
+      echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${codename}-pgdg main" > /etc/apt/sources.list.d/pgdg.list
+    fi
     say "🔄 Reading the package lists (this is not an upgrade)…"
     apt-get update -q 2>&1 | grep -E "^(E|W):" | grep -v "^W: .*(changed its|is configured multiple)" || true
     apt-cache show postgresql-18 >/dev/null 2>&1 || die "PostgreSQL 18 isn't in the package list (see the E: lines above)"

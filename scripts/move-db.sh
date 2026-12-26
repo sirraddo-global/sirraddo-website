@@ -42,7 +42,7 @@ cmd_install() {
     local codename; codename=$(. /etc/os-release && echo "${VERSION_CODENAME:-noble}")
     # If the server already has this list (set up earlier, e.g. for another app), use it as it is: adding a second
     # copy with a different key file makes apt refuse to read any list.
-    if grep -rlsq "apt.postgresql.org" /etc/apt/sources.list /etc/apt/sources.list.d --exclude=pgdg.list; then
+    if find /etc/apt/sources.list /etc/apt/sources.list.d -maxdepth 1 -type f ! -name pgdg.list 2>/dev/null | xargs -r grep -lsq "apt.postgresql.org"; then
       rm -f /etc/apt/sources.list.d/pgdg.list; say "✅ The PostgreSQL package list is already on this server"
     else
       install -d /usr/share/postgresql-common/pgdg

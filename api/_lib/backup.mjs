@@ -67,11 +67,33 @@ export async function dailyLocalBackup(now = new Date(), keepDays = 14) {
     try { await run("tar", ["-czf", join(dir, `files-${b.day}.tar.gz`), "-C", files, "."]); out.files = `files-${b.day}.tar.gz`; }
     catch (e) { out.errors.push("files: " + e.message); }
   }
+  try { const m = await mirrorToNeon(now); if (m) { out.neon = m.ok ? "copied to Neon" : "Neon copy failed: " + m.error; if (!m.ok) out.errors.push("Neon copy: " + m.error); } } catch (e) { out.errors.push("Neon copy: " + e.message); }
   const cutoff = Date.now() - Math.max(1, Number(keepDays) || 14) * 86400000;
   for (const name of await readdir(dir).catch(() => [])) {
     const m = /^(db|files)-(\d{4}-\d{2}-\d{2})\.(json|tar)\.gz$/.exec(name);
     if (m && Date.parse(m[2] + "T23:59:59Z") < cutoff) { await rm(join(dir, name)).catch(() => {}); out.removed++; }
   }
+  return out;
+}
+// 🛟 Copy kept at Neon: once a day the whole database on this server is copied into the Neon database
+// (BACKUP_DATABASE_URL), replacing yesterday's copy. If the server is ever lost, the site can be pointed at Neon.
+// About the size of the database a day, far inside Neon's free monthly allowance.
+export const directNeon = (url) => String(url || "").replace(/-pooler\./, ".");
+export async function mirrorToNeon(now = new Date()) {
+  const src = process.env.DATABASE_URL, dst = process.env.BACKUP_DATABASE_URL;
+  const { dbDriverFor } = await import("./store.mjs");
+  if (!src || !dst || dbDriverFor(src) === "neon" || dbDriverFor(dst) !== "neon") return null;
+  const { spawn } = await import("node:child_process");
+  const res = await new Promise((ok) => {
+    const p = spawn("bash", ["-c", 'set -o pipefail; pg_dump --no-owner --no-acl --clean --if-exists --schema=public "$SRC" | psql -q -X "$DST"'],
+      { env: { ...process.env, SRC: src, DST: directNeon(dst) }, timeout: 15 * 60 * 1000 });
+    let err = ""; p.stderr.on("data", (d) => { if (err.length < 20000) err += d; });
+    p.on("error", (e) => ok({ code: 1, err: e.message })); p.on("close", (code) => ok({ code, err }));
+  });
+  // Notices about settings or objects an older Neon version doesn't know are harmless; any other ERROR is a failure.
+  const errors = String(res.err).split("\n").filter((l) => /ERROR/.test(l) && !/unrecognized configuration parameter|does not exist, skipping|transaction_timeout/.test(l));
+  const out = { at: now.toISOString(), ok: res.code === 0 && !errors.length, error: res.code === 0 && !errors.length ? "" : (errors[0] || String(res.err).trim().split("\n").pop() || "copy failed").replace(/postgres(ql)?:\/\/[^\s]+/g, "(address)").slice(0, 200) };
+  const { setMeta } = await import("./store.mjs"); await setMeta("neon_mirror", JSON.stringify(out)).catch(() => {});
   return out;
 }
 export async function listLocalBackups() {

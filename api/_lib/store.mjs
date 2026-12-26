@@ -7,9 +7,18 @@ import { randomBytes } from "node:crypto";
 // ---------- Database access ----------
 // q(text, params) runs one parameterised query and returns the rows.
 // Tests can set globalThis.__TEST_DB__ to any object with query(text, params) -> { rows }.
-let neonSql = null;
+// A Neon address uses Neon's web driver; any other Postgres (the database on the VPS itself) uses a small pool of
+// normal connections. Same rows back either way.
+export const dbDriverFor = (url) => (/\.neon\.tech\b/i.test(String(url || "")) ? "neon" : "pg");
+export const dbWhere = () => (globalThis.__TEST_DB__ ? "test" : !process.env.DATABASE_URL ? "none" : dbDriverFor(process.env.DATABASE_URL) === "neon" ? "Neon" : "This server");
+let neonSql = null, pool = null;
 export async function q(text, params = []) {
   if (globalThis.__TEST_DB__) return (await globalThis.__TEST_DB__.query(text, params)).rows;
+  if (dbDriverFor(process.env.DATABASE_URL) === "pg") {
+    // Loaded only when used, so a server still on Neon never needs the "pg" package.
+    if (!pool) { const pgPkg = (await import("pg")).default; pool = new pgPkg.Pool({ connectionString: process.env.DATABASE_URL, max: 6, idleTimeoutMillis: 30000 }); pool.on("error", () => {}); }
+    return (await pool.query(text, params)).rows;
+  }
   if (!neonSql) neonSql = neon(process.env.DATABASE_URL);
   return neonSql.query(text, params);
 }

@@ -69,6 +69,23 @@ export function wantedHandles(request, order) {
 /** 📱 Puts the handles on the design (deterministic, no AI): a bare "@x" already there gets its icon; missing ones go
  * on a line under the phone number (a bit smaller), with the phone line, the line above it and the contact bar moved
  * up so nothing falls off the bottom. */
+/** A handles line that's already on the design but too long for its box (it wraps and gets cut off) is made to fit one line. */
+export function fitHandleLines(D) {
+  const done = [], texts = (D.objects || []).filter(isText);
+  // A handles line that's already there but too long for its box (it wraps and gets cut off) is made to fit one line.
+  for (const o of texts) {
+    const rows = String(o.text || "").split("\n"), boxW = (o.width || 900) * (o.scaleX || 1);
+    rows.forEach((row, li) => {
+      if (!/[\ue000-\uf8ff]\u00a0@/.test(row)) return;
+      const cur = (o.styles && o.styles[li] && o.styles[li][0] && o.styles[li][0].fontSize) || o.fontSize || 40, fit = Math.max(14, Math.floor(boxW / ([...row].length * 0.56)));
+      if (fit >= cur) return;
+      o.styles = o.styles || {}; const st = {}; [...row].forEach((ch, k) => { st[k] = { ...((o.styles[li] || {})[k] || {}), fontSize: fit }; }); o.styles[li] = st;
+      if (rows.length > 1 && /phone|contact/i.test(o.name || "")) { o.text = rows.map((r, k) => (k === li ? r.replace(/\s{2,}|\u2003+/g, "\u2003\u2003") : r)).join("\n"); }
+      done.push("Social handles made to fit on one line");
+    });
+  }
+  return [...new Set(done)];
+}
 export function addHandles(D, handles) {
   const objs = D.objects || [], done = [];
   if (!handles.length) return done;
@@ -80,10 +97,14 @@ export function addHandles(D, handles) {
   }
   const all = texts.map((o) => String(o.text || "").toLowerCase()).join("\n");
   const missing = handles.filter((h) => bareOf(h) && !all.includes(bareOf(h)));
+  done.push(...fitHandleLines(D));
   if (!missing.length) return done;
   const phone = objs.find((o) => isText(o) && o.visible !== false && /phone|contact/i.test(o.name || "")) || [...texts].reverse().find((o) => PHONE_RE.test(o.text || ""));
   if (phone) {
-    const fs = Math.round((phone.fontSize || 40) * 0.8), lh = fs * (phone.lineHeight || 1.16), lines = String(phone.text || "").split("\n").length;
+    // One line that fits the box: a bit smaller than the phone number, and smaller still if the handles are long
+    // (about 0.56 of the font size per letter, icons included), so nothing wraps under the bar.
+    const line = missing.join("\u2003\u2003"), boxW = (phone.width || 900) * (phone.scaleX || 1);
+    const fs = Math.max(14, Math.round(Math.min((phone.fontSize || 40) * 0.8, boxW / ([...line].length * 0.56)))), lh = fs * (phone.lineHeight || 1.16), lines = String(phone.text || "").split("\n").length;
     phone.text = String(phone.text || "") + "\n" + missing.join("\u2003\u2003");
     phone.styles = phone.styles || {}; const row = {}; [...missing.join("\u2003\u2003")].forEach((ch, k) => { row[k] = { fontSize: fs }; }); phone.styles[lines] = row;
     const top = phone.top || 0;
@@ -128,6 +149,7 @@ async function aiChanges(ask, data, order, budgetMs, wh) {
   try { j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)); } catch { throw Object.assign(new Error("The AI didn't return usable changes. Try again."), { status: 400 }); }
   const res = applyEdits(data, j, ask);
   const hd = addHandles(res.data, wh);
+  if (!wh.length) { const fit = fitHandleLines(res.data); if (fit.length) { iconStyles(res.data); res.done.push(...fit); } }
   if (hd.length) { iconStyles(res.data); res.done.push(...hd); j.cannot = (Array.isArray(j.cannot) ? j.cannot : []).filter((x) => !/social|handle|@/i.test(String(x))); }
   return { data: res.data, done: res.done, cannot: [...(Array.isArray(j.cannot) ? j.cannot : []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 8), ...res.skipped], summary: clip(j.summary, 300), reply: clip(j.reply, 1200), usage: { used: used + 1, limit: LIMIT() } };
 }

@@ -4,6 +4,8 @@
 #   bash scripts/move-app-db.sh storewatch copy      → pauses the app, copies everything from Neon, checks every table, switches
 #   bash scripts/move-app-db.sh storewatch status    → where its database is, tables, last backups
 #   bash scripts/move-app-db.sh storewatch back      → points the app at Neon again
+#   bash scripts/move-app-db.sh sirraddo-website schedule → only turns on the hourly + twice-daily backups (for an app
+#                                                   already on this server's database, e.g. the website)
 # Installed by "copy" (run automatically): hourly copy on this server (24 hourly + 14 daily), and a copy into Neon twice a day.
 # The app must live in /opt/apps/<name> with its settings in .env, and run in PM2 as <name>.
 # Passwords and addresses are never printed.
@@ -149,6 +151,7 @@ cmd_back() {
 }
 
 case "$CMD" in
+  schedule) { isneon "$(envget DATABASE_URL)" && die "$NAME still uses Neon: move it first (copy)"; install_cron; cmd_hourly; say "✅ $NAME: hourly copies on this server (24 + 14 daily) and a copy to Neon at 02:40 and 14:40 Lagos are on."; } ;;
   install) cmd_install ;; copy) cmd_copy ;; hourly) cmd_hourly ;; neon) cmd_neon ;; status) cmd_status ;; back) cmd_back ;;
-  *) say "Usage: bash scripts/move-app-db.sh $NAME install|copy|status|back" ;;
+  *) say "Usage: bash scripts/move-app-db.sh $NAME install|copy|schedule|status|back" ;;
 esac

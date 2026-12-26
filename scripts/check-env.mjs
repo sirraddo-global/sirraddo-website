@@ -24,7 +24,7 @@ async function check(name, fn) {
 }
 
 await check("DATABASE_URL", async (v) => {
-  const rows = await neon(v)`SELECT count(*)::int AS n FROM customer_requests`;
+  const rows = /\.neon\.tech\b/.test(v) ? await neon(v)`SELECT count(*)::int AS n FROM customer_requests` : await (async () => { const pgPkg = (await import("pg")).default; const c = new pgPkg.Client({ connectionString: v }); await c.connect(); try { return (await c.query("SELECT count(*)::int AS n FROM customer_requests")).rows; } finally { await c.end(); } })();
   ok("DATABASE_URL", `connected, ${rows[0].n} requests`);
 });
 await check("ADMIN_PASSWORD", async (v) => (v.length >= 12 ? ok("ADMIN_PASSWORD", `${v.length} characters`) : bad("ADMIN_PASSWORD", "needs 12+ characters")));

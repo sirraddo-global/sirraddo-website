@@ -49,6 +49,7 @@ export async function serverHealth() {
   return {
     at: new Date().toISOString(), settings: set, warnings, disk, memory, files: { where: filesRoot() ? "This server's disk" : onNetlify() ? "Netlify Blobs" : "Not set up", total: filesTotal, folders },
     database: db?.size != null ? Number(db.size) : null, queues, animation,
+    db: { where: (await import("./store.mjs")).dbWhere(), mirror: await (async () => { const { getMeta } = await import("./store.mjs"); const v = (await getMeta(["neon_mirror"])).neon_mirror; return v ? JSON.parse(v) : null; })().catch(() => null), backupSet: Boolean(process.env.BACKUP_DATABASE_URL) },
     r2: filesRoot() ? await (async () => { const M = await import("./r2move.mjs"); const st = await M.moveStatus(); return { ...st, running: M.moveRunning(), usage: st.on ? await M.r2Usage() : null }; })().catch(() => null) : null,
   };
 }

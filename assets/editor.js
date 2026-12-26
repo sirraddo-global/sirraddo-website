@@ -355,6 +355,19 @@
       // 🕘 One set of designs on screen at a time: asking for more moves the current set in here (folded), never lost.
       var earlier = el('details', { class: 'ed-earlier', hidden: '' }, [el('summary', { text: '🕘 Earlier designs' })]), earlierN = 0, setNo = 1;
       var standard = el('div', { class: 'ed-standard', role: 'status', 'aria-live': 'polite', hidden: '' });
+      // 🏆 Checked designs come first, highest score first; designs not checked yet keep their order after them.
+      function sortByScore() {
+        var tiles = [].slice.call(out.children), scored = tiles.filter(function (t) { return t.hasAttribute('data-score'); });
+        if (!scored.length) return;
+        scored.sort(function (a, b) { return Number(b.getAttribute('data-score')) - Number(a.getAttribute('data-score')); });
+        scored.concat(tiles.filter(function (t) { return !t.hasAttribute('data-score'); })).forEach(function (t) { out.appendChild(t); });
+      }
+      // Puts designs into 🕘 Earlier designs under a label (kept, never lost).
+      function toEarlier(tiles, label) {
+        var grp = el('div', { class: 'ed-tpls' }); tiles.forEach(function (t) { grp.appendChild(t); });
+        earlier.insertBefore(el('div', { class: 'ed-earlier-set' }, [el('p', { class: 'admin-meta', text: label + ' · ' + tiles.length + (tiles.length === 1 ? ' design' : ' designs') }), grp]), earlier.children[1] || null);
+        earlierN += tiles.length; earlier.firstChild.textContent = '🕘 Earlier designs (' + earlierN + ')'; earlier.hidden = false;
+      }
       function newSet() {
         var tiles = [].slice.call(out.children).filter(function (t) { return !t.classList.contains('is-rejected'); });
         if (tiles.length) {
@@ -391,6 +404,7 @@
             return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: chkFields(d) });
           }).then(function (r) {
             box.textContent = ''; wrap.result = r;
+            var tl = wrap.closest('.ed-tpl'); if (tl && r.score != null) { tl.setAttribute('data-score', String(r.score)); sortByScore(); }
             keepChecked(ready, j, d, r, wrap.fixedFrom);
             window.SirReview.show(box, r);
             if (r.score) box.insertBefore(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (r.score >= 90 ? 'is-good' : r.score >= 70 ? 'is-mid' : 'is-bad'), text: r.score + '/100' }), ' ' + (r.score >= 90 ? 'Ready for the customer' : 'Not yet: see what to fix below')]), box.firstChild);
@@ -404,7 +418,7 @@
             // ✨ One tap fixes everything the check found: words, layout, photo, colours, then checks the result.
             // Anything short of 100 with something to change (a fix or a tip) can be fixed in one tap.
             if (r.score < 100 && (r.issues || []).some(function (x) { return x.level !== 'check'; })) {
-              box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { e.currentTarget.disabled = true; autoFix(d, r, 1, r.score); } })]), box.children[2] || null);
+              box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { var tl = e.currentTarget.closest('.ed-tpl'); e.currentTarget.disabled = true; autoFix(d, r, 1, r.score, null, tl); } })]), box.children[2] || null);
             }
             var c = r.corrected || {};
             if (c.words || c.business) {
@@ -526,7 +540,7 @@
         api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {}); // folded: only the 6 new designs show until you open it
       }
       var fixBanner = el('div', { class: 'ed-fixrun', role: 'status', 'aria-live': 'polite' });
-      function autoFix(d, r, round, before, fromKey) {
+      function autoFix(d, r, round, before, fromKey, fromTile) {
         var acts = r.actions || [], did = [];
         if (!fixBanner.parentNode) page.insertBefore(fixBanner, out);
         fixBanner.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -553,19 +567,25 @@
         var words0 = needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve();
         words0.then(function () {
           say('making ' + 4 + ' fixed designs in the same style…');
-          run({ count: 4, brand: brand, fix: fix, exclude: [] }, 'set', function (drawn) {
+          run({ count: 4, brand: brand, fix: fix, exclude: [] }, 'fix', function (drawn) {
             var best = drawn.filter(function (x) { return x.chk; })[0];
-            if (!best) { fixBanner.textContent = '✨ Fixed designs are below. (Open the order to check them with AI.)'; return; }
+            // The other fixed versions fold into 🕘 Earlier designs: the set on screen keeps its designs and scores.
+            function foldRest() { var rest = drawn.filter(function (x) { return x !== best && x.tile.parentNode && x.tile.parentNode !== out; }).map(function (x) { return x.tile; }); if (rest.length) toEarlier(rest, '✨ Other fixed versions'); }
+            if (!best) { drawn.forEach(function (x) { out.appendChild(x.tile); }); fixBanner.textContent = '✨ Fixed designs added below. (Open the order to check them with AI.)'; return; }
             say('checking the best new design…');
             best.chk.fixedFrom = before;
             best.chk.run().then(function (r2) {
               var up = r2.score || 0;
               var goal = before >= 90 ? 100 : 90; // already good → aim for 100; otherwise get it ready first
               if (up >= goal || round >= 2) {
+                // The fixed design takes the place of the one you fixed when it scores higher; otherwise it joins the set.
+                if (fromTile && fromTile.parentNode === out && up > (before || 0)) { out.insertBefore(best.tile, fromTile); toEarlier([fromTile], 'Before fixing'); }
+                else out.appendChild(best.tile);
+                foldRest();
                 fixBanner.textContent = '';
                 // Honest: a fix that didn't raise the score says so (what's left is usually a detail only the customer can give).
                 fixBanner.appendChild(el('b', { text: up > (before || 0) ? (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' : (up >= 90 ? '✅ ' : '⚠️ ') + 'Still ' + up + '/100 after fixing' }));
-                fixBanner.appendChild(el('span', { text: ' · ' + did.join(', ') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') + (fromKey && up > (before || 0) ? ' In ✅ Checked designs the fixed one replaces the old ' + before + '/100 design.' : '') }));
+                fixBanner.appendChild(el('span', { text: (did.length ? ' · ' + did.join(', ') : '') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') + (fromKey && up > (before || 0) ? ' In ✅ Checked designs the fixed one replaces the old ' + before + '/100 design.' : '') }));
                 // Fixing a kept design replaces it: the old version leaves ✅ Checked designs once the fixed one scores higher.
                 if (fromKey && up > (before || 0)) setTimeout(function () {
                   api({ action: 'design_checked_remove', id: od.id, key: fromKey }).then(function () { return api({ action: 'design_checked_list', id: od.id }); }).then(function (y) { checkedList = y.items || []; drawChecked(); }).catch(function () {});
@@ -573,11 +593,12 @@
                 // The checked design is marked and kept first (the AI comparison may reorder the rest).
                 best.tile.classList.add('is-rec');
                 best.tile.insertBefore(el('span', { class: 'ed-rec ed-rec--checked', text: '✅ Checked: ' + up + '/100' }), best.tile.firstChild);
-                if (best.tile.parentNode) best.tile.parentNode.insertBefore(best.tile, best.tile.parentNode.firstChild);
+                sortByScore();
                 return;
               }
+              foldRest();
               say(up + '/100 after round 1: fixing what\'s left…');
-              autoFix(best.d, r2, round + 1, before, fromKey);
+              autoFix(best.d, r2, round + 1, before, fromKey, fromTile);
             }).catch(function (e) { fixBanner.textContent = '⚠ The fixed designs are below, but the check didn\'t run: ' + (e.message || e); });
           });
         });
@@ -593,7 +614,7 @@
           if (describe) standard.appendChild(el('p', { class: 'admin-hint', text: '🏆 What would fit best: ' + describe }));
           standard.appendChild(el('div', { class: 'admin-actions' }, [
             el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '＋ Make ' + ((j.settings && j.settings.moreCount) || 6) + ' more that fit', onclick: function () { makeFit(j, r, more); } }),
-            top && top.chk ? el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix the best one', onclick: function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = '🔍 Checking it first…'; (r && r.actions ? Promise.resolve(r) : top.chk.run()).then(function (rr) { autoFix(top.d, rr, 1, rr.score || sc); }).catch(function (er) { b.textContent = '⚠ ' + (er.message || er); }); } }) : null]));
+            top && top.chk ? el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix the best one', onclick: function (e) { var b = e.currentTarget; b.disabled = true; b.textContent = '🔍 Checking it first…'; (r && r.actions ? Promise.resolve(r) : top.chk.run()).then(function (rr) { autoFix(top.d, rr, 1, rr.score || sc, null, top.tile); }).catch(function (er) { b.textContent = '⚠ ' + (er.message || er); }); } }) : null]));
         }
         function ok(sc, top) {
           standard.textContent = ''; standard.className = 'ed-standard is-ok'; standard.hidden = false;
@@ -686,6 +707,7 @@
         if (append === 'set' && !then && fixBanner.parentNode) fixBanner.remove(); // an old "Fixed" note doesn't sit over a new set
         if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
         else if (!append) { newSet(); shown = []; } // Make the designs again: the old set folds into 🕘 Earlier designs
+        var target = append === 'fix' ? el('div', { class: 'ed-tpls' }) : out; // ✨ fixing: made off-screen, only the best joins
         api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
           last = j;
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
@@ -694,14 +716,14 @@
           var drawn = [];
           (function next(i) {
             if (i >= j.candidates.length) {
-              var cmp = aiCompare(j, drawn, brief()); if (!then && append !== true && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
+              var cmp = append === 'fix' ? null : aiCompare(j, drawn, brief()); if (!then && append !== true && append !== 'fix' && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
               if (then) { drawn.sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); }); then(drawn); }
               return;
             }
             var d = j.candidates[i];
             var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
             var tile = el('div', { class: 'ed-tpl' + (d.recommended ? ' is-rec' : '') }, [d.recommended ? el('span', { class: 'ed-rec', text: '⭐ Recommended' }) : null, el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
-            out.appendChild(tile);
+            target.appendChild(tile);
             prepareDraft(d.data, j.width, j.height, true).then(function (ready) {
               // Business cards come as a front and a back.
               return d.back ? prepareDraft(d.back, j.width, j.height, true).then(function (bk) { ready.back = bk; return ready; }) : ready;

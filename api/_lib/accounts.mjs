@@ -170,3 +170,6 @@ export async function yearPdf(year) {
 
 export const E_INVOICE_NOTE = "If you register for VAT or your turnover reaches the VAT threshold, e-invoicing rules from the tax authority may apply to your invoices. Check the current threshold and rules with your accountant before switching VAT on.";
 export { projectPaid };
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

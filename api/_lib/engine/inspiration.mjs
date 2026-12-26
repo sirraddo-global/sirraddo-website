@@ -249,3 +249,6 @@ export async function staleInbox() {
   await schema(); const s = await inspSettings();
   return (await q(`SELECT * FROM inspirations WHERE request_id IS NULL AND status = 'inbox' AND created_at < now() - ($1 || ' days')::interval ORDER BY created_at`, [String(s.inboxDays)])).map(view);
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

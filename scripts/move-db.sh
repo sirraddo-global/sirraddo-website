@@ -123,7 +123,12 @@ cmd_copy() {
 cmd_restore() {
   [ -f "$STATE" ] || die "Run: bash scripts/move-db.sh install  first"
   local LOCAL NEON DIR FILE; LOCAL=$(sed -n 's/^URL=//p' "$STATE"); NEON=$(envget DATABASE_URL)
-  isneon "$NEON" || die "The site already uses $(host "$NEON"). Nothing to restore. Check: bash scripts/move-db.sh status"
+  # Already switched (e.g. running the restore again): Neon's address is the saved backup one; anything saved since
+  # the switch is replaced by the backup.
+  if ! isneon "$NEON"; then
+    [ "$NEON" = "$LOCAL" ] && isneon "$(envget BACKUP_DATABASE_URL)" || die "The site uses $(host "$NEON"). Check: bash scripts/move-db.sh status"
+    NEON=$(envget BACKUP_DATABASE_URL); say "↻ Running the restore again (anything saved since the switch is replaced)"
+  fi
   DIR=$(envget BACKUP_DIR); if [ -z "$DIR" ]; then local F; F=$(envget FILES_DIR); [ -n "$F" ] && DIR="$(dirname "${F%/}")/backups"; fi
   [ -n "$DIR" ] && [ -d "$DIR" ] || die "Couldn't find the backups folder (BACKUP_DIR / FILES_DIR in .env)"
   FILE=$(ls -1t "$DIR"/db-*.json.gz 2>/dev/null | head -1)

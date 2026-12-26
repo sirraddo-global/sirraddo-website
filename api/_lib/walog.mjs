@@ -83,3 +83,6 @@ export async function marketingAllowed(to) {
   if (!rows.length) return true;
   return !rows.some((r) => r.desk?.consent && r.desk.consent.marketing !== true) || rows.some((r) => r.desk?.consent?.marketing === true);
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

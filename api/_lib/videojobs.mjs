@@ -246,3 +246,6 @@ export async function cleanupExpired(now = new Date()) {
   }
   return n;
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

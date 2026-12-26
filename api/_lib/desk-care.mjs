@@ -134,3 +134,6 @@ export async function dailyDesk(all, now = new Date()) {
   // Payment reminders now come from the follow-up schedule (api/_lib/followup.mjs, every hour).
   return out;
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => brandSchema();

@@ -186,3 +186,6 @@ export async function listTemplates(size) {
 }
 export async function getTemplate(id) { await schema(); return (await q(`SELECT * FROM editor_templates WHERE id = $1`, [Number(id)]))[0] || null; }
 export async function deleteTemplate(id) { await schema(); await q(`DELETE FROM editor_templates WHERE id = $1`, [Number(id)]); }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

@@ -119,7 +119,8 @@ export async function restoreBackup(gz, { tables = null } = {}) {
   if (doc.app !== "sirraddo-website" || !doc.tables) throw new Error("This isn't a SIRRADDO backup file");
   await ensureSchema();
   // Tables that are made the first time their feature is used: make them now, so their rows come back too.
-  for (const m of ["profit", "downloads", "codes", "dataprotect", "followup", "support", "productreq"]) { try { const mod = await import(`./${m}.mjs`); if (mod.ensureTables) await mod.ensureTables(); } catch {} }
+  for (const m of ["profit", "downloads", "codes", "dataprotect", "followup", "support", "productreq", "accounts", "agents", "aimotion", "desk-care", "editor",
+    "engine/feedback", "engine/index", "engine/inspiration", "engine/testset", "imagegen", "invoices", "pictures", "policies", "security", "uptime", "videojobs", "walog"]) { try { const mod = await import(`./${m}.mjs`); if (mod.ensureTables) await mod.ensureTables(); } catch {} }
   const report = {};
   for (const [t, rows] of Object.entries(doc.tables)) {
     if (!/^[a-z_][a-z0-9_]*$/.test(t) || (tables && !tables.includes(t))) continue;

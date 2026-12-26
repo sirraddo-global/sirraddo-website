@@ -141,3 +141,6 @@ export async function monthlyUptimeReports(now = new Date()) {
   }
   return { month: ym, sent: sent.length };
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

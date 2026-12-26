@@ -265,3 +265,6 @@ export async function saveStoreRefund(id, input = {}) {
   await q(`UPDATE customer_requests SET desk = desk || $2::jsonb WHERE id = $1`, [r.id, JSON.stringify({ store_refund: saved })]);
   return saved;
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

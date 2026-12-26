@@ -220,3 +220,6 @@ export async function activityList({ who, kind, text, from, to, limit = 500 } = 
     [D(from, "2000-01-01"), D(to, "2999-12-31"), String(who || ""), String(kind || ""), String(text || "").slice(0, 60), Math.min(5000, Number(limit) || 500)]);
 }
 export const ACTIVITY_KINDS = ["login", "login_failed", "logout", "security", "price", "refund", "delete", "permission", "settings", "data", "order"];
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

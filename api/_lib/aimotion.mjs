@@ -130,3 +130,6 @@ async function run(j) {
     return done("review", { key });
   } catch (e) { return done("fallback", { error: (/timeout|abort/i.test(String(e?.name || e?.message)) ? "The AI took too long" : "The AI failed") + ". Using the normal animation instead." }); }
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

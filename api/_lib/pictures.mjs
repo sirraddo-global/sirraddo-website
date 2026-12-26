@@ -269,3 +269,6 @@ export async function pictureView(id) {
   const ask = designs.filter((d) => !d.manual && (d.confidence === "low" || d.confidence === "ask" || (counts[d.url] > 1 && d.confidence !== "high")));
   return { pictures, designs, rules: r.desk?.pictures?.rules || {}, ask: ask.map((d) => d.i), note: r.desk?.pictures?.note || "", usage: await usage() };
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

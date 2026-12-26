@@ -282,3 +282,6 @@ export async function varietyReport() {
     return { category: k, label: c.label, layouts: ids.size, minPerSize, looks: looks.length, combinations: ids.size * styles, received30: g ? g.n : 0, picked30: g ? g.total : 0, warn: minPerSize < set.minLayoutsWarn };
   });
 }
+
+// 🗄️ Lets a restore create these tables before putting rows back.
+export const ensureTables = () => schema();

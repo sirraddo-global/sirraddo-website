@@ -37,3 +37,4 @@ test("🗄️ a restore brings back every table, including ones made on first us
     assert.ok((await q("SELECT count(*)::int AS n FROM doc_counters")).length);
   } finally { await h.close(); }
 });
+

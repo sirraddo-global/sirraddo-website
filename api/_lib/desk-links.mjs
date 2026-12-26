@@ -100,7 +100,7 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     ...(kind === "final" && from_url ? { from_url: clean(from_url, 500) } : {}) };
   // ✏️ The design's own editable file (from the studio or the editor), kept privately: the customer's changes can
   // then be made on it automatically. Never shown to the customer.
-  if (kind === "design" && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
+  if ((kind === "design" || kind === "final") && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
     try { const js = JSON.parse(src); if (js && Array.isArray(js.objects)) { const { putPrivateFile } = await import("./platform.mjs"); entry.src = await putPrivateFile(`orders/${r.id}/src/${f.name}.json`, Buffer.from(JSON.stringify(js)), "application/json"); entry.src_size = clean(size || "", 20); } } catch { /* not a design file: the picture is still added */ }
   }
   // A final file with the same name as one already there is its new version: it replaces the old one.

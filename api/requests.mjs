@@ -1618,7 +1618,7 @@ export default async function handler(req, res) {
             return res.status(200).json({ corrections: list });
           }
           // The design by its address first (positions shift when files are removed), else by its number.
-          function pickDesign(r0, b) { const list = r0?.desk?.files?.design || []; return (b.url && list.find((x) => x.url === String(b.url))) || list[Number(b.i)]; }
+          function pickDesign(r0, b) { const list = r0?.desk?.files?.design || []; if (b.final) { const fl = r0?.desk?.files?.final || []; return fl.filter((x) => x.src && (b.url ? x.url === String(b.url) : true)).pop(); } return (b.url && list.find((x) => x.url === String(b.url))) || list[Number(b.i)]; }
           // ✏️ One more correction, in words, on a design (the changed version): no editor needed. Remembered for the order
           // only when it's the customer's own (from_customer); your own fixes and the check's fixes are not.
           if (body.action === "desk_edit") {

@@ -86,6 +86,48 @@ export function fitHandleLines(D) {
   }
   return [...new Set(done)];
 }
+/** 📱 Social handles always sit on their own line under the phone number, side by side with a clear gap, each with
+ * its icon, sized to fit one line: never joined to the phone number ("… 1193 | @name"), never one hidden. Handles found
+ * anywhere in the words (with or without icons) are taken out and put back on that line. Returns what it did. */
+export function normalizeHandles(D, hint = []) {
+  const objs = D.objects || [], texts = objs.filter(isText), done = [];
+  const phone = objs.find((o) => isText(o) && o.visible !== false && /phone|contact/i.test(o.name || "")) || [...texts].reverse().find((o) => PHONE_RE.test(o.text || ""));
+  if (!phone) return done;
+  const TOK = /(?:[\ue000-\uf8ff][\s\u00a0]*)?@[A-Za-z0-9._]{2,}/g, byBare = new Map(hint.map((h) => [bareOf(h), h]));
+  const found = [];
+  for (const o of texts) for (const m of String(o.text || "").matchAll(TOK)) {
+    const b = bareOf(m[0]); if (!b || found.some((x) => bareOf(x) === b)) continue;
+    const icon = (m[0].match(/[\ue000-\uf8ff]/) || [])[0];
+    found.push(icon ? icon + "\u00a0" + m[0].replace(/^[^@]*/, "") : byBare.get(b) || m[0]);
+  }
+  for (const h of hint) if (!found.some((x) => bareOf(x) === bareOf(h))) found.push(h);
+  if (!found.length) return done;
+  const rows0 = String(phone.text || "").split("\n");
+  const ONE = new RegExp(TOK.source), handleRow = (r) => String(r || "").replace(TOK, "").replace(/[\s\u00a0\u2003|·•,]+/g, "") === "" && ONE.test(r);
+  const elsewhere = texts.some((o) => o !== phone && new RegExp(TOK.source).test(o.text || ""));
+  const good = !elsewhere && rows0.filter((r) => /@/.test(r)).length === 1 && handleRow(rows0[rows0.length - 1]) && [...String(rows0[rows0.length - 1]).matchAll(TOK)].length === found.length && /\u2003\u2003/.test(rows0[rows0.length - 1]) === (found.length > 1);
+  if (good) return fitHandleLines(D);
+  // Take the handles out wherever they are (with the "|", "·" or commas around them), then one clean line under the phone.
+  const strip = (t) => String(t || "").split("\n").map((r) => r.replace(TOK, " ").replace(/\s*[|•]\s*(?=[|•]|$)/g, "").replace(/^\s*[|•·,]\s*/, "").replace(/\s*[|•·,]\s*$/, "").replace(/[ \u00a0\u2003]{2,}/g, " ").trim()).filter((r) => r.length);
+  for (const o of texts) if (o !== phone && new RegExp(TOK.source).test(o.text || "")) { o.text = strip(o.text).join("\n"); o.styles = {}; }
+  const rows = strip(phone.text), line = found.join("\u2003\u2003"), boxW = (phone.width || 900) * (phone.scaleX || 1);
+  const fs = Math.max(14, Math.round(Math.min((phone.fontSize || 40) * 0.8, boxW / ([...line].length * 0.56)))), lh = fs * (phone.lineHeight || 1.16);
+  phone.text = rows.concat(line).join("\n");
+  phone.styles = {}; const st = {}; [...line].forEach((ch, k) => { st[k] = { fontSize: fs }; }); phone.styles[rows.length] = st;
+  const grow = rows.length + 1 - rows0.length;
+  if (grow > 0) {
+    const top = phone.top || 0, dy = lh * grow;
+    for (const o of objs) {
+      if (o === phone) continue;
+      const t = o.top || 0, hgt = (o.height || 0) * (o.scaleY || 1);
+      if (o.type === "Rect" && /contact bar/i.test(o.name || "") && t <= top && t + hgt >= top) { o.top = t - dy; o.height = (o.height || 0) + dy / (o.scaleY || 1); }
+      else if (!isText(o) && o.type !== "Image" && hgt > 0 && hgt <= 20 && t < top && t > top - 90) o.top = t - dy;
+    }
+    phone.top = top - dy;
+  }
+  done.push("Social handles on their own line under the phone number, spaced apart: " + found.map(bareOf).join(", "));
+  return done;
+}
 export function addHandles(D, handles) {
   const objs = D.objects || [], done = [];
   if (!handles.length) return done;
@@ -130,7 +172,13 @@ export async function makeChanges({ data, request, order }, budgetMs = 40000) {
   // 📱 Social handles are added without the AI, so that part never fails (no AI, the limit used, or a bad answer).
   const wh = wantedHandles(ask, order);
   const handlesOnly = () => { const D = JSON.parse(JSON.stringify(data || {})); const done = addHandles(D, wh); if (!done.length) return null; iconStyles(D); return { data: D, done, cannot: [], summary: done.join("; ") }; };
-  try { return await aiChanges(ask, data, order, budgetMs, wh); }
+  // Only about the handles (separate them, space them, put them on their own line, show both…): no AI needed.
+  const orderHandles = withIcons(((String(order?.details || "").match(/^Social handles:\s*(.+)$/m) || [])[1] || "")).filter((h) => /@/.test(h));
+  if (/handle|social|instagram|tiktok|\big\b|@/i.test(ask) && !/name|headline|colou?r|font|photo|price|word|spell|bigger|smaller|move|remove/i.test(ask.replace(/@\S+/g, ""))) {
+    const D = JSON.parse(JSON.stringify(data || {})); const did = [...addHandles(D, wh.length ? wh : orderHandles), ...normalizeHandles(D, wh.length ? wh : orderHandles)];
+    if (did.length) { iconStyles(D); return { data: D, done: [...new Set(did)], cannot: [], summary: did.join("; ") }; }
+  }
+  try { const out = await aiChanges(ask, data, order, budgetMs, wh); const nh = normalizeHandles(out.data, wh.length ? wh : orderHandles); if (nh.length) { iconStyles(out.data); out.done.push(...nh); } return out; }
   catch (e) { const h = wh.length ? handlesOnly() : null; if (h) return { ...h, cannot: [`The other changes need the AI: ${e.message}`].filter(() => !/^\s*(add|put)\b.*@/i.test(ask)) }; throw e; }
 }
 async function aiChanges(ask, data, order, budgetMs, wh) {

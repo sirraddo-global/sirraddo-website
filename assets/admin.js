@@ -1046,6 +1046,8 @@
         // 📱 The status picture of their choice, made and put in Final files automatically (replaces an older one).
         // Their design re-laid out for the tall screen from its editable file (no empty bands); a design without one
         // falls back to the picture centred over a soft blurred copy of itself.
+        // The editable file of the latest fixed flyer in Final files (every new fix starts from it), or null.
+        latestSrc: function () { return api('POST', { action: 'desk_src', id: r.id, final: true }).then(function (j) { return j && j.data ? j : null; }).catch(function () { return null; }); },
         statusData: function (i, url) {
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
           return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }).then(function (j) { return j && j.data ? window.SirEditor.statusDesign(j.data) : null; }).catch(function () { return null; });
@@ -1059,7 +1061,7 @@
         },
         // Final files with their links, the newest of each name (what the download page gives them).
         finalFiles: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r, all = ((cur.desk && cur.desk.files && cur.desk.files.final) || []); return all.filter(function (f, i) { return !all.some(function (g, k) { return k > i && g.name === f.name; }); }); },
-        addFinal: function (b64, label) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        addFinal: function (b64, label, src) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64, src: src ? JSON.stringify(src) : undefined }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
         render: function (data, size, maxSide) {

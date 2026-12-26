@@ -27,7 +27,7 @@ const KIND = {
   poster: `The work is a QR code poster. Also check: the business name and the words are right and readable; the link printed at the bottom matches what the QR code should open (their WhatsApp number or website); nothing is cut off. You can't scan the code: remind staff to test it with 2 phones.`,
 };
 
-export async function reviewWork({ r, kind = "design", cv, images = [], link, fields }, budgetMs = 50000) {
+export async function reviewWork({ r, kind = "design", cv, images = [], link, fields, labels }, budgetMs = 50000) {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   if (!KIND[kind]) return { ok: false, error: "Unknown kind of work." };
@@ -39,7 +39,7 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
   if (kind !== "cv" && !pics.length) return { ok: false, error: "No pictures of the work were sent to check." };
   const order = r ? `THE ORDER\nService: ${clip(r.interest, 60)}\nCustomer: ${clip(r.name, 80)}${r.business ? ` (${clip(r.business, 80)})` : ""}\nContact on the order: ${clip(r.contact, 80)}${r.email ? `, ${clip(r.email, 100)}` : ""}\nWhat they wrote:\n${src.text || "(nothing)"}${src.texts.length ? `\n\n${src.texts.join("\n\n")}` : ""}`
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
-  const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.`;
+  const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.${Array.isArray(labels) && labels.length ? `\nWhat each picture is (in order): ${labels.map((l, i) => `${i + 1}) ${clip(l, 120)}`).join("; ")}. Versions of the same design for different screens are the same design, not options to choose between.` : ""}`;
   // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
   const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12), colours: clip(fields.colours, 200) } : null;
   // 🎯 What the flyer is for: the check judges it against that (what it must show, how full it should be).

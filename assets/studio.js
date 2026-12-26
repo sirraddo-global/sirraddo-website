@@ -2659,15 +2659,38 @@
           host.textContent = ''; tb.started = true; pick.hidden = true; again.hidden = true; chip.textContent = tb.label + ' ✓';
           tb.finishing = true; trayFor(tb); // their choice only: nothing to shortlist, so the shortlist bar steps aside
           var rp = o.reply || {}, note = rp.kind === 'changes' ? (rp.request || String(rp.text || '').replace(/^Revision[^:]*:\s*/, '')) : rp.kind === 'chosen' && /note:/.test(rp.text || '') ? String(rp.text).replace(/^.*?note:\s*/, '') : '';
-          var out = el('div', { class: 'st-finish-out' }), srcP = null;
-          function src() { if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
+          var out = el('div', { class: 'st-finish-out' }), srcP = null, latest = null;
+          // The design as it is now: their choice, or the last fixed version (every fix builds on the one before).
+          function src() { if (latest) return Promise.resolve(latest); if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
+          // 📦 What they'll get, always first and in order: the flyer, the tall status picture, the moving flyer and the
+          // status video, straight from Final files. A fix replaces the one it changes, right here.
+          var pkg = el('div', { class: 'st-pkg' });
+          function pkgDraw() {
+            var F0 = o.finish; if (!F0) return;
+            var files = F0.finalFiles ? F0.finalFiles() : [], find = function (re) { return files.filter(function (f) { return re.test(f.name); }).pop(); };
+            var flyer = find(/-final\.(jpe?g|png|webp)$/i), stat = find(/-status\.(jpe?g|png)$/i), vid = find(/^(?!.*-status\.mp4$).*\.mp4$/i), svid = find(/-status\.mp4$/i);
+            pkg.textContent = '';
+            pkg.appendChild(el('b', { text: '📦 What they’ll get' + (o.animated ? ' (4 things)' : '') }));
+            function tile(n, label, f, fallback, isVid, wait) {
+              var media = f ? (isVid ? el('video', { src: f.url, controls: '', playsinline: '', muted: '', loop: '', preload: 'metadata' }) : el('a', { href: f.url, target: '_blank', rel: 'noopener' }, [el('img', { src: f.url, alt: label })]))
+                : fallback ? el('img', { src: fallback, alt: label, style: 'opacity:.55' }) : el('div', { class: 'st-pkg-empty', text: wait });
+              return el('div', { class: 'st-pkg-tile' + (f ? ' is-done' : '') }, [media, el('small', { text: (f ? '✅ ' : '⬜ ') + n + '. ' + label })]);
+            }
+            var grid = el('div', { class: 'st-pkg-grid' }, [
+              tile(1, 'Flyer', flyer, ch.url, false, ''), tile(2, 'Status picture (9:16)', stat, null, false, 'Made by itself when the flyer goes into Final files')]
+              .concat(o.animated ? [tile(3, 'Moving flyer', vid, null, true, 'Tap 🎬 Animate their choice, then 🎬 Make the video'), tile(4, 'Status video (9:16)', svid, null, true, 'Recorded by itself right after the moving flyer')] : []));
+            pkg.appendChild(grid);
+            if (!flyer) pkg.appendChild(el('small', { class: 'admin-hint', text: 'The flyer shows their choice until it’s in Final files (📦 Put it in Final files below).' }));
+          }
+          window.__pkgRedraw = function () { if (pkg.isConnected) pkgDraw(); };
           function dims(j) { var z = window.SirEditor && window.SirEditor.SIZES && window.SirEditor.SIZES[j.size]; var bg = (j.data.objects || [])[0] || {}; return z ? { w: z.w, h: z.h } : { w: Math.round(bg.width || 1080), h: Math.round(bg.height || 1350) }; }
           function openEd(data, size, title) { o.editApi({ draft: { size: size || 'post', title: title, data: data, source: 'engine' } }); }
           function fail(e) { out.textContent = '⚠ ' + (e.message || e); }
           var vid = o.finish && o.finish.video && o.finish.video();
+          pkgDraw();
           var box = el('div', { class: 'st-finish' }, [
-            ch.url ? el('a', { href: ch.url, target: '_blank', rel: 'noopener', title: 'See it full size' }, [el('img', { class: 'st-changed-pic', src: ch.url, alt: 'Their choice: ' + ch.name })]) : null,
-            vid ? el('video', { class: 'st-changed-pic', src: vid.url, controls: '', playsinline: '', muted: '', preload: 'metadata' }) : null,
+            o.finish ? pkg : ch.url ? el('a', { href: ch.url, target: '_blank', rel: 'noopener', title: 'See it full size' }, [el('img', { class: 'st-changed-pic', src: ch.url, alt: 'Their choice: ' + ch.name })]) : null,
+            !o.finish && vid ? el('video', { class: 'st-changed-pic', src: vid.url, controls: '', playsinline: '', muted: '', preload: 'metadata' }) : null,
             el('p', { class: 'admin-hint', text: '⭐ Working on their choice only (no new designs here). ' + (note ? 'Their note: “' + note + '”' : 'They didn’t ask for changes.') }),
             el('div', { class: 'admin-actions' }, [
               note && o.changesApi ? el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make their changes', onclick: function (e) {
@@ -2744,7 +2767,7 @@
           function sendBox() {
             var F = o.finish; if (!F) return null;
             var wrap = el('div', { class: 'st-sendbox' }), res = el('div');
-            window.__sendRedraw = function () { if (wrap.isConnected) draw(); };
+            window.__sendRedraw = function () { if (wrap.isConnected) draw(); if (window.__pkgRedraw) window.__pkgRedraw(); };
             function draw() {
               wrap.textContent = '';
               var finals = F.finals(), owed = F.unpaid(), hasPic = F.hasFinalFrom ? F.hasFinalFrom(ch.url, ch.newer) : finals.some(function (n) { return /\.(jpe?g|png|webp|pdf)$/i.test(n); }), hasVid = finals.some(function (n) { return /\.mp4$/i.test(n) && !/-status\.mp4$/i.test(n); });
@@ -2793,37 +2816,46 @@
             var last64 = null;
             function correct(text, fromCustomer) {
               if (!F || text.trim().length < 3) return; round++; info.textContent = '✨ Correcting…';
-              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; if ((r.done || []).length) edited = true; say(r.done, r.cannot); return redraw(); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
+              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; var did = (r.done || []).length; if (did) edited = true; say(r.done, r.cannot); return redraw().then(function () { if (did) return applyFix(); }); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
             }
             say(j.done, j.cannot);
-            out.appendChild(el('div', { class: 'st-changed' }, [pic, info, chk,
+            // ✨ A fix goes straight into Final files (replacing the flyer, the status picture made again from it) and,
+            // when the videos were made, they're made again from the fixed design: the four things at the top stay current.
+            function applyFix() {
+              if (!F || !F.addFinal || !last64) return Promise.resolve();
+              latest = { data: data, size: size };
+              sent.textContent = '📦 Putting the fixed flyer in Final files…';
+              return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final').then(function () {
+                sent.textContent = '📱 Making the status picture again…';
+                return window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) { return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (s64) { return F.addFinal(s64, 'status'); }) : null; }) : null;
+              }).then(function () {
+                if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw();
+                var hadVid = (F.finals() || []).some(function (n) { return /\.mp4$/i.test(n); });
+                if (tb.anim && hadVid) { sent.textContent = '🎬 Remaking the videos with the fix (keep this screen open)…'; animate(data, size, function () { makeVideo(false); }); }
+                else sent.textContent = '✅ Fixed and in Final files (shown at the top).';
+                pkg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }).catch(function (er) { sent.textContent = '⚠ ' + (er.message || er); });
+            }
+            out.appendChild(el('div', { class: 'st-changed' }, [info, chk,
               el('div', { class: 'admin-actions' }, [more, el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Correct it', onclick: function () { correct(more.value, false); more.value = ''; } })]),
               el('div', { class: 'admin-actions' }, [
-                el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✅ Looks right: send it for approval', onclick: function (e) {
+                el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '👀 A big change? Send it to them for approval', onclick: function (e) {
                   var b = e.currentTarget; if (!last64) return; b.disabled = true; sent.textContent = 'Adding it to the order…';
                   F.forApproval(data, size, last64, ch.name + ' changes', tb.part).then(function (a) { sent.textContent = ''; sent.appendChild(el('p', { class: 'admin-hint', text: '✅ The new version is on their approval link. Open it first to see exactly what they’ll get, then send it.' }));
                     sent.appendChild(el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: a.link, text: '👀 See what they’ll see' }));
                     if (F.wa) sent.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(a.text), text: 'Send it on WhatsApp' })); }).catch(function (er) { b.disabled = false; sent.textContent = '⚠ ' + (er.message || er); });
                 } }),
-                // 📦 A small correction to what they already approved (e.g. handles added): straight into Final files,
-                // replacing their choice there, and the status picture is made again from it.
-                F && F.addFinal ? el('button', { class: 'admin-btn', type: 'button', text: '📦 Put this version in Final files', onclick: function (e) {
-                  var b = e.currentTarget; if (!last64) return; b.disabled = true; sent.textContent = 'Putting it in Final files…';
-                  F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final').then(function () {
-                    return window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) { return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (s64) { return F.addFinal(s64, 'status'); }) : null; }) : null;
-                  }).then(function () { sent.textContent = '✅ In Final files (it replaced the earlier version; the status picture was made again). Remake the videos with 🎬 Animate it → 🎬 Make the video.'; if (window.__sendRedraw) window.__sendRedraw(); }).catch(function (er) { b.disabled = false; sent.textContent = '⚠ ' + (er.message || er); });
-                } }) : null,
                 tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate it', onclick: function () { animate(data, size); } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌 Edit by hand (optional)', onclick: function () { openEd(data, size, j.title); } })]),
               sent]));
-            redraw();
+            redraw().then(function () { if (!j.checkOnly && (j.done || []).length) applyFix(); });
           }
           // 🎬 Their choice brought to life: the movement that suits it is picked (✨ Animate for me), then the
           // professional check runs by itself and says what would make it better (✨ Fix everything does it).
-          function animate(data, size) {
+          function animate(data, size, then) {
             var d = dims({ data: data, size: size });
             var b = animButton({ name: ch.name, look: (ch.brand && ch.brand.look) || '', data: data, width: d.w, height: d.h, after: function () {
-              Promise.resolve(animateForMe()).then(function () { setTimeout(function () { checkAnim(); if (checkOut && checkOut.scrollIntoView) checkOut.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 600); });
+              Promise.resolve(animateForMe()).then(function () { if (then) { setTimeout(then, 800); return; } setTimeout(function () { checkAnim(); if (checkOut && checkOut.scrollIntoView) checkOut.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 600); });
             } })[0]; b.click();
           }
           host.appendChild(box);

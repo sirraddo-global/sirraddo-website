@@ -716,7 +716,7 @@
           var drawn = [];
           (function next(i) {
             if (i >= j.candidates.length) {
-              var cmp = append === 'fix' ? null : aiCompare(j, drawn, brief()); if (!then && append !== true && append !== 'fix' && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
+              var cmp = append === 'fix' || pre.lite ? null : aiCompare(j, drawn, brief()); // a quick side job (status versions): no AI comparison if (!then && append !== true && append !== 'fix' && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
               if (then) { drawn.sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); }); then(drawn); }
               return;
             }

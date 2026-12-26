@@ -2687,7 +2687,36 @@
           function statusBox() {
             var x = tb.list.filter(function (s) { return s[0] === 'story'; })[0]; if (!x || !o.editApi || x[0] === (ch.size || '')) return null;
             var w = el('div', { class: 'st-statusbox' }), shost = el('div');
-            var go = el('button', { class: 'admin-btn', type: 'button', text: '📱 Make the 9:16 status version', onclick: function () {
+            // 📱 Their exact design on the tall screen: the same picture, centred, over a soft blurred copy of itself
+            // (how professional status/story versions are made), so nothing about it changes.
+            function fitted() {
+              return new Promise(function (ok, bad) {
+                var im = new Image(); im.crossOrigin = 'anonymous';
+                im.onload = function () {
+                  var W = 1080, H = 1920, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d');
+                  var cover = Math.max(W / im.width, H / im.height), cw = im.width * cover, chh = im.height * cover;
+                  x.filter = 'blur(42px) brightness(0.72)'; x.drawImage(im, (W - cw) / 2 - 40, (H - chh) / 2 - 40, cw + 80, chh + 80); x.filter = 'none';
+                  var fit = Math.min((W - 64) / im.width, (H - 64) / im.height), fw = im.width * fit, fh = im.height * fit, fx = (W - fw) / 2, fy = (H - fh) / 2;
+                  x.shadowColor = 'rgba(0,0,0,.35)'; x.shadowBlur = 36; x.shadowOffsetY = 10; x.drawImage(im, fx, fy, fw, fh);
+                  try { ok(c.toDataURL('image/jpeg', 0.92)); } catch (e) { bad(e); }
+                };
+                im.onerror = function () { bad(new Error('Couldn\u2019t open their design')); }; im.src = ch.url;
+              });
+            }
+            var exact = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '📱 Make the status version (their exact design)', onclick: function () {
+              exact.disabled = true; exact.textContent = 'Making it…'; shost.textContent = '';
+              fitted().then(function (url) {
+                exact.hidden = true;
+                var use = el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✅ Use as their status', onclick: function () {
+                  use.disabled = true; use.textContent = 'Adding…';
+                  o.finish.addFinal(url.split(',')[1], 'status').then(function () { use.textContent = '✅ In Final files (their status picture)'; }).catch(function (e) { use.disabled = false; use.textContent = '⚠ ' + (e.message || e); });
+                } });
+                shost.appendChild(el('div', { class: 'st-statusfit' }, [el('img', { src: url, alt: 'Status version of their design', style: 'width:100%;max-width:240px;border-radius:12px;display:block;margin:6px 0' }),
+                  el('small', { class: 'admin-hint', text: 'Exactly their design, centred for the tall screen.' }), el('div', { class: 'admin-actions' }, [use])]));
+              }).catch(function (e) { exact.disabled = false; exact.textContent = '📱 Make the status version (their exact design)'; shost.textContent = '⚠ ' + (e.message || e); });
+            } });
+            w.appendChild(exact);
+            var go = el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🎨 Or re-arrange it for the tall screen (new layouts)', onclick: function () {
               go.hidden = true; shost.textContent = '';
               var b = ch.brand && ch.brand.look ? { look: ch.brand.look, palette: ch.brand.palette === 'brand' || ch.brand.palette === '' ? null : Number(ch.brand.palette), fonts: ch.brand.fonts } : null;
               w.insertBefore(el('p', { class: 'admin-hint', text: b ? 'Same look, colours and fonts as their choice, laid out for the tall screen. Pick the one that matches best:' : 'Pick the status version that matches their choice best:' }), shost);

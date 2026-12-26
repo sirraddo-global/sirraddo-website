@@ -1047,6 +1047,8 @@
         // Their design re-laid out for the tall screen from its editable file (no empty bands); a design without one
         // falls back to the picture centred over a soft blurred copy of itself.
         // The editable file of the latest fixed flyer in Final files (every new fix starts from it), or null.
+        // The order fresh from the server (a video made on the server shows up), then onDone.
+        refresh: function () { return api('POST', { action: 'desk_row', id: r.id }).then(function (j) { if (j.row) replaceRequest(j.row); return j.row; }); },
         latestSrc: function () { return api('POST', { action: 'desk_src', id: r.id, final: true }).then(function (j) { return j && j.data ? j : null; }).catch(function () { return null; }); },
         statusData: function (i, url) {
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
@@ -3038,6 +3040,7 @@
     rd.readAsDataURL(blob);
     function watch(job) {
       if (job.status === 'done') {
+        if (meta.onDone) { try { meta.onDone(job); } catch (e) {} }
         msg.textContent = job.settings && job.settings.preview ? '✅ Preview ready. It’s in this order’s designs for approval: tap “Send for approval” so the customer can watch it, approve and pay.'
           : '✅ Video ready (' + Math.round((job.ms || 0) / 1000) + ' s on the server). It’s in this order’s final files. It goes to the customer only when you send the download link (paid orders).' + (job.settings && job.settings.delivered ? ' Auto-delivered: they approved and paid.' : '');
         (job.outputs || []).forEach(function (f) { out.appendChild(f.url ? el('a', { class: 'admin-btn', href: f.url, target: '_blank', rel: 'noopener', text: '⬇ ' + f.name + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)' }) : el('small', { class: 'admin-hint', text: f.name + ': ' + f.skipped })); });

@@ -2679,7 +2679,10 @@
             pkg.textContent = '';
             pkg.appendChild(el('b', { text: '📦 What they’ll get' + (o.animated ? ' (4 things)' : '') }));
             function tile(n, label, f, fallback, isVid, wait) {
-              var media = f ? (isVid ? el('video', { src: f.url, controls: '', playsinline: '', muted: '', loop: '', preload: 'metadata' }) : el('a', { href: f.url, target: '_blank', rel: 'noopener' }, [el('img', { src: f.url, alt: label })]))
+              // The newest copy (a same-name replacement mustn't show the old one from the phone's cache); videos show a
+              // moment near the end, when the whole design is on screen, not the empty first frame.
+              var u = f ? f.url + (f.url.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(f.at || f.size || '') : '';
+              var media = f ? (isVid ? el('video', { src: u + '#t=3.5', controls: '', playsinline: '', muted: '', loop: '', preload: 'metadata' }) : el('a', { href: u, target: '_blank', rel: 'noopener' }, [el('img', { src: u, alt: label })]))
                 : fallback ? el('img', { src: fallback, alt: label, style: 'opacity:.55' }) : el('div', { class: 'st-pkg-empty', text: wait });
               return el('div', { class: 'st-pkg-tile' + (f ? ' is-done' : '') }, [media, el('small', { text: (f ? '✅ ' : '⬜ ') + n + '. ' + label })]);
             }
@@ -3572,19 +3575,7 @@
         var name = (f.business.value || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + a.style + (variant === 'status' ? '-status' : '-' + a.format) + (isPreview ? '-preview' : '') + '.' + (mp4 ? 'mp4' : 'webm');
         // 📱 The status video (9:16) is recorded straight after the main video, for an order with their choice.
         var thenStatus = !isPreview && !variant && o.finish && o.animated && a.format !== 'story';
-        if (variant === 'status') {
-          so.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', style: 'max-width:200px' }));
-          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false }, sm, so); else sm.textContent = 'Done.';
-          return; }
-        vidOut.innerHTML = '';
-        vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
-        vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
-        // 🖼 The still picture: the finished moment at full size (1080 on the short side).
-        var still = isPreview ? null : stillShot();
-        if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
-        // The status video animates the design re-laid out for the tall screen (no empty bands); without its
-        // editable file, the same animation in the tall frame.
-        if (thenStatus) setTimeout(function () {
+        function makeStatusNext() {
           var F1 = o.finish, chs = o.chose && Object.keys(o.chose).map(function (k) { return o.chose[k]; })[0];
           // From the latest fixed version when there is one (not their original choice).
           (state.latestDesign && window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(state.latestDesign.data)
@@ -3594,7 +3585,29 @@
               return { layers: rr[0], motion: rr[1], plan: rr[1] ? window.SirMotion.makePlan(rr[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null };
             });
           }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
-        }, 600);
+        }
+        var choiceMode = !isPreview && !!o.finish && !!(o.chose && Object.keys(o.chose).length);
+        var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); }).catch(function () {}); };
+        if (variant === 'status') {
+          if (choiceMode) { if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false, onDone: onDone }, sm, el('div')); return; }
+          so.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', style: 'max-width:200px' }));
+          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false }, sm, so); else sm.textContent = 'Done.';
+          return; }
+        vidOut.innerHTML = '';
+        // Their choice: the video goes to the four things at the top (no second copy or download buttons here).
+        if (choiceMode) {
+          if (thenStatus) setTimeout(function () { makeStatusNext(); }, 600);
+          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: stillShot(), preview: false, onDone: onDone }, vidMsg, el('div'));
+          return;
+        }
+        vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));
+        vidOut.appendChild(el('a', { class: 'admin-btn admin-btn--primary', href: url, download: name, text: 'Download video (' + (mp4 ? 'MP4' : 'WebM') + ', ' + Math.round(blob.size / 1024) + ' KB)' }));
+        // 🖼 The still picture: the finished moment at full size (1080 on the short side).
+        var still = isPreview ? null : stillShot();
+        if (still) vidOut.appendChild(el('a', { class: 'admin-btn', href: still, download: name.replace(/\.\w+$/, '.jpg'), text: '🖼 Download still picture' }));
+        // The status video animates the design re-laid out for the tall screen (no empty bands); without its
+        // editable file, the same animation in the tall frame.
+        if (thenStatus) setTimeout(makeStatusNext, 600);
         if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: still, preview: !!isPreview }, vidMsg, vidOut);
         else vidMsg.textContent = mp4 ? 'Done. Send the MP4 on WhatsApp; it plays as a status.' : 'Done, but this browser saved WebM. WhatsApp needs MP4: use Chrome on Android (it records MP4), or convert the file before sending.';
       };

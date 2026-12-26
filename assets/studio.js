@@ -2768,7 +2768,15 @@
                 var txt = must.concat(should).map(function (f) { return f.fix || f.title; }).join('. ');
                 var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
               } }));
-              if (k === 'animation' && must.length && x.fresh) w.appendChild(el('p', { class: 'admin-hint', text: 'Change the movement above (or ✨ Fix everything in the animation check), then 🎬 Make the video again and check again.' }));
+              // 🎬 The videos are made again from the checked pictures (same movement), then checked again by themselves.
+              if (k === 'animation' && (must.length || should.length) && x.fresh) {
+                var vmsg = el('small', { class: 'admin-hint', role: 'status' });
+                w.append(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix it: make both videos again from the checked pictures', onclick: function (e) {
+                  var b = e.currentTarget; b.disabled = true; vmsg.textContent = '🎬 Making the videos again (keep this screen open)…';
+                  state.afterVideos = function () { vmsg.textContent = '🔍 Checking the new videos…'; SF.partCheck('videos').then(function (j) { stState.animation = j; drawBar(); drawChecks(); }).catch(function (er) { vmsg.textContent = '⚠ ' + (er.message || er); }); };
+                  src().then(function (j) { animate(j.data, j.size, function () { makeVideo(false); }); }).catch(function (er) { b.disabled = false; vmsg.textContent = '⚠ ' + (er.message || er); });
+                } }), vmsg);
+              }
             }
             function drawChecks() {
               drawCheck('pictures'); if (o.animated) drawCheck('animation');
@@ -3682,9 +3690,9 @@
           }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
         }
         var choiceMode = !isPreview && !!o.finish && !!(o.chose && Object.keys(o.chose).length);
-        var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); }).catch(function () {}); };
+        var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); if (variant === 'status' && state.afterVideos) { var go2 = state.afterVideos; state.afterVideos = null; go2(); } }).catch(function () {}); };
         if (variant === 'status') {
-          if (choiceMode) { if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false, onDone: onDone }, sm, el('div')); return; }
+          if (choiceMode) { if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status', steps: true }), mime: mime, still: null, preview: false, onDone: onDone }, sm, el('div')); return; }
           so.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', style: 'max-width:200px' }));
           if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status' }), mime: mime, still: null, preview: false }, sm, so); else sm.textContent = 'Done.';
           return; }
@@ -3692,7 +3700,7 @@
         // Their choice: the video goes to the four things at the top (no second copy or download buttons here).
         if (choiceMode) {
           if (thenStatus) setTimeout(function () { makeStatusNext(); }, 600);
-          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR }), mime: mime, still: stillShot(), preview: false, onDone: onDone }, vidMsg, el('div'));
+          if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, steps: true }), mime: mime, still: stillShot(), preview: false, onDone: onDone }, vidMsg, el('div'));
           return;
         }
         vidOut.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '' }));

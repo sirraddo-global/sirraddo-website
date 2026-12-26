@@ -96,7 +96,8 @@ export async function enqueue(id, { data, name, anim = {}, gif, still, preview }
   const sm = String(still || "").match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/=]+)$/);
   if (sm && !preview) { const sb = Buffer.from(sm[2], "base64"); if (sb.length > 6 * 1024 * 1024) throw bad("The still picture is too big."); stillKey = await putPrivateFile(`video-in/${r.id}/still.${sm[1] === "png" ? "png" : "jpg"}`, sb, `image/${sm[1]}`); }
   // 👀 A preview: 4 s at most, small, no GIF or still; it goes to the designs for approval (never to the final files).
-  const settings = { preview: Boolean(preview), rule_based: anim.ai !== true, still_key: stillKey, max_mb: preview ? 2 : lim.max_mb, length: preview ? Math.min(4, Math.max(2, Number(anim.length) || 4)) : Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: preview || anim.variant === "status" ? false : gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
+  // steps: made on the studio's Animation step: it's sent from the Send page after both checks, never auto-delivered.
+  const settings = { preview: Boolean(preview), steps: anim.steps === true, rule_based: anim.ai !== true, still_key: stillKey, max_mb: preview ? 2 : lim.max_mb, length: preview ? Math.min(4, Math.max(2, Number(anim.length) || 4)) : Math.min(lim.max_len, Math.max(3, Number(anim.length) || 10)), gif: preview || anim.variant === "status" ? false : gif === undefined ? lim.gif : Boolean(gif) && lim.gif, gif_width: lim.gif_width,
     style: String(anim.style || "").slice(0, 40), format: String(anim.format || "design").slice(0, 10), variant: anim.variant === "status" ? "status" : "",
     speed: Number(anim.speed) || 1, first: anim.first === "text" ? "text" : "picture", gap: Number(anim.gap) || 0, sound: r.desk?.sound?.pack || "", beat: r.desk?.sound?.beat || "" };
   const base = String(name || `${r.business || r.name || "design"}-${settings.style || "video"}`).replace(/\.[a-z0-9]+$/i, "").replace(/[^\w-]+/g, "-").replace(/-+/g, "-").toLowerCase().slice(0, 60) || "video";
@@ -217,7 +218,7 @@ async function runJob(j, { jobSecondsOverride } = {}) {
     const { addHistory } = await import("./desk.mjs");
     await addHistory(j.request_id, { what: "file", by: "Video export", text: st.preview ? `Preview ready: ${outputs.map((o) => o.name).join(", ")} (in designs for approval)` : `Video ready: ${outputs.filter((o) => o.url).map((o) => o.name).join(", ")} (in final files)` }).catch(() => {});
     // 🚚 Auto-deliver (Settings, off by default): only a full rule-based video, only after they approved and paid.
-    if (!st.preview && st.rule_based && lim.auto_deliver) {
+    if (!st.preview && !st.steps && st.rule_based && lim.auto_deliver) {
       try {
         const r = await getRequest(j.request_id), D = await import("./desk.mjs"), L = await import("./desk-links.mjs");
         if (r?.desk?.approval?.answer === "approved" && !D.unpaid(r)) { await L.sendDelivery(j.request_id, "Auto-deliver"); await q(`UPDATE video_jobs SET settings = settings || '{"delivered":true}'::jsonb WHERE id = $1`, [j.id]); }

@@ -259,3 +259,13 @@ test("📱 a handles line too long for its box is made to fit on one line", asyn
   C.addHandles(E, C.wantedHandles("add IG @kassy_treatsmore and TikTok @kassytreatsmore"));
   assert.ok(E.objects[1].styles[1][0].fontSize <= 27, "new handles line sized to fit");
 });
+
+test("📱 handles joined to the phone number are put on their own line, spaced apart (no AI needed)", async () => {
+  const C = await import("../api/_lib/design-changes.mjs");
+  const D = { objects: [{ type: "Rect", name: "Background", width: 1080, height: 1350 }, { type: "Rect", name: "Contact bar", top: 1228, height: 122, width: 1080 }, { type: "Textbox", name: "Phone", top: 1250, width: 900, fontSize: 30, text: "0810 838 3146 · 0911 806 1193 | \uf16d\u00a0@kassy_treatsmore | \ue07b\u00a0@kassytreatsmore" }] };
+  const r = await C.makeChanges({ data: D, request: "Separate the social media handles from the phone number and put space between them", order: {} });
+  assert.equal(r.data.objects[2].text, "0810 838 3146 · 0911 806 1193\n\uf16d\u00a0@kassy_treatsmore\u2003\u2003\ue07b\u00a0@kassytreatsmore");
+  assert.equal(r.data.objects[2].styles[1][0].fontFamily, "SirIcons");
+  assert.ok(r.data.objects[1].top < 1228, "the bar grew up to make room");
+  assert.deepEqual(C.normalizeHandles(r.data, []), [], "already tidy: nothing more to do");
+});

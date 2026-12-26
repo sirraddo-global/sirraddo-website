@@ -2661,7 +2661,14 @@
           var rp = o.reply || {}, note = rp.kind === 'changes' ? (rp.request || String(rp.text || '').replace(/^Revision[^:]*:\s*/, '')) : rp.kind === 'chosen' && /note:/.test(rp.text || '') ? String(rp.text).replace(/^.*?note:\s*/, '') : '';
           var out = el('div', { class: 'st-finish-out' }), srcP = null, latest = null;
           // The design as it is now: their choice, or the last fixed version (every fix builds on the one before).
-          function src() { if (latest) return Promise.resolve(latest); if (!srcP) srcP = o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.')); srcP.catch(function () { srcP = null; }); return srcP; }
+          function src() {
+            if (latest) return Promise.resolve(latest);
+            if (!srcP) srcP = (o.finish && o.finish.latestSrc ? o.finish.latestSrc() : Promise.resolve(null)).then(function (fx) {
+              if (fx) { latest = { data: fx.data, size: fx.size || '' }; state.latestDesign = latest; return latest; } // the last fix kept in Final files
+              return o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.'));
+            });
+            srcP.catch(function () { srcP = null; }); return srcP;
+          }
           // 📦 What they'll get, always first and in order: the flyer, the tall status picture, the moving flyer and the
           // status video, straight from Final files. A fix replaces the one it changes, right here.
           var pkg = el('div', { class: 'st-pkg' });
@@ -2825,7 +2832,7 @@
               if (!F || !F.addFinal || !last64) return Promise.resolve();
               latest = { data: data, size: size }; state.latestDesign = latest; // the videos are made from this version
               sent.textContent = '📦 Putting the fixed flyer in Final files…';
-              return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final').then(function () {
+              return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final', data).then(function () {
                 sent.textContent = '📱 Making the status picture again…';
                 return window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) { return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (s64) { return F.addFinal(s64, 'status'); }) : null; }) : null;
               }).then(function () {

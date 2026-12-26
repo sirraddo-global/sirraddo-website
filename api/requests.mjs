@@ -1682,7 +1682,7 @@ export default async function handler(req, res) {
         } catch (e) { return res.status(e.status || 400).json({ error: e.message, ...(e.status === 409 && /Not paid/.test(e.message) ? { unpaid: true } : {}) }); }
       }
       // Order desk: quick replies, missing items, saved brand, notes (WhatsApp reminders sent by you).
-      if (/^desk_(replies|replies_save|info|have|brand|note)$/.test(body.action || "")) {
+      if (/^desk_(replies|replies_save|info|have|brand|note|row)$/.test(body.action || "")) {
         const C = await import("./_lib/desk-care.mjs"), D = await import("./_lib/desk.mjs");
         const by = me?.name || "Owner";
         try {
@@ -1690,6 +1690,8 @@ export default async function handler(req, res) {
           if (body.action === "desk_replies_save") return res.status(200).json({ replies: await C.saveReplies(body.replies) });
           const id = Number(body.id), r = await getRequest(id);
           if (!r) return res.status(404).json({ error: "Not found" });
+          // 🔄 The order as it is now (after a video finished on the server, say).
+          if (body.action === "desk_row") return res.status(200).json({ row: await getRequest(id) });
           if (body.action === "desk_info") { const brand = await C.getBrand(r); return res.status(200).json({ missing: C.missingItems({ ...r, brand }), brand, key: C.brandKey(r) }); }
           if (body.action === "desk_have") { await C.setHave(id, String(body.key), body.on !== false, by); const fresh = await getRequest(id); return res.status(200).json({ row: fresh, missing: C.missingItems({ ...fresh, brand: await C.getBrand(fresh) }) }); }
           if (body.action === "desk_brand") {

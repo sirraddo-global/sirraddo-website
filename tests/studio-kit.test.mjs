@@ -297,3 +297,9 @@ test("📦 a final file with the same name replaces the old one; the download pa
   const fin = (await h.row(id)).desk.files.final;
   assert.equal(fin.length, 1, "replaced, not added"); assert.equal(fin[0].size, readFileSync(b).length);
 });
+
+test("desk_row returns the order as it is now", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Row", contact: "08000004449" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.12" })).json.ref.replace(/\D/g, ""));
+  const r = await h.action({ action: "desk_row", id });
+  assert.equal(r.status, 200, r.text); assert.equal(Number(r.json.row.id), id);
+});

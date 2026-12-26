@@ -125,3 +125,6 @@ export async function profitAndLoss(year) {
   return { year, months, total, by_category: byCat };
 }
 export { lagosMonth };
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

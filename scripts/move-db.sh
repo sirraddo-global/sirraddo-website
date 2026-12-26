@@ -2,6 +2,8 @@
 # 🗄️ Moves the website's database from Neon onto this server (VPS), one step at a time:
 #   bash scripts/move-db.sh install   → installs PostgreSQL 18 here, small-server settings, an empty "sirraddo" database
 #   bash scripts/move-db.sh copy      → pauses the site, copies everything from Neon, checks every table, switches over
+#   bash scripts/move-db.sh restore   → (when Neon can't be reached) fills this server's database from the newest daily
+#                                       backup on this server and switches over; changes since that backup are lost
 #   bash scripts/move-db.sh status    → where the database is now, and its tables
 #   bash scripts/move-db.sh back      → points the site at Neon again (only if something is wrong)
 # Neon stays untouched: it becomes BACKUP_DATABASE_URL, and the daily run copies this server's database there.
@@ -118,6 +120,33 @@ cmd_copy() {
   say "   If anything looks wrong: bash scripts/move-db.sh back"
 }
 
+cmd_restore() {
+  [ -f "$STATE" ] || die "Run: bash scripts/move-db.sh install  first"
+  local LOCAL NEON DIR FILE; LOCAL=$(sed -n 's/^URL=//p' "$STATE"); NEON=$(envget DATABASE_URL)
+  isneon "$NEON" || die "The site already uses $(host "$NEON"). Nothing to restore. Check: bash scripts/move-db.sh status"
+  DIR=$(envget BACKUP_DIR); if [ -z "$DIR" ]; then local F; F=$(envget FILES_DIR); [ -n "$F" ] && DIR="$(dirname "${F%/}")/backups"; fi
+  [ -n "$DIR" ] && [ -d "$DIR" ] || die "Couldn't find the backups folder (BACKUP_DIR / FILES_DIR in .env)"
+  FILE=$(ls -1t "$DIR"/db-*.json.gz 2>/dev/null | head -1)
+  [ -n "$FILE" ] || die "No database backups in $DIR"
+  say "📦 Newest backup: $(basename "$FILE") (made $(date -r "$FILE" '+%d %b %Y %H:%M'))"
+  [ -d "$APP/node_modules/pg" ] || (cd "$APP" && npm install --omit=dev --no-audit --no-fund >/dev/null 2>&1) || die "Couldn't install the site's packages"
+  say "⏸️  Pausing the site…"
+  pm2 stop "$PM2_NAME" >/dev/null 2>&1
+  psql -X -q "$LOCAL" -c "DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;" >/dev/null 2>&1 || { pm2 start "$PM2_NAME" >/dev/null 2>&1; die "Couldn't empty the local database"; }
+  say "⬆️  Putting the backup into this server's database…"
+  if ! (cd "$APP" && DATABASE_URL="$LOCAL" node --env-file=.env scripts/restore-backup.mjs "$FILE") 2>/tmp/move-db.err | sed 's/^/   /'; then :; fi
+  local n; n=$(psql -X -Atq "$LOCAL" -c "SELECT count(*) FROM customer_requests" 2>/dev/null || echo 0)
+  if [ "${n:-0}" -lt 1 ]; then pm2 start "$PM2_NAME" >/dev/null 2>&1; die "The restore put back no orders ($(tail -1 /tmp/move-db.err | sed -E 's#postgres(ql)?://[^ ]+#(address)#g')). Nothing switched."; fi
+  NEWVAL="$NEON" envset BACKUP_DATABASE_URL
+  NEWVAL="$LOCAL" envset DATABASE_URL
+  say "🔀 Switching the site to this server's database…"
+  pm2 restart "$PM2_NAME" --update-env >/dev/null 2>&1 || pm2 start "$PM2_NAME" >/dev/null 2>&1
+  sleep 6
+  local port code; port=$(envget PORT); code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port:-4104}/" || true)
+  say "✅ Done. Database: this server ($n orders and requests) · site answers: $code"
+  say "   Staff and store logins need a new temporary password (Admin → Settings). Your admin login works as before."
+}
+
 cmd_status() {
   local U; U=$(envget DATABASE_URL)
   if isneon "$U"; then say "🗄️ Database: Neon ($(host "$U"))"; else say "🗄️ Database: this server ($(host "$U"))"; fi
@@ -139,6 +168,6 @@ cmd_back() {
 }
 
 case "${1:-}" in
-  install) cmd_install ;; copy) cmd_copy ;; status) cmd_status ;; back) cmd_back ;;
-  *) say "Usage: bash scripts/move-db.sh install | copy | status | back" ;;
+  install) cmd_install ;; copy) cmd_copy ;; restore) cmd_restore ;; status) cmd_status ;; back) cmd_back ;;
+  *) say "Usage: bash scripts/move-db.sh install | copy | restore | status | back" ;;
 esac

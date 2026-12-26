@@ -156,3 +156,6 @@ export async function followupList() {
   }
   return { settings: s, list: out.sort((a, b) => Number(b.due) - Number(a.due) || String(a.next || "z").localeCompare(String(b.next || "z"))) };
 }
+
+// 🗄️ Lets a restore create this table before putting rows back.
+export const ensureTables = () => schema();

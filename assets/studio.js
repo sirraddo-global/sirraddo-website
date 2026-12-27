@@ -2784,7 +2784,7 @@
             pkg.appendChild(grid);
             // The pictures changed after the videos were made: the videos show the old version.
             if (showVids && stp === 'animation' && vid && flyer && String(flyer.at || '') > String(vid.at || '')) pkg.appendChild(el('p', { class: 'st-warn', text: '⚠ The pictures were corrected after these videos were made. Make the videos again so they match.' }));
-            if (showPics && !flyer) pkg.appendChild(el('small', { class: 'admin-hint', text: 'The flyer shows their choice until it’s in Final files (📦 Put it in Final files below).' }));
+            if (showPics && !flyer) pkg.appendChild(el('small', { class: 'admin-hint', text: '📦 Putting their choice in Final files (clean, full size) with its status picture…' }));
           }
           tb.hooks = tb.hooks || {};
           window.__pkgRedraw = tb.hooks.__pkgRedraw = function () { if (pkg.isConnected) pkgDraw(); if (window.__stepsRedraw) window.__stepsRedraw(); };
@@ -2871,8 +2871,14 @@
                 } }), smsg);
               }
               if (k === 'pictures' && (must.length || should.length) && x.fresh) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + (isKit ? ' and make the files again' : ' on the flyer and status picture'), onclick: function () {
-                var txt = must.concat(should).map(function (f) { return f.fix || f.title; }).join('. ');
-                var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
+                var all = must.concat(should), mech = all.filter(function (f) { return /^(no_flyer|no_status|status_old|missing_)/.test(f.key || ''); }), design = all.filter(function (f) { return mech.indexOf(f) < 0; });
+                var step0 = !mech.length ? Promise.resolve() : (isKit ? (mfBtn.click(), Promise.resolve()) : (mech.some(function (f) { return f.key === 'no_flyer'; }) ? putChoice(true) : src().then(function (j) { return SF.statusFrom(j.data, null); }).then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); return window.__stepRecheck('pictures'); })));
+                step0.then(function () {
+                  if (!design.length) return;
+                  // Only the design changes go to the AI, short and clear (a long list makes it slow).
+                  var txt = design.slice(0, 6).map(function (f) { return f.fix || f.title; }).join('. ');
+                  var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
+                });
               } }));
               // 🎬 The videos are made again from the checked pictures (same movement), then checked again by themselves.
               if (k === 'animation' && (must.length || should.length) && x.fresh) {
@@ -2884,6 +2890,23 @@
                 } }), vmsg);
               }
             }
+            // 📦 Their choice into Final files: the clean flyer from its editable design and the status picture from the same
+            // design, so the two always match. Done by itself when the Pictures page opens without them (no AI needed).
+            var putting = null;
+            function putChoice(force) {
+              if (isKit || !SF.addFinal || putting) return putting || Promise.resolve();
+              var fl = (SF.finalFiles ? SF.finalFiles() : []);
+              var hasFlyer = fl.some(function (f) { return /-final\.(jpe?g|png|webp)$/i.test(f.name) && f.from !== 'video'; });
+              if (hasFlyer && !force) return Promise.resolve();
+              putting = src().then(function (j) {
+                return SF.render(j.data, j.size, 2400).then(function (b64) {
+                  return SF.addFinal(b64, String(tb.part || 'design').toLowerCase() + '-final', j.data, j.size).then(function () { return SF.statusFrom(j.data, b64); });
+                });
+              }).then(function () { putting = null; if (window.__pkgRedraw) window.__pkgRedraw(); return window.__stepRecheck ? window.__stepRecheck('pictures') : null; })
+                .catch(function (er) { putting = null; var p0 = pkg.querySelector('.admin-hint'); if (p0) p0.textContent = '⚠ Couldn’t put it in Final files: ' + (er.message || er) + '. Make a correction to try again.'; });
+              return putting;
+            }
+            tb.hooks.__putChoice = putChoice;
             window.__stepRecheck = tb.hooks.__stepRecheck = function (k) { return SF.partCheck(partOf[k] || k, tb.part, CKIND).then(function (j) { stState[k] = j; drawBar(); drawChecks(); drawSendList(); }).catch(function () {}); };
             // 📦 Make the files (other kinds): every file of this part's package from the design as it is now.
             var mfBtn = el('button', { class: 'admin-btn admin-btn--primary st-guide-btn', type: 'button', text: '📦 Make the files' }), mfMsg = el('p', { class: 'st-guide-msg', role: 'status' });
@@ -2999,7 +3022,7 @@
               bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
             box.append(bar, pages.pictures, pages.animation, pages.send);
-            setTimeout(function () { var want = tb.step; go('pictures'); loadState().then(function () { if (want && want !== 'pictures') go(want); }); }, 0);
+            setTimeout(function () { var want = tb.step; go('pictures'); loadState().then(function () { if (want && want !== 'pictures') go(want); putChoice(); }); }, 0);
           }
           // 📱 Their choice made again in the tall 9:16 shape (WhatsApp status, TikTok): same look, colours and fonts,
           // laid out for the tall screen, so the status fills the screen with the design (no plain bands). Pick one →

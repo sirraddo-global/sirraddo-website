@@ -3515,7 +3515,7 @@
         checkOut.textContent = '';
         if (before) checkOut.appendChild(fixedNote(before.done, before.score, j.score));
         var sc100 = j.score || 0;
-        checkOut.appendChild(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (sc100 >= 90 ? 'is-good' : sc100 >= 70 ? 'is-mid' : 'is-bad'), text: sc100 + '/100' }), ' ' + (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.summary || '') + (j.note ? ' ' + j.note : '')]));
+        checkOut.appendChild(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (sc100 >= 90 ? 'is-good' : sc100 >= 70 ? 'is-mid' : 'is-bad'), text: 'Movement ' + sc100 + '/100' }), ' ' + (j.source === 'ai' ? '🤖 ' : '✅ ') + (j.summary || '') + (j.note ? ' ' + j.note : '')]));
         if (j.style) checkOut.appendChild(el('p', { class: 'admin-hint', text: (j.style.fit ? '🎯 Movement suits it: ' : '🎯 Movement doesn’t suit it yet: ') + (j.style.why || '') + (j.style.fit ? '' : ' Best: ' + st.label + '.') }));
         var fixable = (j.issues || []).some(function (x) { return x.level !== 'check' || x.prompt; }) || (j.changes || []).length || (j.style && !j.style.fit);
         if (sc100 < 100 && fixable) checkOut.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { var bt = e.currentTarget; bt.disabled = true; bt.textContent = '✨ Fixing…'; try { if (!fixAnim(j, true)) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; } } catch (er) { bt.disabled = false; bt.textContent = '✨ Fix everything for me'; checkOut.insertBefore(el('p', { class: 'admin-error', text: '⚠ Couldn’t fix it: ' + (er.message || er) }), checkOut.firstChild); } checkOut.scrollIntoView({ block: 'start', behavior: 'smooth' }); } })]));
@@ -3530,7 +3530,7 @@
     }
     // Short: how many things changed and the score; the full list is folded.
     function fixedNote(done, from, to) {
-      return el('div', { class: 'ed-fixed' }, [el('span', { text: '✨ Fixed ' + done.length + ' thing' + (done.length === 1 ? '' : 's') + (to ? ' · score ' + from + ' → ' + to + '/100' : '') + ' · ↩ Undo puts it back' }),
+      return el('div', { class: 'ed-fixed' }, [el('span', { text: '✨ Fixed ' + done.length + ' thing' + (done.length === 1 ? '' : 's') + ' in the movement' + (to ? ' · movement ' + from + ' → ' + to + '/100' : '') + ' · ↩ Undo puts it back' }),
         el('details', { class: 'mo-fixed-more' }, [el('summary', { text: 'What changed' }), el('ul', null, done.map(function (d) { return el('li', { text: d }); }))])]);
     }
     function fixAnim(j, again) {
@@ -3562,7 +3562,8 @@
       el('b', { text: '💬 Change it in your own words' }),
       el('div', { class: 'mo-chatrow' }, [chatIn, el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Send', onclick: function () { sendChat(); } })]),
       chatOut,
-      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↩ Undo', onclick: undo }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✅ Check with AI', onclick: function () { checkAnim(); } })]),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '↩ Undo', onclick: undo }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✅ Check the movement', onclick: function () { checkAnim(); } })]),
+      el('small', { class: 'admin-hint', text: 'This checks how the preview moves. The professional check of the finished videos (what the customer gets) is on the Animation page, after 🎬 Make the video.' }),
       checkOut, verBox]);
     function drawMotionBox() {
       var M = window.SirMotion, sc = state.animEng && state.animEng.motion;
@@ -3705,7 +3706,7 @@
           }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
         }
         var choiceMode = !isPreview && !!o.finish && !!(o.chose && Object.keys(o.chose).length);
-        var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); if (variant === 'status' && state.afterVideos) { var go2 = state.afterVideos; state.afterVideos = null; go2(); } }).catch(function () {}); };
+        var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); if (variant === 'status') { if (state.afterVideos) { var go2 = state.afterVideos; state.afterVideos = null; go2(); } else if (window.__stepRecheck) window.__stepRecheck('animation'); } }).catch(function () {}); };
         if (variant === 'status') {
           if (choiceMode) { if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status', steps: true }), mime: mime, still: null, preview: false, onDone: onDone }, sm, el('div')); return; }
           so.appendChild(el('video', { src: url, controls: '', playsinline: '', loop: '', muted: '', autoplay: '', style: 'max-width:200px' }));

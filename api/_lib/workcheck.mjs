@@ -155,6 +155,14 @@ async function videoFrames(buf) {
     return out;
   } finally { rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
+/** A "difference" the AI reports between two quoted texts that are in fact the same (e.g. '@kassytreatsmore' vs
+ *  '@kassytreatsmore'): not a real problem, so it's dropped. */
+export function falseMismatch(i) {
+  const t = `${i?.problem || ""} ${i?.where || ""}`;
+  if (!/\b(but|instead|differ|mismatch|doesn.t match|not match|wrong|should be|written as)\b/i.test(t)) return false;
+  const q = [...t.matchAll(/['"\u2018\u2019\u201c\u201d]([^'"\u2018\u2019\u201c\u201d]{2,80})['"\u2018\u2019\u201c\u201d]/g)].map((m) => m[1].trim().toLowerCase());
+  return q.length >= 2 && q.every((x) => x === q[0]);
+}
 async function partCheck(r, part, budgetMs) {
   const findings = [], passes = [], checked = []; let summary = "";
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
@@ -164,7 +172,7 @@ async function partCheck(r, part, budgetMs) {
   const addReview = (rv) => {
     if (!rv || !rv.ok) { add("ai_down", area, "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.", place); return; }
     const lv = { fix: "must", check: "should", tip: "tip" };
-    for (const i of rv.issues || []) add("ai_" + findings.length, area, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.", place);
+    for (const i of (rv.issues || []).filter((x) => !falseMismatch(x))) add("ai_" + findings.length, area, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.", place);
     for (const g of (rv.good || []).slice(0, 3)) ok(area, cut(g, 120));
     if (!(rv.issues || []).length) ok(area, cut(rv.summary || "Nothing to fix", 140));
     summary = cut(rv.summary || "", 220);

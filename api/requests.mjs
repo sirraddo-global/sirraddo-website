@@ -1190,6 +1190,19 @@ export default async function handler(req, res) {
         }
         return res.status(200).json({ posts });
       }
+      // 🧪 Test orders (owner only): make one of each kind, list them, or remove them all with their files.
+      if (body.action === "test_orders") {
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const T = await import("./_lib/testorders.mjs");
+        if (body.make) {
+          const site = (process.env.URL || process.env.SITE_URL || `${req.headers["x-forwarded-proto"] || "http"}://${req.headers.host}`).replace(/\/$/, "");
+          const row = await T.makeTestOrder(String(body.make), site);
+          await logStaff(me, "Made a test order", row.id);
+          return res.status(200).json({ row });
+        }
+        if (body.remove) { const out = await T.removeTestOrders(); await logStaff(me, `Removed ${out.removed} test orders`); return res.status(200).json(out); }
+        return res.status(200).json({ kinds: Object.entries(T.TEST_ORDERS).map(([k, v]) => ({ key: k, label: v.label })), orders: await T.listTestOrders() });
+      }
       if (body.action === "logo_plan") {
         const LP = await import("./_lib/engine/logoplan.mjs");
         const brief = { business: String(body.business || "").slice(0, 120), what: String(body.what || "").slice(0, 400), words: String(body.words || "").slice(0, 1500) };

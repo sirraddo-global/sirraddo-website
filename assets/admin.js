@@ -5180,6 +5180,37 @@
       }))]);
   }
 
+  // 🧪 Test orders: one tap makes a filled-in order of each kind (sample business, words, photos, extras; no email, ₦0),
+  // to try the whole process from Instant draft to the download page; one tap removes them all with their files.
+  function testOrdersBox() {
+    var box = el('details', { class: 'admin-panel st-testbox' }), body = el('div'), msg = el('p', { class: 'admin-hint', role: 'status' });
+    box.appendChild(el('summary', { text: '🧪 Test orders' }));
+    box.appendChild(body);
+    function draw(j) {
+      body.textContent = '';
+      body.appendChild(el('p', { class: 'admin-hint', text: 'Each makes a filled-in order like a real customer’s: a sample business, its words, sample photos and extras. Test orders have no email (nothing is sent), cost ₦0 and are named 🧪 TEST. Open one, tap 🎨 Instant draft, and go through every step to the download page.' }));
+      body.appendChild(el('div', { class: 'st-testgrid' }, (j.kinds || []).map(function (k) {
+        return el('button', { class: 'admin-btn', type: 'button', text: '＋ ' + k.label, onclick: function (e) {
+          var b = e.currentTarget; b.disabled = true; msg.textContent = 'Making the ' + k.label + ' test order…';
+          api('POST', { action: 'test_orders', make: k.key }).then(function (x) { b.disabled = false; state.testMsg = '✅ Made: ' + x.row.name + '. It’s in the list below.'; msg.textContent = state.testMsg; load(); refreshList(); }).catch(function (er) { b.disabled = false; msg.textContent = '⚠ ' + (er.message || er); });
+        } });
+      })));
+      var n = (j.orders || []).length;
+      body.appendChild(el('p', { class: 'admin-meta', text: n ? n + ' test order' + (n === 1 ? '' : 's') + ': ' + j.orders.map(function (o) { return o.name; }).join(', ') : 'No test orders now.' }));
+      if (n) body.appendChild(el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: '🗑 Remove all ' + n + ' test order' + (n === 1 ? '' : 's') + ' and their files', onclick: function (e) {
+        if (!confirm('Remove these ' + n + ' test orders and every file they made?\n\n' + j.orders.map(function (o) { return '• ' + o.name; }).join('\n') + '\n\nReal orders are not touched.')) return;
+        var b = e.currentTarget; b.disabled = true; msg.textContent = 'Removing…';
+        api('POST', { action: 'test_orders', remove: true }).then(function (x) { state.testMsg = msg.textContent = '✅ Removed ' + x.removed + ' test order' + (x.removed === 1 ? '' : 's') + ' and ' + x.files + ' file' + (x.files === 1 ? '' : 's') + '.'; load(); refreshList(); }).catch(function (er) { b.disabled = false; msg.textContent = '⚠ ' + (er.message || er); });
+      } }));
+      if (state.testMsg && !msg.textContent) msg.textContent = state.testMsg;
+      body.appendChild(msg);
+    }
+    function refreshList() { api('POST', { action: 'test_orders' }).then(draw).catch(function (er) { body.textContent = '⚠ ' + (er.message || er); }); }
+    // Stays open while you make several (the list redraws after each one).
+    box.addEventListener('toggle', function () { state.testOpen = box.open; if (box.open && !body.firstChild) refreshList(); });
+    if (state.testOpen) { box.open = true; refreshList(); }
+    return box;
+  }
   function renderRequests(view) {
     var f = state.filters;
     var search = el('input', { type: 'search', placeholder: 'Search name, phone, business…', value: f.q, 'aria-label': 'Search requests' });
@@ -5204,6 +5235,7 @@
     ]));
     var addForm = renderAddForm();
     view.appendChild(addForm);
+    if (isOwner()) view.appendChild(testOrdersBox());
     var count = el('p', { class: 'admin-count' });
     var list = el('div', { class: 'admin-list' });
     view.appendChild(count);

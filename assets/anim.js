@@ -114,11 +114,23 @@
     var box = fitBox(W, H, aw, ah);
     if (Math.abs(box.w - W) > 2 || Math.abs(box.h - H) > 2) backdrop(c, W, H, layers.full || src, layers.bg); else { c.fillStyle = layers.bg || '#13254F'; c.fillRect(0, 0, W, H); }
     var textDur = S.type === 'typewriter' ? T.dur * 1.6 : T.dur, endAll = Math.max(T.picture + T.dur, T.text + textDur);
+    // A finished picture shown in bands (top to bottom), each one coming in after the one above: like the real video,
+    // where the parts arrive one after another instead of all together.
+    var bands = layers.flat ? Math.max(1, Math.min(6, layers.bands || 1)) : 1, step = Math.max(0.25, Math.min(0.6, T.dur * 0.55 + st.gap * 0.3));
+    if (bands > 1) endAll = T.picture + (bands - 1) * step + T.dur;
     // A short video still ends with everything in place: the entrances speed up to finish by 85% of the length.
     if (!st.loop && endAll > st.length * 0.85) t = t * endAll / (st.length * 0.85);
     var loopT = st.loop ? t % Math.max(endAll + 2.5, 4) : t; // previews repeat; the video plays once then holds
     var still = S.id === 'none';
-    if (layers.flat) {
+    if (layers.flat && bands > 1) {
+      var fsb = S.type === 'typewriter' ? byId('wipe') : S;
+      for (var k = 0; k < bands; k++) {
+        var y0 = Math.floor(box.y + (box.h * k) / bands), y1 = Math.ceil(box.y + (box.h * (k + 1)) / bands);
+        c.save(); c.beginPath(); c.rect(0, y0, W, y1 - y0); c.clip();
+        part(c, box, still ? 1 : (loopT - T.picture - k * step) / T.dur, fsb, layers.flat, aw, ah, false);
+        c.restore();
+      }
+    } else if (layers.flat) {
       var fs = S.type === 'typewriter' ? byId('wipe') : S;
       part(c, box, still ? 1 : (loopT - T.picture) / T.dur, fs, layers.flat, aw, ah, false);
     } else {

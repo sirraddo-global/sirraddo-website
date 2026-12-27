@@ -1049,7 +1049,16 @@
         // The editable file of the latest fixed flyer in Final files (every new fix starts from it), or null.
         // The order fresh from the server (a video made on the server shows up), then onDone.
         refresh: function () { return api('POST', { action: 'desk_row', id: r.id }).then(function (j) { if (j.row) replaceRequest(j.row); return j.row; }); },
-        latestSrc: function () { return api('POST', { action: 'desk_src', id: r.id, final: true }).then(function (j) { return j && j.data ? j : null; }).catch(function () { return null; }); },
+        latestSrc: function (part) { return api('POST', { action: 'desk_src', id: r.id, final: true, part: part || '' }).then(function (j) { return j && j.data ? j : null; }).catch(function () { return null; }); },
+        // 🧩 One file of a part's package (Logo, Business card…), replacing the one before. The first file keeps the
+        // editable design (and a card's back) so every fix builds on the last one.
+        addPkg: function (part, pkg, b64, ext, src, size, back) {
+          var base = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase(), slug = String(part || 'design').toLowerCase().replace(/\W+/g, '-');
+          return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: base + '-' + slug + '-' + pkg + '.' + (ext || 'jpg'), data: b64, part: part, pkg: pkg,
+            src: src ? JSON.stringify(src) : undefined, src_back: src && back ? JSON.stringify(back) : undefined, size: src ? (size || '') : undefined }).then(function (j) { if (j && j.row) replaceRequest(j.row); return j; });
+        },
+        biz: r.business || r.name || '',
+        makePackage: function (kind, part, d, onStep) { return makePackage(this, kind, part, d, onStep || function () {}); },
         statusData: function (i, url) {
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
           return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }).then(function (j) { return j && j.data ? window.SirEditor.statusDesign(j.data) : null; }).catch(function () { return null; });
@@ -1093,8 +1102,10 @@
             .then(function (j) { if (j.row) replaceRequest(j.row); return { link: j.link, text: 'Hello ' + String(r.name || '').split(' ')[0] + ', we\'ve made your changes 🎨\nPlease check the new version here and tap Approve (or tell us what to change): ' + j.link }; });
         },
         // 🖼 / 🎬 A step's own check (the pictures, or the videos) and whether it still matches the files.
-        partGet: function (part) { return api('POST', { action: 'procheck_get', id: r.id, part: part }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
-        partCheck: function (part) { return api('POST', { action: 'procheck', id: r.id, part: part }); },
+        partGet: function (part, which) { return api('POST', { action: 'procheck_get', id: r.id, part: part, which: which || '' }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
+        partCheck: function (part, which, kind) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '' }); },
+        stepsOk: function () { return stepsPassed(this); },
+        pkgSpec: function (kind, kit) { return (PKG[kind] || []).concat(kind === 'logo' && kit ? [['brand-sheet', 'Brand sheet (colours, fonts, logo rules)']] : []); },
         deliver: function () { var self = this; return stepsPassed(self).then(function (ok) { return ok ? true : deliveryGate(r, 'Send the download link'); }).then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
       };
   }
@@ -1372,7 +1383,7 @@
         return boardCol(cur) === 'delivered' ? Promise.resolve() : moveOrder(cur, 'delivered');
       } : null,
       shortlistApi: canDo('build') ? function (files, onStep) {
-        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand, src: f.src || null, size: f.size || '' }); }); }, Promise.resolve())
+        return files.reduce(function (p, f, n) { return p.then(function () { if (onStep) onStep(n + 1, files.length); return api('POST', { action: 'desk_file', id: r.id, kind: 'design', name: f.name, data: f.data, part: f.part, option: f.option, brand: f.brand, src: f.src || null, src_back: f.src_back || null, size: f.size || '' }); }); }, Promise.resolve())
           .then(function () { return api('POST', { action: 'desk_approval', id: r.id }); });
       } : null,
       email: /@/.test(r.email || '') ? r.email : /@/.test(r.contact || '') ? r.contact : '', phone: waNumber(r.contact) || '', customer: String(r.name || '').split(' ')[0],
@@ -6835,9 +6846,93 @@
   // 🔍 Delivery check: a professional audit before handover (or of any address). Shows the last result, with
   // every finding's page, the exact bit, how to fix it and where to fix it in admin.
   // A flyer finished in steps: the pictures (and the videos, when made) each passed their own check, after the last change.
+  // 🧩 Each kind of design's files, made from the design as it is now (d: { data, back, size }), straight into Final files.
+  var PKG = {
+    card: [['front', 'Front'], ['back', 'Back'], ['print-pdf', 'Print PDF (front + back, with bleed)']],
+    logo: [['logo', 'Full colour (see-through background)'], ['logo-white', 'White (for dark backgrounds)'], ['logo-black', 'Black (one colour)'], ['profile', 'Profile picture (square)']],
+    letterhead: [['letterhead', 'Letterhead'], ['letterhead-pdf', 'Print PDF (A4)']],
+    social: [['post', 'Post (4:5)'], ['square', 'Square post (1:1)'], ['status', 'Status (9:16)']],
+    menu: [['menu', 'Menu'], ['menu-pdf', 'Print PDF'], ['status', 'Status picture (9:16)']],
+  };
+  function canvasOf(b64, mime) { return new Promise(function (ok, bad) { var im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok(c); }; im.onerror = function () { bad(new Error('The picture couldn’t be read.')); }; im.src = 'data:' + (mime || 'image/jpeg') + ';base64,' + b64; }); }
+  function b64of(c, png) { return c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92).split(',')[1]; }
+  // A see-through logo in one colour (white or black), keeping its edges smooth.
+  function recolor(c, rgb) { var o = document.createElement('canvas'); o.width = c.width; o.height = c.height; var x = o.getContext('2d'); x.drawImage(c, 0, 0); var im = x.getImageData(0, 0, o.width, o.height), p = im.data; for (var i = 0; i < p.length; i += 4) { if (p[i + 3]) { p[i] = rgb[0]; p[i + 1] = rgb[1]; p[i + 2] = rgb[2]; } } x.putImageData(im, 0, 0); return o; }
+  function padTo(c, W, H, fill, k) { var o = document.createElement('canvas'); o.width = W; o.height = H; var x = o.getContext('2d'); x.fillStyle = fill || '#FFFFFF'; x.fillRect(0, 0, W, H); var sc = Math.min(W * (k || 0.7) / c.width, H * (k || 0.7) / c.height); var w = c.width * sc, h = c.height * sc; x.drawImage(c, (W - w) / 2, (H - h) / 2, w, h); return o; }
+  // Print bleed: 3 mm more on every side, filled with the colour at each edge, so a printer's cut never leaves white.
+  function withBleed(c, mmW, mm) { var px = Math.round(c.width * mm / mmW), o = document.createElement('canvas'); o.width = c.width + px * 2; o.height = c.height + px * 2; var x = o.getContext('2d');
+    x.drawImage(c, px, px); x.drawImage(c, 0, 0, c.width, 1, px, 0, c.width, px); x.drawImage(c, 0, c.height - 1, c.width, 1, px, c.height + px, c.width, px);
+    x.drawImage(o, px, 0, 1, o.height, 0, 0, px, o.height); x.drawImage(o, px + c.width - 1, 0, 1, o.height, px + c.width, 0, px, o.height);
+    return { c: o, px: px }; }
+  var scriptP = {};
+  function loadScript(src) { return scriptP[src] || (scriptP[src] = new Promise(function (ok, bad) { var s0 = document.createElement('script'); s0.src = src; s0.onload = ok; s0.onerror = function () { scriptP[src] = null; bad(new Error('Couldn’t load ' + src)); }; document.head.appendChild(s0); })); }
+  function pdfOf(pages, mmW, mmH) { return loadScript('/assets/vendor/jspdf.umd.min.js').then(function () { var doc = new window.jspdf.jsPDF({ orientation: mmW > mmH ? 'landscape' : 'portrait', unit: 'mm', format: [mmW, mmH], compress: true }); pages.forEach(function (c, i) { if (i) doc.addPage([mmW, mmH], mmW > mmH ? 'landscape' : 'portrait'); doc.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, mmW, mmH, undefined, 'FAST'); }); return doc.output('datauristring').split(',')[1]; }); }
+  function hexes(data) { var out = []; (function walk(list) { (list || []).forEach(function (o) { [o.fill, o.stroke].forEach(function (v) { if (typeof v === 'string' && /^#([0-9a-f]{3}){1,2}$/i.test(v)) { var h = v.length === 4 ? '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v; h = h.toUpperCase(); if (out.indexOf(h) < 0 && h !== '#FFFFFF') out.push(h); } }); if (o.objects) walk(o.objects); }); })(data.objects); return out.slice(0, 5); }
+  function fontsIn(data) { var out = []; (function walk(list) { (list || []).forEach(function (o) { if (o.fontFamily && out.indexOf(o.fontFamily) < 0) out.push(o.fontFamily); if (o.objects) walk(o.objects); }); })(data.objects); return out.slice(0, 3); }
+  // 🎨 The brand sheet (brand kits): the logo on light and dark, the colours with their codes, the fonts and the rules.
+  function brandSheet(name, logoC, whiteC, data) {
+    var W = 2480, H = 3508, c = document.createElement('canvas'); c.width = W; c.height = H; var x = c.getContext('2d'), m = 180;
+    x.fillStyle = '#FFFFFF'; x.fillRect(0, 0, W, H); x.fillStyle = '#13254F'; x.font = '700 110px Poppins, Inter, sans-serif'; x.fillText('Brand sheet', m, 300);
+    x.fillStyle = '#5B6475'; x.font = '400 60px Inter, sans-serif'; x.fillText(name, m, 400);
+    var bw = (W - m * 3) / 2, bh = 760;
+    x.fillStyle = '#F4F6FA'; x.fillRect(m, 520, bw, bh); x.fillStyle = '#13254F'; x.fillRect(m * 2 + bw, 520, bw, bh);
+    [[logoC, m], [whiteC, m * 2 + bw]].forEach(function (p) { var k = Math.min((bw - 160) / p[0].width, (bh - 160) / p[0].height), w = p[0].width * k, h = p[0].height * k; x.drawImage(p[0], p[1] + (bw - w) / 2, 520 + (bh - h) / 2, w, h); });
+    x.fillStyle = '#13254F'; x.font = '700 70px Poppins, Inter, sans-serif'; x.fillText('Colours', m, 1440);
+    var cols = hexes(data); if (!cols.length) cols = ['#13254F'];
+    cols.forEach(function (h, i) { var cx = m + i * 430; x.fillStyle = h; x.fillRect(cx, 1500, 380, 380); x.strokeStyle = '#D8DDE8'; x.lineWidth = 4; x.strokeRect(cx, 1500, 380, 380); x.fillStyle = '#13254F'; x.font = '600 54px Inter, sans-serif'; x.fillText(h, cx, 1960); });
+    x.fillStyle = '#13254F'; x.font = '700 70px Poppins, Inter, sans-serif'; x.fillText('Fonts', m, 2140);
+    var fs = fontsIn(data); if (!fs.length) fs = ['Poppins'];
+    fs.forEach(function (f, i) { x.fillStyle = '#13254F'; x.font = '600 80px "' + f + '", sans-serif'; x.fillText(f + ' Aa Bb 123', m, 2280 + i * 130); });
+    x.fillStyle = '#13254F'; x.font = '700 70px Poppins, Inter, sans-serif'; x.fillText('Using the logo', m, 2760);
+    x.fillStyle = '#3A4356'; x.font = '400 52px Inter, sans-serif';
+    ['✓ Keep space around the logo, at least the height of its first letter.', '✓ Use the white logo on dark or busy backgrounds.', '✗ Don’t stretch, squash, rotate or recolour the logo.', '✗ Don’t put it on a photo where it’s hard to read.'].forEach(function (t, i) { x.fillText(t, m, 2860 + i * 95); });
+    return c;
+  }
+  function makePackage(F, kind, part, d, step) {
+    var E = window.SirEditor, Z = E.SIZES[d.size] || {}, bg = (d.data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
+    var put = function (pkg, b64, ext, keep) { step('📦 ' + pkg.replace(/-/g, ' ') + '…'); return F.addPkg(part, pkg, b64, ext, keep ? d.data : null, keep ? d.size : '', keep ? d.back : null); };
+    if (kind === 'card') {
+      return Promise.all([E.renderImage(d.data, W, H, Math.max(W, H)), d.back ? E.renderImage(d.back, W, H, Math.max(W, H)) : null]).then(function (bs) {
+        return put('front', bs[0], 'jpg', true).then(function () { return bs[1] ? put('back', bs[1], 'jpg') : null; })
+          .then(function () { return Promise.all(bs.filter(Boolean).map(function (b) { return canvasOf(b); })); })
+          .then(function (cs) { var mm = Z.mm || [88.9, 50.8]; return pdfOf(cs.map(function (c) { return withBleed(c, mm[0], 3).c; }), mm[0] + 6, mm[1] + 6); })
+          .then(function (pdf) { return put('print-pdf', pdf, 'pdf'); });
+      });
+    }
+    if (kind === 'logo') {
+      return E.renderImage(d.data, W, H, 1600, null, { transparent: true }).then(function (b) { return canvasOf(b, 'image/png'); }).then(function (lc) {
+        var white = recolor(lc, [255, 255, 255]), black = recolor(lc, [17, 17, 17]);
+        var bgc = typeof bg.fill === 'string' && bg.fill && !/^#?f{3,6}$/i.test(bg.fill.replace('#', '')) ? bg.fill : '#FFFFFF';
+        return put('logo', b64of(lc, true), 'png', true).then(function () { return put('logo-white', b64of(white, true), 'png'); })
+          .then(function () { return put('logo-black', b64of(black, true), 'png'); })
+          .then(function () { return put('profile', b64of(padTo(lc, 1080, 1080, bgc, 0.72)), 'jpg'); })
+          .then(function () { return d.kit ? put('brand-sheet', b64of(brandSheet(F.biz || '', lc, white, d.data)), 'jpg') : null; });
+      });
+    }
+    if (kind === 'letterhead') {
+      return E.renderImage(d.data, W, H, Math.max(W, H)).then(function (b) { return put('letterhead', b, 'jpg', true).then(function () { return canvasOf(b); }).then(function (c) { return pdfOf([c], 210, 297); }).then(function (pdf) { return put('letterhead-pdf', pdf, 'pdf'); }); });
+    }
+    if (kind === 'social' || kind === 'menu') {
+      var main = kind === 'social' ? 'post' : 'menu';
+      return E.renderImage(d.data, W, H, 1600).then(function (b) {
+        return put(main, b, 'jpg', true).then(function () {
+          if (kind === 'menu') return canvasOf(b).then(function (c) { var mm = Z.mm || [210, 297]; return pdfOf([c], mm[0], mm[1]); }).then(function (pdf) { return put('menu-pdf', pdf, 'pdf'); });
+          return E.shapeDesign(d.data, 1).then(function (st) { return st ? E.renderImage(st.data, st.width, st.height, 1080) : canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1080, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.92)); }); }).then(function (sq) { return put('square', sq, 'jpg'); });
+        }).then(function () { return E.statusDesign(d.data); }).then(function (st) {
+          if (st && st.height / st.width > 1.7) return E.renderImage(st.data, st.width, st.height, 1920);
+          return canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1920, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.94)); });
+        }).then(function (sb) { return put('status', sb, 'jpg'); });
+      });
+    }
+    return Promise.reject(new Error('This kind of design has no files list yet.'));
+  }
   function stepsPassed(F) {
     var names = (F.finals && F.finals()) || [], vids = names.some(function (n) { return /\.mp4$/i.test(n); });
-    return Promise.all([F.partGet('pictures'), vids ? F.partGet('videos') : Promise.resolve({ fresh: true, result: { counts: { must: 0 } } })]).then(function (xs) {
+    // Every part of the order (from the studio): each one's files passed; the flyer's videos too when made.
+    var parts = F.parts && F.parts.length ? F.parts : [{ part: 'Flyer', kind: 'flyer' }];
+    var gets = parts.map(function (p) { return F.partGet('pictures', p.part); });
+    if (vids && parts.some(function (p) { return p.kind === 'flyer'; })) gets.push(F.partGet('videos', 'Flyer'));
+    return Promise.all(gets).then(function (xs) {
       return xs.every(function (x) { return x && x.fresh && x.result && !x.result.counts.must; });
     }).catch(function () { return false; });
   }

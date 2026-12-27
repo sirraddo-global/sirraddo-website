@@ -834,11 +834,13 @@ export default async function handler(req, res) {
         // 🖼 / 🎬 A step's own check (the flyer's pictures, or its videos): saved apart from the full Delivery check.
         const part = body.part === "pictures" || body.part === "videos" ? body.part : "";
         if (part) {
-          const WKp = await import("./_lib/workcheck.mjs"), key = `procheck_${id}_${part}`;
+          // which: the order's part (Logo, Business card…); the flyer keeps its first keys (no part name).
+          const which = String(body.which || "").slice(0, 40), slug = which && !/^flyer$/i.test(which) ? "_" + which.toLowerCase().replace(/\W+/g, "-") : "";
+          const WKp = await import("./_lib/workcheck.mjs"), key = `procheck_${id}${slug}_${part}`;
           const rowp = await getRequest(id); if (!rowp) throw new Bad("Not found");
-          const newest = WKp.partFiles(rowp, part).reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
+          const newest = WKp.partFiles(rowp, part, which).reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
           if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} return res.status(200).json({ result: saved, fresh: Boolean(saved && newest && saved.files_at >= newest) }); }
-          const result = await WKp.workCheck(rowp, { part, budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+          const result = await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
           await setMeta(key, JSON.stringify(result));
           return res.status(200).json({ result, fresh: true });
         }
@@ -1608,7 +1610,7 @@ export default async function handler(req, res) {
         if (body.override_unpaid && me?.role !== "owner") return res.status(403).json({ error: "Only the owner can deliver before payment." });
         try {
           if (body.action === "desk_file") {
-            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option, brand: body.brand, group: body.group, page: body.page, src: body.src, size: body.size, for_part: body.for_part }, by);
+            const f = await L.addFile(id, String(body.kind || ""), { name: body.name, data: body.data, part: body.part, option: body.option, brand: body.brand, group: body.group, page: body.page, src: body.src, src_back: body.src_back, size: body.size, for_part: body.for_part, pkg: body.pkg }, by);
             // From the editor: the checklist result goes into the order's history (and what you confirmed anyway).
             if (body.checklist) await (await import("./_lib/desk.mjs")).addHistory(id, { what: "checklist", by, text: `Checklist for ${f.name}: ${String(body.checklist).slice(0, 300)}` });
             return res.status(200).json({ file: f, row: await getRequest(id) });
@@ -1629,7 +1631,7 @@ export default async function handler(req, res) {
             return res.status(200).json({ corrections: list });
           }
           // The design by its address first (positions shift when files are removed), else by its number.
-          function pickDesign(r0, b) { const list = r0?.desk?.files?.design || []; if (b.final) { const fl = r0?.desk?.files?.final || []; return fl.filter((x) => x.src && (b.url ? x.url === String(b.url) : true)).pop(); } return (b.url && list.find((x) => x.url === String(b.url))) || list[Number(b.i)]; }
+          function pickDesign(r0, b) { const list = r0?.desk?.files?.design || []; if (b.final) { const fl = r0?.desk?.files?.final || [], pt = String(b.part || ""); return fl.filter((x) => x.src && (b.url ? x.url === String(b.url) : true) && (!pt || x.part === pt || (!x.part && /^flyer$/i.test(pt)))).pop(); } return (b.url && list.find((x) => x.url === String(b.url))) || list[Number(b.i)]; }
           // ✏️ One more correction, in words, on a design (the changed version): no editor needed. Remembered for the order
           // only when it's the customer's own (from_customer); your own fixes and the check's fixes are not.
           if (body.action === "desk_edit") {
@@ -1662,7 +1664,8 @@ export default async function handler(req, res) {
             if (!f.src) return res.status(409).json({ error: "This design was sent before its editable file was kept: make it again in the editor." });
             const { getPrivateFile } = await import("./_lib/platform.mjs"), raw = await getPrivateFile(f.src);
             if (!raw) return res.status(404).json({ error: "The design's editable file is missing." });
-            return res.status(200).json({ data: JSON.parse(Buffer.from(raw.data || raw).toString("utf8")), size: f.src_size || "", name: f.option || f.name, brand: f.brand || null });
+            let back = null; if (f.src_back) { try { const rb = await getPrivateFile(f.src_back); if (rb) back = JSON.parse(Buffer.from(rb.data || rb).toString("utf8")); } catch { back = null; } }
+            return res.status(200).json({ data: JSON.parse(Buffer.from(raw.data || raw).toString("utf8")), back, size: f.src_size || "", name: f.option || f.name, brand: f.brand || null });
           }
           // ✏️ Make the customer's changes on a design that has its editable file (the result opens in the editor to check).
           if (body.action === "desk_changes") {

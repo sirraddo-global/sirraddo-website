@@ -6,7 +6,7 @@
 // And the order's file folder: what the customer sent (from the order) plus the designs and final files you add here.
 // Uploads are checked: allowed types only (by their real content, not just the name), 10 MB each, SVGs cleaned.
 import { randomBytes } from "node:crypto";
-import { q, ensureSchema, getRequest, getSettings, esc, reference, sendEmail, emailConfigured } from "./store.mjs";
+import { q, ensureSchema, getRequest, getSettings, esc, reference, sendEmail, emailConfigured, customerEmail, customerEmailConfigured, sendCustomerEmail } from "./store.mjs";
 import { putFile, readStoredFile } from "./platform.mjs";
 import { addHistory, setDesk, deliveryCheck, unpaid, columnOf } from "./desk.mjs";
 import { COMPANY } from "./docs.mjs";
@@ -473,22 +473,55 @@ export function deliveryFiles(r) {
   const svideo = newest(files.filter((f) => /-status\.mp4$/i.test(f.name)));
   return [flyer, status, video, svideo].filter(Boolean);
 }
+/** ✉ "Email me a new link" from an expired download page: the same files, a fresh expiry, emailed only to the address on
+ *  the order. At most 3 a day per order; the private link never appears in the reply. */
+export async function renewLink(t, ip) {
+  if (limited(ip, "renew", 6)) return { status: 429, error: "Too many tries. Please wait a few minutes." };
+  const r = await byToken("deliver_token", t).catch(() => null);
+  if (!r || !r.desk?.delivery?.sent_at) return { status: 404, error: "Link not found." };
+  if (r.desk?.files_cleared || !deliveryFiles(r).length) return { status: 410, error: "The files from this order are no longer kept. Message us on WhatsApp." };
+  const to = customerEmail(r);
+  if (!to || !customerEmailConfigured()) return { status: 400, error: "There's no email on this order. Message us on WhatsApp for a new link." };
+  const today = new Date().toISOString().slice(0, 10), tries = (r.desk.delivery.renewed || []).filter((d) => String(d).slice(0, 10) === today);
+  if (tries.length >= 3) return { status: 429, error: "A new link was already sent today. Check your email, or message us on WhatsApp." };
+  const { deliveryDays } = await deskSettings();
+  const days = Math.max(1, Math.min(365, Math.round(Number(r.desk.delivery.days) || deliveryDays)));
+  const expires = new Date(Date.now() + days * 86400000).toISOString();
+  await setDesk(r.id, { delivery: { ...r.desk.delivery, expires, renewed: [...(r.desk.delivery.renewed || []), new Date().toISOString()].slice(-20) } });
+  const row = await getRequest(r.id);
+  const { customerHtml } = await import("./automation.mjs");
+  await sendCustomerEmail(to, `Your new download link: ${r.interest} (${reference(r.id)})`, customerHtml(row, [
+    `Here is a new link to your ${r.interest} files. It works until ${new Date(expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Lagos" })}.`,
+    "Open it on your phone or computer and save the files where you'll find them again.",
+  ], { url: getUrl(row), label: "Get your files" }));
+  await addHistory(r.id, { what: "delivery", by: "Customer", text: `New download link emailed from the expired page (works ${days} day${days === 1 ? "" : "s"})` });
+  return { status: 200, ok: true };
+}
 export async function getPage(req, res, ip) {
   const qy = req.query || {};
   if (limited(ip, "get", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
   const r = await byToken("deliver_token", qy.t).catch(() => null);
   if (!r || !r.desk?.delivery?.sent_at) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
-  if (new Date(r.desk.delivery.expires) < new Date()) return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Message us on WhatsApp and we'll send a new one.</p>`);
+  if (new Date(r.desk.delivery.expires) < new Date()) {
+    // ✉ The files are still kept: a fresh link goes to the email on their order (never shown here, only part of it).
+    if (r.desk?.files_cleared || !deliveryFiles(r).length) return page(res, 410, `<h1>This link has expired</h1><p class="muted">The files from this order are no longer kept. Message us on WhatsApp if you need them made again.</p>`);
+    const mail = customerEmail(r), canMail = Boolean(mail) && customerEmailConfigured();
+    const hint = mail ? mail.replace(/^(.).*?(@.).*$/, (m, a, b) => `${a}•••${b}`) + "•••" : "";
+    return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Your files are still saved.</p>${canMail
+      ? `<button class="btn" id="renew" type="button">✉ Email me a new link</button><p class="muted" id="rmsg" role="status">It goes to the email on your order (${esc(hint)}).</p>
+<script>(function(){var b=document.getElementById('renew'),m=document.getElementById('rmsg');b.onclick=function(){b.disabled=true;m.textContent='Sending…';fetch('/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'renew',t:${JSON.stringify(String(qy.t || "")).replace(/</g, "\\u003c")}})}).then(function(x){return x.json().catch(function(){return{};});}).then(function(j){m.textContent=j.ok?'✅ Sent. Check your email (and the spam folder) for the new link.':'⚠ '+(j.error||'It could not be sent. Message us on WhatsApp.');if(!j.ok)b.disabled=false;}).catch(function(){b.disabled=false;m.textContent='⚠ No connection. Try again.';});};})();</script>`
+      : `<p class="muted">Message us on WhatsApp and we'll send a new one.</p>`}`);
+  }
   // Same file name twice → only the newest is offered (an older version never reaches the customer).
   const files = deliveryFiles(r);
-  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false, req); }
+  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, qy.view === "1", req); }
   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).
   let share = ""; try { const AP = await import("./animatepage.mjs"); const s0 = await AP.settings(); if (s0.share_on) share = s0.share_text; } catch { share = ""; }
   return page(res, 200, `<h1>Your files are ready, ${esc(first(r))} 🎉</h1><p class="muted">${esc(r.interest)} · order ${esc(reference(r.id))}. Save them on your phone or computer. This link works until ${new Date(r.desk.delivery.expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
-<style>.fcards{display:grid;gap:14px;margin:14px 0}.fcard{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #E1E6EF;border-radius:16px;background:#fff}.fprev{width:116px;border-radius:10px;overflow:hidden;background:#F2F4F8;display:grid;place-items:center}.fprev img,.fprev video{width:100%;display:block}.fprev.tall{width:84px;margin:0 auto;border:5px solid #13254F;border-radius:16px}.fprev .doc{font-size:2rem;padding:24px 0}.fcard h3{margin:0 0 4px;font-size:1rem;color:#13254F}.fcard .use{margin:4px 0 8px;font-size:.88rem;line-height:1.45}.fcard .use li{margin:2px 0}.fcard .use ul{margin:0;padding-left:18px}@media(max-width:360px){.fcard{grid-template-columns:90px 1fr}.fprev{width:90px}.fprev.tall{width:70px}}</style>
+<style>.fbtns{display:flex;flex-wrap:wrap;gap:8px}.fbtns .btn{flex:1 1 auto;text-align:center;min-height:44px}.fcards{display:grid;gap:14px;margin:14px 0}.fcard{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #E1E6EF;border-radius:16px;background:#fff}.fprev{width:116px;border-radius:10px;overflow:hidden;background:#F2F4F8;display:grid;place-items:center}.fprev img,.fprev video{width:100%;display:block}.fprev.tall{width:84px;margin:0 auto;border:5px solid #13254F;border-radius:16px}.fprev .doc{font-size:2rem;padding:24px 0}.fcard h3{margin:0 0 4px;font-size:1rem;color:#13254F}.fcard .use{margin:4px 0 8px;font-size:.88rem;line-height:1.45}.fcard .use li{margin:2px 0}.fcard .use ul{margin:0;padding-left:18px}@media(max-width:360px){.fcard{grid-template-columns:90px 1fr}.fprev{width:90px}.fprev.tall{width:70px}}</style>
 <div class="fcards">${files.map((f) => ({ f, u: useFor(f) })).sort((a, b) => a.u.order - b.u.order).map(({ f, u }) => { const src = `/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}`; return `<div class="fcard"><div class="fprev${u.tall ? " tall" : ""}">${/\.(mp4|webm)$/i.test(f.name) ? `<video src="${src}" muted playsinline loop autoplay preload="metadata"></video>` : f.image || /\.gif$/i.test(f.name) ? `<img src="${src}" alt="${esc(u.title)}" loading="lazy">` : `<span class="doc">📄</span>`}</div>
-<div><h3>${u.icon} ${esc(u.title)}</h3><div class="use"><b>Where to use it:</b><ul>${u.where.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div><span class="muted">${esc(f.name)} · ${kb(f.size || 0)}</span><br><a class="btn btn3" href="${src}">Download</a></div></div>${share && /\.mp4$/i.test(f.name) ? `<button class="btn btn2 shr" type="button" data-f="${f.i}" data-n="${esc(f.name)}">📲 Share the video on WhatsApp</button>` : ""}`; }).join("")}
+<div><h3>${u.icon} ${esc(u.title)}</h3><div class="use"><b>Where to use it:</b><ul>${u.where.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div><span class="muted">${esc(f.name)} · ${kb(f.size || 0)}</span><br><span class="fbtns"><a class="btn btn3" href="${src}&amp;view=1" target="_blank" rel="noopener">👀 Open</a><a class="btn btn3" href="${src}">Download</a></span></div></div>${share && /\.mp4$/i.test(f.name) ? `<button class="btn btn2 shr" type="button" data-f="${f.i}" data-n="${esc(f.name)}">📲 Share the video on WhatsApp</button>` : ""}`; }).join("")}
 </div>
 ${share && files.some((f) => /\.mp4$/i.test(f.name)) ? `<p class="muted" id="shm"></p><script>(function(){var txt=${JSON.stringify(share).replace(/</g, "\\u003c")};Array.prototype.forEach.call(document.querySelectorAll('.shr'),function(b){b.onclick=function(){var m=document.getElementById('shm');m.textContent='Getting the video ready…';fetch('/get?t='+encodeURIComponent(${JSON.stringify(String(qy.t || ""))})+'&f='+b.getAttribute('data-f')).then(function(r){return r.blob();}).then(function(bl){var file=new File([bl],b.getAttribute('data-n'),{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[file]})){m.textContent='';return navigator.share({files:[file],text:txt});}m.textContent='Your phone can’t share it straight from here: tap Download, then share it from your gallery to WhatsApp.';}).catch(function(e){if(e&&e.name==='AbortError'){m.textContent='';return;}m.textContent='Tap Download, then share it from your gallery to WhatsApp.';});};});})();</script>` : ""}
 ${r.doc_token ? `<a class="btn btn2" href="/track?t=${encodeURIComponent(r.doc_token)}">See your order and leave a review</a>` : ""}`, "Your files");

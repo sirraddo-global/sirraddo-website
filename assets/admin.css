@@ -1206,3 +1206,4 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-testgrid .admin-btn { min-height: 44px; }
 .st-testgrid .admin-btn { white-space: normal; line-height: 1.2; padding: 8px 10px; font-size: .9rem; overflow-wrap: anywhere; }
 .st-testbox .admin-btn--danger { width: 100%; white-space: normal; line-height: 1.25; }
+.ed-fixmsg { margin: 6px 0 0; font-size: .9rem; font-weight: 600; flex-basis: 100%; }

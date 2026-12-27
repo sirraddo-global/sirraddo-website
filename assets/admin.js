@@ -1085,7 +1085,7 @@
         },
         // Final files with their links, the newest of each name (what the download page gives them).
         finalFiles: function () { var cur = state.requests.filter(function (x) { return x.id === r.id; })[0] || r, all = ((cur.desk && cur.desk.files && cur.desk.files.final) || []); return all.filter(function (f, i) { return !all.some(function (g, k) { return k > i && g.name === f.name; }); }); },
-        addFinal: function (b64, label, src, size) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', name: name, data: b64, src: src ? JSON.stringify(src) : undefined, size: src ? (size || '') : undefined }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
+        addFinal: function (b64, label, src, size) { var name = (r.business || r.name || 'design').replace(/\W+/g, '-').toLowerCase() + '-' + String(label || 'status').toLowerCase().replace(/\W+/g, '-') + '.jpg'; return api('POST', { action: 'desk_file', id: r.id, kind: 'final', part: /-final$|^status$/i.test(String(label || 'status')) ? 'Flyer' : undefined, pkg: /-final$/i.test(String(label || '')) ? 'flyer' : /^status$/i.test(String(label || 'status')) ? 'status' : undefined, name: name, data: b64, src: src ? JSON.stringify(src) : undefined, size: src ? (size || '') : undefined }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); },
         // ✏️ The changed design, without the editor: correct it in words, check it, add it for approval and send the link.
         edit: function (data, text, remember) { return api('POST', { action: 'desk_edit', id: r.id, data: data, text: text, remember: !!remember }); },
         render: function (data, size, maxSide) {
@@ -1106,7 +1106,12 @@
         partGet: function (part, which) { return api('POST', { action: 'procheck_get', id: r.id, part: part, which: which || '' }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
         partCheck: function (part, which, kind) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '' }); },
         stepsOk: function () { return stepsPassed(this); },
-        pkgSpec: function (kind, kit) { return (PKG[kind] || []).concat(kind === 'logo' && kit ? [['brand-sheet', 'Brand sheet (colours, fonts, logo rules)']] : []); },
+        pkgSpec: function (kind, kit, names) {
+          // A seasonal pack: one design and one status version for each of its designs (e.g. sale, greetings, New Year).
+          if (kind === 'season') { var nm = names || []; return nm.map(function (x, i) { return ['design-' + (i + 1), x]; }).concat(nm.map(function (x, i) { return ['status-' + (i + 1), x + ': status']; })); }
+          return (PKG[kind] || []).concat(kind === 'logo' && kit ? [['brand-sheet', 'Brand sheet (colours, fonts, logo rules)']] : []);
+        },
+        partManual: function (part, which, items) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', items: items }); },
         deliver: function () { var self = this; return stepsPassed(self).then(function (ok) { return ok ? true : deliveryGate(r, 'Send the download link'); }).then(function (go) { if (!go) return null; return api('POST', { action: 'desk_deliver', id: r.id, days: state.settings.delivery_days || 7 }).then(function (j) { if (j.row) replaceRequest(j.row); return j; }); }); }
       };
   }
@@ -6857,6 +6862,7 @@
     menu: [['menu', 'Menu'], ['menu-pdf', 'Print PDF'], ['status', 'Status picture (9:16)']],
     posts: [1, 2, 3, 4, 5].map(function (n) { return ['post-' + n, 'Post ' + n]; }).concat([1, 2, 3, 4, 5].map(function (n) { return ['status-' + n, 'Post ' + n + ': status']; })),
     invite: [['e-invite', 'WhatsApp e-invite (tall)'], ['print-card', 'Print card (A5)'], ['print-pdf', 'Print PDF (A5, with bleed)']],
+    custom: [['design', 'Design'], ['design-pdf', 'Print PDF (exact size)']],
   };
   function canvasOf(b64, mime) { return new Promise(function (ok, bad) { var im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok(c); }; im.onerror = function () { bad(new Error('The picture couldn’t be read.')); }; im.src = 'data:' + (mime || 'image/jpeg') + ';base64,' + b64; }); }
   function b64of(c, png) { return c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92).split(',')[1]; }
@@ -6956,18 +6962,18 @@
       });
     }
     // 📱 5 posts: the chosen design with each post's own words (the AI changes only the words), each with its status version.
-    if (kind === 'posts') {
-      var list = (d.posts || []).map(function (x) { return String(x || '').trim(); });
-      if (list.filter(Boolean).length < 5) return Promise.reject(new Error('Fill in the words for all 5 posts first.'));
-      return list.reduce(function (p, words, i) {
+    if (kind === 'posts' || kind === 'season') {
+      var list = (d.posts || []).map(function (x) { return String(x || '').trim(); }), many = kind === 'posts' ? 5 : (d.names || []).length || list.length, key = kind === 'posts' ? 'post-' : 'design-';
+      if (list.filter(Boolean).length < many) return Promise.reject(new Error('Fill in the words for every design first.'));
+      return list.slice(0, many).reduce(function (p, words, i) {
         return p.then(function () {
-          step('✏️ Post ' + (i + 1) + ': putting its words in…');
-          return F.edit(d.data, 'Replace ALL the words on this design with these words for post ' + (i + 1) + ' of 5 (keep the business name, logo, phone number, layout, fonts and colours exactly; only the headline and message change):\n' + words, false)
+          step('✏️ Design ' + (i + 1) + ': putting its words in…');
+          return F.edit(d.data, 'Replace ALL the words on this design with these words for design ' + (i + 1) + ' of ' + many + (d.names && d.names[i] ? ' (' + d.names[i] + ')' : '') + ' (keep the business name, logo, phone number, layout, fonts and colours exactly; only the headline and message change):\n' + words, false)
             .then(function (rr) { return rr && rr.done && rr.done.length ? rr : { data: swapWords(d.data, words) }; }, function () { return { data: swapWords(d.data, words) }; });
         }).then(function (rr) {
           var pd = rr && rr.data ? rr.data : d.data;
-          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, 'post-' + (i + 1), b, 'jpg', i === 0 ? pd : null, i === 0 ? d.size : ''); })
-            .then(function () { step('📱 Post ' + (i + 1) + ': status version…'); return E.statusDesign(pd); })
+          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? pd : null, i === 0 ? d.size : ''); })
+            .then(function () { step('📱 Design ' + (i + 1) + ': status version…'); return E.statusDesign(pd); })
             .then(function (st) { return st && st.height / st.width > 1.7 ? E.renderImage(st.data, st.width, st.height, 1920) : E.renderImage(pd, W, H, 1600).then(function (b) { return canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1920, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.94)); }); }); })
             .then(function (sb) { return F.addPkg(part, 'status-' + (i + 1), sb, 'jpg'); });
         });
@@ -6985,6 +6991,9 @@
       }).then(function (cb) { return put('print-card', cb, 'jpg').then(function () { return canvasOf(cb); }); })
         .then(function (c) { return pdfOf([withBleed(c, 148, 3).c], 154, 216); }).then(function (pdf) { return put('print-pdf', pdf, 'pdf'); });
     }
+    if (kind === 'custom') {
+      return E.renderImage(d.data, W, H, Math.max(W, H)).then(function (b) { return put('design', b, 'jpg', true).then(function () { return canvasOf(b); }).then(function (c) { var mm = Z.mm || [W * 25.4 / 300, H * 25.4 / 300]; return pdfOf([c], mm[0], mm[1]); }).then(function (pdf) { return put('design-pdf', pdf, 'pdf'); }); });
+    }
     return Promise.reject(new Error('This kind of design has no files list yet.'));
   }
   function stepsPassed(F) {
@@ -6993,7 +7002,7 @@
     var parts = F.parts && F.parts.length ? F.parts : [{ part: 'Flyer', kind: 'flyer' }];
     var gets = parts.map(function (p) { return F.partGet('pictures', p.part); });
     // The parts that are animated: their videos passed too.
-    if (vids) parts.filter(function (p) { return /^(flyer|posts|invite)$/.test(p.kind) && p.anim !== false; }).forEach(function (p) { gets.push(F.partGet('videos', p.part)); });
+    if (vids) parts.filter(function (p) { return /^(flyer|posts|invite|season)$/.test(p.kind) && p.anim !== false; }).forEach(function (p) { gets.push(F.partGet('videos', p.part)); });
     return Promise.all(gets).then(function (xs) {
       return xs.every(function (x) { return x && x.fresh && x.result && !x.result.counts.must; });
     }).catch(function () { return false; });

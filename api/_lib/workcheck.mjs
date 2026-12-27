@@ -173,20 +173,25 @@ export const KIT = {
   social: { need: ["post", "square", "status"], name: "social media templates", focus: "Three social media templates of the SAME design in three shapes: post (4:5), square (1:1) and status (9:16). Check the words, logo, colours and fonts are identical across all three; nothing is cut off or squashed in any shape; text is readable on a phone." },
   posts: { need: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], name: "5 social media posts", focus: "Five social media posts of ONE set (same look, colours, fonts and layout), each with its own words, plus each post's tall status version. Check every word is spelt right and matches the order; each post says something different (no two the same); the set looks like one brand; the status version of each post has exactly that post's words; nothing is cut off or squashed." },
   invite: { need: ["e-invite", "print-card", "print-pdf"], name: "invitation", focus: "An invitation: a tall WhatsApp e-invite and a print card (A5) of the SAME design. Check EVERY name, date, day of the week, time, venue and RSVP number twice against the order: a wrong detail on an invitation is the most common complaint. The day of the week must match the date. Both versions must have identical details; nothing is cut off; the print card keeps text 5 mm inside the edge." },
+  season: { need: [], name: "seasonal designs", focus: "A seasonal set (Christmas, Ramadan, Sallah/Eid, Easter or Independence Day): each design with its own message plus its tall status version. Check the greeting is correct and spelt the accepted way (Merry Christmas, Happy New Year, Ramadan Kareem, Eid Mubarak, Happy Easter, Happy Independence Day), the dates and the year are right, offers and prices are exactly as in the order, the designs look like one set, the tone is respectful for religious seasons, and each status version has exactly its design's words." },
+  custom: { need: ["design", "design-pdf"], name: "design", focus: "A custom design (a banner, label, certificate, programme or similar) and its print PDF. Check every word against the order, the size and shape suit what it's for, text is big enough to read at its real size and distance (a banner from across the street), nothing sits near a cut edge." },
   menu: { need: ["menu", "menu-pdf", "status"], name: "menu", focus: "A menu or price list (A4 print, plus a tall status version). Check every item and price is exactly as in the order, prices line up, nothing is cut off, and the status version has the same items and prices." },
 };
 function kitImages(files) {
   // PDFs aren't pictures: the picture files are checked; a missing or empty PDF is caught by the file list.
   return files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name || ""));
 }
-async function kitCheck(r, which, kind, budgetMs) {
-  const spec = KIT[kind] || null, findings = [], passes = [], checked = []; let summary = "";
+async function kitCheck(r, which, kind0, budgetMs) {
+  const kind = String(kind0 || "").split(":")[0], spec = KIT[kind] ? { ...KIT[kind] } : null, findings = [], passes = [], checked = []; let summary = "";
   const area = which || "Files", place = `Studio → ${which || "their choice"} → files → correct it`;
   const add = (key, sev, title, where, fix) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: "" });
   const files = partFiles(r, "pictures", which);
+  // A seasonal pack: "season:3" → design-1…3 and status-1…3.
+  const n = Number(String(kind0 || "").split(":")[1]) || 0;
+  if (kind === "season" && n) spec.need = Array.from({ length: n }, (_, i) => "design-" + (i + 1)).concat(Array.from({ length: n }, (_, i) => "status-" + (i + 1)));
   for (const k of (spec?.need || [])) if (!files.some((f) => f.pkg === k)) add("missing_" + k, "must", `Missing: ${k.replace(/-/g, " ")}`, [], "Tap 📦 Make the files again.");
   // At most 4 pictures go to the AI: the ones that matter most for this kind first (a logo: full colour, icon, profile, white).
-  const PRI = { logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"], posts: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], invite: ["e-invite", "print-card"] }[kind] || [];
+  const PRI = { season: ["design-1", "design-2", "design-3", "status-1", "status-2", "status-3"], logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"], posts: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], invite: ["e-invite", "print-card"] }[kind] || [];
   const pri = (f) => { const k = PRI.indexOf(f.pkg); return k < 0 ? 99 : k; };
   const pics = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
   const labels = pics.map((f) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`).slice(0, images.length);

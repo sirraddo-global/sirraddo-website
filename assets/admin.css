@@ -1198,3 +1198,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-advice small { opacity: .85; }
 .st-postw { display: grid; gap: 4px; }
 .st-postw textarea { width: 100%; min-height: 72px; font: inherit; }
+.st-check { display: flex; gap: 10px; align-items: flex-start; min-height: 44px; padding: 6px 0; }
+.st-check input { width: 22px; height: 22px; flex: none; margin-top: 2px; }

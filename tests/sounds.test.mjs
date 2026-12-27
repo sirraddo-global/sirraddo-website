@@ -73,7 +73,7 @@ test("chosen in admin or on the approval link; mixed into the MP4 alone and on t
   const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   await h.action({ action: "desk_file", id, kind: "design", name: "v1.png", data: PNG });
   const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
-  assert.match((await h.call("GET", `/approve?t=${t}`)).text, /Beat and 🔊 sound effects \(free\)/);
+  assert.doesNotMatch((await h.call("GET", `/approve?t=${t}`)).text, /Beat and 🔊 sound effects/, "customers don't choose sounds; staff add them in the studio");
   const ok = await h.call("POST", "/approve", { t, action: "sound", pack: "type-ding" }, J);
   assert.equal(ok.status, 200, ok.text);
   assert.deepEqual([(await h.row(id)).desk.sound.pack, (await h.row(id)).desk.sound.by], ["type-ding", "customer"]);

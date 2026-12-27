@@ -1058,6 +1058,7 @@
             src: src ? JSON.stringify(src) : undefined, src_back: src && back ? JSON.stringify(back) : undefined, size: src ? (size || '') : undefined }).then(function (j) { if (j && j.row) replaceRequest(j.row); return j; });
         },
         biz: r.business || r.name || '',
+        postsPlan: function (b) { return api('POST', Object.assign({ action: 'posts_plan', id: r.id }, b || {})); },
         makePackage: function (kind, part, d, onStep) { return makePackage(this, kind, part, d, onStep || function () {}); },
         statusData: function (i, url) {
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
@@ -6854,6 +6855,8 @@
     letterhead: [['letterhead', 'Letterhead'], ['letterhead-pdf', 'Print PDF (A4)']],
     social: [['post', 'Post (4:5)'], ['square', 'Square post (1:1)'], ['status', 'Status (9:16)']],
     menu: [['menu', 'Menu'], ['menu-pdf', 'Print PDF'], ['status', 'Status picture (9:16)']],
+    posts: [1, 2, 3, 4, 5].map(function (n) { return ['post-' + n, 'Post ' + n]; }).concat([1, 2, 3, 4, 5].map(function (n) { return ['status-' + n, 'Post ' + n + ': status']; })),
+    invite: [['e-invite', 'WhatsApp e-invite (tall)'], ['print-card', 'Print card (A5)'], ['print-pdf', 'Print PDF (A5, with bleed)']],
   };
   function canvasOf(b64, mime) { return new Promise(function (ok, bad) { var im = new Image(); im.onload = function () { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); ok(c); }; im.onerror = function () { bad(new Error('The picture couldn’t be read.')); }; im.src = 'data:' + (mime || 'image/jpeg') + ';base64,' + b64; }); }
   function b64of(c, png) { return c.toDataURL(png ? 'image/png' : 'image/jpeg', 0.92).split(',')[1]; }
@@ -6904,6 +6907,16 @@
       { type: 'Circle', name: 'Mark', left: W / 2 - r * 0.86, top: H / 2 - r * 0.86, radius: r * 0.86, fill: '', stroke: acc, strokeWidth: S * 0.012, originX: 'left', originY: 'top' },
       { type: 'Textbox', name: 'Initials', left: W / 2 - r, top: H / 2 - r * 0.42, width: r * 2, text: ini, textAlign: 'center', fontSize: r * (ini.length > 1 ? 0.78 : 1), fontFamily: nameObj.fontFamily || 'Poppins', fontWeight: nameObj.fontWeight || 700, fill: '#FFFFFF', originX: 'left', originY: 'top' }] };
   }
+  // When the AI can't change the words: the biggest text becomes the post's first line and the next biggest the rest;
+  // the business name, phone, handles, address and prices stay as they are.
+  function swapWords(data, words) {
+    var dd = JSON.parse(JSON.stringify(data)), lines = String(words || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var texts = (dd.objects || []).filter(function (o) { return /text/i.test(o.type || '') && !/business|name|phone|contact|handle|social|address|price|logo|web|email/i.test(o.name || ''); })
+      .sort(function (a, b) { return (b.fontSize || 0) * (b.scaleY || 1) - (a.fontSize || 0) * (a.scaleY || 1); });
+    if (texts[0] && lines[0]) texts[0].text = lines[0];
+    if (texts[1]) texts[1].text = lines.slice(1).join('\n') || texts[1].text;
+    return dd;
+  }
   function makePackage(F, kind, part, d, step) {
     var E = window.SirEditor, Z = E.SIZES[d.size] || {}, bg = (d.data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
     var put = function (pkg, b64, ext, keep) { step('📦 ' + pkg.replace(/-/g, ' ') + '…'); return F.addPkg(part, pkg, b64, ext, keep ? d.data : null, keep ? d.size : '', keep ? d.back : null); };
@@ -6942,6 +6955,36 @@
         }).then(function (sb) { return put('status', sb, 'jpg'); });
       });
     }
+    // 📱 5 posts: the chosen design with each post's own words (the AI changes only the words), each with its status version.
+    if (kind === 'posts') {
+      var list = (d.posts || []).map(function (x) { return String(x || '').trim(); });
+      if (list.filter(Boolean).length < 5) return Promise.reject(new Error('Fill in the words for all 5 posts first.'));
+      return list.reduce(function (p, words, i) {
+        return p.then(function () {
+          step('✏️ Post ' + (i + 1) + ': putting its words in…');
+          return F.edit(d.data, 'Replace ALL the words on this design with these words for post ' + (i + 1) + ' of 5 (keep the business name, logo, phone number, layout, fonts and colours exactly; only the headline and message change):\n' + words, false)
+            .then(function (rr) { return rr && rr.done && rr.done.length ? rr : { data: swapWords(d.data, words) }; }, function () { return { data: swapWords(d.data, words) }; });
+        }).then(function (rr) {
+          var pd = rr && rr.data ? rr.data : d.data;
+          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, 'post-' + (i + 1), b, 'jpg', i === 0 ? pd : null, i === 0 ? d.size : ''); })
+            .then(function () { step('📱 Post ' + (i + 1) + ': status version…'); return E.statusDesign(pd); })
+            .then(function (st) { return st && st.height / st.width > 1.7 ? E.renderImage(st.data, st.width, st.height, 1920) : E.renderImage(pd, W, H, 1600).then(function (b) { return canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1920, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.94)); }); }); })
+            .then(function (sb) { return F.addPkg(part, 'status-' + (i + 1), sb, 'jpg'); });
+        });
+      }, Promise.resolve());
+    }
+    // 💌 Invitation: the tall e-invite and the A5 print card of the same design, and its print PDF with bleed.
+    if (kind === 'invite') {
+      var tall = H / W > 1.7;
+      return (tall ? Promise.resolve({ data: d.data, width: W, height: H }) : E.statusDesign(d.data)).then(function (st) {
+        st = st || { data: d.data, width: W, height: H };
+        return E.renderImage(st.data, st.width, st.height, 1920).then(function (b) { return put('e-invite', b, 'jpg', true); });
+      }).then(function () { return d.size === 'a5' ? { data: d.data, width: W, height: H } : E.shapeDesign(d.data, 210 / 148); }).then(function (pc) {
+        if (pc) return E.renderImage(pc.data, pc.width, pc.height, 1748);
+        return E.renderImage(d.data, W, H, 1600).then(function (b) { return canvasOf(b).then(function (c) { return b64of(padTo(c, 1748, 2480, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.92)); }); });
+      }).then(function (cb) { return put('print-card', cb, 'jpg').then(function () { return canvasOf(cb); }); })
+        .then(function (c) { return pdfOf([withBleed(c, 148, 3).c], 154, 216); }).then(function (pdf) { return put('print-pdf', pdf, 'pdf'); });
+    }
     return Promise.reject(new Error('This kind of design has no files list yet.'));
   }
   function stepsPassed(F) {
@@ -6949,7 +6992,8 @@
     // Every part of the order (from the studio): each one's files passed; the flyer's videos too when made.
     var parts = F.parts && F.parts.length ? F.parts : [{ part: 'Flyer', kind: 'flyer' }];
     var gets = parts.map(function (p) { return F.partGet('pictures', p.part); });
-    if (vids && parts.some(function (p) { return p.kind === 'flyer'; })) gets.push(F.partGet('videos', 'Flyer'));
+    // The parts that are animated: their videos passed too.
+    if (vids) parts.filter(function (p) { return /^(flyer|posts|invite)$/.test(p.kind) && p.anim !== false; }).forEach(function (p) { gets.push(F.partGet('videos', p.part)); });
     return Promise.all(gets).then(function (xs) {
       return xs.every(function (x) { return x && x.fresh && x.result && !x.result.counts.must; });
     }).catch(function () { return false; });

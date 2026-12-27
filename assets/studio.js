@@ -2619,6 +2619,9 @@
       if (kit && !isCard) tabs.push({ part: 'Business card', kind: 'card', label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
       // A brand kit's social media part: 3 templates (post, square, status) of the chosen design, no animation.
       if (brandKit) tabs.push({ part: 'Social templates', kind: 'social', label: '📱 Social templates', list: [['post', 'Social post (4:5)', 'post']], words: flyerWords, fold: oldBox, count: 6 });
+      // 📱 Social media designs: the chosen look made into 5 posts. 💌 Invitations: an e-invite and a print card.
+      else if (!o.logoOnly && !kit && /social media/i.test(o.title || '')) tabs.push({ part: 'Posts', kind: 'posts', label: '📱 5 posts', list: [['post', 'Social post (4:5)', 'post'], ['square', 'Square', 'post']], words: flyerWords, fold: oldBox, anim: !!o.animated, count: 6 });
+      else if (!o.logoOnly && !kit && /invitation|invite/i.test(o.title || '')) tabs.push({ part: 'Invitation', kind: 'invite', label: '💌 Invitation', list: [['story', 'WhatsApp e-invite', 'invitation'], ['a5', 'A5 card', 'invitation']], words: flyerWords, fold: oldBox, anim: !!o.animated, count: 6 });
       else if (!o.logoOnly) tabs.push({ part: isCard ? 'Business card' : isMenu ? 'Menu' : 'Flyer', kind: isCard ? 'card' : isMenu ? 'menu' : 'flyer', label: isCard ? '🪪 Business card' : isMenu ? '📋 Menu' : '🧩 Flyers + animation', list: promoSizes, words: isCard ? cardWords : flyerWords, fold: oldBox, anim: !isCard && !isMenu, count: 6 });
       if (kit) tabs.push({ part: 'Letterhead', kind: 'letterhead', label: '📄 Letterhead', list: [['a4', 'A4 letterhead', 'letterhead']], words: cardWords, count: 6 });
       if (isLogo && !kit && !o.logoOnly && oldLogos) tabs[0].fold = oldLogos;
@@ -2733,7 +2736,7 @@
           }
           function pkgDraw() {
             var F0 = o.finish; if (!F0) return;
-            if (isKit) return kitDraw(F0);
+            if (isKit && tb.step !== 'animation') return kitDraw(F0);
             var files = F0.finalFiles ? F0.finalFiles() : [], find = function (re) { return files.filter(function (f) { return re.test(f.name); }).pop(); };
             var flyer = find(/-final\.(jpe?g|png|webp)$/i), stat = find(/-status\.(jpe?g|png)$/i), vid = find(/^(?!.*-status\.mp4$).*\.mp4$/i), svid = find(/-status\.mp4$/i);
             pkg.textContent = '';
@@ -2749,7 +2752,7 @@
             }
             var grid = el('div', { class: 'st-pkg-grid' }, (showPics ? [
               tile(1, 'Flyer', flyer, ch.url, false, ''), tile(2, 'Status picture (9:16)', stat, null, false, 'Made by itself when the flyer goes into Final files')] : [])
-              .concat(showVids ? [tile(3, 'Moving flyer', vid, null, true, 'Tap 🎬 Animate their choice, then 🎬 Make the video'), tile(4, 'Status video (9:16)', svid, null, true, 'Recorded by itself right after the moving flyer')] : []));
+              .concat(showVids ? [tile(3, KIND === 'invite' ? 'Moving e-invite' : KIND === 'posts' ? 'Moving post' : 'Moving flyer', vid, null, true, 'Tap 🎬 Make both videos')].concat(KIND === 'invite' ? [] : [tile(4, 'Status video (9:16)', svid, null, true, 'Recorded by itself right after the moving flyer')]) : []));
             pkg.appendChild(grid);
             // The pictures changed after the videos were made: the videos show the old version.
             if (showVids && stp === 'animation' && vid && flyer && String(flyer.at || '') > String(vid.at || '')) pkg.appendChild(el('p', { class: 'st-warn', text: '⚠ The pictures were corrected after these videos were made. Make the videos again so they match.' }));
@@ -2788,12 +2791,12 @@
           var box = el('div', { class: 'st-finish' });
           if (!o.finish) { box.appendChild(picsBody); }
           else {
-            var SF = o.finish, order = o.animated && !isKit ? ['pictures', 'animation', 'send'] : ['pictures', 'send'];
-            var KN = { flyer: '🖼 Pictures', logo: '🔤 Logo files', card: '🪪 Card files', letterhead: '📄 Letterhead files', social: '📱 Template files', menu: '📋 Menu files' };
+            var canAnim = !isKit || KIND === 'posts' || KIND === 'invite', SF = o.finish, order = o.animated && canAnim ? ['pictures', 'animation', 'send'] : ['pictures', 'send'];
+            var KN = { flyer: '🖼 Pictures', logo: '🔤 Logo files', card: '🪪 Card files', letterhead: '📄 Letterhead files', social: '📱 Template files', menu: '📋 Menu files', posts: '📱 The 5 posts', invite: '💌 Invitation files' };
             var names = { pictures: KN[KIND] || '🖼 Pictures', animation: '🎬 Animation', send: '📦 Send' }, partOf = { pictures: 'pictures', animation: 'videos' };
             state.brandKit = tabs.some(function (t) { return t.kind === 'social'; });
             // Every part of the order and its kind: the Send page needs all of them passed.
-            SF.parts = tabs.map(function (t) { return { part: t.part, kind: t.kind || 'flyer', label: t.label }; });
+            SF.parts = tabs.map(function (t) { return { part: t.part, kind: t.kind || 'flyer', label: t.label, anim: !!t.anim || ((t.kind || 'flyer') === 'flyer' && !!o.animated) }; });
             var logoFirst = isKit && KIND !== 'logo' && tabs.some(function (t) { return t.kind === 'logo'; }), logoOk = !logoFirst;
             var stState = {}, bar = el('div', { class: 'st-steps', role: 'tablist' });
             var pages = { pictures: el('div', { class: 'st-step' }), animation: el('div', { class: 'st-step' }), send: el('div', { class: 'st-step' }) };
@@ -2855,9 +2858,25 @@
             window.__stepRecheck = tb.hooks.__stepRecheck = function (k) { return SF.partCheck(partOf[k] || k, tb.part, KIND).then(function (j) { stState[k] = j; drawBar(); drawChecks(); drawSendList(); }).catch(function () {}); };
             // 📦 Make the files (other kinds): every file of this part's package from the design as it is now.
             var mfBtn = el('button', { class: 'admin-btn admin-btn--primary st-guide-btn', type: 'button', text: '📦 Make the files' }), mfMsg = el('p', { class: 'st-guide-msg', role: 'status' });
+            // 📱 The words of each of the 5 posts: what the customer wrote, the rest suggested (✨), all checkable here first.
+            var postBoxes = [], postsBox = null;
+            if (KIND === 'posts') {
+              postsBox = el('section', { class: 'st-guide' }, [el('h4', { text: '✏️ The words for each post' }), el('p', { class: 'admin-hint', text: 'Loading what they asked for…' })]);
+              (SF.postsPlan ? SF.postsPlan({ words: o.words || '' }) : Promise.resolve({ posts: [] })).then(function (j) {
+                postsBox.lastChild.remove();
+                var saved = tb.postsWords || null;
+                (j.posts || []).concat([{}, {}, {}, {}, {}]).slice(0, 5).forEach(function (p0, i) {
+                  var ta = el('textarea', { rows: '3', maxlength: '400', placeholder: 'Post ' + (i + 1) + ': a short headline, then a line or two' }); ta.value = saved ? saved[i] : (p0.words || '');
+                  postBoxes.push(ta);
+                  postsBox.appendChild(el('label', { class: 'st-postw' }, [el('b', { text: 'Post ' + (i + 1) + (p0.suggested && !saved ? ' ✨ suggested: check it' : '') }), ta]));
+                });
+              }).catch(function () { postsBox.lastChild.textContent = 'Type the words for each post.'; });
+            }
             mfBtn.onclick = function () {
+              var pw = postBoxes.map(function (t) { return t.value.trim(); });
+              if (KIND === 'posts') { if (pw.filter(Boolean).length < 5) { mfMsg.textContent = '⚠ Fill in the words for all 5 posts first.'; return; } tb.postsWords = pw; }
               mfBtn.disabled = true; mfMsg.textContent = '📦 Getting their design…';
-              src().then(function (j) { return SF.makePackage(KIND, tb.part, { data: j.data, size: j.size, back: j.back || null, kit: state.brandKit }, function (t) { mfMsg.textContent = t; }); }).then(function () {
+              src().then(function (j) { return SF.makePackage(KIND, tb.part, { data: j.data, size: j.size, back: j.back || null, kit: state.brandKit, posts: tb.postsWords }, function (t) { mfMsg.textContent = t; }); }).then(function () {
                 if (window.__pkgRedraw) window.__pkgRedraw(); mfMsg.textContent = '✅ Made. 🔍 Checking them…'; return window.__stepRecheck('pictures');
               }).then(function () { mfBtn.disabled = false; mfBtn.textContent = '📦 Make the files again'; mfMsg.textContent = '✅ Made and checked (see below).'; })
                 .catch(function (er) { mfBtn.disabled = false; mfMsg.textContent = '⚠ ' + (er.message || er); });
@@ -2897,7 +2916,7 @@
             }
             function drawNexts() { nexts.forEach(function (n) { var ok = readyUpTo(n.k); n.b.disabled = !ok; n.why.textContent = ok ? '' : '🔒 ' + whyNot(n.k); }); }
             // 1. Pictures: the flyer and the tall status picture, corrected here until they're right.
-            if (isKit) pages.pictures.append(lockBox, el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg]), picsBody,
+            if (isKit) pages.pictures.append(lockBox, postsBox || '', el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg]), picsBody,
               el('section', { class: 'st-guide' }, [el('h4', { text: '② Professional check' }), checkBox.pictures]), el('section', { class: 'st-guide' }, [el('h4', { text: '③ Next' }), nextBtn('pictures')]));
             else pages.pictures.append(picsBody, checkBox.pictures, nextBtn('pictures') || '');
             // 2. Animation: only the videos, made from the checked pictures.
@@ -2913,7 +2932,9 @@
             function vidState() {
               var fl = (SF.finalFiles && SF.finalFiles()) || [], at = function (re) { var f = fl.filter(function (x) { return re.test(x.name); }).pop(); return f ? String(f.at || '') : ''; };
               var v = at(/^(?!.*-status\.mp4$).*\.mp4$/i), sv = at(/-status\.mp4$/i), pic = at(/-final\.(jpe?g|png|webp)$/i);
-              return { none: !v || !sv, old: !!(v && pic && pic > v) };
+              // A kit kind's pictures are its package files (an e-invite has one video, no status video).
+              if (isKit) pic = ((SF.finalFiles && SF.finalFiles()) || []).filter(function (x) { return x.pkg && x.part === tb.part && !/pdf$/i.test(x.pkg); }).reduce(function (m, x) { return String(x.at || '') > m ? String(x.at || '') : m; }, '');
+              return { none: !v || (!sv && KIND !== 'invite'), old: !!(v && pic && pic > v) };
             }
             function drawMake() {
               if (making) return;
@@ -3074,7 +3095,7 @@
               latest = { data: data, size: size, back: back0 }; state.latestDesign = latest; // the videos are made from this version
               if (isKit) {
                 sent.textContent = '📦 Making the files again with the fix…';
-                return F.makePackage(KIND, tb.part, { data: data, size: size, back: back0, kit: !!state.brandKit }, function (t) { sent.textContent = t; }).then(function () {
+                return F.makePackage(KIND, tb.part, { data: data, size: size, back: back0, kit: !!state.brandKit, posts: tb.postsWords }, function (t) { sent.textContent = t; }).then(function () {
                   if (window.__pkgRedraw) window.__pkgRedraw(); pkg.scrollIntoView({ behavior: 'smooth', block: 'start' });
                   if (window.__stepRecheck) { sent.textContent = '✅ Fixed. 🔍 Checking the files again…'; return window.__stepRecheck('pictures').then(function () { sent.textContent = '✅ Fixed and checked again (see the result below).'; }); }
                 }).catch(function (er) { sent.textContent = '⚠ ' + (er.message || er); });

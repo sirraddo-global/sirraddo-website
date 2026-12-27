@@ -467,10 +467,16 @@ const PKG_USE = {
   post: { order: 30, icon: "📱", title: "Social media template: post (4:5)", where: ["Instagram and Facebook feed posts"] },
   square: { order: 31, icon: "📱", title: "Social media template: square", where: ["Facebook, WhatsApp Business catalogue, X"] },
   status: { order: 32, tall: true, icon: "📱", title: "Social media template: status (tall)", where: ["WhatsApp status, Instagram and Facebook Stories, TikTok"] },
+  "e-invite": { order: 50, tall: true, icon: "💌", title: "WhatsApp e-invite", where: ["Send it to guests on WhatsApp", "Post it as your WhatsApp status", "Instagram and Facebook Stories"] },
+  "print-card": { order: 51, icon: "💌", title: "Invitation card (picture)", where: ["Send it in chats and email", "Preview of the printed card"] },
   menu: { order: 40, icon: "📋", title: "Your menu", where: ["Post it on WhatsApp, Instagram and Facebook", "Show it on a phone or tablet at the counter"] },
   "menu-pdf": { order: 41, icon: "🖨", title: "Menu: print file (PDF)", where: ["Print it at any print shop"] },
 };
 export function useFor(f) {
+  // 5 posts: post-1…post-5 and their status versions.
+  const pm = /^(post|status)-(\d)$/.exec(f.pkg || "");
+  if (pm && /^posts$/i.test(f.part || "")) return pm[1] === "post" ? { order: 60 + Number(pm[2]), icon: "📱", title: `Post ${pm[2]}`, where: ["Instagram and Facebook feed", "WhatsApp Business catalogue and chats"] } : { order: 70 + Number(pm[2]), tall: true, icon: "📱", title: `Post ${pm[2]}: status version (tall)`, where: ["WhatsApp status", "Instagram and Facebook Stories, TikTok"] };
+  if (f.pkg === "print-pdf" && /^invitation$/i.test(f.part || "")) return { order: 52, icon: "🖨", title: "Invitation: print file (PDF, A5)", where: ["Give it to a print shop for printed cards, with 3 mm bleed for cutting"] };
   if (f.pkg && !/^flyer$/i.test(f.part || "") && PKG_USE[f.pkg]) return PKG_USE[f.pkg].title === PKG_USE.status.title && f.part === "Menu" ? { order: 42, tall: true, icon: "📱", title: "Menu: status picture (tall)", where: ["WhatsApp status and Stories"] } : PKG_USE[f.pkg];
   const n = String(f.name || "").toLowerCase(), vid = /\.(mp4|webm)$/.test(n), status = /-status\.(mp4|webm|jpe?g|png)$/.test(n);
   if (status && vid) return { order: 3, tall: true, icon: "📱", title: "Status video (tall, moving)", where: ["WhatsApp status: post it as a video status", "Instagram Reels and Stories, TikTok, Facebook Stories", "It fills the whole phone screen"] };
@@ -498,7 +504,7 @@ export function deliveryFiles(r) {
     for (const f of pk.slice().reverse()) { const k = (f.part || "") + "|" + f.pkg; if (!seen.has(k)) { seen.add(k); out.unshift(f); } }
     const vids = files.filter((f) => /\.mp4$/i.test(f.name || ""));
     const nv = (list) => list.reduce((m, f) => (!m || String(f.at || "") >= String(m.at || "") ? f : m), null);
-    const flyerPk = out.some((f) => /^flyer$/i.test(f.part || ""));
+    const flyerPk = out.some((f) => /^(flyer|posts|invitation)$/i.test(f.part || "")); // the parts that can be animated
     const v = nv(vids.filter((f) => !/-status\.mp4$/i.test(f.name))), sv = nv(vids.filter((f) => /-status\.mp4$/i.test(f.name)));
     return out.concat(flyerPk ? [v, sv].filter(Boolean) : []);
   }

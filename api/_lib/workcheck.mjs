@@ -171,6 +171,8 @@ export const KIT = {
   logo: { need: ["logo", "logo-white", "logo-black", "icon", "profile"], name: "logo", focus: "A logo in several versions of the SAME logo: full colour on a see-through background (shown here on white), white for dark backgrounds (shown on dark), one-colour black, an icon-only version (the symbol or initials without the name, for app icons and small spaces: it must be clear at 32 px), and a square profile picture. Check the business name is spelt exactly as in the order; the logo still reads when small (profile picture size); no thin lines or tiny text that disappear; each version has the same shapes, only the colours change; nothing is cut off in the square profile picture. If a brand sheet is included, check its colour codes and font names match the logo." },
   letterhead: { need: ["letterhead", "letterhead-pdf"], name: "letterhead", focus: "An A4 letterhead: the business name, logo and contact details at the top or bottom, a large clean writing area in the middle. Check every contact detail is spelt exactly as in the order, margins are at least 15 mm, and nothing would be cut by a printer." },
   social: { need: ["post", "square", "status"], name: "social media templates", focus: "Three social media templates of the SAME design in three shapes: post (4:5), square (1:1) and status (9:16). Check the words, logo, colours and fonts are identical across all three; nothing is cut off or squashed in any shape; text is readable on a phone." },
+  posts: { need: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], name: "5 social media posts", focus: "Five social media posts of ONE set (same look, colours, fonts and layout), each with its own words, plus each post's tall status version. Check every word is spelt right and matches the order; each post says something different (no two the same); the set looks like one brand; the status version of each post has exactly that post's words; nothing is cut off or squashed." },
+  invite: { need: ["e-invite", "print-card", "print-pdf"], name: "invitation", focus: "An invitation: a tall WhatsApp e-invite and a print card (A5) of the SAME design. Check EVERY name, date, day of the week, time, venue and RSVP number twice against the order: a wrong detail on an invitation is the most common complaint. The day of the week must match the date. Both versions must have identical details; nothing is cut off; the print card keeps text 5 mm inside the edge." },
   menu: { need: ["menu", "menu-pdf", "status"], name: "menu", focus: "A menu or price list (A4 print, plus a tall status version). Check every item and price is exactly as in the order, prices line up, nothing is cut off, and the status version has the same items and prices." },
 };
 function kitImages(files) {
@@ -184,14 +186,23 @@ async function kitCheck(r, which, kind, budgetMs) {
   const files = partFiles(r, "pictures", which);
   for (const k of (spec?.need || [])) if (!files.some((f) => f.pkg === k)) add("missing_" + k, "must", `Missing: ${k.replace(/-/g, " ")}`, [], "Tap 📦 Make the files again.");
   // At most 4 pictures go to the AI: the ones that matter most for this kind first (a logo: full colour, icon, profile, white).
-  const PRI = { logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"] }[kind] || [];
+  const PRI = { logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"], posts: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], invite: ["e-invite", "print-card"] }[kind] || [];
   const pri = (f) => { const k = PRI.indexOf(f.pkg); return k < 0 ? 99 : k; };
   const pics = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
   const labels = pics.map((f) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`).slice(0, images.length);
   if (spec && labels.length) labels[0] = `${labels[0]}. WHAT THIS IS: ${spec.focus}`;
+  // More pictures than one AI look takes (5 posts and their status versions): checked in groups at the same time.
+  const extra = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(4, 12);
+  const more = extra.length ? await Promise.all([0, 4].filter((k) => extra[k]).map(async (k) => {
+    const grp = extra.slice(k, k + 4), im = await asDataUrls(grp.map((f) => f.url));
+    const lb = grp.map((f, n) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${n === 0 && spec ? `. WHAT THIS IS: ${spec.focus}` : ""}`).slice(0, im.length);
+    return im.length ? review(r, "design", { images: im, labels: lb, strict: true }, budgetMs) : null;
+  })) : [];
   if (images.length) {
-    checked.push(`${which} (${images.length} picture${images.length === 1 ? "" : "s"})`);
-    const rv = await review(r, "design", { images, labels, strict: true }, budgetMs);
+    checked.push(`${which} (${images.length + extra.length} picture${images.length + extra.length === 1 ? "" : "s"})`);
+    const rv0 = await review(r, "design", { images, labels, strict: true }, budgetMs);
+    // One result from every group: the issues together (the same problem once), the lowest score.
+    const rv = !rv0 || !rv0.ok ? rv0 : more.filter((x) => x && x.ok).reduce((a, x) => ({ ...a, issues: (a.issues || []).concat((x.issues || []).filter((i) => !(a.issues || []).some((y) => y.problem === i.problem))), good: (a.good || []).concat(x.good || []) }), rv0);
     if (!rv || !rv.ok) add("ai_down", "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.");
     else {
       const lv = { fix: "must", check: "should", tip: "tip" };
@@ -236,10 +247,10 @@ async function partCheck(r, part, budgetMs, which = "", kind = "") {
     const { readStoredFile } = await import("./platform.mjs");
     const main = files.filter((f) => !/-status\.mp4$/i.test(f.name)).slice(-1), st = files.filter((f) => /-status\.mp4$/i.test(f.name)).slice(-1);
     if (!main.length) add("no_video", area, "must", "The moving flyer isn't made yet", [], "Animate their choice, then 🎬 Make the video.", place);
-    if (!st.length) add("no_status_video", area, "must", "The status video (9:16) isn't made yet", [], "It is recorded by itself right after the moving flyer: keep the screen open until it's done.", place);
+    if (!st.length && !/^invitation$/i.test(which || "")) add("no_status_video", area, "must", "The status video (9:16) isn't made yet", [], "It is recorded by itself right after the moving flyer: keep the screen open until it's done.", place);
     // The checked flyer is the reference; each video is judged by how it ends (the whole design on screen), so the
     // score doesn't swing with half-arrived parts in the middle of the movement (that is the movement check's job).
-    const ref = newestFinals(r).filter((f) => /-final\.(png|jpe?g|webp)$/i.test(f.name || "")).slice(-1);
+    const ref = newestFinals(r).filter((f) => /-final\.(png|jpe?g|webp)$/i.test(f.name || "") || (which && f.part === which && /^(e-invite|post-1)$/.test(f.pkg || ""))).slice(-1);
     if (ref.length) { const [u] = await asDataUrls([ref[0].url]); if (u) { images.push(u); labels.push("REFERENCE: the checked flyer the videos are made from (don't review this one; compare the videos with it)"); } }
     for (const [f, name] of [[main[0], "the moving flyer"], [st[0], "the status video (the same flyer re-laid for the tall 9:16 phone screen)"]]) {
       if (!f) continue;

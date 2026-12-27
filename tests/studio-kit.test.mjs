@@ -354,3 +354,19 @@ test("a 'difference' between two identical quoted texts is dropped", async () =>
   assert.ok(!falseMismatch({ problem: "The name is written as 'KASSYtreats&more' but should be 'Kassy treats & more'" }));
   assert.ok(!falseMismatch({ problem: "The phone number is cut off at the bottom" }));
 });
+
+test("download page: a studio flyer gets only its 4 package files, the newest of each", async () => {
+  const { deliveryFiles } = await import("../api/_lib/desk-links.mjs");
+  const f = (name, at, extra = {}) => ({ name, at, url: "/files/" + name, ...extra });
+  const r = { desk: { files: { final: [
+    f("kassy-treat-more-bounce-story.jpg", "2026-12-20T10:00:00Z", { from: "video" }),
+    f("kassy-treat-more-bounce-story.mp4", "2026-12-20T10:00:00Z"), f("kassy-treat-more-bounce-story.gif", "2026-12-20T10:00:00Z"),
+    f("kassy-treat-more-menu-final.jpg", "2026-12-26T10:00:00Z"), f("kassy-treats-more-flyer-final.jpg", "2026-12-27T09:00:00Z"),
+    f("kassy-treat-more-status.jpg", "2026-12-26T10:00:00Z"), f("kassy-treats-more-status.jpg", "2026-12-27T09:01:00Z"),
+    f("kassy-treats-more-bounce-design.mp4", "2026-12-27T09:10:00Z"), f("kassy-treats-more-bounce-design.jpg", "2026-12-27T09:10:00Z", { from: "video" }),
+    f("kassy-treats-more-bounce-design.gif", "2026-12-27T09:10:00Z"), f("kassy-treats-more-bounce-status.mp4", "2026-12-27T09:11:00Z"),
+  ] } } };
+  assert.deepEqual(deliveryFiles(r).map((x) => x.name), ["kassy-treats-more-flyer-final.jpg", "kassy-treats-more-status.jpg", "kassy-treats-more-bounce-design.mp4", "kassy-treats-more-bounce-status.mp4"]);
+  const other = { desk: { files: { final: [f("logo.png", "1"), f("logo.pdf", "2")] } } };
+  assert.equal(deliveryFiles(other).length, 2, "other orders keep every file");
+});

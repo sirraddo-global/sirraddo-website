@@ -418,7 +418,11 @@
             // ✨ One tap fixes everything the check found: words, layout, photo, colours, then checks the result.
             // Anything short of 100 with something to change (a fix or a tip) can be fixed in one tap.
             if (r.score < 100 && (r.issues || []).some(function (x) { return x.level !== 'check'; })) {
-              box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) { var tl = e.currentTarget.closest('.ed-tpl'); e.currentTarget.disabled = true; autoFix(d, r, 1, r.score, null, tl); } })]), box.children[2] || null);
+              box.insertBefore(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Fix everything for me', onclick: function (e) {
+                var bt = e.currentTarget, tl = bt.closest('.ed-tpl'), tm = bt.parentNode.querySelector('.ed-fixmsg') || el('p', { class: 'ed-fixmsg', role: 'status' });
+                bt.parentNode.appendChild(tm); bt.disabled = true; bt.textContent = '✨ Fixing… (about a minute)';
+                autoFix(d, r, 1, r.score, null, tl, { msg: tm, btn: bt });
+              } })]), box.children[2] || null);
             }
             var c = r.corrected || {};
             if (c.words || c.business) {
@@ -540,10 +544,19 @@
         api({ action: 'design_checked_list', id: od.id }).then(function (x) { checkedList = x.items || []; drawChecked(); }).catch(function () {}); // folded: only the 6 new designs show until you open it
       }
       var fixBanner = el('div', { class: 'ed-fixrun', role: 'status', 'aria-live': 'polite' });
-      function autoFix(d, r, round, before, fromKey, fromTile) {
+      function autoFix(d, r, round, before, fromKey, fromTile, ui) {
         var acts = r.actions || [], did = [];
+        ui = ui || {};
         if (!fixBanner.parentNode) page.insertBefore(fixBanner, out);
-        fixBanner.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        // Progress shows right under the button you tapped (the banner at the top says it too); no jumping away.
+        if (!ui.msg) fixBanner.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        // A fix that runs too long tells you, then stops cleanly so you can try again (it never just hangs).
+        if (round === 1) {
+          clearTimeout(ui.t1); clearTimeout(ui.t2); ui.done = false;
+          ui.t1 = setTimeout(function () { if (!ui.done && ui.msg) ui.msg.textContent = '⏳ Still working: the AI is slow right now…'; }, 75000);
+          ui.t2 = setTimeout(function () { if (ui.done) return; ui.done = true; ui.dead = true; if (ui.msg) ui.msg.textContent = '⚠ It took too long, so it stopped. Tap ✨ Fix everything for me again.'; if (ui.btn) { ui.btn.disabled = false; ui.btn.textContent = '✨ Fix everything for me'; } }, 180000);
+        }
+        function finished(t) { if (ui.dead) return; ui.done = true; clearTimeout(ui.t1); clearTimeout(ui.t2); if (ui.msg) ui.msg.textContent = t; if (ui.btn) { ui.btn.disabled = false; ui.btn.textContent = '✨ Fix everything for me'; } }
         var c = r.corrected || {};
         if (c.business) { business.value = c.business; did.push('business name'); }
         if (c.words) { words.value = c.words; did.push('words corrected'); }
@@ -562,16 +575,18 @@
         if (fix.fill) did.push('fuller layout'); if (fix.airy) did.push('more space'); if (fix.photo) did.push('photo-led layout');
         if (acts.indexOf('headline') >= 0 || acts.indexOf('layout') >= 0) did.push('new arrangement');
         if (acts.indexOf('contrast') >= 0) did.push('more readable colours'); if (acts.indexOf('colours') >= 0) did.push(newCols ? 'colours that suit it (' + (newCols.name || newCols.main + ' + ' + newCols.accent) + ')' : 'new colours');
-        function say(t) { fixBanner.textContent = '✨ Round ' + round + ': ' + t; }
+        function say(t) { if (ui.dead) return; fixBanner.textContent = '✨ Round ' + round + ': ' + t; if (ui.msg) ui.msg.textContent = '✨ Round ' + round + ': ' + t; }
         say('fixing ' + (did.length ? did.join(', ') : 'the details') + '…');
         var words0 = needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve();
         words0.then(function () {
-          say('making ' + 4 + ' fixed designs in the same style…');
-          run({ count: 4, brand: brand, fix: fix, exclude: [] }, 'fix', function (drawn) {
-            var best = drawn.filter(function (x) { return x.chk; })[0];
+          say('making 3 fixed designs in the same style…');
+          run({ count: 3, brand: brand, fix: fix, exclude: [] }, 'fix', function (drawn) {
+            if (ui.dead) return;
+            // The new design the rules score highest is the one checked (fewer AI checks keeps it quick).
+            var best = drawn.filter(function (x) { return x.chk; }).sort(function (a, b) { return (b.d.score || 0) - (a.d.score || 0); })[0];
             // The other fixed versions fold into 🕘 Earlier designs: the set on screen keeps its designs and scores.
             function foldRest() { var rest = drawn.filter(function (x) { return x !== best && x.tile.parentNode && x.tile.parentNode !== out; }).map(function (x) { return x.tile; }); if (rest.length) toEarlier(rest, '✨ Other fixed versions'); }
-            if (!best) { drawn.forEach(function (x) { out.appendChild(x.tile); }); fixBanner.textContent = '✨ Fixed designs added below. (Open the order to check them with AI.)'; return; }
+            if (!best) { drawn.forEach(function (x) { out.appendChild(x.tile); }); fixBanner.textContent = '✨ Fixed designs added below. (Open the order to check them with AI.)'; finished('✨ Fixed designs added to the set.'); return; }
             say('checking the best new design…');
             best.chk.fixedFrom = before;
             best.chk.run().then(function (r2) {
@@ -583,6 +598,9 @@
                 else out.appendChild(best.tile);
                 foldRest();
                 fixBanner.textContent = '';
+                // The result shows on the fixed design itself (the old one may have folded into Earlier designs).
+                if (ui.msg) { best.tile.appendChild(ui.msg); setTimeout(function () { best.tile.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 300); }
+                finished(up > (before || 0) ? '✅ Fixed: ' + (before || '?') + ' → ' + up + '/100. This is the fixed design.' : '⚠️ Still ' + up + '/100 after fixing: see what’s left above.');
                 // Honest: a fix that didn't raise the score says so (what's left is usually a detail only the customer can give).
                 fixBanner.appendChild(el('b', { text: up > (before || 0) ? (up >= 90 ? '✅ ' : '⚠️ ') + 'Fixed: ' + (before || '?') + ' → ' + up + '/100' : (up >= 90 ? '✅ ' : '⚠️ ') + 'Still ' + up + '/100 after fixing' }));
                 fixBanner.appendChild(el('span', { text: (did.length ? ' · ' + did.join(', ') : '') + (up >= 90 ? '. The design marked ✅ is ready.' : '. Two rounds done: see what\'s left under the design marked ✅ (often a detail only the customer can give).') + (fromKey && up > (before || 0) ? ' In ✅ Checked designs the fixed one replaces the old ' + before + '/100 design.' : '') }));
@@ -598,8 +616,8 @@
               }
               foldRest();
               say(up + '/100 after round 1: fixing what\'s left…');
-              autoFix(best.d, r2, round + 1, before, fromKey, fromTile);
-            }).catch(function (e) { fixBanner.textContent = '⚠ The fixed designs are below, but the check didn\'t run: ' + (e.message || e); });
+              autoFix(best.d, r2, round + 1, before, fromKey, fromTile, ui);
+            }).catch(function (e) { fixBanner.textContent = '⚠ The fixed designs are below, but the check didn\'t run: ' + (e.message || e); finished('⚠ The check didn’t run: ' + (e.message || e) + '. Tap again to retry.'); });
           });
         });
       }

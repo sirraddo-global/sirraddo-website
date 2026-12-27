@@ -2660,6 +2660,7 @@
         var chip = el('button', { class: 'st-tab' + (n ? '' : ' is-on'), type: 'button', role: 'tab', text: tb.label, onclick: function () { show(); } });
         tb.started = false;
         function start() {
+          if (animSlot && o.finish && !(ch && !tb.forceNew)) animSlot.hidden = true; // designs page: making and choosing designs only
           if (tb.kind === 'maps') return mapsPage();
           if (ch && !tb.forceNew) return finish(); // they chose: work on their choice only
           tb.finishing = false; trayFor(tb);
@@ -2691,7 +2692,7 @@
           var go0 = function () { o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, spread: isLogoTab || undefined, prefer: prefer || undefined,
             approachName: isLogoTab ? function (k) { return KINDN[k] || k; } : null, onScored: isLogoTab ? bestOfEach : null, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
             brand: locked ? { look: lockB.look, palette: lockB.palette === 'brand' || lockB.palette === '' ? null : Number(lockB.palette), fonts: lockB.fonts } : null, logoUrl: locked ? lockB.logo_url || null : null,
-            onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim ? animButton(info) : []); } },
+            onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim && !o.finish ? animButton(info) : []); } },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
             if (advice) host.insertBefore(advice, host.firstChild);
           };
@@ -3050,7 +3051,7 @@
                 extra: function (info) { return [el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '✅ Use as their status', onclick: function (e) {
                   var bt = e.currentTarget; bt.disabled = true; bt.textContent = 'Adding…';
                   window.SirEditor.renderImage(info.data, info.width, info.height, 1920).then(function (b64) { return o.finish.addFinal(b64, 'status'); }).then(function () { bt.textContent = '✅ In Final files (their status picture)'; }).catch(function (er) { bt.disabled = false; bt.textContent = '⚠ ' + (er.message || er); });
-                } })].concat(tb.anim ? animButton(Object.assign({}, info, { name: ch.name + ' (status)' })) : []); } },
+                } })].concat(tb.anim && !o.finish ? animButton(Object.assign({}, info, { name: ch.name + ' (status)' })) : []); } },
                 onPick: function (dr) { o.editApi({ draft: dr }); } });
             } });
             w.appendChild(go); w.appendChild(shost); return w;
@@ -3216,7 +3217,7 @@
       tray.classList.toggle('is-empty', !state.short.length);
       if (trayBody.hidden) return;
       trayBody.textContent = '';
-      if (o.animated) trayBody.appendChild(el('p', { class: 'admin-hint', text: '🎬 This order has an animated video: before sending, tap 🎬 Animate this on your favourite, then 👀 Free preview for the customer. The preview goes with these options, so they watch it while choosing.' }));
+      if (o.animated) trayBody.appendChild(el('p', { class: 'admin-hint', text: o.finish ? '🎬 This order has animation: on their approval link the customer sees each design moving and picks the style. You make the videos after they choose, on the 🎬 Animation page.' : '🎬 This order has an animated video: before sending, tap 🎬 Animate this on your favourite, then 👀 Free preview for the customer. The preview goes with these options, so they watch it while choosing.' }));
       if (!state.short.length) { trayBody.appendChild(el('p', { class: 'admin-hint', text: 'Tap ☆ Shortlist on the designs you like best in each tab (2 or 3 per part is ideal).' })); return; }
       var parts = []; state.short.forEach(function (x) { if (parts.indexOf(x.part) < 0) parts.push(x.part); });
       parts.forEach(function (p) {

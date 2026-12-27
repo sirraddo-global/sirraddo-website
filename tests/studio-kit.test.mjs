@@ -347,3 +347,10 @@ test("pictures check: a status picture older than the flyer is a must-fix", asyn
   const pc2 = await h.action({ action: "procheck", id, part: "pictures" });
   assert.ok(!pc2.json.result.findings.some((f) => f.key === "status_old"));
 });
+
+test("a 'difference' between two identical quoted texts is dropped", async () => {
+  const { falseMismatch } = await import("../api/_lib/workcheck.mjs");
+  assert.ok(falseMismatch({ problem: "The TikTok handle is written as '@kassytreatsmore' but the customer provided '@kassytreatsmore'" }));
+  assert.ok(!falseMismatch({ problem: "The name is written as 'KASSYtreats&more' but should be 'Kassy treats & more'" }));
+  assert.ok(!falseMismatch({ problem: "The phone number is cut off at the bottom" }));
+});

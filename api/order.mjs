@@ -112,6 +112,12 @@ ${btn(`/dl?t=${q}&f=file`, i.fileLabel)}${i.edit ? btn(`/dl?t=${q}&f=edit`, i.ed
   if (path === "/approve" || path === "/get") {
     const L = await import("./_lib/desk-links.mjs");
     if (req.method === "GET") return path === "/approve" ? L.approvePage(req, res, ip0) : L.getPage(req, res, ip0);
+    if (path === "/get" && req.method === "POST") {
+      let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }
+      if (b?.action !== "renew") return res.status(400).json({ error: "Unknown action" });
+      const out = await L.renewLink(String(b.t || ""), ip0).catch((e) => ({ status: 500, error: "It could not be sent. Message us on WhatsApp." , _e: console.error("renew failed", e.message) }));
+      return res.status(out.status || 200).json(out.ok ? { ok: true } : { error: out.error });
+    }
     if (path === "/approve" && req.method === "POST") {
       if (L.limited(ip0, "approve-post", 15)) return res.status(429).json({ error: "Too many tries. Please wait a few minutes." });
       let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch { b = {}; } }

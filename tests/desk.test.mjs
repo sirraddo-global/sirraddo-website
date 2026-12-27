@@ -117,6 +117,29 @@ test("delivery link: blocked until paid, files download from the link only, it e
   assert.ok((await h.row(id)).desk.history.some((x) => /sent again/.test(x.text)));
 });
 
+test("expired link: Open shows the file in the browser, and Email me a new link sends a fresh one to the order's email", async () => {
+  const id = await quickOrder(h, "Kemi");
+  await h.admin("PATCH", "/api/requests", { id, email: "kemi@example.com", payments: [{ date: "2026-12-08", amount: 5000, kind: "project" }] });
+  await h.action({ action: "desk_file", id, kind: "final", name: "kemi-flyer-final.png", data: b64(PNG) });
+  const t = token((await h.action({ action: "desk_deliver", id, days: 3 })).json.link);
+  const pg = await h.call("GET", `/get?t=${t}`);
+  assert.match(pg.text, /👀 Open/);
+  const v = await h.call("GET", `/get?t=${t}&f=0&view=1`);
+  assert.equal(v.status, 200); assert.match(String(v.headers.get("content-disposition")), /^inline/);
+  assert.match(String((await h.call("GET", `/get?t=${t}&f=0`)).headers.get("content-disposition")), /^attachment/);
+  await h.sql(`UPDATE customer_requests SET desk = jsonb_set(desk, '{delivery,expires}', to_jsonb((now() - interval '1 hour')::text)) WHERE id = $1`, [id]);
+  const ex = await h.call("GET", `/get?t=${t}`);
+  assert.equal(ex.status, 410); assert.match(ex.text, /Email me a new link/); assert.ok(!ex.text.includes("kemi@example.com"), "the email isn't shown in full");
+  const before = h.sent.length;
+  const rn = await h.call("POST", "/get", { action: "renew", t }, { "content-type": "application/json", "x-forwarded-for": "10.7.7.1" });
+  assert.equal(rn.status, 200, rn.text); assert.ok(rn.json.ok); assert.ok(!rn.text.includes(t), "the link isn't in the reply");
+  const mail = h.newMail(before).map((m) => JSON.stringify(m)).join(" ");
+  assert.match(mail, /kemi@example\.com/); assert.ok(mail.includes(t), "the new link is emailed");
+  assert.equal((await h.call("GET", `/get?t=${t}`)).status, 200, "works again");
+  for (let i = 0; i < 2; i++) await h.call("POST", "/get", { action: "renew", t }, { "content-type": "application/json", "x-forwarded-for": "10.7.7.1" });
+  assert.equal((await h.call("POST", "/get", { action: "renew", t }, { "content-type": "application/json", "x-forwarded-for": "10.7.7.1" })).status, 429, "3 a day");
+});
+
 test("private links are rate-limited", async () => {
   let last = 200;
   for (let i = 0; i < 130 && last !== 429; i++) last = (await h.call("GET", `/get?t=${"x".repeat(32)}`, undefined, { "x-forwarded-for": "10.9.9.9" })).status;

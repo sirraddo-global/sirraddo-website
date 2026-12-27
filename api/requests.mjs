@@ -1149,6 +1149,26 @@ export default async function handler(req, res) {
       }
       // 🧭 Logo advice before the logos are made: the kind of business and the kinds of logo that suit it (kept on the
       // order, made again only when the name or words change).
+      // 📱 The words for each of the 5 posts: from what the customer wrote ("Post 1: … Post 2: …"), the rest suggested
+      // by the AI from the order (marked as suggested), so staff can check and change them before the posts are made.
+      if (body.action === "posts_plan") {
+        const rid = Number(body.id) || 0, r0 = rid ? await getRequest(rid) : null;
+        const text = String(body.words || r0?.details || "").slice(0, 3000), business = String(body.business || r0?.business || "").slice(0, 120);
+        const given = text.split(/\n?\s*(?:post|design)\s*(\d)\s*[:.\-–]\s*/i).reduce((acc, x, i, a) => { if (i % 2 === 1) acc[Number(x) - 1] = String(a[i + 1] || "").trim(); return acc; }, []);
+        let posts = Array.from({ length: 5 }, (_, i) => ({ words: String(given[i] || "").slice(0, 400), suggested: false }));
+        if (posts.some((p0) => !p0.words)) {
+          try {
+            const { pickProvider } = await import("./_lib/providers.mjs"), provider = pickProvider();
+            if (provider) {
+              const out = await provider.call(provider.start([{ role: "user", content: `Business: ${business}\nThe order:\n${text}\n\nThe posts they already gave (keep these exactly): ${JSON.stringify(posts.map((p0) => p0.words))}` }]),
+                `You write the words for 5 social media posts for a Nigerian small business, from their order. Answer JSON only: {"posts":["words for post 1","…","…","…","…"]}. Fill only the empty ones; keep the given ones exactly. Each post: a short headline line, then one or two short lines (an offer, a product, opening hours, a call to action like "Order now on WhatsApp"). Use only facts from the order (phone numbers, prices, products); never invent prices or numbers. No hashtags, no emojis, never name other brands.`, [], Math.min(20000, FUNCTION_BUDGET_MS() - 3000), { maxTokens: 900 });
+              const t = String(out.text || ""), j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
+              posts = posts.map((p0, i) => (p0.words ? p0 : { words: String((j.posts || [])[i] || "").slice(0, 400), suggested: true }));
+            }
+          } catch { /* staff fill the empty ones */ }
+        }
+        return res.status(200).json({ posts });
+      }
       if (body.action === "logo_plan") {
         const LP = await import("./_lib/engine/logoplan.mjs");
         const brief = { business: String(body.business || "").slice(0, 120), what: String(body.what || "").slice(0, 400), words: String(body.words || "").slice(0, 1500) };

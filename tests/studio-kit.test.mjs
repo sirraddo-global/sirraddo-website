@@ -415,3 +415,25 @@ test("logo ideas: advice for the business, every kind of logo made, Nigerian sty
   for (const k of ["letters", "symbol", "emblem", "word", "naija"]) assert.ok(got.has(k), "has " + k + ": " + [...got].join(","));
   assert.ok(pool.json.candidates.some((d) => /^logo-naija-/.test(d.structure)));
 });
+
+test("5 posts and invitations: words per post, their own checks, download labels", async () => {
+  const pp = await h.action({ action: "posts_plan", words: "Post 1: New menu\nPost 2: Weekend offer\nPost 3: Order now\nPost 4: Free delivery\nPost 5: Open daily" });
+  assert.equal(pp.status, 200, pp.text);
+  assert.deepEqual(pp.json.posts.map((p) => p.words), ["New menu", "Weekend offer", "Order now", "Free delivery", "Open daily"]);
+  const id = (await h.action({ action: "create", name: "Ada Inv", contact: "08000004454", interest: "Invitation design", details: "ORDER: Invitation design" })).json.id;
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await h.action({ action: "desk_file", id, kind: "final", name: "ada-invitation-e-invite.png", data: png, part: "Invitation", pkg: "e-invite" });
+  const c = await h.action({ action: "procheck", id, part: "pictures", which: "Invitation", kind: "invite" });
+  assert.ok(c.json.result.findings.some((f) => f.key === "missing_print-card" && f.sev === "must"), c.text);
+  for (let n = 1; n <= 5; n++) await h.action({ action: "desk_file", id, kind: "final", name: `ada-posts-post-${n}.png`, data: png, part: "Posts", pkg: "post-" + n });
+  const p = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts" });
+  assert.ok(p.json.result.findings.some((f) => f.key === "missing_status-3"));
+  assert.ok(!p.json.result.findings.some((f) => f.key === "missing_post-5"));
+  // The invitation has one video only: no status video is asked for.
+  const v = await h.action({ action: "procheck", id, part: "videos", which: "Invitation" });
+  assert.ok(!v.json.result.findings.some((f) => f.key === "no_status_video"));
+  const { deliveryFiles, useFor } = await import("../api/_lib/desk-links.mjs");
+  const fl = deliveryFiles(await h.row(id));
+  assert.equal(useFor(fl.find((f) => f.pkg === "post-2")).title, "Post 2");
+  assert.equal(useFor(fl.find((f) => f.pkg === "e-invite")).title, "WhatsApp e-invite");
+});

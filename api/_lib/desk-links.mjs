@@ -457,6 +457,22 @@ export function useFor(f) {
   if (/card/.test(n)) return { order: 0, icon: "🪪", title: "Business card", where: ["Give a print shop the file for cards", "Send it in chats as your digital card"] };
   return { order: 0, icon: "🖼", title: "Your design", where: ["Post it on WhatsApp, Instagram and Facebook", "Send it to customers and groups in chats", "A print shop can print it for paper copies"] };
 }
+/** 📦 What the customer gets on the download page. A flyer finished in the studio's steps gets exactly its package:
+ *  the newest flyer, status picture, moving flyer and status video (the last two only when made). Older versions,
+ *  video stills and GIFs stay with the order for staff and are never piled up for the customer. Other orders get
+ *  every final file (the newest of each name). Each file keeps its index `i` for the /get?f= link. */
+export function deliveryFiles(r) {
+  const all = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
+  const files = all.filter((f) => !all.some((g) => g.i > f.i && g.name === f.name));
+  const pic = (f) => /\.(png|jpe?g|webp)$/i.test(f.name || "") && f.from !== "video";
+  const newest = (list) => list.reduce((m, f) => (!m || String(f.at || "") > String(m.at || "") || (String(f.at || "") === String(m.at || "") && f.i > m.i) ? f : m), null);
+  const flyer = newest(files.filter((f) => pic(f) && /-final\./i.test(f.name)));
+  if (!flyer) return files;
+  const status = newest(files.filter((f) => pic(f) && /-status\./i.test(f.name)));
+  const video = newest(files.filter((f) => /\.mp4$/i.test(f.name) && !/-status\.mp4$/i.test(f.name)));
+  const svideo = newest(files.filter((f) => /-status\.mp4$/i.test(f.name)));
+  return [flyer, status, video, svideo].filter(Boolean);
+}
 export async function getPage(req, res, ip) {
   const qy = req.query || {};
   if (limited(ip, "get", 120)) return page(res, 429, `<h1>Please wait a little</h1><p class="muted">Too many tries. Try again in a few minutes.</p>`);
@@ -464,8 +480,7 @@ export async function getPage(req, res, ip) {
   if (!r || !r.desk?.delivery?.sent_at) return page(res, 404, `<h1>Link not found</h1><p class="muted">Please check the link, or message us on WhatsApp.</p>`);
   if (new Date(r.desk.delivery.expires) < new Date()) return page(res, 410, `<h1>This link has expired</h1><p class="muted">For your safety, download links stop working after a few days. Message us on WhatsApp and we'll send a new one.</p>`);
   // Same file name twice → only the newest is offered (an older version never reaches the customer).
-  const all = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
-  const files = all.filter((f) => !all.some((g) => g.i > f.i && g.name === f.name));
+  const files = deliveryFiles(r);
   if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, false, req); }
   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).

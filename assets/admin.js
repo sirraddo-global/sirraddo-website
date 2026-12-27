@@ -1054,6 +1054,18 @@
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
           return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }).then(function (j) { return j && j.data ? window.SirEditor.statusDesign(j.data) : null; }).catch(function () { return null; });
         },
+        // 📱 The status picture made again from this exact flyer (its editable design; else the flyer picture on a blurred
+        // tall background), replacing the old one. Never skipped quietly: a failure is reported.
+        statusFrom: function (data, flyer64) {
+          var self = this;
+          var fromDesign = data && window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) {
+            return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920) : null;
+          }).catch(function () { return null; }) : Promise.resolve(null);
+          return fromDesign.then(function (b64) { return b64 || (flyer64 ? statusPicture('data:image/jpeg;base64,' + flyer64) : null); }).then(function (b64) {
+            if (!b64) throw new Error('The status picture couldn’t be made from this flyer. Try again.');
+            return self.addFinal(b64, 'status');
+          });
+        },
         makeStatus: function (url, i) {
           var self = this;
           return self.statusData(i, url).then(function (st) {

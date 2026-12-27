@@ -333,3 +333,17 @@ test("flyer steps: the pictures and the videos each have their own check, stale 
   // The full Delivery check is kept apart.
   assert.equal((await h.action({ action: "procheck_get", id })).json.result, null);
 });
+
+test("pictures check: a status picture older than the flyer is a must-fix", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Flyer design", words: "Kassy", name: "Kassy Old", contact: "08000004452" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.15" })).json.ref.replace(/\D/g, ""));
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-status.png", data: png });
+  await new Promise((r) => setTimeout(r, 15));
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-flyer-final.png", data: png });
+  const pc = await h.action({ action: "procheck", id, part: "pictures" });
+  assert.ok(pc.json.result.findings.some((f) => f.key === "status_old" && f.sev === "must"), pc.text);
+  await new Promise((r) => setTimeout(r, 15));
+  await h.action({ action: "desk_file", id, kind: "final", name: "kassy-status.png", data: png });
+  const pc2 = await h.action({ action: "procheck", id, part: "pictures" });
+  assert.ok(!pc2.json.result.findings.some((f) => f.key === "status_old"));
+});

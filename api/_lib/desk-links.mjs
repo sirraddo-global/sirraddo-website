@@ -81,12 +81,12 @@ export function checkFile(name, data) {
   return { name: nm, ext, mime: KINDS[ext].mime, image: Boolean(KINDS[ext].image), buf };
 }
 // kind: "design" (for approval) or "final" (to deliver).
-export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, size, for_part, from_url, variant }, by) {
+export async function addFile(id, kind, { name, data, part, option, brand, group, page, src, src_back, size, for_part, from_url, variant, pkg }, by) {
   if (!["design", "final"].includes(kind)) throw bad("Unknown folder");
   const r = await getRequest(id); if (!r) throw bad("Not found", 404);
   const f = checkFile(name, data);
   const list = (r.desk?.files?.[kind] || []);
-  if (list.length >= 30) throw bad("30 files at most here. Remove some first.");
+  if (list.filter((x) => kind !== "final" || x.name !== f.name).length >= 40) throw bad("40 files at most here. Remove some first.");
   const { url } = await putFile(`orders/${r.id}/${kind}/${f.name}`, f.buf, { contentType: f.mime });
   const entry = { url, name: f.name, type: f.mime, image: f.image, size: f.buf.length, at: new Date().toISOString(), version: kind === "design" ? (r.desk?.design_round || 0) + 1 : undefined,
     // A choice for the customer: which part of the order it's an option for (Logo, Business card…) and its label.
@@ -97,11 +97,16 @@ export async function addFile(id, kind, { name, data, part, option, brand, group
     // ✏️ A corrected version of their choice: which part it replaces (the approval page still shows it as one design).
     ...(kind === "design" && !part && for_part ? { for_part: clean(for_part, 40) } : {}),
     // 📦 A final made from a design: which design it came from (a newer choice replaces it).
-    ...(kind === "final" && from_url ? { from_url: clean(from_url, 500) } : {}) };
+    ...(kind === "final" && from_url ? { from_url: clean(from_url, 500) } : {}),
+    // 🧩 One of the files a part of the order delivers (studio steps): which part (Logo, Business card…) and which file
+    // of its package (logo-white, print-pdf…). The download page shows exactly these.
+    ...(kind === "final" && pkg ? { part: clean(part || "", 40), pkg: clean(pkg, 30) } : {}) };
   // ✏️ The design's own editable file (from the studio or the editor), kept privately: the customer's changes can
   // then be made on it automatically. Never shown to the customer.
   if ((kind === "design" || kind === "final") && typeof src === "string" && src.length > 20 && src.length < 4_000_000) {
-    try { const js = JSON.parse(src); if (js && Array.isArray(js.objects)) { const { putPrivateFile } = await import("./platform.mjs"); entry.src = await putPrivateFile(`orders/${r.id}/src/${f.name}.json`, Buffer.from(JSON.stringify(js)), "application/json"); entry.src_size = clean(size || "", 20); } } catch { /* not a design file: the picture is still added */ }
+    try { const js = JSON.parse(src); if (js && Array.isArray(js.objects)) { const { putPrivateFile } = await import("./platform.mjs"); entry.src = await putPrivateFile(`orders/${r.id}/src/${f.name}.json`, Buffer.from(JSON.stringify(js)), "application/json"); entry.src_size = clean(size || "", 20);
+      // A business card's back, kept with its front so the card can be corrected and printed later.
+      if (typeof src_back === "string" && src_back.length > 20 && src_back.length < 4_000_000) { try { const jb = JSON.parse(src_back); if (jb && Array.isArray(jb.objects)) entry.src_back = await putPrivateFile(`orders/${r.id}/src/${f.name}.back.json`, Buffer.from(JSON.stringify(jb)), "application/json"); } catch { /* no back */ } } } } catch { /* not a design file: the picture is still added */ }
   }
   // A final file with the same name as one already there is its new version: it replaces the old one.
   const kept = kind === "final" ? list.filter((x) => x.name !== entry.name) : list;
@@ -447,7 +452,25 @@ document.getElementById('ok').onclick=function(){var miss=P.filter(function(p){r
 fetch('/approve',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({t:${js(String(t))},action:'choices',picks:picks,text:document.getElementById('tx').value})}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error(j.error||'Could not send.');document.getElementById('f').innerHTML='<div class="ok"><b>⭐ </b>'+j.message.replace(/</g,'&lt;')+'</div>';});}).catch(function(e){m.textContent=e.message;});};})();</script>`}`, "Choose your designs");
 }
 // 📦 What each delivered file is for, shown with its picture on the download page (in plain words).
+const PKG_USE = {
+  front: { order: 10, icon: "🪪", title: "Business card: front", where: ["Send it in chats as your digital card", "Your WhatsApp Business profile or catalogue"] },
+  back: { order: 11, icon: "🪪", title: "Business card: back", where: ["Send it with the front as your digital card"] },
+  "print-pdf": { order: 12, icon: "🖨", title: "Business card: print file (PDF)", where: ["Give it to a print shop: front and back, with 3 mm bleed for cutting"] },
+  logo: { order: 0, icon: "🔤", title: "Your logo (full colour, see-through background)", where: ["Put it on photos, flyers, packaging and your website", "It has no background, so it sits on any light colour"] },
+  "logo-white": { order: 1, tall: false, icon: "⚪", title: "Your logo in white", where: ["On dark or busy backgrounds and photos", "Dark packaging, shirts and signboards"], dark: true },
+  "logo-black": { order: 2, icon: "⚫", title: "Your logo in black (one colour)", where: ["Stamps, receipts, photocopies and one-colour printing"] },
+  profile: { order: 3, icon: "👤", title: "Profile picture", where: ["WhatsApp, Instagram, Facebook and TikTok profile picture", "Made square, so nothing is cut off"] },
+  "brand-sheet": { order: 4, icon: "🎨", title: "Brand sheet (colours, fonts, logo rules)", where: ["Give it to anyone who makes things for your business: printers, sign makers, designers", "Keeps every flyer and sign looking like one brand"] },
+  letterhead: { order: 20, icon: "📄", title: "Letterhead", where: ["Letters, invoices and quotes", "Type on it in Word or print it blank"] },
+  "letterhead-pdf": { order: 21, icon: "🖨", title: "Letterhead: print file (PDF, A4)", where: ["Print it on A4 paper at any print shop"] },
+  post: { order: 30, icon: "📱", title: "Social media template: post (4:5)", where: ["Instagram and Facebook feed posts"] },
+  square: { order: 31, icon: "📱", title: "Social media template: square", where: ["Facebook, WhatsApp Business catalogue, X"] },
+  status: { order: 32, tall: true, icon: "📱", title: "Social media template: status (tall)", where: ["WhatsApp status, Instagram and Facebook Stories, TikTok"] },
+  menu: { order: 40, icon: "📋", title: "Your menu", where: ["Post it on WhatsApp, Instagram and Facebook", "Show it on a phone or tablet at the counter"] },
+  "menu-pdf": { order: 41, icon: "🖨", title: "Menu: print file (PDF)", where: ["Print it at any print shop"] },
+};
 export function useFor(f) {
+  if (f.pkg && !/^flyer$/i.test(f.part || "") && PKG_USE[f.pkg]) return PKG_USE[f.pkg].title === PKG_USE.status.title && f.part === "Menu" ? { order: 42, tall: true, icon: "📱", title: "Menu: status picture (tall)", where: ["WhatsApp status and Stories"] } : PKG_USE[f.pkg];
   const n = String(f.name || "").toLowerCase(), vid = /\.(mp4|webm)$/.test(n), status = /-status\.(mp4|webm|jpe?g|png)$/.test(n);
   if (status && vid) return { order: 3, tall: true, icon: "📱", title: "Status video (tall, moving)", where: ["WhatsApp status: post it as a video status", "Instagram Reels and Stories, TikTok, Facebook Stories", "It fills the whole phone screen"] };
   if (status) return { order: 1, tall: true, icon: "📱", title: "Status picture (tall)", where: ["WhatsApp status and WhatsApp Business status", "Instagram and Facebook Stories", "Made for the full phone screen, nothing cut off"] };
@@ -466,6 +489,18 @@ export function useFor(f) {
 export function deliveryFiles(r) {
   const all = (r.desk?.files?.final || []).map((f, i) => ({ ...f, i }));
   const files = all.filter((f) => !all.some((g) => g.i > f.i && g.name === f.name));
+  // Parts finished in the studio's steps: each part's package (newest of each file), in the order's part order, plus
+  // the flyer's videos. A part made before the steps (no package yet) falls back to the flyer rule below.
+  const pk = files.filter((f) => f.pkg);
+  if (pk.length) {
+    const seen = new Set(), out = [];
+    for (const f of pk.slice().reverse()) { const k = (f.part || "") + "|" + f.pkg; if (!seen.has(k)) { seen.add(k); out.unshift(f); } }
+    const vids = files.filter((f) => /\.mp4$/i.test(f.name || ""));
+    const nv = (list) => list.reduce((m, f) => (!m || String(f.at || "") >= String(m.at || "") ? f : m), null);
+    const flyerPk = out.some((f) => /^flyer$/i.test(f.part || ""));
+    const v = nv(vids.filter((f) => !/-status\.mp4$/i.test(f.name))), sv = nv(vids.filter((f) => /-status\.mp4$/i.test(f.name)));
+    return out.concat(flyerPk ? [v, sv].filter(Boolean) : []);
+  }
   const pic = (f) => /\.(png|jpe?g|webp)$/i.test(f.name || "") && f.from !== "video";
   const newest = (list) => list.reduce((m, f) => (!m || String(f.at || "") > String(m.at || "") || (String(f.at || "") === String(m.at || "") && f.i > m.i) ? f : m), null);
   const flyer = newest(files.filter((f) => pic(f) && /-final\./i.test(f.name)));
@@ -532,8 +567,8 @@ export async function getPage(req, res, ip) {
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).
   let share = ""; try { const AP = await import("./animatepage.mjs"); const s0 = await AP.settings(); if (s0.share_on) share = s0.share_text; } catch { share = ""; }
   return page(res, 200, `<h1>Your files are ready, ${esc(first(r))} 🎉</h1><p class="muted">${esc(r.interest)} · order ${esc(reference(r.id))}. Save them on your phone or computer. This link works until ${new Date(r.desk.delivery.expires).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
-<style>.fbtns{display:flex;flex-wrap:wrap;gap:8px}.fbtns .btn{flex:1 1 auto;text-align:center;min-height:44px}.fcards{display:grid;gap:14px;margin:14px 0}.fcard{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #E1E6EF;border-radius:16px;background:#fff}.fprev{width:116px;border-radius:10px;overflow:hidden;background:#F2F4F8;display:grid;place-items:center}.fprev img,.fprev video{width:100%;display:block}.fprev.tall{width:84px;margin:0 auto;border:5px solid #13254F;border-radius:16px}.fprev .doc{font-size:2rem;padding:24px 0}.fcard h3{margin:0 0 4px;font-size:1rem;color:#13254F}.fcard .use{margin:4px 0 8px;font-size:.88rem;line-height:1.45}.fcard .use li{margin:2px 0}.fcard .use ul{margin:0;padding-left:18px}@media(max-width:360px){.fcard{grid-template-columns:90px 1fr}.fprev{width:90px}.fprev.tall{width:70px}}</style>
-<div class="fcards">${files.map((f) => ({ f, u: useFor(f) })).sort((a, b) => a.u.order - b.u.order).map(({ f, u }) => { const src = `/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}`; return `<div class="fcard"><div class="fprev${u.tall ? " tall" : ""}">${/\.(mp4|webm)$/i.test(f.name) ? `<video src="${src}" muted playsinline loop autoplay preload="metadata"></video>` : f.image || /\.gif$/i.test(f.name) ? `<img src="${src}" alt="${esc(u.title)}" loading="lazy">` : `<span class="doc">📄</span>`}</div>
+<style>.fprev.dark{background:#13254F;border-radius:12px}.fbtns{display:flex;flex-wrap:wrap;gap:8px}.fbtns .btn{flex:1 1 auto;text-align:center;min-height:44px}.fcards{display:grid;gap:14px;margin:14px 0}.fcard{display:grid;grid-template-columns:116px 1fr;gap:12px;align-items:start;padding:12px;border:1px solid #E1E6EF;border-radius:16px;background:#fff}.fprev{width:116px;border-radius:10px;overflow:hidden;background:#F2F4F8;display:grid;place-items:center}.fprev img,.fprev video{width:100%;display:block}.fprev.tall{width:84px;margin:0 auto;border:5px solid #13254F;border-radius:16px}.fprev .doc{font-size:2rem;padding:24px 0}.fcard h3{margin:0 0 4px;font-size:1rem;color:#13254F}.fcard .use{margin:4px 0 8px;font-size:.88rem;line-height:1.45}.fcard .use li{margin:2px 0}.fcard .use ul{margin:0;padding-left:18px}@media(max-width:360px){.fcard{grid-template-columns:90px 1fr}.fprev{width:90px}.fprev.tall{width:70px}}</style>
+<div class="fcards">${files.map((f) => ({ f, u: useFor(f) })).sort((a, b) => a.u.order - b.u.order).map(({ f, u }) => { const src = `/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}`; return `<div class="fcard"><div class="fprev${u.tall ? " tall" : ""}${u.dark ? " dark" : ""}">${/\.(mp4|webm)$/i.test(f.name) ? `<video src="${src}" muted playsinline loop autoplay preload="metadata"></video>` : f.image || /\.gif$/i.test(f.name) ? `<img src="${src}" alt="${esc(u.title)}" loading="lazy">` : `<span class="doc">📄</span>`}</div>
 <div><h3>${u.icon} ${esc(u.title)}</h3><div class="use"><b>Where to use it:</b><ul>${u.where.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div><span class="muted">${esc(f.name)} · ${kb(f.size || 0)}</span><br><span class="fbtns"><a class="btn btn3" href="${src}&amp;view=1" target="_blank" rel="noopener">👀 Open</a><a class="btn btn3" href="${src}">Download</a></span></div></div>${share && /\.mp4$/i.test(f.name) ? `<button class="btn btn2 shr" type="button" data-f="${f.i}" data-n="${esc(f.name)}">📲 Share the video on WhatsApp</button>` : ""}`; }).join("")}
 </div>
 ${share && files.some((f) => /\.mp4$/i.test(f.name)) ? `<p class="muted" id="shm"></p><script>(function(){var txt=${JSON.stringify(share).replace(/</g, "\\u003c")};Array.prototype.forEach.call(document.querySelectorAll('.shr'),function(b){b.onclick=function(){var m=document.getElementById('shm');m.textContent='Getting the video ready…';fetch('/get?t='+encodeURIComponent(${JSON.stringify(String(qy.t || ""))})+'&f='+b.getAttribute('data-f')).then(function(r){return r.blob();}).then(function(bl){var file=new File([bl],b.getAttribute('data-n'),{type:'video/mp4'});if(navigator.canShare&&navigator.canShare({files:[file]})){m.textContent='';return navigator.share({files:[file],text:txt});}m.textContent='Your phone can’t share it straight from here: tap Download, then share it from your gallery to WhatsApp.';}).catch(function(e){if(e&&e.name==='AbortError'){m.textContent='';return;}m.textContent='Tap Download, then share it from your gallery to WhatsApp.';});};});})();</script>` : ""}

@@ -2011,7 +2011,7 @@
   // nothing new is added and nothing is cut. The extra height goes to the photos (taller cells, still cropped to fill)
   // and to the space between the text blocks; the contact bar and anything at the bottom stay at the bottom;
   // backgrounds and full-height panels stretch. Text keeps its size. Returns { data, width, height } or null.
-  function toStatus(data) {
+  function toStatus(data, ratio, shrink) {
     var d = JSON.parse(JSON.stringify(data || {})), objs = d.objects || [];
     var bg = objs.filter(function (o) { return o.name === 'Background'; })[0] || objs[0]; if (!bg) return null;
     // Photos already placed in the design go back to being photo spots, so they can grow and be re-cropped to fill.
@@ -2022,7 +2022,11 @@
       objs[i] = { type: 'Rect', name: o.name || 'Photo', left: cx - bw / 2, top: cy - bh / 2, width: bw, height: bh, fill: '#D9DEE7', strokeWidth: 0, originX: 'left', originY: 'top', opacity: o.opacity == null ? 1 : o.opacity, angle: o.angle || 0, slot: { url: o.src, shape: shape, focus: o.focus || null, as: o.name || null } };
     });
     var W = Math.round((bg.width || 0) * (bg.scaleX || 1)), H0 = Math.round((bg.height || 0) * (bg.scaleY || 1)); if (!W || !H0) return null;
-    var H = Math.round(W * 16 / 9), extra = H - H0; if (extra <= W * 0.02) return { data: d, width: W, height: H0 };
+    // ratio: height ÷ width of the new shape (16/9 for status). shrink: a shorter shape (a 4:5 post made square) takes
+    // the height from the photos and the space between blocks the same way, only when there are photos to give it.
+    var H = Math.round(W * (ratio || 16 / 9)), extra = H - H0;
+    if (shrink && extra < 0) { if (!objs.some(function (o) { return (o.slot || o.type === 'Image' || o.type === 'image') && !/logo|qr|background/i.test(o.name || ''); })) return null; }
+    else if (extra <= W * 0.02) return { data: d, width: W, height: H0 };
     function hOf(o) { return (o.height || 0) * (o.scaleY || 1); }
     function topOf(o) { return (o.originY === 'center' ? (o.top || 0) - hOf(o) / 2 : o.top || 0); }
     var isPhoto = function (o) { return (o.slot || o.type === 'Image' || o.type === 'image') && !/logo|qr|background/i.test(o.name || ''); };
@@ -2050,6 +2054,8 @@
   // 📱 The tall version, ready to use: re-laid out (toStatus) and every photo cropped again to fill its taller spot
   // (keeping the part of the photo that matters in view). Resolves with { data, width, height }.
   function statusDesign(data) { return filledDesign(toStatus(data)); }
+  /** The same design re-laid for another shape (e.g. square 1:1 from a 4:5 post), or null when it can't be done well. */
+  function shapeDesign(data, ratio) { return filledDesign(toStatus(data, ratio, true)); }
   // Photo spots in a design filled with their photos (cropped to fill, focus kept). st: { data, width, height }.
   function filledDesign(st) {
     if (!st) return Promise.resolve(null);
@@ -2072,5 +2078,5 @@
       }).then(function () { var out = { data: c.toObject(PROPS), width: st.width, height: st.height }; out.data.width = st.width; out.data.height = st.height; c.dispose(); return out; });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign, filledDesign: filledDesign };
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign, shapeDesign: shapeDesign, filledDesign: filledDesign };
 })();

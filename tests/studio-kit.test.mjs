@@ -370,3 +370,36 @@ test("download page: a studio flyer gets only its 4 package files, the newest of
   const other = { desk: { files: { final: [f("logo.png", "1"), f("logo.pdf", "2")] } } };
   assert.equal(deliveryFiles(other).length, 2, "other orders keep every file");
 });
+
+test("brand kit parts: each part's package, its own check, card back kept, download shows packages", async () => {
+  const id = Number((await h.call("POST", "/api/order", { service: "Brand kit", words: "Glam Scents", name: "Glam Kit", contact: "08000004453" }, { "content-type": "application/json", "x-forwarded-for": "10.42.0.16" })).json.ref.replace(/\D/g, ""));
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const pdf = Buffer.from("%PDF-1.4 test").toString("base64");
+  const front = JSON.stringify({ objects: [{ type: "Rect", name: "Background", width: 1050, height: 600 }] }), back = JSON.stringify({ objects: [{ type: "Rect", name: "Background", width: 1050, height: 600, fill: "#13254F" }] });
+  // A card choice keeps its back.
+  await h.action({ action: "desk_file", id, kind: "design", name: "card-option-1.png", data: png, part: "Business card", option: "Option 1", src: front, src_back: back, size: "card" });
+  const s1 = await h.action({ action: "desk_src", id, i: 0 });
+  assert.equal(s1.status, 200, s1.text); assert.equal(s1.json.back.objects[0].fill, "#13254F");
+  // Card files (one missing first).
+  await h.action({ action: "desk_file", id, kind: "final", name: "glam-business-card-front.png", data: png, part: "Business card", pkg: "front", src: front, src_back: back, size: "card" });
+  await h.action({ action: "desk_file", id, kind: "final", name: "glam-business-card-print-pdf.pdf", data: pdf, part: "Business card", pkg: "print-pdf" });
+  let c = await h.action({ action: "procheck", id, part: "pictures", which: "Business card", kind: "card" });
+  assert.equal(c.status, 200, c.text); assert.equal(c.json.result.which, "Business card");
+  assert.ok(c.json.result.findings.some((f) => f.key === "missing_back" && f.sev === "must"));
+  await h.action({ action: "desk_file", id, kind: "final", name: "glam-business-card-back.png", data: png, part: "Business card", pkg: "back" });
+  assert.equal((await h.action({ action: "procheck_get", id, part: "pictures", which: "Business card" })).json.fresh, false, "a new file needs checking again");
+  c = await h.action({ action: "procheck", id, part: "pictures", which: "Business card", kind: "card" });
+  assert.ok(!c.json.result.findings.some((f) => /^missing_/.test(f.key)));
+  // Each part's check is its own.
+  assert.equal((await h.action({ action: "procheck_get", id, part: "pictures", which: "Logo" })).json.result, null);
+  assert.equal((await h.action({ action: "procheck_get", id, part: "pictures" })).json.result, null, "the flyer's check is apart");
+  // The kept editable card (with back) for the next fix.
+  const s2 = await h.action({ action: "desk_src", id, final: true, part: "Business card" });
+  assert.equal(s2.status, 200, s2.text); assert.ok(s2.json.back);
+  // Logo files + a stray old final: the download page shows the packages only.
+  for (const k of ["logo", "logo-white", "logo-black", "profile"]) await h.action({ action: "desk_file", id, kind: "final", name: `glam-logo-${k}.png`, data: png, part: "Logo", pkg: k });
+  await h.action({ action: "desk_file", id, kind: "final", name: "old-draft.png", data: png });
+  const { deliveryFiles } = await import("../api/_lib/desk-links.mjs");
+  const names = deliveryFiles(await h.row(id)).map((f) => f.name);
+  assert.ok(!names.includes("old-draft.png")); assert.equal(names.length, 7, names.join(","));
+});

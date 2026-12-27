@@ -25,11 +25,11 @@ export async function planFor(r) {
 }
 
 /** Runs the check for a non-website order. ticks: { [stepIndex]: true }, domain: "theirname.com.ng". */
-export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000, part = "" } = {}) {
+export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000, part = "", which = "", kind = "" } = {}) {
   const plan = await planFor(r);
   // 🖼 / 🎬 One step of a flyer with animation: only its pictures (flyer + tall status picture) or only its videos
   // (the moving flyer + the status video, looked at as frames). Each step is checked on its own page.
-  if (part === "pictures" || part === "videos") return partCheck(r, part, budgetMs);
+  if (part === "pictures" || part === "videos") return partCheck(r, part, budgetMs, which, kind);
   const findings = [], passes = [];
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
   const ok = (area, title) => passes.push({ area, title });
@@ -129,8 +129,10 @@ async function review(r, kind, payload, budgetMs) {
 /** The newest final file of each name. */
 const newestFinals = (r) => { const fl = r.desk?.files?.final || []; return fl.filter((f, i, a) => !a.some((g, k) => k > i && g.name === f.name)); };
 /** Which final files belong to a step. */
-export function partFiles(r, part) {
+export function partFiles(r, part, which = "") {
   const fl = newestFinals(r);
+  // A part with its own package (studio steps): its files only.
+  if (part === "pictures" && which && !/^flyer$/i.test(which)) return fl.filter((f) => f.pkg && f.part === which);
   if (part === "pictures") return fl.filter((f) => f.from !== "video" && /-(final|status)\.(png|jpe?g|webp)$/i.test(f.name || ""));
   if (part === "videos") return fl.filter((f) => /\.mp4$/i.test(f.name || ""));
   return [];
@@ -163,7 +165,47 @@ export function falseMismatch(i) {
   const q = [...t.matchAll(/['"\u2018\u2019\u201c\u201d]([^'"\u2018\u2019\u201c\u201d]{2,80})['"\u2018\u2019\u201c\u201d]/g)].map((m) => m[1].trim().toLowerCase());
   return q.length >= 2 && q.every((x) => x === q[0]);
 }
-async function partCheck(r, part, budgetMs) {
+/** 🧩 What each kind of design delivers (the files of its package) and what a professional checks on it. */
+export const KIT = {
+  card: { need: ["front", "back", "print-pdf"], name: "business card", focus: "A business card: the front and the back of the SAME card. Check that every name, title, phone number, email, address, website, handle and QR text is spelt exactly as in the order; text sits at least 4 mm (about 45 px) inside every edge; nothing is smaller than about 7 pt at real size (89 × 51 mm); the logo is sharp; front and back use the same colours and fonts." },
+  logo: { need: ["logo", "logo-white", "logo-black", "profile"], name: "logo", focus: "A logo in several versions of the SAME logo: full colour on a see-through background (shown here on white), white for dark backgrounds (shown on dark), one-colour black, and a square profile picture. Check the business name is spelt exactly as in the order; the logo still reads when small (profile picture size); no thin lines or tiny text that disappear; each version has the same shapes, only the colours change; nothing is cut off in the square profile picture. If a brand sheet is included, check its colour codes and font names match the logo." },
+  letterhead: { need: ["letterhead", "letterhead-pdf"], name: "letterhead", focus: "An A4 letterhead: the business name, logo and contact details at the top or bottom, a large clean writing area in the middle. Check every contact detail is spelt exactly as in the order, margins are at least 15 mm, and nothing would be cut by a printer." },
+  social: { need: ["post", "square", "status"], name: "social media templates", focus: "Three social media templates of the SAME design in three shapes: post (4:5), square (1:1) and status (9:16). Check the words, logo, colours and fonts are identical across all three; nothing is cut off or squashed in any shape; text is readable on a phone." },
+  menu: { need: ["menu", "menu-pdf", "status"], name: "menu", focus: "A menu or price list (A4 print, plus a tall status version). Check every item and price is exactly as in the order, prices line up, nothing is cut off, and the status version has the same items and prices." },
+};
+function kitImages(files) {
+  // PDFs aren't pictures: the picture files are checked; a missing or empty PDF is caught by the file list.
+  return files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name || ""));
+}
+async function kitCheck(r, which, kind, budgetMs) {
+  const spec = KIT[kind] || null, findings = [], passes = [], checked = []; let summary = "";
+  const area = which || "Files", place = `Studio → ${which || "their choice"} → files → correct it`;
+  const add = (key, sev, title, where, fix) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: "" });
+  const files = partFiles(r, "pictures", which);
+  for (const k of (spec?.need || [])) if (!files.some((f) => f.pkg === k)) add("missing_" + k, "must", `Missing: ${k.replace(/-/g, " ")}`, [], "Tap 📦 Make the files again.");
+  const pics = kitImages(files).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
+  const labels = pics.map((f) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`).slice(0, images.length);
+  if (spec && labels.length) labels[0] = `${labels[0]}. WHAT THIS IS: ${spec.focus}`;
+  if (images.length) {
+    checked.push(`${which} (${images.length} picture${images.length === 1 ? "" : "s"})`);
+    const rv = await review(r, "design", { images, labels, strict: true }, budgetMs);
+    if (!rv || !rv.ok) add("ai_down", "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.");
+    else {
+      const lv = { fix: "must", check: "should", tip: "tip" };
+      for (const i of (rv.issues || []).filter((x) => !falseMismatch(x))) add("ai_" + findings.length, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.");
+      for (const g of (rv.good || []).slice(0, 3)) passes.push({ area, title: cut(g, 120) });
+      summary = cut(rv.summary || "", 220);
+    }
+  }
+  const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
+  const score = Math.max(0, 100 - findings.reduce((n, f) => n + (W[f.sev] || 0), 0));
+  const newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
+  return { at: new Date().toISOString(), kind: "work", part: "pictures", which, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
+    verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
+    ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: true };
+}
+async function partCheck(r, part, budgetMs, which = "", kind = "") {
+  if (part === "pictures" && which && !/^flyer$/i.test(which)) return kitCheck(r, which, kind, budgetMs);
   const findings = [], passes = [], checked = []; let summary = "";
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
   const ok = (area, title) => passes.push({ area, title });

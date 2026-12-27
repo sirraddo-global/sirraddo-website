@@ -269,3 +269,9 @@ test("📱 handles joined to the phone number are put on their own line, spaced 
   assert.ok(r.data.objects[1].top < 1228, "the bar grew up to make room");
   assert.deepEqual(C.normalizeHandles(r.data, []), [], "already tidy: nothing more to do");
 });
+
+test("a handle with no platform named gets the Instagram icon; a named platform keeps its own", async () => {
+  const { withIcons, SOCIAL_ICONS } = await import("../api/_lib/engine/content.mjs");
+  assert.equal(withIcons("@bolaskitchen")[0], SOCIAL_ICONS.ig + "\u00a0@bolaskitchen");
+  assert.deepEqual(withIcons("IG @kassy, TikTok @kassy2"), [SOCIAL_ICONS.ig + "\u00a0@kassy", SOCIAL_ICONS.tiktok + "\u00a0@kassy2"]);
+});

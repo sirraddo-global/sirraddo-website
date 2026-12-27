@@ -29,7 +29,8 @@ const SOCIAL_WORDS = [[/\b(ig|insta|instagram)\b/i, "ig"], [/\b(tiktok|tik tok|t
 export function withIcons(text) {
   const out = [], re = /@[A-Za-z0-9._]{2,}/g; let m, last = 0;
   while ((m = re.exec(text))) { const before = text.slice(last, m.index); last = m.index + m[0].length;
-    const hit = SOCIAL_WORDS.find(([r]) => r.test(before)); out.push(hit ? SOCIAL_ICONS[hit[1]] + "\u00a0" + m[0] : m[0]); }
+    // A handle with no platform named ("@bolaskitchen") is shown as Instagram, the platform most handles here are for.
+    const hit = SOCIAL_WORDS.find(([r]) => r.test(before)); out.push((hit ? SOCIAL_ICONS[hit[1]] : SOCIAL_ICONS.ig) + "\u00a0" + m[0]); }
   return out;
 }
 /** "IG @name" / "TikTok: @name" written in a design's words → the platform icon before the handle. */

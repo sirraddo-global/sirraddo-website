@@ -708,7 +708,7 @@
         if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
         else if (!append) { newSet(); shown = []; } // Make the designs again: the old set folds into 🕘 Earlier designs
         var target = append === 'fix' ? el('div', { class: 'ed-tpls' }) : out; // ✨ fixing: made off-screen, only the best joins
-        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null }, opts || {})).then(function (j) {
+        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null, spread: pre.spread === true || undefined, prefer: pre.prefer || undefined }, opts || {})).then(function (j) {
           last = j;
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });
@@ -716,13 +716,15 @@
           var drawn = [];
           (function next(i) {
             if (i >= j.candidates.length) {
-              var cmp = append === 'fix' || pre.lite ? null : aiCompare(j, drawn, brief()); // a quick side job (status versions): no AI comparison if (!then && append !== true && append !== 'fix' && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
+              var cmp = append === 'fix' || pre.lite ? null : aiCompare(j, drawn, brief());
+              // 🏆 Scores back to whoever asked (the studio's logo tab picks the best of each kind for the customer).
+              if (pre.onScored && append !== 'fix') Promise.resolve(cmp).catch(function () {}).then(function () { if (drawn[0] && drawn[0].tile.isConnected) pre.onScored(drawn.map(function (x) { return { d: x.d, tile: x.tile, real: x.setScore != null, score: x.setScore != null ? x.setScore : (x.d.score || 0) }; })); }); // a quick side job (status versions): no AI comparison if (!then && append !== true && append !== 'fix' && !pre.lite) judgeSet(j, drawn, cmp); if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); }
               if (then) { drawn.sort(function (a, b) { return (b.d.recommended ? 1 : 0) - (a.d.recommended ? 1 : 0) || (b.d.score || 0) - (a.d.score || 0); }); then(drawn); }
               return;
             }
             var d = j.candidates[i];
             var ck = d.checks || {}, ckText = ck.passed === false ? ' · ❌ must fix' : ck.shouldFails ? ' · ⚠ ' + ck.shouldFails + ' to check' : ' · ✅ checks passed';
-            var tile = el('div', { class: 'ed-tpl' + (d.recommended ? ' is-rec' : '') }, [d.recommended ? el('span', { class: 'ed-rec', text: '⭐ Recommended' }) : null, el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
+            var tile = el('div', { class: 'ed-tpl' + (d.recommended ? ' is-rec' : '') }, [d.recommended ? el('span', { class: 'ed-rec', text: '⭐ Recommended' }) : null, el('span', { class: 'ed-tpl-pic' }, [el('small', { text: 'Drawing…' })]), d.approach && pre.approachName ? el('span', { class: 'ed-kind', text: pre.approachName(d.approach) }) : null, el('b', { text: d.structureName }), el('small', { text: d.lookName + (d.lookStatus === 'draft' ? ' (draft look)' : '') + ckText })]);
             target.appendChild(tile);
             prepareDraft(d.data, j.width, j.height, true).then(function (ready) {
               // Business cards come as a front and a back.

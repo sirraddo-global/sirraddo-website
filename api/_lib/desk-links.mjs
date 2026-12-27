@@ -459,6 +459,7 @@ const PKG_USE = {
   logo: { order: 0, icon: "🔤", title: "Your logo (full colour, see-through background)", where: ["Put it on photos, flyers, packaging and your website", "It has no background, so it sits on any light colour"] },
   "logo-white": { order: 1, tall: false, icon: "⚪", title: "Your logo in white", where: ["On dark or busy backgrounds and photos", "Dark packaging, shirts and signboards"], dark: true },
   "logo-black": { order: 2, icon: "⚫", title: "Your logo in black (one colour)", where: ["Stamps, receipts, photocopies and one-colour printing"] },
+  icon: { order: 2.5, icon: "🔣", title: "Your logo icon (no name)", where: ["App icon, website tab icon and favicon", "Stamps, stickers, watermarks and very small spaces"] },
   profile: { order: 3, icon: "👤", title: "Profile picture", where: ["WhatsApp, Instagram, Facebook and TikTok profile picture", "Made square, so nothing is cut off"] },
   "brand-sheet": { order: 4, icon: "🎨", title: "Brand sheet (colours, fonts, logo rules)", where: ["Give it to anyone who makes things for your business: printers, sign makers, designers", "Keeps every flyer and sign looking like one brand"] },
   letterhead: { order: 20, icon: "📄", title: "Letterhead", where: ["Letters, invoices and quotes", "Type on it in Word or print it blank"] },

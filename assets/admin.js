@@ -1369,6 +1369,7 @@
       colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       orderId: r.id, chose: r.desk && r.desk.picks ? currentPicks(r.desk) : null, reply: (r.desk && r.desk.reply) || null,
+      logoPlanApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'logo_plan', id: r.id }, b)); } : null,
       srcApi: canDo('build') ? function (i, url) { return api('POST', { action: 'desk_src', id: r.id, i: i, url: url || '' }); } : null,
       // 📦 Finishing from the studio: their choice into Final files, payment, and the download link (after the delivery check).
       finish: canDo('build') ? finishApi(r) : null,
@@ -6849,7 +6850,7 @@
   // 🧩 Each kind of design's files, made from the design as it is now (d: { data, back, size }), straight into Final files.
   var PKG = {
     card: [['front', 'Front'], ['back', 'Back'], ['print-pdf', 'Print PDF (front + back, with bleed)']],
-    logo: [['logo', 'Full colour (see-through background)'], ['logo-white', 'White (for dark backgrounds)'], ['logo-black', 'Black (one colour)'], ['profile', 'Profile picture (square)']],
+    logo: [['logo', 'Full colour (see-through background)'], ['logo-white', 'White (for dark backgrounds)'], ['logo-black', 'Black (one colour)'], ['icon', 'Icon only (app icon, website tab, stamps)'], ['profile', 'Profile picture (square)']],
     letterhead: [['letterhead', 'Letterhead'], ['letterhead-pdf', 'Print PDF (A4)']],
     social: [['post', 'Post (4:5)'], ['square', 'Square post (1:1)'], ['status', 'Status (9:16)']],
     menu: [['menu', 'Menu'], ['menu-pdf', 'Print PDF'], ['status', 'Status picture (9:16)']],
@@ -6888,6 +6889,21 @@
     ['✓ Keep space around the logo, at least the height of its first letter.', '✓ Use the white logo on dark or busy backgrounds.', '✗ Don’t stretch, squash, rotate or recolour the logo.', '✗ Don’t put it on a photo where it’s hard to read.'].forEach(function (t, i) { x.fillText(t, m, 2860 + i * 95); });
     return c;
   }
+  // 🔣 The logo's icon on its own: its symbol and initials without the name. A logo that is only the name gets an icon
+  // made from its initials, in its own font and colours, in a circle.
+  function iniOf(name) { var w = String(name || '').split(/[\s&+-]+/).filter(function (x) { return /^[A-Za-z]/.test(x) && !/^(and|of|the|ltd|limited|enterprises?|ventures?|global|nig|nigeria|co|company|services?)$/i.test(x); }); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || 'B').slice(0, 2)).toUpperCase(); }
+  function iconData(data, W, H, biz) {
+    var objs = data.objects || [], area = function (o) { return o.radius ? Math.PI * Math.pow(o.radius * (o.scaleX || 1), 2) : (o.width || 0) * (o.scaleX || 1) * (o.height || 0) * (o.scaleY || 1); };
+    var keep = objs.filter(function (o) { return /^(mark|initials)$/i.test(o.name || ''); });
+    var big = keep.some(function (o) { return /^initials$/i.test(o.name || '') || area(o) > W * H * 0.04; });
+    if (big) return JSON.parse(JSON.stringify(Object.assign({}, data, { background: '', objects: keep })));
+    var nameObj = objs.filter(function (o) { return /business name/i.test(o.name || ''); })[0] || {}, cols = hexes(data), dark = cols[0] || '#13254F', acc = cols[1] || '#D4A017';
+    var S = Math.min(W, H), r = S * 0.42, ini = iniOf(biz);
+    return { version: data.version || '6.0.0', background: '', objects: [
+      { type: 'Circle', name: 'Mark', left: W / 2 - r, top: H / 2 - r, radius: r, fill: dark, originX: 'left', originY: 'top' },
+      { type: 'Circle', name: 'Mark', left: W / 2 - r * 0.86, top: H / 2 - r * 0.86, radius: r * 0.86, fill: '', stroke: acc, strokeWidth: S * 0.012, originX: 'left', originY: 'top' },
+      { type: 'Textbox', name: 'Initials', left: W / 2 - r, top: H / 2 - r * 0.42, width: r * 2, text: ini, textAlign: 'center', fontSize: r * (ini.length > 1 ? 0.78 : 1), fontFamily: nameObj.fontFamily || 'Poppins', fontWeight: nameObj.fontWeight || 700, fill: '#FFFFFF', originX: 'left', originY: 'top' }] };
+  }
   function makePackage(F, kind, part, d, step) {
     var E = window.SirEditor, Z = E.SIZES[d.size] || {}, bg = (d.data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
     var put = function (pkg, b64, ext, keep) { step('📦 ' + pkg.replace(/-/g, ' ') + '…'); return F.addPkg(part, pkg, b64, ext, keep ? d.data : null, keep ? d.size : '', keep ? d.back : null); };
@@ -6905,6 +6921,8 @@
         var bgc = typeof bg.fill === 'string' && bg.fill && !/^#?f{3,6}$/i.test(bg.fill.replace('#', '')) ? bg.fill : '#FFFFFF';
         return put('logo', b64of(lc, true), 'png', true).then(function () { return put('logo-white', b64of(white, true), 'png'); })
           .then(function () { return put('logo-black', b64of(black, true), 'png'); })
+          .then(function () { return E.renderImage(iconData(d.data, W, H, F.biz), W, H, 1024, null, { transparent: true }); })
+          .then(function (ib) { return put('icon', ib, 'png'); })
           .then(function () { return put('profile', b64of(padTo(lc, 1080, 1080, bgc, 0.72)), 'jpg'); })
           .then(function () { return d.kit ? put('brand-sheet', b64of(brandSheet(F.biz || '', lc, white, d.data)), 'jpg') : null; });
       });

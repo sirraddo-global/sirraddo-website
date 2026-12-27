@@ -192,13 +192,16 @@ async function partCheck(r, part, budgetMs) {
     const main = files.filter((f) => !/-status\.mp4$/i.test(f.name)).slice(-1), st = files.filter((f) => /-status\.mp4$/i.test(f.name)).slice(-1);
     if (!main.length) add("no_video", area, "must", "The moving flyer isn't made yet", [], "Animate their choice, then 🎬 Make the video.", place);
     if (!st.length) add("no_status_video", area, "must", "The status video (9:16) isn't made yet", [], "It is recorded by itself right after the moving flyer: keep the screen open until it's done.", place);
-    for (const [f, name] of [[main[0], "the moving flyer"], [st[0], "the status video (tall 9:16 version of the same flyer)"]]) {
+    // The checked flyer is the reference; each video is judged by how it ends (the whole design on screen), so the
+    // score doesn't swing with half-arrived parts in the middle of the movement (that is the movement check's job).
+    const ref = newestFinals(r).filter((f) => /-final\.(png|jpe?g|webp)$/i.test(f.name || "")).slice(-1);
+    if (ref.length) { const [u] = await asDataUrls([ref[0].url]); if (u) { images.push(u); labels.push("REFERENCE: the checked flyer the videos are made from (don't review this one; compare the videos with it)"); } }
+    for (const [f, name] of [[main[0], "the moving flyer"], [st[0], "the status video (the same flyer re-laid for the tall 9:16 phone screen)"]]) {
       if (!f) continue;
       try {
         const raw = await readStoredFile(f.url); if (!raw) continue;
         const fr = await videoFrames(Buffer.isBuffer(raw) ? raw : Buffer.from(raw.data || raw));
-        if (fr[0]) { images.push("data:image/jpeg;base64," + fr[0].toString("base64")); labels.push(`${name}: a moment while it animates (parts may still be coming in or moving; that's normal, only flag text that is cut off, overlapping or unreadable)`); }
-        if (fr[1]) { images.push("data:image/jpeg;base64," + fr[1].toString("base64")); labels.push(`${name}: the last frame, how it ends (everything must be fully on screen, readable, nothing cut off, same words as the flyer)`); }
+        if (fr[1]) { images.push("data:image/jpeg;base64," + fr[1].toString("base64")); labels.push(`${name}: its last frame, how it ends. Everything must be fully on screen and readable, nothing cut off, every word, number and handle exactly as on the REFERENCE flyer, social icons shown before the handles`); }
       } catch { /* checked below */ }
     }
     if ((main.length || st.length) && !images.length) add("unreadable", area, "should", "The videos couldn't be opened for checking", files.map((f) => f.name), "Make the videos again, then check again.", place);

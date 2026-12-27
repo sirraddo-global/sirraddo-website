@@ -839,7 +839,17 @@ export default async function handler(req, res) {
           const WKp = await import("./_lib/workcheck.mjs"), key = `procheck_${id}${slug}_${part}`;
           const rowp = await getRequest(id); if (!rowp) throw new Bad("Not found");
           const newest = WKp.partFiles(rowp, part, which).reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
-          if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} return res.status(200).json({ result: saved, fresh: Boolean(saved && newest && saved.files_at >= newest) }); }
+          if (body.action === "procheck_get") { let saved = null; try { saved = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} return res.status(200).json({ result: saved, fresh: Boolean(saved && (saved.manual || (newest && saved.files_at >= newest))) }); }
+          // ✅ A part done outside the design studio (the launch pack's Google Maps listing): its checklist, ticked by staff.
+          if (body.action === "procheck" && Array.isArray(body.items)) {
+            const items = body.items.slice(0, 20).map((x) => ({ title: String(x?.title || "").slice(0, 160), done: x?.done === true }));
+            const left = items.filter((x) => !x.done);
+            const result = { at: new Date().toISOString(), kind: "work", part, which, manual: true, files_at: "", score: Math.round((100 * (items.length - left.length)) / Math.max(1, items.length)), summary: left.length ? `${left.length} still to do` : "Every step done",
+              verdict: left.length ? "Not ready: finish the steps first" : "Ready", ready: !left.length, counts: { must: left.length, should: 0, tip: 0, pass: items.length - left.length },
+              findings: left.map((x, i) => ({ key: "todo_" + i, area: which, sev: "must", title: x.title, where: [], fix: "Do it, then tick it.", place: "", go: "" })), passes: items.filter((x) => x.done).map((x) => ({ area: which, title: x.title })), items, pages: [], live: "", ai: false };
+            await setMeta(key, JSON.stringify(result));
+            return res.status(200).json({ result, fresh: true });
+          }
           const result = await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
           await setMeta(key, JSON.stringify(result));
           return res.status(200).json({ result, fresh: true });
@@ -1154,16 +1164,27 @@ export default async function handler(req, res) {
       if (body.action === "posts_plan") {
         const rid = Number(body.id) || 0, r0 = rid ? await getRequest(rid) : null;
         const text = String(body.words || r0?.details || "").slice(0, 3000), business = String(body.business || r0?.business || "").slice(0, 120);
-        const given = text.split(/\n?\s*(?:post|design)\s*(\d)\s*[:.\-–]\s*/i).reduce((acc, x, i, a) => { if (i % 2 === 1) acc[Number(x) - 1] = String(a[i + 1] || "").trim(); return acc; }, []);
-        let posts = Array.from({ length: 5 }, (_, i) => ({ words: String(given[i] || "").slice(0, 400), suggested: false }));
+        // n designs (5 posts, or a seasonal pack's 2–3 named designs: "Christmas sale: … Greetings: … New Year: …").
+        const count = Math.max(1, Math.min(5, Number(body.count) || 5)), names = (Array.isArray(body.names) ? body.names : []).map((x) => String(x).slice(0, 40)).slice(0, count);
+        let given = text.split(/\n?\s*(?:post|design)\s*(\d)\s*[:.\-–]\s*/i).reduce((acc, x, i, a) => { if (i % 2 === 1) acc[Number(x) - 1] = String(a[i + 1] || "").trim(); return acc; }, []);
+        if (names.length && !given.filter(Boolean).length) {
+          const keys = names.map((nm) => nm.toLowerCase().split(/\s+/).filter((w) => w.length > 3 && !/happy|season/.test(w))[0] || nm.toLowerCase());
+          const low = text.toLowerCase(), at = keys.map((k) => low.indexOf(k));
+          // Each design's words start where its label's sentence starts ("… Kitchen. New Year: …" → "New Year: …").
+          const startOf = (pos) => (pos < 0 ? -1 : Math.max(low.lastIndexOf(".", pos - 1), low.lastIndexOf(";", pos - 1), low.lastIndexOf("\n", pos - 1)) + 1);
+          for (let k = 0; k < at.length; k++) at[k] = startOf(at[k]);
+          if (at.filter((x) => x >= 0).length >= 2) given = at.map((pos, i) => { if (pos < 0) return ""; const nxt = at.filter((x) => x > pos).sort((a, b) => a - b)[0]; return text.slice(pos, nxt == null ? undefined : nxt).replace(/^[^:]*:\s*/, "").replace(/[;.\s]+$/, "").trim(); });
+          else { const parts0 = text.split(/;|\n/).map((x) => x.trim()).filter(Boolean); if (parts0.length >= count) given = parts0.slice(0, count); }
+        }
+        let posts = Array.from({ length: count }, (_, i) => ({ words: String(given[i] || "").slice(0, 400), suggested: false, name: names[i] || "" }));
         if (posts.some((p0) => !p0.words)) {
           try {
             const { pickProvider } = await import("./_lib/providers.mjs"), provider = pickProvider();
             if (provider) {
               const out = await provider.call(provider.start([{ role: "user", content: `Business: ${business}\nThe order:\n${text}\n\nThe posts they already gave (keep these exactly): ${JSON.stringify(posts.map((p0) => p0.words))}` }]),
-                `You write the words for 5 social media posts for a Nigerian small business, from their order. Answer JSON only: {"posts":["words for post 1","…","…","…","…"]}. Fill only the empty ones; keep the given ones exactly. Each post: a short headline line, then one or two short lines (an offer, a product, opening hours, a call to action like "Order now on WhatsApp"). Use only facts from the order (phone numbers, prices, products); never invent prices or numbers. No hashtags, no emojis, never name other brands.`, [], Math.min(20000, FUNCTION_BUDGET_MS() - 3000), { maxTokens: 900 });
+                `You write the words for ${count} designs for a Nigerian small business, from their order${names.length ? ` (in this order: ${names.join(", ")})` : ""}. Answer JSON only: {"posts":[${Array.from({ length: count }, (_, i) => `"words for design ${i + 1}"`).join(",")}]}. Fill only the empty ones; keep the given ones exactly. Each post: a short headline line, then one or two short lines (an offer, a product, opening hours, a call to action like "Order now on WhatsApp"). Use only facts from the order (phone numbers, prices, products); never invent prices or numbers. No hashtags, no emojis, never name other brands.`, [], Math.min(20000, FUNCTION_BUDGET_MS() - 3000), { maxTokens: 900 });
               const t = String(out.text || ""), j = JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1));
-              posts = posts.map((p0, i) => (p0.words ? p0 : { words: String((j.posts || [])[i] || "").slice(0, 400), suggested: true }));
+              posts = posts.map((p0, i) => (p0.words ? p0 : { ...p0, words: String((j.posts || [])[i] || "").slice(0, 400), suggested: true }));
             }
           } catch { /* staff fill the empty ones */ }
         }

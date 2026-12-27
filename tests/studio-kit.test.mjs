@@ -437,3 +437,26 @@ test("5 posts and invitations: words per post, their own checks, download labels
   assert.equal(useFor(fl.find((f) => f.pkg === "post-2")).title, "Post 2");
   assert.equal(useFor(fl.find((f) => f.pkg === "e-invite")).title, "WhatsApp e-invite");
 });
+
+test("seasonal packs, Google Maps checklist and flyer package files", async () => {
+  const pp = await h.action({ action: "posts_plan", count: 3, names: ["Christmas sale", "Season’s greetings", "Happy New Year"], words: "Christmas sale: 20% off all cakes till 24 Dec. Greetings: from all of us at Bola's Kitchen. New Year: open again from 3 Jan." });
+  assert.deepEqual(pp.json.posts.map((p) => p.words), ["20% off all cakes till 24 Dec", "from all of us at Bola's Kitchen", "open again from 3 Jan"]);
+  const id = (await h.action({ action: "create", name: "Bola Launch", contact: "08000004455", interest: "Launch pack", details: "ORDER: Launch pack" })).json.id;
+  // The Google Maps checklist: passed only when every step is ticked, and it stays current (no files to go stale).
+  const items = (done) => ["Listed", "Verified", "Photos"].map((t, i) => ({ title: t, done: i < done }));
+  let m = await h.action({ action: "procheck", id, part: "pictures", which: "Google Maps", items: items(2) });
+  assert.equal(m.json.result.counts.must, 1);
+  m = await h.action({ action: "procheck", id, part: "pictures", which: "Google Maps", items: items(3) });
+  assert.equal(m.json.result.counts.must, 0);
+  const g = await h.action({ action: "procheck_get", id, part: "pictures", which: "Google Maps" });
+  assert.ok(g.json.fresh); assert.equal(g.json.result.items.length, 3);
+  // Seasonal check counts its designs.
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  await h.action({ action: "desk_file", id, kind: "final", name: "bola-designs-design-1.png", data: png, part: "Designs", pkg: "design-1" });
+  const sc = await h.action({ action: "procheck", id, part: "pictures", which: "Designs", kind: "season:2" });
+  assert.ok(sc.json.result.findings.some((f) => f.key === "missing_design-2")); assert.ok(sc.json.result.findings.some((f) => f.key === "missing_status-2"));
+  // The flyer's files carry their package name, so a launch pack's download page includes the flyer.
+  await h.action({ action: "desk_file", id, kind: "final", name: "bola-flyer-final.png", data: png, part: "Flyer", pkg: "flyer" });
+  const { deliveryFiles } = await import("../api/_lib/desk-links.mjs");
+  assert.ok(deliveryFiles(await h.row(id)).some((f) => f.name === "bola-flyer-final.png"));
+});

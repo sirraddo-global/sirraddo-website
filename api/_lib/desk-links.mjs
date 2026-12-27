@@ -476,6 +476,10 @@ export function useFor(f) {
   // 5 posts: post-1…post-5 and their status versions.
   const pm = /^(post|status)-(\d)$/.exec(f.pkg || "");
   if (pm && /^posts$/i.test(f.part || "")) return pm[1] === "post" ? { order: 60 + Number(pm[2]), icon: "📱", title: `Post ${pm[2]}`, where: ["Instagram and Facebook feed", "WhatsApp Business catalogue and chats"] } : { order: 70 + Number(pm[2]), tall: true, icon: "📱", title: `Post ${pm[2]}: status version (tall)`, where: ["WhatsApp status", "Instagram and Facebook Stories, TikTok"] };
+  const dm = /^(design|status)-(\d)$/.exec(f.pkg || "");
+  if (dm && /^designs$/i.test(f.part || "")) return dm[1] === "design" ? { order: 80 + Number(dm[2]), icon: "🎉", title: `Design ${dm[2]}`, where: ["Post it on WhatsApp, Instagram and Facebook", "Send it to customers in chats and groups"] } : { order: 90 + Number(dm[2]), tall: true, icon: "📱", title: `Design ${dm[2]}: status version (tall)`, where: ["WhatsApp status", "Instagram and Facebook Stories"] };
+  if (/^design$/i.test(f.part || "") && f.pkg === "design") return { order: 100, icon: "🧩", title: "Your design", where: ["Share it in chats and online", "The picture of the print file"] };
+  if (/^design$/i.test(f.part || "") && f.pkg === "design-pdf") return { order: 101, icon: "🖨", title: "Print file (PDF, exact size)", where: ["Give it to a print shop or sign maker"] };
   if (f.pkg === "print-pdf" && /^invitation$/i.test(f.part || "")) return { order: 52, icon: "🖨", title: "Invitation: print file (PDF, A5)", where: ["Give it to a print shop for printed cards, with 3 mm bleed for cutting"] };
   if (f.pkg && !/^flyer$/i.test(f.part || "") && PKG_USE[f.pkg]) return PKG_USE[f.pkg].title === PKG_USE.status.title && f.part === "Menu" ? { order: 42, tall: true, icon: "📱", title: "Menu: status picture (tall)", where: ["WhatsApp status and Stories"] } : PKG_USE[f.pkg];
   const n = String(f.name || "").toLowerCase(), vid = /\.(mp4|webm)$/.test(n), status = /-status\.(mp4|webm|jpe?g|png)$/.test(n);
@@ -504,7 +508,7 @@ export function deliveryFiles(r) {
     for (const f of pk.slice().reverse()) { const k = (f.part || "") + "|" + f.pkg; if (!seen.has(k)) { seen.add(k); out.unshift(f); } }
     const vids = files.filter((f) => /\.mp4$/i.test(f.name || ""));
     const nv = (list) => list.reduce((m, f) => (!m || String(f.at || "") >= String(m.at || "") ? f : m), null);
-    const flyerPk = out.some((f) => /^(flyer|posts|invitation)$/i.test(f.part || "")); // the parts that can be animated
+    const flyerPk = out.some((f) => /^(flyer|posts|invitation|designs)$/i.test(f.part || "")); // the parts that can be animated
     const v = nv(vids.filter((f) => !/-status\.mp4$/i.test(f.name))), sv = nv(vids.filter((f) => /-status\.mp4$/i.test(f.name)));
     return out.concat(flyerPk ? [v, sv].filter(Boolean) : []);
   }

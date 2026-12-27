@@ -347,10 +347,12 @@ async function streamFile(res, f, inline, req) {
     if (start >= size || start > end) { res.statusCode = 416; res.setHeader("Content-Range", `bytes */${size}`); return res.end(); }
     res.statusCode = 206; res.setHeader("Content-Range", `bytes ${start}-${end}/${size}`); data = data.subarray(start, end + 1);
   }
-  res.setHeader("Content-Type", f.type || "application/octet-stream");
+  const byExt = { mp4: "video/mp4", webm: "video/webm", gif: "image/gif", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", pdf: "application/pdf" }[String(f.name || "").split(".").pop().toLowerCase()];
+  res.setHeader("Content-Type", (f.type && f.type !== "application/octet-stream" ? f.type : "") || byExt || "application/octet-stream");
   res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename="${String(f.name).replace(/["\\]/g, "_")}"`);
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  // media-src: opened on its own (👀 Open), a video plays in the browser's own player, which loads it as media.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; sandbox");
   res.setHeader("Cache-Control", "private, no-store");
   return res.end(data);
 }
@@ -514,7 +516,18 @@ export async function getPage(req, res, ip) {
   }
   // Same file name twice → only the newest is offered (an older version never reaches the customer).
   const files = deliveryFiles(r);
-  if (qy.f !== undefined) { const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); } return streamFile(res, f, qy.view === "1", req); }
+  if (qy.f !== undefined) {
+    const f = files.find((d) => d.i === Number(qy.f)); if (!f) { res.statusCode = 404; return res.end("Not found"); }
+    // 👀 Open a video: our own small page with a player (a video file opened on its own can't play under the file's
+    // strict safety rules), plus Download and Back.
+    if (qy.view === "1" && /\.(mp4|webm)$/i.test(f.name || "")) {
+      const src = `/get?t=${encodeURIComponent(qy.t)}&amp;f=${f.i}`, u = useFor(f);
+      return page(res, 200, `<h1>${u.icon} ${esc(u.title)}</h1><video src="${src}" controls autoplay muted playsinline loop preload="auto" style="width:100%;max-height:72vh;border-radius:14px;background:#000"></video>
+<p class="muted">${esc(f.name)}</p><span class="fbtns"><a class="btn" href="${src}">Download</a><a class="btn btn3" href="/get?t=${encodeURIComponent(qy.t)}">← All your files</a></span>
+<style>.fbtns{display:flex;flex-wrap:wrap;gap:8px}.fbtns .btn{flex:1 1 auto;text-align:center;min-height:44px}</style>`, "Your files");
+    }
+    return streamFile(res, f, qy.view === "1", req);
+  }
   const kb = (n) => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB";
   // 📲 "Share the video on WhatsApp" (Settings → Order desk → Animate your flyer page → share button; off by default).
   let share = ""; try { const AP = await import("./animatepage.mjs"); const s0 = await AP.settings(); if (s0.share_on) share = s0.share_text; } catch { share = ""; }

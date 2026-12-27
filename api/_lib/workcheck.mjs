@@ -174,8 +174,11 @@ async function partCheck(r, part, budgetMs) {
     const fl = files.filter((f) => /-final\./i.test(f.name)).slice(-1).concat(files.filter((f) => /-status\./i.test(f.name)).slice(-1));
     if (!fl.some((f) => /-final\./i.test(f.name))) add("no_flyer", area, "must", "The flyer isn't in Final files yet", [], "Put their choice in Final files (or make a correction), then check again.", place);
     if (!fl.some((f) => /-status\./i.test(f.name))) add("no_status", area, "should", "The tall status picture isn't made yet", [], "It is made by itself with the flyer; correct the flyer once or check again in a moment.", place);
+    // The status picture must be made from this flyer: one older than the flyer still shows the version before the fix.
+    const fly = fl.find((f) => /-final\./i.test(f.name)), sta = fl.find((f) => /-status\./i.test(f.name));
+    if (fly && sta && String(sta.at || "") < String(fly.at || "")) add("status_old", area, "must", "The status picture is older than the flyer: it still shows the version before the last fix", [sta.name], "Make the status picture again from the flyer (✨ button below).", place, { go: "status" });
     images = await asDataUrls(fl.map((f) => f.url));
-    labels = fl.map((f) => (/-final\./i.test(f.name) ? "the flyer (final file)" : "the same flyer laid out for the tall 9:16 phone screen (WhatsApp status)")).slice(0, images.length);
+    labels = fl.map((f) => (/-final\./i.test(f.name) ? "the flyer (final file)" : "the SAME flyer laid out for the tall 9:16 phone screen (WhatsApp status). Compare it word for word with the flyer: the business name, every word, the phone numbers and the social handles must be exactly the same (same spelling, spacing and capitals). Any difference is a must-fix item that names both versions.")).slice(0, images.length);
   } else {
     const { readStoredFile } = await import("./platform.mjs");
     const main = files.filter((f) => !/-status\.mp4$/i.test(f.name)).slice(-1), st = files.filter((f) => /-status\.mp4$/i.test(f.name)).slice(-1);
@@ -192,7 +195,7 @@ async function partCheck(r, part, budgetMs) {
     }
     if ((main.length || st.length) && !images.length) add("unreadable", area, "should", "The videos couldn't be opened for checking", files.map((f) => f.name), "Make the videos again, then check again.", place);
   }
-  if (images.length) { checked.push(`${area.toLowerCase()} (${images.length} picture${images.length === 1 ? "" : "s"})`); addReview(await review(r, "design", { images, labels }, budgetMs)); }
+  if (images.length) { checked.push(`${area.toLowerCase()} (${images.length} picture${images.length === 1 ? "" : "s"})`); addReview(await review(r, "design", { images, labels, strict: true }, budgetMs)); }
   const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
   const score = Math.max(0, 100 - findings.reduce((n, f) => n + (W[f.sev] || 0), 0));
   const newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");

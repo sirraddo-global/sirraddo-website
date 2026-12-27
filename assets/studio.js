@@ -2760,11 +2760,23 @@
               } });
               w.appendChild(btn);
               if (!rs) { w.appendChild(el('p', { class: 'admin-hint', text: k === 'pictures' ? 'Checks the flyer and status picture they’ll get, word for word against the order.' : 'Checks the moving flyer and status video they’ll get: how they move and how they end.' })); return; }
-              var must = rs.findings.filter(function (f) { return f.sev === 'must'; }), should = rs.findings.filter(function (f) { return f.sev === 'should'; });
+              var must = rs.findings.filter(function (f) { return f.sev === 'must'; }), should = rs.findings.filter(function (f) { return f.sev !== 'must'; });
               w.appendChild(el('p', { class: 'st-score ' + (must.length ? 'is-bad' : 'is-good'), text: (must.length ? '⚠ ' : '✅ ') + rs.score + '/100 · ' + (x.fresh ? rs.verdict : 'Changed since this check: check again') }));
               if (rs.summary) w.appendChild(el('p', { class: 'admin-hint', text: rs.summary }));
-              must.concat(should).forEach(function (f) { w.appendChild(el('div', { class: 'st-finding' }, [el('b', { text: (f.sev === 'must' ? '🔴 ' : '🟠 ') + f.title }), f.fix ? el('small', { text: 'Fix: ' + f.fix }) : null])); });
-              if (k === 'pictures' && (must.length || should.length) && x.fresh) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix these on the flyer', onclick: function () {
+              must.concat(should).forEach(function (f) { w.appendChild(el('div', { class: 'st-finding' }, [el('b', { text: (f.sev === 'must' ? '🔴 ' : f.sev === 'should' ? '🟠 ' : '🔹 ') + f.title }), f.fix ? el('small', { text: 'Fix: ' + f.fix }) : null])); });
+              // 📱 The status picture doesn't match the flyer: made again from the flyer (the flyer itself isn't touched).
+              var stBad = rs.findings.some(function (f) { return f.key === 'status_old' || (f.sev === 'must' && /status|9:16|tall/i.test(f.title + ' ' + (f.where || []).join(' '))); });
+              if (k === 'pictures' && stBad && x.fresh) {
+                var smsg = el('small', { class: 'admin-hint', role: 'status' });
+                w.append(el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '✨ Make the status picture again from the flyer', onclick: function (e) {
+                  var b = e.currentTarget; b.disabled = true; smsg.textContent = '📱 Making it from the flyer…';
+                  src().then(function (j) { return SF.statusFrom(j.data, null); }).then(function () {
+                    if (window.__pkgRedraw) window.__pkgRedraw(); smsg.textContent = '🔍 Checking the pictures again…';
+                    return SF.partCheck('pictures').then(function (j2) { stState.pictures = j2; drawBar(); drawChecks(); });
+                  }).catch(function (er) { b.disabled = false; smsg.textContent = '⚠ ' + (er.message || er); });
+                } }), smsg);
+              }
+              if (k === 'pictures' && (must.length || should.length) && x.fresh) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + ' on the flyer and status picture', onclick: function () {
                 var txt = must.concat(should).map(function (f) { return f.fix || f.title; }).join('. ');
                 var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
               } }));
@@ -2778,6 +2790,7 @@
                 } }), vmsg);
               }
             }
+            window.__stepRecheck = function (k) { return SF.partCheck(partOf[k] || k).then(function (j) { stState[k] = j; drawBar(); drawChecks(); }).catch(function () {}); };
             function drawChecks() {
               drawCheck('pictures'); if (o.animated) drawCheck('animation');
               var left = order.filter(function (k) { return k !== 'send' && !stepOk(k); }).map(function (k) { return names[k]; });
@@ -2939,13 +2952,15 @@
               sent.textContent = '📦 Putting the fixed flyer in Final files…';
               return F.addFinal(last64, String(tb.part || 'design').toLowerCase() + '-final', data, size).then(function () {
                 sent.textContent = '📱 Making the status picture again…';
-                return window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(data).then(function (st) { return st && st.height / st.width > 1.7 ? window.SirEditor.renderImage(st.data, st.width, st.height, 1920).then(function (s64) { return F.addFinal(s64, 'status'); }) : null; }) : null;
+                return F.statusFrom(data, last64);
               }).then(function () {
                 if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw();
                 var hadVid = (F.finals() || []).some(function (n) { return /\.mp4$/i.test(n); });
                 // Only the pictures change here. The videos are made on the Animation page (from this fixed version).
                 sent.textContent = '✅ Fixed: the flyer and status picture at the top are updated. Check them again' + (tb.anim && hadVid ? ', then make the videos again on 🎬 Animation.' : '.');
                 pkg.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                // The pictures are checked again by themselves after every fix (the result shows under them).
+                if (window.__stepRecheck) { sent.textContent = '✅ Fixed. 🔍 Checking the pictures again…'; window.__stepRecheck('pictures').then(function () { sent.textContent = '✅ Fixed and checked again (see the result below).'; }); }
               }).catch(function (er) { sent.textContent = '⚠ ' + (er.message || er); });
             }
             out.appendChild(el('div', { class: 'st-changed' }, [info, chk,

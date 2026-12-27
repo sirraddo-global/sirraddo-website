@@ -27,7 +27,7 @@ const KIND = {
   poster: `The work is a QR code poster. Also check: the business name and the words are right and readable; the link printed at the bottom matches what the QR code should open (their WhatsApp number or website); nothing is cut off. You can't scan the code: remind staff to test it with 2 phones.`,
 };
 
-export async function reviewWork({ r, kind = "design", cv, images = [], link, fields, labels }, budgetMs = 50000) {
+export async function reviewWork({ r, kind = "design", cv, images = [], link, fields, labels, strict = false }, budgetMs = 50000) {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   if (!KIND[kind]) return { ok: false, error: "Unknown kind of work." };
@@ -59,7 +59,9 @@ THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.busi
 "corrected": {"business":"the business name written once, consistently, in normal capitals","words":"the words corrected and improved: fix spelling, capitals and punctuation; write phone numbers like 0810 838 3146 and separate two with ' · '; if there is no headline, add one short headline built ONLY from what they sell or offer; never repeat the business name as a line (it's shown already) and never repeat a line; if the order gives their town (e.g. Ibadan) or social handles and the words don't, add them on the contact line; keep one item per line and every fact, price, date and number"} — use "" for a part that needs no change;
 "directions": ["up to 5 short, ordered steps a designer should take to make this design 100 (e.g. 'Make the headline the biggest text', 'Fill the empty space under the photos with the product list')"].
 Judge ONLY this one design. Other things in the order (an animated status, other sizes, a logo, printing) are made separately: never mention them. Every issue and step must be a concrete change you can SEE on this design: no general advice like "proofread before sending", "check the export resolution" or "double-check alignment". If nothing visible needs changing, give no steps and score 100.` : "";
-  const prompt = `${order}${fixAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
+  // 🔬 The last check before a customer gets it: the strictest level, every small thing a senior designer would mark.
+  const strictAsk = strict ? `\n\nSTRICTEST CHECK (the final files a paying customer will get)\nCheck like a senior designer doing the last proof before delivery. Report EVERYTHING you can see, even small things: spelling, capitals, punctuation, spacing between words and lines, uneven margins, items not lined up, text too close to an edge or to another item, anything cut off or cropped badly, small or hard-to-read text, low contrast, icons touching text, inconsistent separators, a blurry or stretched photo, crowded or empty areas, and any difference in words between the pictures. Use "fix" for anything wrong or inconsistent, "check" for anything a professional would improve, and "tip" for small polish. Every item needs a concrete fix. Don't hold back small items; don't invent ones you can't see.` : "";
+  const prompt = `${order}${fixAsk}${strictAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt, images: [...src.files, ...pics] }]), `${COMMON}\n\n${KIND[kind]}`, [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model });

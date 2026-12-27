@@ -1106,6 +1106,7 @@
         partGet: function (part, which) { return api('POST', { action: 'procheck_get', id: r.id, part: part, which: which || '' }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
         partCheck: function (part, which, kind) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '' }); },
         stepsOk: function () { return stepsPassed(this); },
+        stepsReport: function () { return stepsReport(this); },
         pkgSpec: function (kind, kit, names) {
           // A seasonal pack: one design and one status version for each of its designs (e.g. sale, greetings, New Year).
           if (kind === 'season') { var nm = names || []; return nm.map(function (x, i) { return ['design-' + (i + 1), x]; }).concat(nm.map(function (x, i) { return ['status-' + (i + 1), x + ': status']; })); }
@@ -7027,6 +7028,18 @@
       return E.renderImage(d.data, W, H, Math.max(W, H)).then(function (b) { return put('design', b, 'jpg', true).then(function () { return canvasOf(b); }).then(function (c) { var mm = Z.mm || [W * 25.4 / 300, H * 25.4 / 300]; return pdfOf([c], mm[0], mm[1]); }).then(function (pdf) { return put('design-pdf', pdf, 'pdf'); }); });
     }
     return Promise.reject(new Error('This kind of design has no files list yet.'));
+  }
+  // What still stops sending: each part (and the animated parts' videos) not checked, changed after its check, or
+  // with must-fix items left. [] = ready.
+  function stepsReport(F) {
+    var names = (F.finals && F.finals()) || [], vids = names.some(function (n) { return /\.mp4$/i.test(n); });
+    var parts = F.parts && F.parts.length ? F.parts : [{ part: 'Flyer', kind: 'flyer', label: 'Pictures' }], jobs = [];
+    parts.forEach(function (p) { jobs.push({ part: p.part, kind: p.kind, what: 'pictures', label: p.label || p.part }); });
+    if (vids) parts.filter(function (p) { return /^(flyer|posts|invite|season)$/.test(p.kind) && p.anim !== false; }).forEach(function (p) { jobs.push({ part: p.part, kind: p.kind, what: 'videos', label: '🎬 Animation' + (parts.length > 1 ? ' (' + p.part + ')' : '') }); });
+    return Promise.all(jobs.map(function (j) { return F.partGet(j.what, j.part).then(function (x) {
+      var why = !x || !x.result ? 'not checked yet' : !x.fresh ? 'changed after its check' : x.result.counts.must ? x.result.counts.must + ' must-fix left' : '';
+      return why ? Object.assign(j, { why: why }) : null;
+    }); })).then(function (xs) { return xs.filter(Boolean); }).catch(function () { return [{ part: '', what: '', label: 'The checks', why: 'couldn’t be read; try again' }]; });
   }
   function stepsPassed(F) {
     var names = (F.finals && F.finals()) || [], vids = names.some(function (n) { return /\.mp4$/i.test(n); });

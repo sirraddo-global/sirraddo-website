@@ -2744,7 +2744,7 @@
                 bar.appendChild(el('button', { class: 'st-stepbtn' + ((tb.step || 'pictures') === k ? ' is-on' : '') + (done ? ' is-done' : ''), type: 'button', role: 'tab', disabled: open ? null : '', title: open ? '' : whyNot(order[i - 1]), text: (done ? '✅ ' : open ? (i + 1) + '. ' : '🔒 ') + names[k], onclick: function () { if (open) go(k); } }));
               });
             }
-            window.__stepsRedraw = function () { if (bar.isConnected) loadState(); };
+            window.__stepsRedraw = function () { if (bar.isConnected) { loadState(); if (typeof drawMake === 'function') drawMake(); } };
             function loadState() {
               return Promise.all(['pictures', 'animation'].filter(function (k) { return order.indexOf(k) >= 0; }).map(function (k) {
                 return SF.partGet ? SF.partGet(partOf[k]).then(function (j) { stState[k] = j || null; }) : null;
@@ -2759,7 +2759,7 @@
                 SF.partCheck(partOf[k]).then(function (j) { stState[k] = j; drawBar(); drawChecks(); }).catch(function (er) { b.disabled = false; b.textContent = '🔍 Try the check again'; w.appendChild(el('p', { class: 'st-warn', text: '⚠ ' + (er.message || er) })); });
               } });
               w.appendChild(btn);
-              if (!rs) { w.appendChild(el('p', { class: 'admin-hint', text: k === 'pictures' ? 'Checks the flyer and status picture they’ll get, word for word against the order.' : 'Checks the moving flyer and status video they’ll get: how they move and how they end.' })); return; }
+              if (!rs) { w.appendChild(el('p', { class: 'admin-hint', text: k === 'pictures' ? 'Checks the flyer and status picture they’ll get, word for word against the order.' : 'Checks the moving flyer and status video they’ll get against the checked flyer.' })); return; }
               var must = rs.findings.filter(function (f) { return f.sev === 'must'; }), should = rs.findings.filter(function (f) { return f.sev !== 'must'; });
               w.appendChild(el('p', { class: 'st-score ' + (must.length ? 'is-bad' : 'is-good'), text: (must.length ? '⚠ ' : '✅ ') + rs.score + '/100 · ' + (x.fresh ? rs.verdict : 'Changed since this check: check again') }));
               if (rs.summary) w.appendChild(el('p', { class: 'admin-hint', text: rs.summary }));
@@ -2786,7 +2786,7 @@
                 w.append(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix it: make both videos again from the checked pictures', onclick: function (e) {
                   var b = e.currentTarget; b.disabled = true; vmsg.textContent = '🎬 Making the videos again (keep this screen open)…';
                   state.afterVideos = function () { vmsg.textContent = '🔍 Checking the new videos…'; SF.partCheck('videos').then(function (j) { stState.animation = j; drawBar(); drawChecks(); }).catch(function (er) { vmsg.textContent = '⚠ ' + (er.message || er); }); };
-                  src().then(function (j) { animate(j.data, j.size, function () { makeVideo(false); }); }).catch(function (er) { b.disabled = false; vmsg.textContent = '⚠ ' + (er.message || er); });
+                  if (window.__makeVideos) { window.__makeVideos(); vmsg.textContent = '🎬 Making them again: see step ①.'; return; }
                 } }), vmsg);
               }
             }
@@ -2815,17 +2815,48 @@
             // 1. Pictures: the flyer and the tall status picture, corrected here until they're right.
             pages.pictures.append(picsBody, checkBox.pictures, nextBtn('pictures') || '');
             // 2. Animation: only the videos, made from the checked pictures.
-            var animHost = el('div');
+            // 2. Animation, as three simple steps in order: ① make both videos, ② professional check (runs by itself),
+            // ③ next. "Change how it moves" is optional and folded away; after a change, step ① says to make them again.
+            var animHost = el('div'), moveTouched = false, making = false;
+            var mkMsg = el('p', { class: 'st-guide-msg', role: 'status' }), mkBtn = el('button', { class: 'admin-btn admin-btn--primary st-guide-btn', type: 'button' });
+            var moveBox = el('details', { class: 'st-move' }, [el('summary', { text: '🎛 Change how it moves (optional)' }),
+              el('p', { class: 'admin-hint', text: 'Pick another style or describe the movement. Then tap ① 🎬 Make the videos again: the videos are only made from step ①.' }), animHost]);
+            moveBox.addEventListener('toggle', function () { if (moveBox.open) { moveTouched = true; drawMake(); } });
+            // The video maker's progress, shown here (its own panel is folded away).
+            try { new MutationObserver(function () { if (making && vidMsg.textContent) mkMsg.textContent = vidMsg.textContent; }).observe(vidMsg, { childList: true, characterData: true, subtree: true }); } catch (e) {}
+            function vidState() {
+              var fl = (SF.finalFiles && SF.finalFiles()) || [], at = function (re) { var f = fl.filter(function (x) { return re.test(x.name); }).pop(); return f ? String(f.at || '') : ''; };
+              var v = at(/^(?!.*-status\.mp4$).*\.mp4$/i), sv = at(/-status\.mp4$/i), pic = at(/-final\.(jpe?g|png|webp)$/i);
+              return { none: !v || !sv, old: !!(v && pic && pic > v) };
+            }
+            function drawMake() {
+              if (making) return;
+              var vs = vidState();
+              mkBtn.disabled = false;
+              mkBtn.textContent = vs.none ? '🎬 Make both videos' : '🎬 Make the videos again';
+              mkMsg.textContent = vs.none ? 'Makes the moving flyer and the tall status video from the checked pictures (about a minute; keep this screen open).'
+                : vs.old ? '⚠ The pictures were corrected after these videos: make them again so they match.'
+                : moveTouched ? 'If you changed how it moves, make the videos again to use it.' : '✅ Both videos are made (shown at the top).';
+            }
+            function makeBoth() {
+              making = true; mkBtn.disabled = true; mkBtn.textContent = '🎬 Making the videos…'; mkMsg.textContent = '🎬 Getting the checked pictures…';
+              state.afterVideos = function () { making = false; drawMake(); mkMsg.textContent = '✅ Both videos are made. 🔍 Checking them…'; window.__stepRecheck('animation').then(function () { drawMake(); }); };
+              src().then(function (j) { animate(j.data, j.size, function () { makeVideo(false); }); }).catch(function (er) { making = false; drawMake(); mkMsg.textContent = '⚠ ' + (er.message || er); });
+            }
+            mkBtn.onclick = makeBoth;
+            window.__makeVideos = makeBoth;
+            var guideRow = function (n, title, kids) { return el('section', { class: 'st-guide' }, [el('h4', { text: n + ' ' + title })].concat(kids)); };
             if (o.animated) pages.animation.append(
-              el('p', { class: 'admin-hint', text: 'The videos are made from the checked pictures. Correcting the pictures doesn’t change videos already made here.' }),
-              el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate their choice', onclick: function () { src().then(function (j) { animate(j.data, j.size); }).catch(fail); } })]),
-              animHost, checkBox.animation, nextBtn('animation'));
+              guideRow('①', 'Make the videos', [mkBtn, mkMsg]),
+              guideRow('②', 'Professional check', [el('p', { class: 'admin-hint', text: 'Runs by itself when the videos are made.' }), checkBox.animation]),
+              guideRow('③', 'Next', [nextBtn('animation')]),
+              moveBox);
             // 3. Send: everything together, the payment and the download link. Nothing to check here.
             var sendHint = el('p', { class: 'admin-hint' }); pages.send.append(sendHint, sendBox());
             function go(k) {
               var i0 = order.indexOf(k); if (i0 > 0 && !readyUpTo(order[i0 - 1])) k = order.filter(function (n, j) { return j === 0 || readyUpTo(order[j - 1]); }).pop();
               tb.step = k; Object.keys(pages).forEach(function (n) { pages[n].hidden = n !== k; });
-              pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar();
+              pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar(); if (k === 'animation') drawMake();
               // The animation tools live on the Animation page only.
               if (animSlot) { if (k === 'animation') { animSlot.hidden = false; animHost.appendChild(animSlot); } else { animSlot.hidden = true; panel.insertBefore(animSlot, host.nextSibling); } }
               bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2972,7 +3003,7 @@
                     sent.appendChild(el('a', { class: 'admin-btn', target: '_blank', rel: 'noopener', href: a.link, text: '👀 See what they’ll see' }));
                     if (F.wa) sent.appendChild(el('a', { class: 'admin-btn admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent(a.text), text: 'Send it on WhatsApp' })); }).catch(function (er) { b.disabled = false; sent.textContent = '⚠ ' + (er.message || er); });
                 } }),
-                tb.anim ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate it', onclick: function () { animate(data, size); } }) : null,
+                tb.anim && !o.finish ? el('button', { class: 'admin-btn', type: 'button', text: '🎬 Animate it', onclick: function () { animate(data, size); } }) : null,
                 el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🖌 Edit by hand (optional)', onclick: function () { openEd(data, size, j.title); } })]),
               sent]));
             // A kept fix that was drawn at the wrong size (zoomed) is remade at the right size the first time it's opened here.
@@ -3259,7 +3290,7 @@
     var vidBtn = el('button', { class: 'admin-btn' + (o.animated ? ' admin-btn--primary' : ''), type: 'button', text: '🎬 Make the video', onclick: function () { makeVideo(false); } });
     // 👀 A free preview for the customer: 4 seconds, small, with PREVIEW written across it. The full video comes after
     // they approve and pay.
-    var prevBtn = o.videoApi ? el('button', { class: 'admin-btn', type: 'button', text: '👀 Free preview for the customer (4 s, watermarked)', onclick: function () { makeVideo(true); } }) : null;
+    var prevBtn = o.videoApi && !o.finish ? el('button', { class: 'admin-btn', type: 'button', text: '👀 Free preview for the customer (4 s, watermarked)', onclick: function () { makeVideo(true); } }) : null;
     var styleRow = el('div', { class: 'an-styles' }), bigPrev = el('canvas', { class: 'an-big' }), prevs = [];
     var anSpeed = el('select', null, [['0.5', 'Slow'], ['0.75', 'Calm'], ['1', 'Normal'], ['1.5', 'Quick'], ['2', 'Fast']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
     var anFirst = el('select', null, [['picture', 'Picture first'], ['text', 'Words first']].map(function (x) { return el('option', { value: x[0], text: x[1] }); }));
@@ -3705,7 +3736,7 @@
             });
           }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
         }
-        var choiceMode = !isPreview && !!o.finish && !!(o.chose && Object.keys(o.chose).length);
+        var choiceMode = !isPreview && !!o.finish;
         var onDone = function () { if (o.finish && o.finish.refresh) o.finish.refresh().then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); if (window.__sendRedraw) window.__sendRedraw(); if (variant === 'status') { if (state.afterVideos) { var go2 = state.afterVideos; state.afterVideos = null; go2(); } else if (window.__stepRecheck) window.__stepRecheck('animation'); } }).catch(function () {}); };
         if (variant === 'status') {
           if (choiceMode) { if (o.videoApi) o.videoApi(blob, { name: name, anim: Object.assign({}, a, { length: DUR, variant: 'status', steps: true }), mime: mime, still: null, preview: false, onDone: onDone }, sm, el('div')); return; }

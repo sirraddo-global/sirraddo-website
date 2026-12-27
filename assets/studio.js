@@ -3016,7 +3016,7 @@
             function go(k) {
               var i0 = order.indexOf(k); if (i0 > 0 && !readyUpTo(order[i0 - 1])) k = order.filter(function (n, j) { return j === 0 || readyUpTo(order[j - 1]); }).pop();
               tb.step = k; Object.keys(pages).forEach(function (n) { pages[n].hidden = n !== k; });
-              pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar(); if (k === 'animation') drawMake();
+              pages[k].insertBefore(pkg, pages[k].firstChild); pkgDraw(); drawBar(); if (k === 'animation') drawMake(); if (k === 'send') { loadState(); if (window.__sendRedraw) window.__sendRedraw(); } // fresh from the server each time
               // The animation tools live on the Animation page only.
               if (animSlot) { if (k === 'animation') { animSlot.hidden = false; animHost.appendChild(animSlot); } else { animSlot.hidden = true; panel.insertBefore(animSlot, host.nextSibling); } }
               bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3100,7 +3100,22 @@
               if (o.animated && !stepsMode) step(hasVid, hasVid ? 'The video is in Final files' : 'The video: 🎬 Animate their choice above → ✅ Check with AI → 🎬 Make the video (it goes into Final files by itself)');
               step(!owed, owed ? 'Payment: ₦' + Number(owed).toLocaleString('en-NG') + ' still to pay (the download link waits for it)' : 'Paid', owed && F.payLink && F.wa ? el('a', { class: 'admin-btn admin-btn--small admin-btn--wa', target: '_blank', rel: 'noopener', href: 'https://wa.me/' + F.wa + '?text=' + encodeURIComponent('Hello ' + F.first + ', your design is ready 🎉 Please pay the balance here and we\'ll send your final files straight away: ' + F.payLink), text: 'Send the payment link' }) : null);
               var sendBtn;
-              if (stepsMode) F.stepsOk().then(function (ok) { if (!ok && sendBtn) { sendBtn.disabled = true; sendBtn.title = 'Every part must pass its check first'; ol.appendChild(el('li', {}, [el('span', { class: 'st-warn', text: '🔒 Every part must pass its professional check first (see the list above).' })])); } });
+              // The Send button asks the server what's left (a video remade after its check makes that check old), and says
+              // exactly what, with a button to check it again right here.
+              if (stepsMode && F.stepsReport) F.stepsReport().then(function (left) {
+                if (!left.length || !sendBtn) return;
+                sendBtn.disabled = true; sendBtn.title = 'Every part must pass its check first';
+                var li = el('li', {}, [el('span', { class: 'st-warn', text: '🔒 Before sending:' })]);
+                left.forEach(function (x) {
+                  var msg0 = el('small', { class: 'admin-hint', role: 'status' });
+                  li.appendChild(el('div', { class: 'st-todo' }, [el('span', { text: x.label + ': ' + x.why }), x.part ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '🔍 Check it again', onclick: function (e) {
+                    var bb = e.currentTarget; bb.disabled = true; msg0.textContent = 'Checking… (about a minute)';
+                    F.partCheck(x.what, x.part, x.kind === 'season' ? 'season:' + ((tabs.filter(function (t) { return t.part === x.part; })[0] || {}).names || []).length : x.kind).then(function () { msg0.textContent = ''; draw(); if (window.__stepsRedraw) window.__stepsRedraw(); })
+                      .catch(function (er) { bb.disabled = false; msg0.textContent = '⚠ ' + (er.message || er); });
+                  } }) : null, msg0]));
+                });
+                ol.appendChild(li);
+              });
               step(false, 'Send the download link', sendBtn = el('button', { class: 'admin-btn admin-btn--small admin-btn--primary', type: 'button', text: '📦 Send download link', disabled: !hasPic || owed ? '' : null, onclick: function (e) {
                 var b = e.currentTarget; b.disabled = true; res.textContent = '';
                 F.deliver().then(function (j) { b.disabled = false; if (!j) return; var txt = 'Hello ' + F.first + ', your final files are ready 🎉\nDownload them here (the link works for ' + j.days + ' day' + (j.days > 1 ? 's' : '') + '): ' + j.link + '\nThank you for choosing SIRRADDO!';

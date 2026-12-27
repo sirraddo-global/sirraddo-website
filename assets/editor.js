@@ -577,10 +577,21 @@
         if (acts.indexOf('contrast') >= 0) did.push('more readable colours'); if (acts.indexOf('colours') >= 0) did.push(newCols ? 'colours that suit it (' + (newCols.name || newCols.main + ' + ' + newCols.accent) + ')' : 'new colours');
         function say(t) { if (ui.dead) return; fixBanner.textContent = '✨ Round ' + round + ': ' + t; if (ui.msg) ui.msg.textContent = '✨ Round ' + round + ': ' + t; }
         say('fixing ' + (did.length ? did.join(', ') : 'the details') + '…');
-        var words0 = needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve();
-        words0.then(function () {
-          say('making 3 fixed designs in the same style…');
-          run({ count: 3, brand: brand, fix: fix, exclude: [] }, 'fix', function (drawn) {
+        var words0f = function () { return needMore ? api({ action: 'engine_words', id: od && od.id, business: business.value, what: what.value, words: words.value, purpose: purpose.value }).then(function (w) { if (w && w.words) { words.value = w.words; did.push('missing details added from the order'); } }).catch(function () {}) : Promise.resolve(); }; // the missing details, asked for only when new layouts are made
+        // ✏️ First the check's own fixes are made on THIS design (the words, a missing icon, spacing, sizes, colours of
+        // one part): the layout stays. New layouts are made only for layout problems (empty space, too crowded, photo),
+        // or when the changes couldn't be made.
+        var fixes = (r.issues || []).filter(function (x) { return x.level !== 'check' && (x.fix || x.problem); }).map(function (x) { return (x.where ? x.where + ': ' : '') + (x.fix || x.problem); });
+        var layoutish = ['fill', 'airy', 'photo', 'headline', 'layout', 'decor'].some(function (a) { return acts.indexOf(a) >= 0; });
+        var inPlace = d && d.data && od && od.id && fixes.length && (round === 1 || !layoutish);
+        var made = inPlace ? (say('making the fixes on this design…'), api({ action: 'desk_edit', id: od.id, data: d.data, text: 'Make these fixes on this design and keep everything else exactly as it is:\n- ' + fixes.slice(0, 12).join('\n- ') }).then(function (res) {
+          if (!res || !res.data || !(res.done || []).length) return null;
+          did.push.apply(did, (res.done || []).slice(0, 4));
+          return [Object.assign({}, d, { id: String(d.id || 'fix') + '.r' + round, data: res.data, structureName: d.structureName + ' (fixed)', recommended: false, checks: { passed: true } })];
+        }).catch(function () { return null; })) : Promise.resolve(null);
+        made.then(function (local) { return local ? local : words0f().then(function () { return null; }); }).then(function (local) {
+          say(local ? 'drawing the fixed design…' : 'making 3 fixed designs in the same style…');
+          run(local ? { local: local } : { count: 3, brand: brand, fix: fix, exclude: [] }, 'fix', function (drawn) {
             if (ui.dead) return;
             // The new design the rules score highest is the one checked (fewer AI checks keeps it quick).
             var best = drawn.filter(function (x) { return x.chk; }).sort(function (a, b) { return (b.d.score || 0) - (a.d.score || 0); })[0];
@@ -726,7 +737,7 @@
         if (append === 'set') newSet(); // a new set: the current one folds into 🕘 Earlier designs, and isn't repeated
         else if (!append) { newSet(); shown = []; } // Make the designs again: the old set folds into 🕘 Earlier designs
         var target = append === 'fix' ? el('div', { class: 'ed-tpls' }) : out; // ✨ fixing: made off-screen, only the best joins
-        api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null, spread: pre.spread === true || undefined, prefer: pre.prefer || undefined }, opts || {})).then(function (j) {
+        (opts && opts.local ? Promise.resolve(Object.assign({}, last || {}, { candidates: opts.local, built: opts.local.length, passedCount: opts.local.length, short: false, whole: false })) : api(Object.assign({ action: 'engine_pool', id: od.id, size: sizeKey, category: cat.value, brief: brief(), count: Number(count.value), exclude: shown, attempt: attempt++, ref_id: refId, brand: pre.brand || null, logo_url: pre.logoUrl || null, spread: pre.spread === true || undefined, prefer: pre.prefer || undefined }, opts || {}))).then(function (j) {
           last = j;
           note.textContent = (j.whole ? '⭐ Looked at ' + j.built + ' designs across every layout and look; here are the best ' + j.passedCount + '. ' : '') + 'Built ' + j.built + ', passed the checks ' + j.passedCount + (j.short ? ' (fewer than asked: the words may be too long for this size)' : '') + '. New designs (' + (j.businessType !== 'general' ? j.businessType + ', ' : '') + (j.brand ? 'their own colours' : 'colours from your looks') + '). Pick one to open it in the editor.' + (j.draftsUsed ? ' ⚠ Some looks are still Draft: approve looks in Settings → Design engine.' : '');
           j.candidates.forEach(function (d) { shown.push(d.structure); });

@@ -1147,6 +1147,19 @@ export default async function handler(req, res) {
         try { return res.status(200).json(await FB.rate({ requestId: Number(body.id) || null, type: String(body.type || "general"), category: String(body.category || ""), structure: String(body.structure || ""), look: String(body.look || ""), rating: String(body.rating || ""), reason: String(body.reason || ""), by: me.name || "" })); }
         catch (e) { return res.status(e.status || 400).json({ error: e.message }); }
       }
+      // 🧭 Logo advice before the logos are made: the kind of business and the kinds of logo that suit it (kept on the
+      // order, made again only when the name or words change).
+      if (body.action === "logo_plan") {
+        const LP = await import("./_lib/engine/logoplan.mjs");
+        const brief = { business: String(body.business || "").slice(0, 120), what: String(body.what || "").slice(0, 400), words: String(body.words || "").slice(0, 1500) };
+        if (!brief.business.trim()) return res.status(400).json({ error: "Type the business name first." });
+        const key = createHash("sha1").update(JSON.stringify(brief)).digest("hex").slice(0, 16);
+        const rid = Number(body.id) || 0, r0 = rid ? await getRequest(rid) : null;
+        if (r0?.desk?.logo_plan?.key === key && !body.again) return res.status(200).json({ plan: r0.desk.logo_plan.plan });
+        const plan = await LP.planLogo(brief, Math.min(25000, FUNCTION_BUDGET_MS() - 3000));
+        if (r0) await (await import("./_lib/desk.mjs")).setDesk(rid, { logo_plan: { key, plan, at: new Date().toISOString() } });
+        return res.status(200).json({ plan });
+      }
       if (body.action === "engine_pool" || body.action === "engine_pick" || body.action === "engine_cats") {
         const EN = await import("./_lib/engine/index.mjs");
         if (body.action === "engine_cats") return res.status(200).json({ categories: EN.categoriesFor(String(body.size || "")), purposes: (await import("./_lib/engine/purpose.mjs")).purposeList() });
@@ -1169,6 +1182,7 @@ export default async function handler(req, res) {
           if (body.look_test) { const LK = await import("./_lib/engine/looks.mjs"); if (me.role !== "owner") throw new Bad("Only the owner tests looks."); if (!(await LK.getLooks()).some((L) => L.key === body.look_test)) throw new Bad("Unknown look"); }
           const pool = await EN.buildPool(brief, { category: String(body.category || ""), size: String(body.size || ""), count: body.count, exclude: Array.isArray(body.exclude) ? body.exclude.map(String).slice(0, 300) : [], styleNotes, testLook: body.look_test ? String(body.look_test) : null,
             brand: body.brand && typeof body.brand === "object" ? body.brand : null, attempt: Number(body.attempt) || 0, whole: body.whole === true, fix: fx,
+            spread: body.spread === true, prefer: Array.isArray(body.prefer) ? body.prefer.map(String).filter((x) => /^(letters|symbol|emblem|word|naija)$/.test(x)).slice(0, 5) : [],
             // 🔒 Brand lock: the logo the customer chose (our own stored see-through picture) goes on every design.
             photos: files.filter((f) => f !== logo).map((f) => f.url), logo: /^https?:\/\/\S{4,490}$/.test(String(body.logo_url || "")) ? String(body.logo_url) : logo ? logo.url : null });
           return res.status(200).json(pool);

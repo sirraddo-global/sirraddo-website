@@ -2615,7 +2615,7 @@
         : [[flyer ? 'a4' : 'post', flyer ? 'A4 flyer' : 'Post', flyer ? 'flyer' : 'post'], [flyer ? 'post' : 'a4', flyer ? 'Post' : 'A4 flyer', flyer ? 'post' : 'flyer'], ['story', 'WhatsApp status', 'status'], ['square', 'Square', 'post']];
       var tabs = [];
       var brandKit = kit && /brand kit/i.test(o.title || '');
-      if (isLogo) tabs.push({ part: 'Logo', kind: 'logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 6 });
+      if (isLogo) tabs.push({ part: 'Logo', kind: 'logo', label: '🔤 Logo', list: [['logo', 'Logo', 'logo']], words: logoWords, fold: oldLogos, count: 12 });
       if (kit && !isCard) tabs.push({ part: 'Business card', kind: 'card', label: '🪪 Business card', list: [['card', 'Business card (front + back)', 'card']], words: cardWords, count: 6 });
       // A brand kit's social media part: 3 templates (post, square, status) of the chosen design, no animation.
       if (brandKit) tabs.push({ part: 'Social templates', kind: 'social', label: '📱 Social templates', list: [['post', 'Social post (4:5)', 'post']], words: flyerWords, fold: oldBox, count: 6 });
@@ -2651,10 +2651,41 @@
           tb.finishing = false; trayFor(tb);
           var x = tb.list[Number(pick.value)]; host.textContent = ''; tb.started = true;
           var locked = lock && lock.checked;
-          o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
+          // 🔤 Logos: advice first (the kind of business and the kinds of logo that suit it), then 12 logos across every
+          // kind, and the best-scoring logo of each kind is shortlisted for the customer by itself.
+          var isLogoTab = tb.kind === 'logo', KINDN = { letters: '🔠 Letter logo', symbol: '🔣 Symbol', emblem: '🛡 Badge', word: '✍ Name logo', naija: '🇳🇬 Naija style' };
+          var advice = isLogoTab ? el('div', { class: 'st-advice' }, [el('b', { text: '🧭 Logo advice: reading the business…' })]) : null;
+          var prefer = null;
+          function drawAdvice(p) {
+            advice.textContent = '';
+            advice.appendChild(el('b', { text: '🧭 Logo advice for ' + (f.business.value || 'this business') }));
+            advice.appendChild(el('small', { text: 'Kind of business: ' + p.type + (p.deals ? ' · ' + p.deals : '') + (p.initials ? ' · letters: ' + p.initials : '') }));
+            advice.appendChild(el('ol', {}, p.recommend.map(function (x, i) { return el('li', {}, [el('b', { text: (KINDN[x.approach] || x.name) + (i === 0 ? ' (best fit)' : '') + ': ' }), document.createTextNode(x.why)]); })));
+            if (p.naija && !p.recommend.some(function (x) { return x.why === p.naija; })) advice.appendChild(el('small', { text: '🇳🇬 ' + p.naija }));
+            if (p.avoid && p.avoid.length) advice.appendChild(el('small', { text: 'Avoid: ' + p.avoid.join('; ') }));
+            advice.appendChild(el('small', { class: 'admin-hint', text: 'Every kind is still made below. The best of each kind is ★ shortlisted for the customer by itself; change it any time.' }));
+          }
+          function bestOfEach(list) {
+            var best = {};
+            list.forEach(function (x) { var k = x.d.approach || 'letters'; if (!best[k] || x.score > best[k].score) best[k] = x; });
+            Object.keys(best).forEach(function (k) {
+              var x = best[k], star = x.tile.querySelector('.st-star');
+              if (!x.tile.querySelector('.ed-bestkind')) x.tile.insertBefore(el('span', { class: 'ed-rec ed-bestkind', text: '🏆 Best ' + (KINDN[k] || k).replace(/^\S+ /, '').toLowerCase() + (x.real ? ': ' + x.score + '/100' : '') }), x.tile.firstChild);
+              if (star && !star.classList.contains('is-on')) star.click();
+            });
+          }
+          var go0 = function () { o.editApi({ inline: host, engine: { size: x[0], category: x[2], auto: true, count: tb.count, spread: isLogoTab || undefined, prefer: prefer || undefined,
+            approachName: isLogoTab ? function (k) { return KINDN[k] || k; } : null, onScored: isLogoTab ? bestOfEach : null, business: f.business.value, words: tb.words(), colours: o.colours || '', style: o.style || '', what: (lg && lg.what && lg.what.value) || '',
             brand: locked ? { look: lockB.look, palette: lockB.palette === 'brand' || lockB.palette === '' ? null : Number(lockB.palette), fonts: lockB.fonts } : null, logoUrl: locked ? lockB.logo_url || null : null,
             onDone: function () { chip.textContent = tb.label + ' ✓'; }, extra: function (info) { return [starBtn(info, tb.part)].concat(tb.anim ? animButton(info) : []); } },
             onPick: function (dr) { o.editApi({ draft: dr }); } });
+            if (advice) host.insertBefore(advice, host.firstChild);
+          };
+          if (!isLogoTab || !o.logoPlanApi) return go0();
+          host.appendChild(advice);
+          o.logoPlanApi({ business: f.business.value, what: (lg && lg.what && lg.what.value) || '', words: tb.words() }).then(function (j) {
+            if (j && j.plan) { drawAdvice(j.plan); prefer = j.plan.recommend.map(function (r0) { return r0.approach; }); }
+          }).catch(function () { advice.textContent = ''; advice.appendChild(el('small', { text: '🧭 The advice couldn’t load; every kind of logo is still made.' })); }).then(go0);
         }
         // ⭐ They chose: no new designs here, only their choice. Finish it (their note or changes made in one tap),
         // animate it, check it, then send. "Make new designs anyway" is there if they change their mind.
@@ -2676,6 +2707,12 @@
               return o.srcApi ? o.srcApi(ch.i, ch.url) : Promise.reject(new Error('Open the studio from the order.'));
             });
             srcP.catch(function () { srcP = null; }); return srcP;
+          }
+          // 🪪 A business card's correction runs on its back too ("change the phone number" is usually on the back); only
+          // what changed is kept. Returns what was done on the back.
+          function editBack(back, text) {
+            if ((tb.kind || '') !== 'card' || !back || !o.finish || !o.finish.edit) return Promise.resolve({ back: back, done: [] });
+            return o.finish.edit(back, text, false).then(function (rb) { var d0 = (rb && rb.done) || []; return { back: d0.length ? rb.data : back, done: d0.map(function (x) { return 'Back: ' + x; }) }; }).catch(function () { return { back: back, done: [] }; });
           }
           // 📦 What they'll get, always first and in order: the flyer, the tall status picture, the moving flyer and the
           // status video, straight from Final files. A fix replaces the one it changes, right here.
@@ -2741,7 +2778,7 @@
             ]),
             o.finish ? el('div', { class: 'admin-actions' }, [(function () { var ta = el('textarea', { rows: '2', maxlength: '600', placeholder: 'Anything to correct on their choice? Type it, e.g. Make the phone number bigger' }); return ta; })()].concat([el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '✨ Correct it (no editor)', onclick: function (e) {
               var ta = e.currentTarget.previousSibling, txt = ta.value.trim(); if (txt.length < 3) { ta.focus(); return; } var b = e.currentTarget; b.disabled = true; out.textContent = '✨ Correcting…';
-              src().then(function (j) { return o.finish.edit(j.data, txt, false).then(function (r) { b.disabled = false; ta.value = ''; changed({ data: r.data, size: j.size, done: r.done, cannot: r.cannot, title: (f.business.value || 'Design') + ' · ' + ch.name }); }); }).catch(function (er) { b.disabled = false; fail(er); });
+              src().then(function (j) { return o.finish.edit(j.data, txt, false).then(function (r) { return editBack(j.back, txt).then(function (bk) { latest = latest || { data: j.data, size: j.size, back: j.back || null }; latest.back = bk.back; r.done = (r.done || []).concat(bk.done); if (bk.done.length) r.cannot = []; return r; }); }).then(function (r) { b.disabled = false; ta.value = ''; changed({ data: r.data, size: j.size, done: r.done, cannot: r.cannot, title: (f.business.value || 'Design') + ' · ' + ch.name }); }); }).catch(function (er) { b.disabled = false; fail(er); });
             } })])) : null,
             note ? el('p', { class: 'admin-meta', text: 'After their changes: in the editor ✅ Checklist → ➕ Add to the order for approval, then 👀 Send for approval on the order.' }) : null,
             out, isKit ? null : statusBox(), o.finish ? null : sendBox(),
@@ -3026,7 +3063,7 @@
             var last64 = null;
             function correct(text, fromCustomer) {
               if (!F || text.trim().length < 3) return; round++; info.textContent = '✨ Correcting…';
-              F.edit(data, text, fromCustomer).then(function (r) { data = r.data; var did = (r.done || []).length; if (did) edited = true; say(r.done, r.cannot); return redraw().then(function () { if (did || state.repairSize) { state.repairSize = false; return applyFix(); } }); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
+              F.edit(data, text, fromCustomer).then(function (r) { return editBack(latest && latest.back, text).then(function (bk) { if (latest) latest.back = bk.back; r.done = (r.done || []).concat(bk.done); if (bk.done.length) r.cannot = []; return r; }); }).then(function (r) { data = r.data; var did = (r.done || []).length; if (did) edited = true; say(r.done, r.cannot); return redraw().then(function () { if (did || state.repairSize) { state.repairSize = false; return applyFix(); } }); }).catch(function (er) { info.textContent = '⚠ ' + (er.message || er); });
             }
             say(j.done, j.cannot);
             // ✨ A fix goes straight into Final files (replacing the flyer, the status picture made again from it) and,
@@ -3712,7 +3749,7 @@
         } }), el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: 'Remove music', onclick: function () { o.musicApi({ data: null }).then(function () { mm.textContent = 'No music: the video is silent.'; }).catch(function (e) { mm.textContent = e.message; }); } })]), mm]);
     }
     if (A) { if (o.animLib) buildStyles(o.animLib); else fetch('/api/order?anim=1').then(function (r) { return r.json(); }).then(buildStyles).catch(function () { buildStyles(null); }); }
-    dl.parentNode.insertBefore(vidBox, dl.nextSibling); dl.parentNode.insertBefore(setBox, dl.nextSibling);
+    if (dl.parentNode) { dl.parentNode.insertBefore(vidBox, dl.nextSibling); dl.parentNode.insertBefore(setBox, dl.nextSibling); } // (a logo-only studio has no download row)
     // Mockups of the chosen option, and "Add to portfolio" (before = their photo, after = this design).
     function shot(i, maxSide) {
       var s0 = state.mode === 'card' ? { w: CARD.w, h: CARD.h } : SIZES[state.size === 'a4' ? 'post' : state.size], cv;
@@ -3754,7 +3791,7 @@
           .then(function () { pfMsg.textContent = 'Added. It shows on sirraddo.com.ng/design under “Before and after”.'; }).catch(function (e) { pfMsg.textContent = (e && e.message) || 'Could not save.'; });
       } }), pfMsg]),
     ]);
-    vidBox.parentNode.insertBefore(extraBox, vidBox.nextSibling);
+    if (vidBox.parentNode) vidBox.parentNode.insertBefore(extraBox, vidBox.nextSibling);
     if (animSlot) { animWhat.textContent = 'Tap 🎬 Animate this on a design above to animate it.'; vidBox.insertBefore(animWhat, vidBox.children[1]); animSlot.appendChild(vidBox); }
     function pickMime() {
       var list = ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];

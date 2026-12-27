@@ -183,9 +183,19 @@ export async function buildPool(brief = {}, opts = {}) {
     if (content.items.length > 6 && ["circle", "band", "full"].includes(s.photo)) score -= 2;
 
     if (cat.kind === "logo" && MARKS[s.mark]?.tags.some((t) => text.includes(t))) score += 3;
+    // 🧭 The kinds of logo the advice recommends for this business come first.
+    if (cat.kind === "logo" && Array.isArray(opts.prefer) && opts.prefer.includes(s.approach)) score += 2 - opts.prefer.indexOf(s.approach) * 0.4;
     score -= (recent.get(s.id) || 0) * 1.2;
     return { s, score };
   }).sort((a, b) => b.score - a.score).map((x) => x.s);
+  // 🧭 Logos, spread: every kind of logo gets its turn (letters, symbol, badge, name, Nigerian style), best first in
+  // each, so the set always has a few of every kind to compare and the best of each can go to the customer.
+  if (cat.kind === "logo" && opts.spread) {
+    const groups = {}; for (const s0 of structs) (groups[s0.approach || "letters"] = groups[s0.approach || "letters"] || []).push(s0);
+    const order = [...new Set([...(Array.isArray(opts.prefer) ? opts.prefer : []), "letters", "symbol", "naija", "emblem", "word"])].filter((k) => groups[k]);
+    const spread = []; for (let r = 0; spread.length < structs.length; r++) { let any = false; for (const k of order) if (groups[k][r]) { spread.push(groups[k][r]); any = true; } if (!any) break; }
+    structs.splice(0, structs.length, ...spread);
+  }
   // Looks: the ones that suit the business/occasion first; every look gets a turn before one repeats.
   const ranked = usable.map((L) => ({ L, sc: lookScore(L, text, occ) + rand() + (fix.decor && L.pattern && L.pattern !== "none" ? 4 : 0) + (scheme === "multi" && L.pattern && L.pattern !== "none" ? 1 : 0) })).sort((a, b) => b.sc - a.sc).map((x) => x.L);
   // ⭐ "Best from the whole library": every layout with two looks (every suitable look gets a turn), all scored, and
@@ -237,7 +247,7 @@ export async function buildPool(brief = {}, opts = {}) {
     const check = checkDesign({ ...pf, W: z.w, H: z.h, mm: z.mm, size, brief, category, brandColours: brandPal ? [brandPal.dark, brandPal.accent] : null, maxColours: set.maxColours + (posterKind && scheme !== "duo" ? 1 : 0) });
     tried++;
     (res.warnings.includes("crowded") || !check.passed ? backup : out).push({
-      id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, look: L.key, lookName: L.name,
+      id: `${st.id}.${L.key}.${palIdx}.${fontIdx}.${mode}`, name: `${st.name} · ${L.name}`, structure: st.id, structureName: st.name, approach: st.approach || undefined, look: L.key, lookName: L.name,
       lookStatus: L.status, palette: palTag, pal: { dark: pal.dark, accent: pal.accent, light: pal.light, ...(pal.pop ? { pop: pal.pop } : {}) }, fonts: fontIdx, fontNames: [fonts.head, fonts.body], mode, warnings: res.warnings, data, ...(back ? { back } : {}),
       reference: Boolean(refLook && opts.styleNotes),
       checks: { passed: check.passed, mustFails: check.mustFails, shouldFails: check.shouldFails, failing: check.items.filter((x) => x.status === "fail").map((x) => x.key) },

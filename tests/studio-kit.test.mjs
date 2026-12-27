@@ -403,3 +403,15 @@ test("brand kit parts: each part's package, its own check, card back kept, downl
   const names = deliveryFiles(await h.row(id)).map((f) => f.name);
   assert.ok(!names.includes("old-draft.png")); assert.equal(names.length, 7, names.join(","));
 });
+
+test("logo ideas: advice for the business, every kind of logo made, Nigerian style included", async () => {
+  const lp = await h.action({ action: "logo_plan", business: "Glam Scents", what: "perfumes and oils", words: "Glam Scents" });
+  assert.equal(lp.status, 200, lp.text);
+  const kinds = lp.json.plan.recommend.map((x) => x.approach);
+  assert.deepEqual([...kinds].sort(), ["emblem", "letters", "naija", "symbol", "word"]); assert.ok(lp.json.plan.recommend.every((x) => x.why));
+  const pool = await h.action({ action: "engine_pool", category: "logo", size: "logo", count: 12, spread: true, prefer: kinds, brief: { business: "Glam Scents", words: "Glam Scents", what: "perfumes and oils" } });
+  assert.equal(pool.status, 200, pool.text);
+  const got = new Set(pool.json.candidates.map((d) => d.approach));
+  for (const k of ["letters", "symbol", "emblem", "word", "naija"]) assert.ok(got.has(k), "has " + k + ": " + [...got].join(","));
+  assert.ok(pool.json.candidates.some((d) => /^logo-naija-/.test(d.structure)));
+});

@@ -363,7 +363,7 @@ export default async function handler(req, res) {
     }
     // Staff limited to their own orders: every request that names an order must be one assigned to them.
     if (me.role === "staff" && me.assignedOnly) {
-      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|wa_kit_history|wa_kit_restore|wa_pic_ai|wa_pic_set|design_checked_list|design_checked_save|design_checked_remove|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
+      const ID_ACTIONS = /^(draft_reply|desk_move|design|cv_get|cv_save|cv_draft|wa_kit|wa_kit_get|wa_kit_save|wa_kit_link|wa_kit_suggest|wa_kit_history|wa_kit_restore|wa_pic_ai|wa_pic_set|design_checked_list|design_checked_save|design_checked_remove|sp_list|sp_ai|sp_upload|sp_remove|sp_keep|onepage_brief|review_work|procheck|procheck_get|procheck_dismiss|procheck_fix|brief_link|manage_link|doc_link|send_doc|paystack_link|paystack_sync|host_\w+|site_stats|report_toggle|report_send|change_ai_\w+|changes|assistant|bulk_done|print_sheet|scope_status|dl_resend|fu_remind|editor_get|editor_save|chat_edit\w*)$/;
       const rid = req.method === "PATCH" ? Number(b0.id) : req.method === "GET" ? Number(query.id) : ID_ACTIONS.test(String(b0.action || "")) ? Number(b0.id) : 0;
       if (rid && !(await (await import("./_lib/team.mjs")).allowedOn(me, rid))) return res.status(403).json({ error: "This order isn't assigned to you." });
     }
@@ -827,7 +827,7 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true, to, row: await getRequest(id) });
       }
       // 🔍 Delivery check: a professional audit of what we deliver (and the live address), or of any address.
-      if (body.action === "procheck" || body.action === "procheck_get") {
+      if (body.action === "procheck" || body.action === "procheck_get" || body.action === "procheck_dismiss") {
         const id = Number(body.id);
         if (!Number.isInteger(id)) throw new Bad("Missing id");
         const { getMeta, setMeta } = await import("./_lib/store.mjs");
@@ -850,8 +850,17 @@ export default async function handler(req, res) {
             await setMeta(key, JSON.stringify(result));
             return res.status(200).json({ result, fresh: true });
           }
-          if (!body.again && newest) { let prev = null; try { prev = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} if (prev && !prev.manual && prev.v === WKp.CHECK_V && prev.files_at === newest) return res.status(200).json({ result: { ...prev, same: true }, fresh: true }); }
-          const result = await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
+          let prev = null; try { prev = JSON.parse((await getMeta([key]))[key] || "null"); } catch {}
+          // 👍 Staff say a finding is not a problem: it goes now and stays gone on later checks.
+          if (body.action === "procheck_dismiss") {
+            if (!prev || !Array.isArray(prev.findings)) throw new Bad("Run the check first.");
+            const f = prev.findings.find((x) => x.key === String(body.key || "")); if (!f || !String(f.key).startsWith("ai_")) throw new Bad("That item can't be dismissed.");
+            const result = WKp.applyDismissed(prev, [...(prev.dismissed || []), WKp.dismissKey(f)]);
+            await setMeta(key, JSON.stringify(result));
+            return res.status(200).json({ result, fresh: Boolean(result.manual || (newest && result.files_at >= newest)) });
+          }
+          if (!body.again && newest && prev && !prev.manual && prev.v === WKp.CHECK_V && prev.files_at === newest) return res.status(200).json({ result: { ...prev, same: true }, fresh: true });
+          const result = WKp.applyDismissed(await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000, prev }), prev?.dismissed);
           await setMeta(key, JSON.stringify(result));
           return res.status(200).json({ result, fresh: true });
         }

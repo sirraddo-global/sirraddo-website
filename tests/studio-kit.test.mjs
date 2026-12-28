@@ -475,3 +475,40 @@ test("set checks: each post read with its own words; the same files give the sam
   const c = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts", again: true });
   assert.ok(!c.json.result.same, "asked again: checked again");
 });
+
+test("sets: one post per AI look, unchanged pictures keep their answer, noise dropped, dismiss sticks", async () => {
+  const WK = await import("../api/_lib/workcheck.mjs");
+  assert.ok(WK.setNoise({ problem: "The work only contains 4 out of the 5 requested posts" }));
+  assert.ok(WK.setNoise({ problem: "The grid of food photos is repeated identically across all posts" }));
+  assert.ok(WK.setNoise({ problem: "Phone number is formatted as '08000000000' while the order says '0800 000 0000'" }));
+  assert.ok(WK.setNoise({ problem: "The handle lacks the platform's icon" }));
+  assert.ok(!WK.setNoise({ problem: "A broken box shows instead of the Instagram icon" }));
+  assert.ok(!WK.setNoise({ problem: "The text is cut off at the end" }));
+  const r0 = { findings: [{ key: "ai_p1_0", sev: "must", title: "Post 1: The text is cut off" }, { key: "missing_post-2", sev: "must", title: "Missing: post 2" }], counts: {} };
+  const d = WK.applyDismissed(JSON.parse(JSON.stringify(r0)), [WK.dismissKey(r0.findings[0]), WK.dismissKey(r0.findings[1])]);
+  assert.equal(d.findings.length, 1, "only AI findings can be dismissed"); assert.equal(d.counts.must, 1);
+});
+
+test("sets: each post gets its own AI look with its own words; unchanged posts aren't looked at again", async () => {
+  const id = (await h.action({ action: "create", name: "Set Look", contact: "08000004462", interest: "Social media designs", details: "ORDER: Social media designs" })).json.id;
+  await h.action({ action: "posts_words", id, part: "Posts", words: ["New menu", "Weekend offer", "Order now", "Free delivery", "Open daily"] });
+  const { deflateSync, crc32 } = await import("node:zlib");
+  const chunk = (t, d) => { const b = Buffer.alloc(8 + d.length + 4); b.writeUInt32BE(d.length, 0); b.write(t, 4); d.copy(b, 8); b.writeUInt32BE(crc32(Buffer.concat([Buffer.from(t), d])) >>> 0, 8 + d.length); return b; };
+  // A real 1×1 PNG with its own colour for each name: each picture is different.
+  const png = (n) => { let c = 0; for (const ch of n) c = (c * 31 + ch.charCodeAt(0)) & 0xffffff; const ih = Buffer.alloc(13); ih.writeUInt32BE(1, 0); ih.writeUInt32BE(1, 4); ih[8] = 8; ih[9] = 2;
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ih), chunk("IDAT", deflateSync(Buffer.from([0, c >> 16, (c >> 8) & 255, c & 255]))), chunk("IEND", Buffer.alloc(0))]).toString("base64"); };
+  const put = async (n, v = "") => { await h.action({ action: "desk_file", id, kind: "final", name: `s-posts-post-${n}.png`, data: png("p" + n + v), part: "Posts", pkg: "post-" + n }); await h.action({ action: "desk_file", id, kind: "final", name: `s-posts-status-${n}.png`, data: png("s" + n + v), part: "Posts", pkg: "status-" + n }); };
+  for (let n = 1; n <= 5; n++) await put(n);
+  const seen = [];
+  globalThis.__REVIEW_REPLY__ = (p) => { const n = /posts: post (\d), and/.exec(p)?.[1]; seen.push(n); assert.match(p, new RegExp(`own words are: "${["New menu", "Weekend offer", "Order now", "Free delivery", "Open daily"][n - 1]}"`));
+    return JSON.stringify({ ok: true, summary: "x", issues: n === "3" ? [{ level: "fix", problem: "The text is cut off at the edge", fix: "Move it in" }, { level: "fix", problem: "Only 4 out of the 5 posts were supplied" }] : [], good: [] }); };
+  const a = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts", again: true });
+  assert.equal(seen.length, 5, "one look per post"); assert.deepEqual(a.json.result.findings.map((f) => f.title), ["Post 3: The text is cut off at the edge"]);
+  seen.length = 0; const b = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts", again: true });
+  assert.equal(seen.length, 0, "nothing changed: no new looks"); assert.equal(b.json.result.findings.length, 1);
+  await put(3, "-fixed"); globalThis.__REVIEW_REPLY__ = (p) => { seen.push(/posts: post (\d), and/.exec(p)?.[1]); return JSON.stringify({ ok: true, summary: "", issues: [], good: [] }); };
+  const c = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts", again: true });
+  assert.deepEqual(seen, ["3"], "only the changed post is looked at again"); assert.equal(c.json.result.findings.length, 0); assert.equal(c.json.result.ready, true);
+  const k = (await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts" })).json.result;
+  assert.equal(k.ready, true); delete globalThis.__REVIEW_REPLY__;
+});

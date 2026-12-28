@@ -25,11 +25,11 @@ export async function planFor(r) {
 }
 
 /** Runs the check for a non-website order. ticks: { [stepIndex]: true }, domain: "theirname.com.ng". */
-export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000, part = "", which = "", kind = "" } = {}) {
+export async function workCheck(r, { ticks = {}, domain = "", budgetMs = 50000, part = "", which = "", kind = "", prev = null } = {}) {
   const plan = await planFor(r);
   // 🖼 / 🎬 One step of a flyer with animation: only its pictures (flyer + tall status picture) or only its videos
   // (the moving flyer + the status video, looked at as frames). Each step is checked on its own page.
-  if (part === "pictures" || part === "videos") return partCheck(r, part, budgetMs, which, kind);
+  if (part === "pictures" || part === "videos") return partCheck(r, part, budgetMs, which, kind, prev);
   const findings = [], passes = [];
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
   const ok = (area, title) => passes.push({ area, title });
@@ -183,7 +183,46 @@ function kitImages(files) {
   // PDFs aren't pictures: the picture files are checked; a missing or empty PDF is caught by the file list.
   return files.filter((f) => /\.(png|jpe?g|webp)$/i.test(f.name || ""));
 }
-async function kitCheck(r, which, kind0, budgetMs) {
+/**
+ * 📱 A set (5 posts, a seasonal pack) is checked ONE POST AT A TIME: each AI look sees one post and its status version
+ * with that post's own words and the rules for a set, so it can't miscount or compare posts. A picture that hasn't
+ * changed keeps its earlier answer (same picture, same answer): only what was changed is looked at again.
+ */
+const setDigits = (t) => [...String(t || "").matchAll(/\d[\d\s-]{8,}\d/g)].map((m) => m[0].replace(/\D/g, "")).filter((d) => d.length >= 10);
+export function setNoise(i) {
+  const t = `${i?.problem || ""} ${i?.fix || ""}`;
+  if (/\b(only|just)\b[^.]{0,20}\d+ (of|out of)\b|\bonly \d+\b|\b\d+ (posts|designs)\b[^.]*\b(ordered|requested)\b|\b(other|another|previous|next|all( the)?|every|both|each) (post|design|image post)s?\b|\bthe set\b|inconsisten|\bcount\b/i.test(t)) return true;
+  if (/(repeat|repetitive|identical|same|duplicat)/i.test(t) && /(photo|image|picture|grid|collage)/i.test(t)) return true;
+  if (/(instagram|platform|social).{0,40}(logo|icon)|camera icon/i.test(t) && !/broken|box|square|glyph|tofu|\u2612|\u22a0|missing (character|symbol)/i.test(t)) return true;
+  const d = setDigits(`${i?.problem || ""} ${i?.where || ""}`); if (d.length >= 2 && d.every((x) => x === d[0])) return true; // 0800 000 0000 vs 08000000000: the same number
+  return false;
+}
+async function setCheck(r, which, kind, files, budgetMs, prev, add, passes) {
+  const { createHash } = await import("node:crypto");
+  const key = kind === "posts" ? "post-" : "design-", nums = [...new Set(files.map((f) => { const m = new RegExp(`^${key}(\\d+)$`).exec(f.pkg || ""); return m ? Number(m[1]) : 0; }).filter(Boolean))].sort((a, b) => a - b);
+  const pw = (r.desk?.posts_words && r.desk.posts_words.part === which ? r.desk.posts_words.words : null) || [];
+  const lv = { fix: "must", check: "should", tip: "tip" }, total = Math.max(nums.length, pw.length), out = {}, failed = [];
+  const notes = (n) => `You see ONE post of a set of ${total} social media posts: post ${n}, and its tall status version (picture 2), which must say the same as the post. The other posts are checked separately: never mention other posts, how many posts there are, or the set.` +
+    `${pw[n - 1] ? ` Post ${n}'s own words are: "${String(pw[n - 1]).replace(/\s+/g, " ").slice(0, 200)}". The order lists the words of every post; only post ${n}'s words belong on it, and it is right that the others are not on it.` : ""}` +
+    " The business name, footer, phone number, @handle, photos, colours and fonts are the same on every post on purpose (one look for the whole set): never call that repetitive, and the footer repeating the phone number is fine. The small icon before the @handle IS the Instagram icon (report it only if it shows as an empty box). A phone number written with or without spaces is the same number." +
+    " Report only what you can SEE on these two pictures: spelling of this post's words, anything cut off, overlapping, too close to an edge, too small to read or badly spaced, and any difference between the post and its status version.";
+  await Promise.all(nums.map(async (n) => {
+    const main = files.find((f) => f.pkg === key + n), st = files.find((f) => f.pkg === "status-" + n);
+    const im = await asDataUrls([main, st].filter(Boolean).map((f) => f.url)); if (!im.length) return;
+    const h = createHash("sha1").update(im.join("|")).digest("hex").slice(0, 16), was = prev?.v === CHECK_V && prev?.posts?.[n];
+    if (was && was.h === h) { out[n] = was; return; }
+    const rv = await review(r, "design", { images: im, labels: [`Post ${n} (the square post)`, `Post ${n}: its tall status version`], notes: notes(n), strict: true }, budgetMs);
+    if (!rv || !rv.ok) { failed.push(n); return; }
+    out[n] = { h, issues: (rv.issues || []).filter((x) => !falseMismatch(x) && !setNoise(x)).map((x) => ({ level: x.level, problem: x.problem, where: x.where, fix: x.fix })), good: (rv.good || []).slice(0, 2) };
+  }));
+  for (const n of nums) {
+    for (const [i, x] of ((out[n] && out[n].issues) || []).entries()) add(`ai_p${n}_${i}`, lv[x.level] || "tip", `Post ${n}: ${cut(x.problem, 150)}`, [`Post ${n}`, x.where].filter(Boolean).map((w) => cut(w, 120)), cut(x.fix, 220) || "Fix it, then check again.");
+    if (out[n] && !out[n].issues.length) passes.push({ area: which, title: `Post ${n}: nothing to fix` });
+  }
+  if (failed.length) add("ai_down", "should", `The AI couldn't check post ${failed.join(", ")} just now`, [], "Tap 🔍 Professional check again: only what wasn't checked is looked at again.");
+  return { posts: out, nums };
+}
+async function kitCheck(r, which, kind0, budgetMs, prev = null) {
   const kind = String(kind0 || "").split(":")[0], spec = KIT[kind] ? { ...KIT[kind] } : null, findings = [], passes = [], checked = []; let summary = "";
   const area = which || "Files", place = `Studio → ${which || "their choice"} → files → correct it`;
   const add = (key, sev, title, where, fix) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: "" });
@@ -198,6 +237,16 @@ async function kitCheck(r, which, kind0, budgetMs) {
   // At most 4 pictures go to the AI: the ones that matter most for this kind first (a logo: full colour, icon, profile, white).
   const PRI = { season: ["design-1", "design-2", "design-3", "status-1", "status-2", "status-3"], logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"], posts: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], invite: ["e-invite", "print-card"] }[kind] || [];
   const pri = (f) => { const k = PRI.indexOf(f.pkg); return k < 0 ? 99 : k; };
+  if (setKind) {
+    const sc = await setCheck(r, which, kind, files, budgetMs, prev, add, passes);
+    const left = sc.nums.filter((n) => findings.some((f) => f.where[0] === `Post ${n}` && f.sev !== "tip"));
+    summary = !sc.nums.length ? "" : left.length ? `Each post was checked on its own. To fix: ${left.map((n) => `post ${n}`).join(", ")}.` : `Each of the ${sc.nums.length} posts was checked on its own.`;
+    const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
+    const score = Math.max(0, 100 - findings.reduce((s, f) => s + (W[f.sev] || 0), 0)), newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
+    return { v: CHECK_V, at: new Date().toISOString(), kind: "work", part: "pictures", which, files_at: newest, plan: { design: true }, ticks: {}, score, summary, posts: sc.posts,
+      verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
+      ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: [`${which} (${sc.nums.length} posts, one by one)`], live: "", ai: true };
+  }
   const pics = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
   // 5 posts / seasonal designs: each picture is read against ITS OWN words (saved when the posts were made).
   const pw = (r.desk?.posts_words && r.desk.posts_words.part === which ? r.desk.posts_words.words : null) || [];
@@ -242,10 +291,22 @@ async function kitCheck(r, which, kind0, budgetMs) {
     verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
     ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: true };
 }
+/** 👍 "Not a problem": a finding staff dismissed stays dismissed on later checks (matched by its words). */
+export const dismissKey = (f) => String(f?.title || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().slice(0, 140);
+export function applyDismissed(result, dismissed) {
+  const ds = [...new Set((dismissed || []).filter(Boolean))].slice(-60);
+  result.dismissed = ds; if (!ds.length || !Array.isArray(result.findings)) return result;
+  result.findings = result.findings.filter((f) => !(String(f.key || "").startsWith("ai_") && ds.includes(dismissKey(f))));
+  const must = result.findings.filter((f) => f.sev === "must").length, should = result.findings.filter((f) => f.sev === "should").length;
+  result.score = Math.max(0, 100 - result.findings.reduce((s, f) => s + (W[f.sev] || 0), 0));
+  result.counts = { ...(result.counts || {}), must, should, tip: result.findings.length - must - should };
+  result.ready = !must; result.verdict = must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready";
+  return result;
+}
 /** The version of the check: a result saved by an older check is never reused as "the same result". */
-export const CHECK_V = 2;
-async function partCheck(r, part, budgetMs, which = "", kind = "") {
-  if (part === "pictures" && which && !/^flyer$/i.test(which)) return kitCheck(r, which, kind, budgetMs);
+export const CHECK_V = 3;
+async function partCheck(r, part, budgetMs, which = "", kind = "", prev = null) {
+  if (part === "pictures" && which && !/^flyer$/i.test(which)) return kitCheck(r, which, kind, budgetMs, prev);
   const findings = [], passes = [], checked = []; let summary = "";
   const add = (key, area, sev, title, where, fix, place, extra = {}) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: extra.go || "", ...extra });
   const ok = (area, title) => passes.push({ area, title });

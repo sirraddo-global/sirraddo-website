@@ -850,7 +850,7 @@ export default async function handler(req, res) {
             await setMeta(key, JSON.stringify(result));
             return res.status(200).json({ result, fresh: true });
           }
-          if (!body.again && newest) { let prev = null; try { prev = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} if (prev && !prev.manual && prev.files_at === newest) return res.status(200).json({ result: { ...prev, same: true }, fresh: true }); }
+          if (!body.again && newest) { let prev = null; try { prev = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} if (prev && !prev.manual && prev.v === WKp.CHECK_V && prev.files_at === newest) return res.status(200).json({ result: { ...prev, same: true }, fresh: true }); }
           const result = await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
           await setMeta(key, JSON.stringify(result));
           return res.status(200).json({ result, fresh: true });

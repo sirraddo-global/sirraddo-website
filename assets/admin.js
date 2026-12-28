@@ -6972,6 +6972,14 @@
     o.fontSize = fs;
   }
   var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+  /** Splits one line into a headline and a short highlight for the badge, or null. Only at a natural break. */
+  function splitHighlight(line) {
+    var t = String(line || '').trim(), m, ok = function (h, x) { h = h.trim().replace(/[:,;\-–]+$/, '').trim(); x = x.trim().replace(/^[:,;\-–]+/, '').trim(); return h.split(/\s+/).length >= 2 && x && x.split(/\s+/).length <= 6 && x.length <= 34 ? [h, x] : null; };
+    if ((m = /^(.+?):\s*(.+)$/.exec(t))) return ok(m[1], m[2]);
+    if ((m = /^(.+),\s*([^,]+)$/.exec(t))) return ok(m[1], m[2]);
+    if ((m = /^(.+?)\s+((?:₦|N\d|\d)[^]*)$/.exec(t))) return ok(m[1], m[2]);
+    return null;
+  }
   function swapWords(data, words, others) {
     var dd = JSON.parse(JSON.stringify(data)), lines = String(words || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
     var objs = dd.objects || [], isText = function (o) { return /text/i.test(o.type || ''); };
@@ -6981,7 +6989,11 @@
     var size = function (o) { return (o.fontSize || 0) * (o.scaleY || 1); };
     var head = texts.slice().sort(function (a, b) { return size(b) - size(a); })[0];
     var rest = texts.filter(function (o) { return o !== head; });
-    var badge = rest.filter(function (o) { return /badge|offer|button|pill|cta|sticker|ribbon/i.test(o.name || ''); })[0];
+    // The badge may be named like a price ("Price badge"): look for it among all words, but never the contact lines.
+    var badge = objs.filter(function (o) { return isText(o) && o !== head && /badge|offer|button|pill|cta|sticker|ribbon|price|circle|burst/i.test(o.name || '') && !/business|phone|contact|handle|social|address|logo|web|email|footer/i.test(o.name || '') && String(o.text || '').trim(); })[0];
+    // 🟢 Keep the chosen design's circle: a post with one line puts its highlight in it, like a designer would
+    // ("Weekend offer" + circle "10% off all cakes"; "Open Monday to Saturday" + circle "8am to 8pm"). No highlight, no circle.
+    if (badge && lines.length === 1 && !/[\n]/.test(words || '')) { var hl = splitHighlight(lines[0]); if (hl) lines = [hl[0], '', hl[1]]; }
     var below = rest.filter(function (o) { return o !== badge && (o.top || 0) > (head.top || 0); }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); });
     var sub = below[0];
     fitInto(head, lines[0], head.text);
@@ -7020,6 +7032,9 @@
     // 1.6×, at most 3 lines) and the headline with its little rule sits in the middle of the space above what comes next.
     var bottomOf = function (o) { return (o.top || 0) + (isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * (o.lineHeight || 1.16) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1)); };
     var deco = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && !/photo|image|logo/i.test((o.name || '') + (o.type || '')) && (o.top || 0) >= (head.top || 0) && (o.top || 0) < bottomOf(head) + 70 && (o.height || 0) * (o.scaleY || 1) < 30; });
+    // A kept circle moves with the headline (with the shape behind its words), so the pair sits centred together.
+    if (badge && lines[2] && objs.indexOf(badge) >= 0) { var bcx = (badge.left || 0) + (badge.width || 0) * (badge.scaleX || 1) / 2, bcy = (badge.top || 0) + (badge.height || (badge.fontSize || 20) * 1.2) * (badge.scaleY || 1) / 2;
+      deco = deco.concat([badge], objs.filter(function (o) { return !isText(o) && deco.indexOf(o) < 0 && o !== bg0(objs) && !o.slot && !/photo|image|logo|background/i.test((o.name || '') + (o.type || '')) && (o.left || 0) <= bcx && bcx <= (o.left || 0) + (o.width || 0) * (o.scaleX || 1) && (o.top || 0) <= bcy && bcy <= (o.top || 0) + (o.height || 0) * (o.scaleY || 1) && (o.width || 0) * (o.scaleX || 1) < CW * 0.9; })); }
     var group = [head].concat(deco), gTop = head.top || 0, gBot = function () { return Math.max.apply(null, group.map(bottomOf)); };
     var nextObj = objs.filter(function (o) { return o !== bg0(objs) && group.indexOf(o) < 0 && (o.top || 0) >= gBot() - 2 && (o.width || 0) * (o.scaleX || 1) * (o.height || 1) * (o.scaleY || 1) > 400; }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); })[0];
     var spaceEnd = nextObj ? nextObj.top || 0 : CH * 0.85, hole = spaceEnd - gBot();

@@ -7020,8 +7020,32 @@
       if (!((d0.length >= 7 && dh.indexOf(d0) >= 0) || same(norm(o.text), norm(head.text)))) return;
       // Only the repeated line goes: "Order on WhatsApp 0800…" + "@handle" keeps the handle (and its bar).
       var ls = String(o.text || '').split('\n'), left = ls.filter(function (l) { var dl = digits(l); return !((dl.length >= 7 && dh.indexOf(dl) >= 0) || same(norm(l), norm(head.text))); });
-      if (left.length && left.length < ls.length) o.text = left.join('\n'); else dropWith(o, 0.15);
+      if (left.length && left.length < ls.length) {
+        // Each line keeps its own styles (the 📷 icon font sits on the handle's first letter), renumbered.
+        var st0 = o.styles || {}, st1 = {}, k2 = 0;
+        ls.forEach(function (l, k) { if (left.indexOf(l) >= 0) { if (st0[k]) st1[k2] = st0[k]; k2++; } });
+        if (Array.isArray(st0)) o.styles = []; else o.styles = st1;
+        o.text = left.join('\n');
+      } else dropWith(o, 0.15);
     });
+    // ⚖️ Taking out the badge or the subtitle leaves a hole: like a designer, the headline grows into the space (up to
+    // 1.6×, at most 3 lines) and the headline with its little rule sits in the middle of the space above what comes next.
+    var bottomOf = function (o) { return (o.top || 0) + (isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * (o.lineHeight || 1.16) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1)); };
+    var deco = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && !/photo|image|logo/i.test((o.name || '') + (o.type || '')) && (o.top || 0) >= (head.top || 0) && (o.top || 0) < bottomOf(head) + 70 && (o.height || 0) * (o.scaleY || 1) < 30; });
+    var group = [head].concat(deco), gTop = head.top || 0, gBot = function () { return Math.max.apply(null, group.map(bottomOf)); };
+    var nextObj = objs.filter(function (o) { return o !== bg0(objs) && group.indexOf(o) < 0 && (o.top || 0) >= gBot() - 2 && (o.width || 0) * (o.scaleX || 1) * (o.height || 1) * (o.scaleY || 1) > 400; }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); })[0];
+    var spaceEnd = nextObj ? nextObj.top || 0 : CH * 0.85, hole = spaceEnd - gBot();
+    if (hole > CH * 0.08) {
+      var fs1 = head.fontSize || 40, maxFs = fs1 * 1.6, room = (spaceEnd - gTop) * 0.62, oldH = bottomOf(head) - gTop;
+      var widest = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(head.text || '').split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
+      measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+      var f = fs1; while (f * 1.05 <= maxFs) { var nf = Math.round(f * 1.05 * 10) / 10, nl = linesOf(head.text, head, nf); if (nl > 3 || nl * nf * (head.lineHeight || 1.16) > room || widest(nf) > (head.width || 300)) break; f = nf; }
+      head.fontSize = f;
+      var grew = bottomOf(head) - gTop - oldH + (f - fs1) * 0.35; deco.forEach(function (o) { o.top = (o.top || 0) + grew; });
+      var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < gTop; }).map(bottomOf))), gh = gBot() - gTop;
+      var shift = Math.max(0, U + (spaceEnd - U - gh) / 2 - gTop);
+      group.forEach(function (o) { o.top = (o.top || 0) + shift; });
+    }
     // Nothing runs off the edge: a box wider than the page is brought inside it, and a word too long for its box shrinks.
     objs.filter(isText).forEach(function (o) {
       var sx = o.scaleX || 1, w = (o.width || 0) * sx;

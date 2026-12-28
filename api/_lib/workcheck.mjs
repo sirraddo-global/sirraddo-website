@@ -186,6 +186,9 @@ async function kitCheck(r, which, kind0, budgetMs) {
   const area = which || "Files", place = `Studio → ${which || "their choice"} → files → correct it`;
   const add = (key, sev, title, where, fix) => findings.push({ key, area, sev, title, where: [].concat(where || []).filter(Boolean).slice(0, 8), fix, place, go: "" });
   const files = partFiles(r, "pictures", which);
+  const setKind = kind === "posts" || kind === "season";
+  // Sets: the count is checked here (files present), never by the AI; each post's words being different is the point.
+  const SET_RULE = setKind ? " RULES FOR A SET: every post and status version exists (they are counted separately), so never report missing posts or a count. Each post is MEANT to have different words: never call that inconsistent. Judge each picture on its own: its words against the words given for it, its layout (overlaps, cut-off text, spacing, readability) and that the set shares one look. Photo collages inside a post are fine." : "";
   // A seasonal pack: "season:3" → design-1…3 and status-1…3.
   const n = Number(String(kind0 || "").split(":")[1]) || 0;
   if (kind === "season" && n) spec.need = Array.from({ length: n }, (_, i) => "design-" + (i + 1)).concat(Array.from({ length: n }, (_, i) => "status-" + (i + 1)));
@@ -194,16 +197,25 @@ async function kitCheck(r, which, kind0, budgetMs) {
   const PRI = { season: ["design-1", "design-2", "design-3", "status-1", "status-2", "status-3"], logo: ["logo", "icon", "profile", "logo-white", "brand-sheet", "logo-black"], posts: ["post-1", "post-2", "post-3", "post-4", "post-5", "status-1", "status-2", "status-3", "status-4", "status-5"], invite: ["e-invite", "print-card"] }[kind] || [];
   const pri = (f) => { const k = PRI.indexOf(f.pkg); return k < 0 ? 99 : k; };
   const pics = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
-  const labels = pics.map((f) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`).slice(0, images.length);
+  // 5 posts / seasonal designs: each picture is read against ITS OWN words (saved when the posts were made).
+  const pw = (r.desk?.posts_words && r.desk.posts_words.part === which ? r.desk.posts_words.words : null) || [];
+  const labelOf = (f) => {
+    const m = /^(post|design|status)-(\d)$/.exec(f.pkg || ""), n = m ? Number(m[2]) : 0, w = n && pw[n - 1] ? ` Its words should be: "${String(pw[n - 1]).replace(/\s+/g, " ").slice(0, 200)}".` : "";
+    if (m && m[1] !== "status") return `${which}: post ${n} of ${(spec && spec.count) || pw.length || "the set"}.${w}`;
+    if (m) return `${which}: the tall status version of post ${n} (same words as post ${n}).${w}`;
+    return `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`;
+  };
+  const labels = pics.map(labelOf).slice(0, images.length);
   if (spec && labels.length) labels[0] = `${labels[0]}. WHAT THIS IS: ${spec.focus}`;
   // A set bigger than one look: say which part of it this look sees, so nothing is called missing that's checked apart.
   const total = kitImages(files).length;
   if (total > pics.length && labels.length) labels[0] += ` (You see ${pics.length} of the ${total} pictures here; the others are checked in another look. Don't report any of them as missing.)`;
+  if (setKind && labels.length) labels[0] += SET_RULE;
   // More pictures than one AI look takes (5 posts and their status versions): checked in groups at the same time.
   const extra = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(4, 12);
   const more = extra.length ? await Promise.all([0, 4].filter((k) => extra[k]).map(async (k) => {
     const grp = extra.slice(k, k + 4), im = await asDataUrls(grp.map((f) => f.url));
-    const lb = grp.map((f, n) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${n === 0 && spec ? `. WHAT THIS IS: ${spec.focus} (This look sees only some of the set; the rest is checked in another look. Don't report any as missing.)` : ""}`).slice(0, im.length);
+    const lb = grp.map((f, n) => `${labelOf(f)}${n === 0 && spec ? ` WHAT THIS IS: ${spec.focus}${SET_RULE}` : ""}`).slice(0, im.length);
     return im.length ? review(r, "design", { images: im, labels: lb, strict: true }, budgetMs) : null;
   })) : [];
   if (images.length) {
@@ -214,7 +226,8 @@ async function kitCheck(r, which, kind0, budgetMs) {
     if (!rv || !rv.ok) add("ai_down", "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.");
     else {
       const lv = { fix: "must", check: "should", tip: "tip" };
-      for (const i of (rv.issues || []).filter((x) => !falseMismatch(x))) add("ai_" + findings.length, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.");
+      const setNoise = /\bonly \d+\b|\b(missing|lacks?)\b[^.]*\b(posts?|designs?)\b|\b\d+ (posts|designs)\b[^.]*\b(ordered|requested)\b|instead of the (ordered|requested)|inconsisten|\bcollage\b[^.]*\b(posts?|ordered)\b|\bcount\b/i;
+      for (const i of (rv.issues || []).filter((x) => !falseMismatch(x) && !(setKind && setNoise.test(`${x.problem || ""} ${x.fix || ""}`)))) add("ai_" + findings.length, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.");
       for (const g of (rv.good || []).slice(0, 3)) passes.push({ area, title: cut(g, 120) });
       summary = cut(rv.summary || "", 220);
     }

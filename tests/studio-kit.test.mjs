@@ -460,3 +460,18 @@ test("seasonal packs, Google Maps checklist and flyer package files", async () =
   const { deliveryFiles } = await import("../api/_lib/desk-links.mjs");
   assert.ok(deliveryFiles(await h.row(id)).some((f) => f.name === "bola-flyer-final.png"));
 });
+
+test("set checks: each post read with its own words; the same files give the same result", async () => {
+  const id = (await h.action({ action: "create", name: "Set Test", contact: "08000004461", interest: "Social media designs", details: "ORDER: Social media designs" })).json.id;
+  const sw = await h.action({ action: "posts_words", id, part: "Posts", words: ["New menu", "Weekend offer", "Order now", "Free delivery", "Open daily"] });
+  assert.equal(sw.status, 200, sw.text);
+  assert.deepEqual((await h.row(id)).desk.posts_words.words.slice(0, 2), ["New menu", "Weekend offer"]);
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  for (let n = 1; n <= 5; n++) { await h.action({ action: "desk_file", id, kind: "final", name: `s-posts-post-${n}.png`, data: png, part: "Posts", pkg: "post-" + n }); await h.action({ action: "desk_file", id, kind: "final", name: `s-posts-status-${n}.png`, data: png, part: "Posts", pkg: "status-" + n }); }
+  const a = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts" });
+  assert.equal(a.status, 200, a.text); assert.ok(!a.json.result.same);
+  const b = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts" });
+  assert.equal(b.json.result.same, true, "unchanged files: the saved result"); assert.equal(b.json.result.score, a.json.result.score);
+  const c = await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts", again: true });
+  assert.ok(!c.json.result.same, "asked again: checked again");
+});

@@ -43,6 +43,7 @@ const anthropic = {
       body: JSON.stringify({
         model: opts.model || process.env.ANTHROPIC_MODEL || "claude-haiku-5-5",
         max_tokens: opts.maxTokens || 700,
+        ...(opts.temperature != null ? { temperature: opts.temperature } : {}), // 0 = the same answer for the same picture
         system,
         ...(tools.length ? { tools } : {}),
         messages: convo,
@@ -113,11 +114,12 @@ const gemini = {
       // older models don't accept thinkingLevel, so retry without it if refused.
       // Thinking tokens count towards maxOutputTokens, so leave room above the visible reply.
       const maxOutputTokens = Math.max(4096, (opts.maxTokens || 0) + 2048);
-      res = await send(model, { maxOutputTokens, thinkingConfig: { thinkingLevel: "minimal" } });
+      const temp = opts.temperature != null ? { temperature: opts.temperature } : {};
+      res = await send(model, { maxOutputTokens, ...temp, thinkingConfig: { thinkingLevel: "minimal" } });
       if (res.status === 400) {
         const body = await res.text();
         if (!/thinking/i.test(body)) throw httpError("gemini", 400, body);
-        res = await send(model, { maxOutputTokens });
+        res = await send(model, { maxOutputTokens, ...temp });
       }
       } catch (err) {
         if (err.code !== "timeout") throw err;
@@ -195,7 +197,7 @@ const backup = {
       method: "POST",
       headers: { Authorization: `Bearer ${cfg.key}`, "Content-Type": "application/json", "HTTP-Referer": "https://www.sirraddo.com.ng", "X-Title": "SIRRADDO" },
       body: JSON.stringify({
-        model: cfg.model, max_tokens: opts.maxTokens || 700,
+        model: cfg.model, max_tokens: opts.maxTokens || 700, ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
         messages: [{ role: "system", content: system }, ...convo],
         ...(tools.length ? { tools: tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } })) } : {}),
       }),

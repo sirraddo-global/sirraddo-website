@@ -2857,6 +2857,7 @@
               var must = rs.findings.filter(function (f) { return f.sev === 'must'; }), should = rs.findings.filter(function (f) { return f.sev !== 'must'; });
               w.appendChild(el('p', { class: 'st-score ' + (must.length ? 'is-bad' : 'is-good'), text: (must.length ? '⚠ ' : '✅ ') + rs.score + '/100 · ' + (x.fresh ? rs.verdict : 'Changed since this check: check again') }));
               if (rs.summary) w.appendChild(el('p', { class: 'admin-hint', text: rs.summary }));
+              if (rs.same) w.appendChild(el('p', { class: 'admin-hint', text: '↺ Nothing changed since the last check, so this is the same result. Make a fix first, then check again.' }));
               must.concat(should).forEach(function (f) { w.appendChild(el('div', { class: 'st-finding' }, [el('b', { text: (f.sev === 'must' ? '🔴 ' : f.sev === 'should' ? '🟠 ' : '🔹 ') + f.title }), f.fix ? el('small', { text: 'Fix: ' + f.fix }) : null])); });
               // 📱 The status picture doesn't match the flyer: made again from the flyer (the flyer itself isn't touched).
               var stBad = rs.findings.some(function (f) { return f.key === 'status_old' || (f.sev === 'must' && /status|9:16|tall/i.test(f.title + ' ' + (f.where || []).join(' '))); });

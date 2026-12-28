@@ -2850,7 +2850,7 @@
               var w = checkBox[k], x = stState[k], rs = x && x.result; w.textContent = '';
               var btn = el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: '🔍 Professional check (' + (k === 'pictures' ? (isKit ? 'the files' : 'the 2 pictures') : 'the 2 videos') + ')', onclick: function (e) {
                 var b = e.currentTarget; b.disabled = true; b.textContent = '🔍 Checking… (about a minute)';
-                SF.partCheck(partOf[k], tb.part, CKIND).then(function (j) { stState[k] = j; drawBar(); drawChecks(); drawSendList(); }).catch(function (er) { b.disabled = false; b.textContent = '🔍 Try the check again'; w.appendChild(el('p', { class: 'st-warn', text: '⚠ ' + (er.message || er) })); });
+                SF.partCheck(partOf[k], tb.part, CKIND, true).then(function (j) { stState[k] = j; drawBar(); drawChecks(); drawSendList(); }).catch(function (er) { b.disabled = false; b.textContent = '🔍 Try the check again'; w.appendChild(el('p', { class: 'st-warn', text: '⚠ ' + (er.message || er) })); });
               } });
               w.appendChild(btn);
               if (!rs) { w.appendChild(el('p', { class: 'admin-hint', text: k === 'pictures' ? (isKit ? 'Checks every file they’ll get for this part, word for word against the order, the strictest way.' : 'Checks the flyer and status picture they’ll get, word for word against the order.') : 'Checks the moving flyer and status video they’ll get against the checked flyer.' })); return; }
@@ -2871,7 +2871,18 @@
                   }).catch(function (er) { b.disabled = false; smsg.textContent = '⚠ ' + (er.message || er); });
                 } }), smsg);
               }
-              if (k === 'pictures' && (must.length || should.length) && x.fresh) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + (isKit ? ' and make the files again' : ' on the flyer and status picture'), onclick: function () {
+              var isSet = KIND === 'posts' || KIND === 'season';
+              if (k === 'pictures' && (must.length || should.length) && x.fresh && isSet) {
+                // 📱 A set: each post's problems come from placing its words, so the files are made again with the designer
+                // rules (each post only its own words, no repeats, nothing off the edge) and checked again. No AI guesswork.
+                var fmsg = el('p', { class: 'st-guide-msg', role: 'status' });
+                w.append(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + ' and make the files again', onclick: function (e) {
+                  var b = e.currentTarget; b.disabled = true; fmsg.textContent = '📦 Making the ' + (KIND === 'posts' ? 'posts' : 'designs') + ' again with the fixes…';
+                  var watch = setInterval(function () { var m = mfMsg.textContent; if (m) fmsg.textContent = m; if (!mfBtn.disabled) { clearInterval(watch); b.disabled = false; fmsg.textContent = /⚠/.test(m) ? m : '✅ Made again and checked (the result is above).'; } }, 700);
+                  mfBtn.click();
+                } }), fmsg, el('p', { class: 'admin-hint', text: 'If something is still wrong in a post’s words, change them in ✏️ The words for each post, then make the files again.' }));
+              }
+              if (k === 'pictures' && (must.length || should.length) && x.fresh && !isSet) w.appendChild(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + (isKit ? ' and make the files again' : ' on the flyer and status picture'), onclick: function () {
                 var all = must.concat(should), mech = all.filter(function (f) { return /^(no_flyer|no_status|status_old|missing_)/.test(f.key || ''); }), design = all.filter(function (f) { return mech.indexOf(f) < 0; });
                 var step0 = !mech.length ? Promise.resolve() : (isKit ? (mfBtn.click(), Promise.resolve()) : (mech.some(function (f) { return f.key === 'no_flyer'; }) ? putChoice(true) : src().then(function (j) { return SF.statusFrom(j.data, null); }).then(function () { if (window.__pkgRedraw) window.__pkgRedraw(); return window.__stepRecheck('pictures'); })));
                 step0.then(function () {

@@ -161,6 +161,8 @@ async function videoFrames(buf) {
  *  '@kassytreatsmore'): not a real problem, so it's dropped. */
 export function falseMismatch(i) {
   const t = `${i?.problem || ""} ${i?.where || ""}`;
+  // "08000000000 looks like a placeholder": the number on the design is the one in the order (sample orders use it on purpose).
+  if (/place ?holder|dummy|fake|sample|not (a |the )?real|actual (contact|phone)/i.test(`${t} ${i?.fix || ""}`) && /\b0\s?[789]0\d[\s\d]{6,}/.test(t)) return true;
   if (!/\b(but|instead|differ|mismatch|doesn.t match|not match|wrong|should be|written as)\b/i.test(t)) return false;
   const q = [...t.matchAll(/['"\u2018\u2019\u201c\u201d]([^'"\u2018\u2019\u201c\u201d]{2,80})['"\u2018\u2019\u201c\u201d]/g)].map((m) => m[1].trim().toLowerCase());
   return q.length >= 2 && q.every((x) => x === q[0]);
@@ -229,16 +231,19 @@ async function kitCheck(r, which, kind0, budgetMs) {
       const setNoise = /\bonly \d+\b|\b(missing|lacks?)\b[^.]*\b(posts?|designs?)\b|\b\d+ (posts|designs)\b[^.]*\b(ordered|requested)\b|instead of the (ordered|requested)|inconsisten|\bcollage\b[^.]*\b(posts?|ordered)\b|\bcount\b/i;
       for (const i of (rv.issues || []).filter((x) => !falseMismatch(x) && !(setKind && setNoise.test(`${x.problem || ""} ${x.fix || ""}`)))) add("ai_" + findings.length, lv[i.level] || "tip", cut(i.problem, 160), [i.where].filter(Boolean).map((w) => cut(w, 120)), cut(i.fix, 220) || "Fix it, then check again.");
       for (const g of (rv.good || []).slice(0, 3)) passes.push({ area, title: cut(g, 120) });
-      summary = cut(rv.summary || "", 220);
+      // A set: sentences about the count or "inconsistent" posts are left out of the summary too.
+      summary = cut(setKind ? String(rv.summary || "").split(/(?<=[.!?])\s+/).filter((x) => !setNoise.test(x)).join(" ") : rv.summary || "", 220);
     }
   }
   const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
   const score = Math.max(0, 100 - findings.reduce((n, f) => n + (W[f.sev] || 0), 0));
   const newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
-  return { at: new Date().toISOString(), kind: "work", part: "pictures", which, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
+  return { v: CHECK_V, at: new Date().toISOString(), kind: "work", part: "pictures", which, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
     verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
     ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: true };
 }
+/** The version of the check: a result saved by an older check is never reused as "the same result". */
+export const CHECK_V = 2;
 async function partCheck(r, part, budgetMs, which = "", kind = "") {
   if (part === "pictures" && which && !/^flyer$/i.test(which)) return kitCheck(r, which, kind, budgetMs);
   const findings = [], passes = [], checked = []; let summary = "";
@@ -287,7 +292,7 @@ async function partCheck(r, part, budgetMs, which = "", kind = "") {
   const must = findings.filter((f) => f.sev === "must").length, should = findings.filter((f) => f.sev === "should").length;
   const score = Math.max(0, 100 - findings.reduce((n, f) => n + (W[f.sev] || 0), 0));
   const newest = files.reduce((m, f) => (f.at && f.at > m ? f.at : m), "");
-  return { at: new Date().toISOString(), kind: "work", part, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
+  return { v: CHECK_V, at: new Date().toISOString(), kind: "work", part, files_at: newest, plan: { design: true }, ticks: {}, score, summary,
     verdict: must ? "Not ready: fix the must-fix items first" : should ? "Good: the should-fix items would make it better" : "Ready",
     ready: !must, counts: { must, should, tip: findings.length - must - should, pass: passes.length }, findings, passes, pages: checked, live: "", ai: true };
 }

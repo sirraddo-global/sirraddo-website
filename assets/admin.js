@@ -1105,7 +1105,7 @@
         },
         // 🖼 / 🎬 A step's own check (the pictures, or the videos) and whether it still matches the files.
         partGet: function (part, which) { return api('POST', { action: 'procheck_get', id: r.id, part: part, which: which || '' }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
-        partCheck: function (part, which, kind) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '' }); },
+        partCheck: function (part, which, kind, again) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '', again: !!again }); },
         stepsOk: function () { return stepsPassed(this); },
         stepsReport: function () { return stepsReport(this); },
         pkgSpec: function (kind, kit, names) {
@@ -6971,7 +6971,7 @@
     o.fontSize = fs;
   }
   var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
-  function swapWords(data, words) {
+  function swapWords(data, words, others) {
     var dd = JSON.parse(JSON.stringify(data)), lines = String(words || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
     var objs = dd.objects || [], isText = function (o) { return /text/i.test(o.type || ''); };
     var keep = /business|name|phone|contact|handle|social|address|price|logo|web|email|tag ?line|footer/i;
@@ -6995,8 +6995,36 @@
         objs.splice(objs.indexOf(badge), 1);
       }
     }
-    // Any other text that now repeats the headline or the subtitle word for word goes too (no duplicates on a post).
-    rest.filter(function (o) { return o !== sub && o !== badge && objs.indexOf(o) >= 0; }).forEach(function (o) { if ([lines[0], lines[1]].some(function (l) { return l && norm(l) === norm(o.text); })) objs.splice(objs.indexOf(o), 1); });
+    // Any other text that repeats this post's words, or carries ANOTHER post's message (left from the chosen design),
+    // goes, with the pill behind it: each post says only its own thing.
+    var CW = (bg0(objs).width || 1080) * (bg0(objs).scaleX || 1), CH = (bg0(objs).height || 1350) * (bg0(objs).scaleY || 1);
+    var mine = lines.map(norm).filter(Boolean), theirs = (others || []).map(function (w) { return String(w || '').split(/\n+/).map(norm).filter(function (x) { return x.length > 5; }); }).reduce(function (a, b) { return a.concat(b); }, []);
+    var same = function (a, b) { return a && b && (a === b || (a.length > 8 && b.length > 8 && (a.indexOf(b) >= 0 || b.indexOf(a) >= 0))); };
+    var dropWith = function (o, maxArea) {
+      var bx = (o.left || 0) + (o.width || 0) * (o.scaleX || 1) / 2, by = (o.top || 0) + (o.height || (o.fontSize || 20) * 1.2) * (o.scaleY || 1) / 2;
+      objs.filter(function (s) { return !isText(s) && !s.slot && s !== bg0(objs) && !/background|photo|logo|image/i.test((s.name || '') + ' ' + (s.type || '')) && (s.left || 0) <= bx && bx <= (s.left || 0) + (s.width || 0) * (s.scaleX || 1) && (s.top || 0) <= by && by <= (s.top || 0) + (s.height || 0) * (s.scaleY || 1) && (s.width || 0) * (s.scaleX || 1) * (s.height || 0) * (s.scaleY || 1) < CW * CH * maxArea; })
+        .forEach(function (s) { objs.splice(objs.indexOf(s), 1); });
+      if (objs.indexOf(o) >= 0) objs.splice(objs.indexOf(o), 1);
+    };
+    rest.filter(function (o) { return objs.indexOf(o) >= 0 && !(o === sub && lines[1]) && !(o === badge && lines[2]); }).forEach(function (o) {
+      var t = norm(o.text);
+      if (mine.some(function (l) { return same(l, t); }) || theirs.some(function (l) { return same(l, t) && !mine.some(function (m) { return same(m, t); }); })) dropWith(o, 0.12);
+    });
+    // The headline already says what a kept line says (a post that is the phone number): that kept line goes, with its bar.
+    var digits = function (t) { return String(t || '').replace(/\D/g, ''); };
+    objs.filter(function (o) { return isText(o) && o !== head && keep.test(o.name || '') && !/business|logo/i.test(o.name || ''); }).forEach(function (o) {
+      var d0 = digits(o.text), dh = digits(head.text);
+      if ((d0.length >= 7 && dh.indexOf(d0) >= 0) || same(norm(o.text), norm(head.text))) dropWith(o, 0.15);
+    });
+    // Nothing runs off the edge: a box wider than the page is brought inside it, and a word too long for its box shrinks.
+    objs.filter(isText).forEach(function (o) {
+      var sx = o.scaleX || 1, w = (o.width || 0) * sx;
+      if (w > CW * 0.96) { o.width = CW * 0.92 / sx; w = o.width * sx; }
+      if ((o.left || 0) < CW * 0.02) o.left = CW * 0.04; if ((o.left || 0) + w > CW * 0.98) o.left = Math.max(CW * 0.04, CW * 0.96 - w);
+      measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+      var fs = o.fontSize || 20, longest = function () { measureCtx.font = (o.fontWeight || 400) + ' ' + fs + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(o.text || '').split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
+      while (longest() > (o.width || 300) && fs > 8) fs = Math.round(fs * 0.94 * 10) / 10; o.fontSize = fs;
+    });
     return dd;
   }
   function bg0(objs) { return objs[0] || {}; }
@@ -7047,7 +7075,7 @@
       return list.slice(0, many).reduce(function (p, words, i) {
         return p.then(function () {
           step('✏️ Design ' + (i + 1) + ': putting its words in…');
-          return { data: swapWords(d.data, words) };
+          return { data: swapWords(d.data, words, list.slice(0, many).filter(function (x, k) { return k !== i; })) };
         }).then(function (rr) {
           var pd = rr && rr.data ? rr.data : d.data;
           return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? d.data : null, i === 0 ? d.size : ''); }) // the chosen design is kept as the base: every remake starts from it

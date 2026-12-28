@@ -7006,7 +7006,10 @@
         .forEach(function (s) { objs.splice(objs.indexOf(s), 1); });
       if (objs.indexOf(o) >= 0) objs.splice(objs.indexOf(o), 1);
     };
-    rest.filter(function (o) { return objs.indexOf(o) >= 0 && !(o === sub && lines[1]) && !(o === badge && lines[2]); }).forEach(function (o) {
+    // Judged by what a box SAYS, not its name (a badge may be called "Price badge"): only the business name, phone,
+    // handles, emails and addresses are never touched here.
+    var contactish = function (o) { return /business|phone|contact|handle|social|address|logo|web|email|footer/i.test(o.name || '') || /\d{3}[\s-]?\d{3}[\s-]?\d{4}|@\w|\.com|\bng\b/i.test(String(o.text || '')); };
+    objs.filter(function (o) { return isText(o) && o !== head && !(o === sub && lines[1]) && !(o === badge && lines[2]) && !contactish(o) && String(o.text || '').trim(); }).forEach(function (o) {
       var t = norm(o.text);
       if (mine.some(function (l) { return same(l, t); }) || theirs.some(function (l) { return same(l, t) && !mine.some(function (m) { return same(m, t); }); })) dropWith(o, 0.12);
     });
@@ -7014,7 +7017,10 @@
     var digits = function (t) { return String(t || '').replace(/\D/g, ''); };
     objs.filter(function (o) { return isText(o) && o !== head && keep.test(o.name || '') && !/business|logo/i.test(o.name || ''); }).forEach(function (o) {
       var d0 = digits(o.text), dh = digits(head.text);
-      if ((d0.length >= 7 && dh.indexOf(d0) >= 0) || same(norm(o.text), norm(head.text))) dropWith(o, 0.15);
+      if (!((d0.length >= 7 && dh.indexOf(d0) >= 0) || same(norm(o.text), norm(head.text)))) return;
+      // Only the repeated line goes: "Order on WhatsApp 0800…" + "@handle" keeps the handle (and its bar).
+      var ls = String(o.text || '').split('\n'), left = ls.filter(function (l) { var dl = digits(l); return !((dl.length >= 7 && dh.indexOf(dl) >= 0) || same(norm(l), norm(head.text))); });
+      if (left.length && left.length < ls.length) o.text = left.join('\n'); else dropWith(o, 0.15);
     });
     // Nothing runs off the edge: a box wider than the page is brought inside it, and a word too long for its box shrinks.
     objs.filter(isText).forEach(function (o) {

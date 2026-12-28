@@ -1058,6 +1058,7 @@
             src: src ? JSON.stringify(src) : undefined, src_back: src && back ? JSON.stringify(back) : undefined, size: src ? (size || '') : undefined }).then(function (j) { if (j && j.row) replaceRequest(j.row); return j; });
         },
         biz: r.business || r.name || '',
+        postsWords: function (part, words) { return api('POST', { action: 'posts_words', id: r.id, part: part, words: words }).catch(function () {}); },
         postsPlan: function (b) { return api('POST', Object.assign({ action: 'posts_plan', id: r.id }, b || {})); },
         makePackage: function (kind, part, d, onStep) { return makePackage(this, kind, part, d, onStep || function () {}); },
         statusData: function (i, url) {
@@ -7041,6 +7042,8 @@
     if (kind === 'posts' || kind === 'season') {
       var list = (d.posts || []).map(function (x) { return String(x || '').trim(); }), many = kind === 'posts' ? 5 : (d.names || []).length || list.length, key = kind === 'posts' ? 'post-' : 'design-';
       if (list.filter(Boolean).length < many) return Promise.reject(new Error('Fill in the words for every design first.'));
+      // The words each post is made with, kept on the order: the check reads every post against its own words.
+      F.postsWords && F.postsWords(part, list.slice(0, many));
       return list.slice(0, many).reduce(function (p, words, i) {
         return p.then(function () {
           step('✏️ Design ' + (i + 1) + ': putting its words in…');

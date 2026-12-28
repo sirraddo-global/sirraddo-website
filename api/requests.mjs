@@ -850,6 +850,7 @@ export default async function handler(req, res) {
             await setMeta(key, JSON.stringify(result));
             return res.status(200).json({ result, fresh: true });
           }
+          if (!body.again && newest) { let prev = null; try { prev = JSON.parse((await getMeta([key]))[key] || "null"); } catch {} if (prev && !prev.manual && prev.files_at === newest) return res.status(200).json({ result: { ...prev, same: true }, fresh: true }); }
           const result = await WKp.workCheck(rowp, { part, which, kind: String(body.kind || "").slice(0, 20), budgetMs: FUNCTION_BUDGET_MS() - 3000 });
           await setMeta(key, JSON.stringify(result));
           return res.status(200).json({ result, fresh: true });
@@ -1161,6 +1162,12 @@ export default async function handler(req, res) {
       // order, made again only when the name or words change).
       // 📱 The words for each of the 5 posts: from what the customer wrote ("Post 1: … Post 2: …"), the rest suggested
       // by the AI from the order (marked as suggested), so staff can check and change them before the posts are made.
+      if (body.action === "posts_words") {
+        const rid = Number(body.id) || 0; if (!rid) throw new Bad("Missing order");
+        const words = (Array.isArray(body.words) ? body.words : []).slice(0, 5).map((x) => String(x || "").slice(0, 400));
+        await (await import("./_lib/desk.mjs")).setDesk(rid, { posts_words: { part: String(body.part || "").slice(0, 40), words, at: new Date().toISOString() } });
+        return res.status(200).json({ ok: true });
+      }
       if (body.action === "posts_plan") {
         const rid = Number(body.id) || 0, r0 = rid ? await getRequest(rid) : null;
         const text = String(body.words || r0?.details || "").slice(0, 3000), business = String(body.business || r0?.business || "").slice(0, 120);

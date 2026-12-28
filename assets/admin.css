@@ -1179,6 +1179,7 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 .st-score.is-good { color: #1f7a50; } .st-score.is-bad { color: #b4570b; }
 .st-finding { display: grid; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.12); color: inherit; }
 .st-finding small { opacity: .85; }
+.st-finding .st-nap { justify-self: start; margin-top: 4px; }
 .st-next { width: 100%; min-height: 48px; }
 .st-warn { color: #b4570b; margin: 6px 0 0; }
 .st-nextwrap { display: grid; gap: 4px; }

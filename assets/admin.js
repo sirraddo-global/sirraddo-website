@@ -1105,6 +1105,7 @@
         },
         // 🖼 / 🎬 A step's own check (the pictures, or the videos) and whether it still matches the files.
         partGet: function (part, which) { return api('POST', { action: 'procheck_get', id: r.id, part: part, which: which || '' }).then(function (j) { return j.result ? j : null; }).catch(function () { return null; }); },
+        partDismiss: function (part, which, key) { return api('POST', { action: 'procheck_dismiss', id: r.id, part: part, which: which || '', key: key }); },
         partCheck: function (part, which, kind, again) { return api('POST', { action: 'procheck', id: r.id, part: part, which: which || '', kind: kind || '', again: !!again }); },
         stepsOk: function () { return stepsPassed(this); },
         stepsReport: function () { return stepsReport(this); },
@@ -6966,7 +6967,7 @@
   }
   function fitInto(o, text, origText) {
     var fs0 = o.fontSize || 40, maxH = linesOf(origText, o, fs0) * fs0 * 1.02, fs = fs0;
-    o.text = text;
+    o.text = text; o.styles = {}; // the old words' letter styles don't belong to the new words (they made odd letters)
     while (linesOf(text, o, fs) * fs > maxH && fs > fs0 * 0.55) fs = Math.round(fs * 0.94 * 10) / 10;
     o.fontSize = fs;
   }
@@ -7013,21 +7014,8 @@
       var t = norm(o.text);
       if (mine.some(function (l) { return same(l, t); }) || theirs.some(function (l) { return same(l, t) && !mine.some(function (m) { return same(m, t); }); })) dropWith(o, 0.12);
     });
-    // The headline already says what a kept line says (a post that is the phone number): that kept line goes, with its bar.
-    var digits = function (t) { return String(t || '').replace(/\D/g, ''); };
-    objs.filter(function (o) { return isText(o) && o !== head && keep.test(o.name || '') && !/business|logo/i.test(o.name || ''); }).forEach(function (o) {
-      var d0 = digits(o.text), dh = digits(head.text);
-      if (!((d0.length >= 7 && dh.indexOf(d0) >= 0) || same(norm(o.text), norm(head.text)))) return;
-      // Only the repeated line goes: "Order on WhatsApp 0800…" + "@handle" keeps the handle (and its bar).
-      var ls = String(o.text || '').split('\n'), left = ls.filter(function (l) { var dl = digits(l); return !((dl.length >= 7 && dh.indexOf(dl) >= 0) || same(norm(l), norm(head.text))); });
-      if (left.length && left.length < ls.length) {
-        // Each line keeps its own styles (the 📷 icon font sits on the handle's first letter), renumbered.
-        var st0 = o.styles || {}, st1 = {}, k2 = 0;
-        ls.forEach(function (l, k) { if (left.indexOf(l) >= 0) { if (st0[k]) st1[k2] = st0[k]; k2++; } });
-        if (Array.isArray(st0)) o.styles = []; else o.styles = st1;
-        o.text = left.join('\n');
-      } else dropWith(o, 0.15);
-    });
+    // The footer (business name, phone, handle) stays the same on every post, even on the post that is the phone number:
+    // one look for the whole set. Taking a line out of it broke the Instagram icon and made that post look different.
     // ⚖️ Taking out the badge or the subtitle leaves a hole: like a designer, the headline grows into the space (up to
     // 1.6×, at most 3 lines) and the headline with its little rule sits in the middle of the space above what comes next.
     var bottomOf = function (o) { return (o.top || 0) + (isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * (o.lineHeight || 1.16) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1)); };

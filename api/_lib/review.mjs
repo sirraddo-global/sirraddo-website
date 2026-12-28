@@ -27,7 +27,7 @@ const KIND = {
   poster: `The work is a QR code poster. Also check: the business name and the words are right and readable; the link printed at the bottom matches what the QR code should open (their WhatsApp number or website); nothing is cut off. You can't scan the code: remind staff to test it with 2 phones.`,
 };
 
-export async function reviewWork({ r, kind = "design", cv, images = [], link, fields, labels, strict = false }, budgetMs = 50000) {
+export async function reviewWork({ r, kind = "design", cv, images = [], link, fields, labels, strict = false, notes = "" }, budgetMs = 50000) {
   const provider = pickProvider();
   if (!provider) return { ok: false, error: "No AI is set up yet (Admin → Settings → Keys & connections)." };
   if (!KIND[kind]) return { ok: false, error: "Unknown kind of work." };
@@ -39,7 +39,7 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
   if (kind !== "cv" && !pics.length) return { ok: false, error: "No pictures of the work were sent to check." };
   const order = r ? `THE ORDER\nService: ${clip(r.interest, 60)}\nCustomer: ${clip(r.name, 80)}${r.business ? ` (${clip(r.business, 80)})` : ""}\nContact on the order: ${clip(r.contact, 80)}${r.email ? `, ${clip(r.email, 100)}` : ""}\nWhat they wrote:\n${src.text || "(nothing)"}${src.texts.length ? `\n\n${src.texts.join("\n\n")}` : ""}`
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
-  const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.${Array.isArray(labels) && labels.length ? `\nWhat each picture is (in order): ${labels.map((l, i) => `${i + 1}) ${clip(l, 120)}`).join("; ")}. Versions of the same design for different screens are the same design, not options to choose between.` : ""}`;
+  const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.${Array.isArray(labels) && labels.length ? `\nWhat each picture is (in order): ${labels.map((l, i) => `${i + 1}) ${clip(l, 300)}`).join("; ")}. Versions of the same design for different screens are the same design, not options to choose between.` : ""}`;
   // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
   const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12), colours: clip(fields.colours, 200) } : null;
   // 🎯 What the flyer is for: the check judges it against that (what it must show, how full it should be).
@@ -61,7 +61,9 @@ THE WORDS USED FOR THE DESIGN (staff can change these)\nBusiness name: ${fx.busi
 Judge ONLY this one design. Other things in the order (an animated status, other sizes, a logo, printing) are made separately: never mention them. Every issue and step must be a concrete change you can SEE on this design: no general advice like "proofread before sending", "check the export resolution" or "double-check alignment". If nothing visible needs changing, give no steps and score 100.` : "";
   // 🔬 The last check before a customer gets it: the strictest level, every small thing a senior designer would mark.
   const strictAsk = strict ? `\n\nSTRICTEST CHECK (the final files a paying customer will get)\nCheck like a senior designer doing the last proof before delivery. Report EVERYTHING you can see, even small things: spelling, capitals, punctuation, spacing between words and lines, uneven margins, items not lined up, text too close to an edge or to another item, anything cut off or cropped badly, small or hard-to-read text, low contrast, icons touching text, inconsistent separators, a blurry or stretched photo, crowded or empty areas, and any difference in words between the pictures. Use "fix" for anything wrong or inconsistent, "check" for anything a professional would improve, and "tip" for small polish. Every item needs a concrete fix. Don't hold back small items; don't invent ones you can't see. Before reporting that two texts differ, read both letter by letter: report it only when they really differ, and quote both exactly. A social icon (Instagram, TikTok…) before a handle is correct, not a problem.` : "";
-  const prompt = `${order}${fixAsk}${strictAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
+  // How to judge these pictures (one post of a set…): given in full, never cut short like a picture's label.
+  const notesAsk = notes ? `\n\nHOW TO JUDGE THESE PICTURES (this overrides anything above)\n${clip(notes, 1800)}` : "";
+  const prompt = `${order}${fixAsk}${strictAsk}${notesAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt, images: [...src.files, ...pics] }]), `${COMMON}\n\n${KIND[kind]}`, [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model, ...(strict ? { temperature: 0 } : {}) }); // the strict check answers the same way each time

@@ -6948,14 +6948,57 @@
   }
   // When the AI can't change the words: the biggest text becomes the post's first line and the next biggest the rest;
   // the business name, phone, handles, address and prices stay as they are.
+  // ✏️ Each post's own words in the chosen design, placed the way a designer would: the headline gets line 1 and is
+  // sized to fit the space the old headline had (a longer headline never runs into what's below), the subtitle gets
+  // line 2 (or goes when there's none), a 3rd line goes in the badge; a badge that would repeat the headline goes, with
+  // its pill. The business name, phone, handles, address, prices and logo stay exactly as they are.
+  var measureCtx = null;
+  function linesOf(text, o, fs) {
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    measureCtx.font = (o.fontStyle && o.fontStyle !== 'normal' ? o.fontStyle + ' ' : '') + (o.fontWeight || 400) + ' ' + fs + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif';
+    var w = Math.max(10, (o.width || 300)), n = 0;
+    String(text || '').split('\n').forEach(function (para) {
+      var line = '', words = para.split(/\s+/).filter(Boolean); n++;
+      words.forEach(function (wd) { var t = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t).width > w && line) { n++; line = wd; } else line = t; });
+    });
+    return Math.max(1, n);
+  }
+  function fitInto(o, text, origText) {
+    var fs0 = o.fontSize || 40, maxH = linesOf(origText, o, fs0) * fs0 * 1.02, fs = fs0;
+    o.text = text;
+    while (linesOf(text, o, fs) * fs > maxH && fs > fs0 * 0.55) fs = Math.round(fs * 0.94 * 10) / 10;
+    o.fontSize = fs;
+  }
+  var norm = function (t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ''); };
   function swapWords(data, words) {
     var dd = JSON.parse(JSON.stringify(data)), lines = String(words || '').split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean);
-    var texts = (dd.objects || []).filter(function (o) { return /text/i.test(o.type || '') && !/business|name|phone|contact|handle|social|address|price|logo|web|email/i.test(o.name || ''); })
-      .sort(function (a, b) { return (b.fontSize || 0) * (b.scaleY || 1) - (a.fontSize || 0) * (a.scaleY || 1); });
-    if (texts[0] && lines[0]) texts[0].text = lines[0];
-    if (texts[1]) texts[1].text = lines.slice(1).join('\n') || texts[1].text;
+    var objs = dd.objects || [], isText = function (o) { return /text/i.test(o.type || ''); };
+    var keep = /business|name|phone|contact|handle|social|address|price|logo|web|email|tag ?line|footer/i;
+    var texts = objs.filter(function (o) { return isText(o) && !keep.test(o.name || '') && String(o.text || '').trim(); });
+    if (!texts.length || !lines.length) return dd;
+    var size = function (o) { return (o.fontSize || 0) * (o.scaleY || 1); };
+    var head = texts.slice().sort(function (a, b) { return size(b) - size(a); })[0];
+    var rest = texts.filter(function (o) { return o !== head; });
+    var badge = rest.filter(function (o) { return /badge|offer|button|pill|cta|sticker|ribbon/i.test(o.name || ''); })[0];
+    var below = rest.filter(function (o) { return o !== badge && (o.top || 0) > (head.top || 0); }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); });
+    var sub = below[0];
+    fitInto(head, lines[0], head.text);
+    if (sub) { if (lines[1]) fitInto(sub, lines[1], sub.text); else objs.splice(objs.indexOf(sub), 1); }
+    if (badge) {
+      if (lines[2]) fitInto(badge, lines[2], badge.text);
+      else if ([lines[0], lines[1]].some(function (l) { return l && (norm(l).indexOf(norm(badge.text)) >= 0 || norm(badge.text).indexOf(norm(l)) >= 0); })) {
+        // The badge would say what the headline already says: it goes, with the pill behind it.
+        var bx = (badge.left || 0) + (badge.width || 0) * (badge.scaleX || 1) / 2, by = (badge.top || 0) + (badge.height || 0) * (badge.scaleY || 1) / 2;
+        objs.filter(function (o) { return !isText(o) && !o.slot && !/background|photo|logo/i.test(o.name || '') && (o.left || 0) <= bx && bx <= (o.left || 0) + (o.width || 0) * (o.scaleX || 1) && (o.top || 0) <= by && by <= (o.top || 0) + (o.height || 0) * (o.scaleY || 1) && (o.width || 0) * (o.scaleX || 1) < (bg0(objs).width || 1080) * 0.9; })
+          .forEach(function (o) { objs.splice(objs.indexOf(o), 1); });
+        objs.splice(objs.indexOf(badge), 1);
+      }
+    }
+    // Any other text that now repeats the headline or the subtitle word for word goes too (no duplicates on a post).
+    rest.filter(function (o) { return o !== sub && o !== badge && objs.indexOf(o) >= 0; }).forEach(function (o) { if ([lines[0], lines[1]].some(function (l) { return l && norm(l) === norm(o.text); })) objs.splice(objs.indexOf(o), 1); });
     return dd;
   }
+  function bg0(objs) { return objs[0] || {}; }
   function makePackage(F, kind, part, d, step) {
     var E = window.SirEditor, Z = E.SIZES[d.size] || {}, bg = (d.data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
     var put = function (pkg, b64, ext, keep) { step('📦 ' + pkg.replace(/-/g, ' ') + '…'); return F.addPkg(part, pkg, b64, ext, keep ? d.data : null, keep ? d.size : '', keep ? d.back : null); };
@@ -7001,11 +7044,10 @@
       return list.slice(0, many).reduce(function (p, words, i) {
         return p.then(function () {
           step('✏️ Design ' + (i + 1) + ': putting its words in…');
-          return F.edit(d.data, 'Replace ALL the words on this design with these words for design ' + (i + 1) + ' of ' + many + (d.names && d.names[i] ? ' (' + d.names[i] + ')' : '') + ' (keep the business name, logo, phone number, layout, fonts and colours exactly; only the headline and message change):\n' + words, false)
-            .then(function (rr) { return rr && rr.done && rr.done.length ? rr : { data: swapWords(d.data, words) }; }, function () { return { data: swapWords(d.data, words) }; });
+          return { data: swapWords(d.data, words) };
         }).then(function (rr) {
           var pd = rr && rr.data ? rr.data : d.data;
-          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? pd : null, i === 0 ? d.size : ''); })
+          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? d.data : null, i === 0 ? d.size : ''); }) // the chosen design is kept as the base: every remake starts from it
             .then(function () { step('📱 Design ' + (i + 1) + ': status version…'); return E.statusDesign(pd); })
             .then(function (st) { return st && st.height / st.width > 1.7 ? E.renderImage(st.data, st.width, st.height, 1920) : E.renderImage(pd, W, H, 1600).then(function (b) { return canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1920, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.94)); }); }); })
             .then(function (sb) { return F.addPkg(part, 'status-' + (i + 1), sb, 'jpg'); });

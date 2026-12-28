@@ -196,11 +196,14 @@ async function kitCheck(r, which, kind0, budgetMs) {
   const pics = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(0, 4), images = await asDataUrls(pics.map((f) => f.url));
   const labels = pics.map((f) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${f.pkg === "logo-white" ? " (white logo, shown here on a dark background)" : ""}`).slice(0, images.length);
   if (spec && labels.length) labels[0] = `${labels[0]}. WHAT THIS IS: ${spec.focus}`;
+  // A set bigger than one look: say which part of it this look sees, so nothing is called missing that's checked apart.
+  const total = kitImages(files).length;
+  if (total > pics.length && labels.length) labels[0] += ` (You see ${pics.length} of the ${total} pictures here; the others are checked in another look. Don't report any of them as missing.)`;
   // More pictures than one AI look takes (5 posts and their status versions): checked in groups at the same time.
   const extra = kitImages(files).sort((a, b) => pri(a) - pri(b)).slice(4, 12);
   const more = extra.length ? await Promise.all([0, 4].filter((k) => extra[k]).map(async (k) => {
     const grp = extra.slice(k, k + 4), im = await asDataUrls(grp.map((f) => f.url));
-    const lb = grp.map((f, n) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${n === 0 && spec ? `. WHAT THIS IS: ${spec.focus}` : ""}`).slice(0, im.length);
+    const lb = grp.map((f, n) => `${which}: ${String(f.pkg || f.name).replace(/-/g, " ")}${n === 0 && spec ? `. WHAT THIS IS: ${spec.focus} (This look sees only some of the set; the rest is checked in another look. Don't report any as missing.)` : ""}`).slice(0, im.length);
     return im.length ? review(r, "design", { images: im, labels: lb, strict: true }, budgetMs) : null;
   })) : [];
   if (images.length) {

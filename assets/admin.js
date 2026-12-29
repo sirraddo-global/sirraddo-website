@@ -7151,8 +7151,11 @@
         var want = {}; (d.data.objects || []).forEach(function (o) { if (/text/i.test(o.type || '') && o.fontFamily) want[(o.fontStyle || 'normal') + ' ' + (o.fontWeight || 400) + ' 60px "' + o.fontFamily + '"'] = String(o.text || 'Aa'); });
         return Promise.race([Promise.all(Object.keys(want).map(function (f) { return document.fonts.load(f, want[f] + list.join(' ')).catch(function () {}); })), new Promise(function (ok) { setTimeout(ok, 6000); })]);
       })();
+      // ✨ Fix all can ask for only the posts that have a problem: the others (and their status versions) are left as they are.
+      var only = Array.isArray(d.only) && d.only.length ? d.only : null;
       return list.slice(0, many).reduce(function (p, words, i) {
-        return p.then(function () { return i ? null : fontsReady; }).then(function () {
+        if (only && only.indexOf(i + 1) < 0) return p;
+        return p.then(function () { return fontsReady; }).then(function () {
           step('✏️ Design ' + (i + 1) + ': putting its words in…');
           return { data: swapWords(d.data, words, list.slice(0, many).filter(function (x, k) { return k !== i; })) };
         }).then(function (rr) {

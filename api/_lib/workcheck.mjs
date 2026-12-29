@@ -193,6 +193,7 @@ export function setNoise(i) {
   const t = `${i?.problem || ""} ${i?.fix || ""}`;
   if (/\b(only|just)\b[^.]{0,20}\d+ (of|out of)\b|\bonly \d+\b|\b\d+ (posts|designs)\b[^.]*\b(ordered|requested)\b|\b(other|another|previous|next|all( the)?|every|both|each) (post|design|image post)s?\b|\bthe set\b|inconsisten|\bcount\b/i.test(t)) return true;
   if (/(repeat|repetitive|identical|same|duplicat)/i.test(t) && /(photo|image|picture|grid|collage)/i.test(t)) return true;
+  if (/\b(comma|colon|punctuation)\b/i.test(t) && !/\b(spell|typo|misspel)/i.test(t)) return true; // the split at a comma/colon is on purpose
   if (/(instagram|platform|social).{0,40}(logo|icon)|camera icon/i.test(t) && !/broken|box|square|glyph|tofu|\u2612|\u22a0|missing (character|symbol)/i.test(t)) return true;
   const d = setDigits(`${i?.problem || ""} ${i?.where || ""}`); if (d.length >= 2 && d.every((x) => x === d[0])) return true; // 0800 000 0000 vs 08000000000: the same number
   return false;
@@ -204,7 +205,7 @@ async function setCheck(r, which, kind, files, budgetMs, prev, add, passes) {
   const lv = { fix: "must", check: "should", tip: "tip" }, total = Math.max(nums.length, pw.length), out = {}, failed = [];
   const notes = (n) => `You see ONE post of a set of ${total} social media posts: post ${n}, and its tall status version (picture 2), which must say the same as the post. The other posts are checked separately: never mention other posts, how many posts there are, or the set.` +
     `${pw[n - 1] ? ` Post ${n}'s own words are: "${String(pw[n - 1]).replace(/\s+/g, " ").slice(0, 200)}". The order lists the words of every post; only post ${n}'s words belong on it, and it is right that the others are not on it.` : ""}` +
-    " The business name, footer, phone number, @handle, photos, colours and fonts are the same on every post on purpose (one look for the whole set): never call that repetitive, and the footer repeating the phone number is fine. The small icon before the @handle IS the Instagram icon (report it only if it shows as an empty box). A phone number written with or without spaces is the same number." +
+    " The business name, footer, phone number, @handle, photos, colours and fonts are the same on every post on purpose (one look for the whole set): never call that repetitive, and the footer repeating the phone number is fine. The small icon before the @handle IS the Instagram icon (report it only if it shows as an empty box). A phone number written with or without spaces is the same number. The post's words may be split between the headline and the circle (badge) at a comma or colon, which then leaves the comma or colon out on purpose: never ask for it back, as long as every word is there." +
     " Report only what you can SEE on these two pictures: spelling of this post's words, anything cut off, overlapping, too close to an edge, too small to read or badly spaced, and any difference between the post and its status version.";
   await Promise.all(nums.map(async (n) => {
     const main = files.find((f) => f.pkg === key + n), st = files.find((f) => f.pkg === "status-" + n);

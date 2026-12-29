@@ -7144,8 +7144,15 @@
       if (list.filter(Boolean).length < many) return Promise.reject(new Error('Fill in the words for every design first.'));
       // The words each post is made with, kept on the order: the check reads every post against its own words.
       F.postsWords && F.postsWords(part, list.slice(0, many));
+      // The design's fonts are loaded first: words are measured in their real font (post 1 was measured in a stand-in
+      // font while the script font was still loading, so its headline came out the wrong size and touched the photos).
+      var fontsReady = (function () {
+        if (!document.fonts || !document.fonts.load) return Promise.resolve();
+        var want = {}; (d.data.objects || []).forEach(function (o) { if (/text/i.test(o.type || '') && o.fontFamily) want[(o.fontStyle || 'normal') + ' ' + (o.fontWeight || 400) + ' 60px "' + o.fontFamily + '"'] = String(o.text || 'Aa'); });
+        return Promise.race([Promise.all(Object.keys(want).map(function (f) { return document.fonts.load(f, want[f] + list.join(' ')).catch(function () {}); })), new Promise(function (ok) { setTimeout(ok, 6000); })]);
+      })();
       return list.slice(0, many).reduce(function (p, words, i) {
-        return p.then(function () {
+        return p.then(function () { return i ? null : fontsReady; }).then(function () {
           step('✏️ Design ' + (i + 1) + ': putting its words in…');
           return { data: swapWords(d.data, words, list.slice(0, many).filter(function (x, k) { return k !== i; })) };
         }).then(function (rr) {

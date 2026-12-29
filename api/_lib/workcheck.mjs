@@ -211,7 +211,8 @@ async function setCheck(r, which, kind, files, budgetMs, prev, add, passes) {
     const main = files.find((f) => f.pkg === key + n), st = files.find((f) => f.pkg === "status-" + n);
     const im = await asDataUrls([main, st].filter(Boolean).map((f) => f.url)); if (!im.length) return;
     const h = createHash("sha1").update(im.join("|")).digest("hex").slice(0, 16), was = prev?.v === CHECK_V && prev?.posts?.[n];
-    if (was && was.h === h) { out[n] = was; return; }
+    // A saved answer goes through today's filters too (a false alarm filtered since doesn't stay stuck on a post).
+    if (was && was.h === h) { out[n] = { ...was, issues: (was.issues || []).filter((x) => !falseMismatch(x) && !setNoise(x)) }; return; }
     const rv = await review(r, "design", { images: im, labels: [`Post ${n} (the square post)`, `Post ${n}: its tall status version`], notes: notes(n), strict: true }, budgetMs);
     if (!rv || !rv.ok) { failed.push(n); return; }
     out[n] = { h, issues: (rv.issues || []).filter((x) => !falseMismatch(x) && !setNoise(x)).map((x) => ({ level: x.level, problem: x.problem, where: x.where, fix: x.fix })), good: (rv.good || []).slice(0, 2) };

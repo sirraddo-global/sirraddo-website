@@ -2883,8 +2883,12 @@
                 // 📱 A set: each post's problems come from placing its words, so the files are made again with the designer
                 // rules (each post only its own words, no repeats, nothing off the edge) and checked again. No AI guesswork.
                 var fmsg = el('p', { class: 'st-guide-msg', role: 'status' });
-                w.append(el('button', { class: 'admin-btn', type: 'button', text: '✨ Fix all ' + (must.length + should.length) + ' and make the files again', onclick: function (e) {
-                  var b = e.currentTarget; b.disabled = true; fmsg.textContent = '📦 Making the ' + (KIND === 'posts' ? 'posts' : 'designs') + ' again with the fixes…';
+                // Only the posts with a problem are made again; a problem not tied to one post makes them all again.
+                var nums = must.concat(should).map(function (f) { var m = /^(?:Post|Design) (\d+)$/.exec((f.where || [])[0] || ''); return m ? Number(m[1]) : 0; });
+                var only = nums.indexOf(0) >= 0 ? null : nums.filter(function (n, i) { return nums.indexOf(n) === i; }).sort();
+                w.append(el('button', { class: 'admin-btn', type: 'button', text: only ? '✨ Fix ' + (KIND === 'posts' ? 'post ' : 'design ') + only.join(' and ') + ' (make ' + (only.length > 1 ? 'them' : 'it') + ' again)' : '✨ Fix all ' + (must.length + should.length) + ' and make the files again', onclick: function (e) {
+                  var b = e.currentTarget; b.disabled = true; fmsg.textContent = '📦 Making ' + (only ? (KIND === 'posts' ? 'post ' : 'design ') + only.join(' and ') : 'all the ' + (KIND === 'posts' ? 'posts' : 'designs')) + ' again with the fixes…';
+                  mfBtn.__only = only;
                   var watch = setInterval(function () { var m = mfMsg.textContent; if (m) fmsg.textContent = m; if (!mfBtn.disabled) { clearInterval(watch); b.disabled = false; fmsg.textContent = /⚠/.test(m) ? m : '✅ Made again and checked (the result is above).'; } }, 700);
                   mfBtn.click();
                 } }), fmsg, el('p', { class: 'admin-hint', text: 'If something is still wrong in a post’s words, change them in ✏️ The words for each post, then make the files again.' }));
@@ -2948,7 +2952,8 @@
               var pw = postBoxes.map(function (t) { return t.value.trim(); });
               if (KIND === 'posts' || KIND === 'season') { if (pw.filter(Boolean).length < pw.length || !pw.length) { mfMsg.textContent = '⚠ Fill in the words for every design first.'; return; } tb.postsWords = pw; }
               mfBtn.disabled = true; mfMsg.textContent = '📦 Getting their design…';
-              src().then(function (j) { return SF.makePackage(KIND, tb.part, { data: j.data, size: j.size, back: j.back || null, kit: state.brandKit, posts: tb.postsWords, names: tb.names }, function (t) { mfMsg.textContent = t; }); }).then(function () {
+              var only = mfBtn.__only || null; mfBtn.__only = null;
+              src().then(function (j) { return SF.makePackage(KIND, tb.part, { data: j.data, size: j.size, back: j.back || null, kit: state.brandKit, posts: tb.postsWords, names: tb.names, only: only }, function (t) { mfMsg.textContent = t; }); }).then(function () {
                 if (window.__pkgRedraw) window.__pkgRedraw(); mfMsg.textContent = '✅ Made. 🔍 Checking them…'; return window.__stepRecheck('pictures');
               }).then(function () { mfBtn.disabled = false; mfBtn.textContent = '📦 Make the files again'; mfMsg.textContent = '✅ Made and checked (see below).'; })
                 .catch(function (er) { mfBtn.disabled = false; mfMsg.textContent = '⚠ ' + (er.message || er); });

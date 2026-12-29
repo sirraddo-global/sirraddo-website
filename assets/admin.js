@@ -7045,9 +7045,26 @@
     // The headline: its own size or smaller; it may grow a little (≤ 1.15×) only if it stays on as many lines and no wider
     // than the chosen design's headline, and it never ends with one word alone on a line.
     var headLines0 = Math.max(1, linesOf(head.__orig || '', head, head.__fs0 || head.fontSize || 40)), headW0 = head.__orig ? widestAt(head, head.__orig, head.__fs0) : wOf(head);
-    var fsH = head.fontSize || 40; for (var g = 0; g < 4; g++) { var nf = Math.round(fsH * 1.035 * 10) / 10; if (nf > (head.__fs0 || fsH) * 1.15 || linesOf(head.text, head, nf) > headLines0 || widestAt(head, head.text, nf) > headW0 * 1.02) break; fsH = nf; }
-    var widow = function (f) { var n = linesOf(head.text, head, f); if (n < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var words = String(head.text).split(/\s+/), line = '', last = ''; words.forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
-    if (widow(fsH)) { var fw = fsH; while (fw > fsH * 0.8 && widow(fw)) fw = Math.round(fw * 0.96 * 10) / 10; if (!widow(fw)) fsH = fw; else { var w0 = head.width; head.width = w0 * 0.78; head.left = (head.left || 0) + (w0 - head.width) * (head.scaleX || 1) / 2; if (widow(fsH)) { head.left -= (w0 - head.width) * (head.scaleX || 1) / 2; head.width = w0; } } }
+    var alone = !(badge && lines[2] && objs.indexOf(badge) >= 0) && !(sub && lines[1] && objs.indexOf(sub) >= 0);
+    var widow = function (f) { if (linesOf(head.text, head, f) < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var line = ''; String(head.text).split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
+    // Alone on the post (no circle, no subtitle) the headline is the hero: up to 1.7× on up to 2 balanced lines.
+    // With a circle: up to 1.45×, same lines as the chosen design. Never wider than the chosen design's headline (the dots).
+    var maxL = alone ? Math.max(headLines0, 2) : headLines0, maxF = (head.__fs0 || head.fontSize || 40) * (alone ? 1.7 : 1.45);
+    var fsH = head.fontSize || 40, w0 = head.width, best = fsH, bestW = w0, lh0 = head.lineHeight || 1.16;
+    var oneLine = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return measureCtx.measureText(String(head.text).replace(/\s+/g, ' ')).width; };
+    var longestWord = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(head.text).split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
+    for (var f = head.fontSize || 40; f <= maxF; f = Math.round(f * 1.03 * 10) / 10) {
+      // One line, as wide as the chosen headline at most…
+      head.width = w0; if (linesOf(head.text, head, f) <= headLines0 && widestAt(head, head.text, f) <= headW0 * 1.02 && !widow(f)) { if (f > best) { best = f; bestW = w0; } continue; }
+      // …or (alone) two balanced lines: the box is narrowed to about half the line, so the words split evenly.
+      if (maxL < 2) continue;
+      var bw = Math.max(longestWord(f), oneLine(f) / 2 * 1.08) / (head.scaleX || 1);
+      if (bw * (head.scaleX || 1) > headW0 * 1.02) break; head.width = bw;
+      if (linesOf(head.text, head, f) <= 2 && !widow(f) && f > best) { best = f; bestW = bw; }
+    }
+    head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) / 2; fsH = best;
+    // Two lines of a script font: tighter leading, as a designer would set it.
+    if (linesOf(head.text, head, fsH) > 1 && linesOf(head.text, head, fsH) > headLines0) head.lineHeight = Math.min(lh0, /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '') ? 0.98 : 1.05);
     head.fontSize = fsH;
     // The circle's words fill the circle like in the chosen design (bigger, at most 2 lines), centred in it.
     var pill = badge && lines[2] && objs.indexOf(badge) >= 0 ? shapeOf(badge).sort(function (a, b) { return wOf(a) * hOf(a) - wOf(b) * hOf(b); })[0] : null;
@@ -7074,7 +7091,7 @@
       var fs = o.fontSize || 20, longest = function () { measureCtx.font = (o.fontWeight || 400) + ' ' + fs + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(o.text || '').split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
       while (longest() > (o.width || 300) && fs > 8) fs = Math.round(fs * 0.94 * 10) / 10; o.fontSize = fs;
     });
-    objs.forEach(function (o) { delete o.__orig; delete o.__fs0; });
+    objs.forEach(function (o) { delete o.__orig; delete o.__fs0; delete o.__w; });
     return dd;
   }
   function bg0(objs) { return objs[0] || {}; }

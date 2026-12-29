@@ -7034,7 +7034,7 @@
     // even spacing, centred between the business name and the photos, never touching the photos or the corner dots.
     measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
     var lh = function (o) { return o.lineHeight || 1.16; };
-    var hOf = function (o) { return isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * lh(o) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1); };
+    var hOf = function (o) { return isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * lh(o) * 1.13 * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1); }; // the editor's line box is 1.13× the font size
     var wOf = function (o) { return (o.width || 0) * (o.scaleX || 1); };
     var bottomOf = function (o) { return (o.top || 0) + hOf(o); };
     var widestAt = function (o, txt, f) { measureCtx.font = (o.fontWeight || 400) + ' ' + f + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; var w = 0, line = '', mw = (o.width || 300);
@@ -7045,6 +7045,10 @@
     // The headline: its own size or smaller; it may grow a little (≤ 1.15×) only if it stays on as many lines and no wider
     // than the chosen design's headline, and it never ends with one word alone on a line.
     var headLines0 = Math.max(1, linesOf(head.__orig || '', head, head.__fs0 || head.fontSize || 40)), headW0 = head.__orig ? widestAt(head, head.__orig, head.__fs0) : wOf(head);
+    var pill = badge && lines[2] && objs.indexOf(badge) >= 0 ? shapeOf(badge).sort(function (a, b) { return wOf(a) * hOf(a) - wOf(b) * hOf(b); })[0] : null;
+    // The pieces to stack, top to bottom; the corner dots and the photos stay where they are.
+    var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < (head.top || 0) && keep.test(o.name || '') || (isText(o) && (o.top || 0) + hOf(o) < (head.top || 0) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
+    var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && (o.top || 0) > (head.top || 0) && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(function (o) { return o.top || 0; })));
     var alone = !(badge && lines[2] && objs.indexOf(badge) >= 0) && !(sub && lines[1] && objs.indexOf(sub) >= 0);
     var widow = function (f) { if (linesOf(head.text, head, f) < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var line = ''; String(head.text).split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
     // Alone on the post (no circle, no subtitle) the headline is the hero: up to 1.7× on up to 2 balanced lines.
@@ -7053,31 +7057,32 @@
     var fsH = head.fontSize || 40, w0 = head.width, best = fsH, bestW = w0, lh0 = head.lineHeight || 1.16;
     var oneLine = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return measureCtx.measureText(String(head.text).replace(/\s+/g, ' ')).width; };
     var longestWord = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(head.text).split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
+    // Room for the headline: the space above the photos less the other pieces, the gaps and a clear margin.
+    var others = (pill ? hOf(pill) : 0) + (sub && lines[1] && objs.indexOf(sub) >= 0 ? hOf(sub) : 0) + 20;
+    var scriptF = /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '');
+    var fits = function (f, nl) { var l = nl > 1 ? Math.min(lh0, scriptF ? 0.9 : 1.02) : lh0; return nl * f * l * 1.13 + (pill || (sub && lines[1]) ? others + f * 0.45 * 1.4 : 0) <= (photoTop - U) - CH * 0.09; };
     for (var f = head.fontSize || 40; f <= maxF; f = Math.round(f * 1.03 * 10) / 10) {
+      if (!fits(f, 1)) break;
       // One line, as wide as the chosen headline at most…
       head.width = w0; if (linesOf(head.text, head, f) <= headLines0 && widestAt(head, head.text, f) <= headW0 * 1.02 && !widow(f)) { if (f > best) { best = f; bestW = w0; } continue; }
       // …or (alone) two balanced lines: the box is narrowed to about half the line, so the words split evenly.
       if (maxL < 2) continue;
       var bw = Math.max(longestWord(f), oneLine(f) / 2 * 1.08) / (head.scaleX || 1);
       if (bw * (head.scaleX || 1) > headW0 * 1.02) break; head.width = bw;
-      if (linesOf(head.text, head, f) <= 2 && !widow(f) && f > best) { best = f; bestW = bw; }
+      if (linesOf(head.text, head, f) <= 2 && !widow(f) && fits(f, 2) && f > best) { best = f; bestW = bw; }
     }
     head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) / 2; fsH = best;
     // Two lines of a script font: tighter leading, as a designer would set it.
-    if (linesOf(head.text, head, fsH) > 1 && linesOf(head.text, head, fsH) > headLines0) head.lineHeight = Math.min(lh0, /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '') ? 0.98 : 1.05);
+    if (linesOf(head.text, head, fsH) > 1 && linesOf(head.text, head, fsH) > headLines0) head.lineHeight = Math.min(lh0, /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '') ? 0.9 : 1.02); // (the same leading the room check used)
     head.fontSize = fsH;
     // The circle's words fill the circle like in the chosen design (bigger, at most 2 lines), centred in it.
-    var pill = badge && lines[2] && objs.indexOf(badge) >= 0 ? shapeOf(badge).sort(function (a, b) { return wOf(a) * hOf(a) - wOf(b) * hOf(b); })[0] : null;
     if (pill) { var bf = badge.fontSize || 20, bmax = (badge.__fs0 || bf) * 1.6; while (true) { var nb = Math.round(bf * 1.04 * 10) / 10; if (nb > bmax) break; var o2 = { width: Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)), fontFamily: badge.fontFamily, fontWeight: badge.fontWeight }; var nl = linesOf(badge.text, o2, nb); if (nl > 2 || nl * nb * lh(badge) > hOf(pill) * 0.74 || widestAt(o2, badge.text, nb) > o2.width) break; bf = nb; }
       badge.fontSize = bf; badge.width = Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)); badge.textAlign = 'center'; badge.originX = 'left'; badge.originY = 'top';
       badge.left = (pill.left || 0) + (wOf(pill) - wOf(badge)) / 2; badge.top = (pill.top || 0) + (hOf(pill) - hOf(badge)) / 2; }
-    // The pieces to stack, top to bottom; the corner dots and the photos stay where they are.
-    var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < (head.top || 0) && keep.test(o.name || '') || (isText(o) && (o.top || 0) + hOf(o) < (head.top || 0) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
-    var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && (o.top || 0) > (head.top || 0) && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(function (o) { return o.top || 0; })));
     var rule = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && hOf(o) < 30 && wOf(o) < CW * 0.5 && Math.abs(center(o).x - CW / 2) < CW * 0.2 && (o.top || 0) >= (head.top || 0) && (o.top || 0) < photoTop && !/photo|image|logo/i.test((o.name || '') + (o.type || '')); });
     var units = [{ m: [head], g: 0 }].concat(rule.length ? [{ m: rule, g: 0.5 }] : []).concat(sub && lines[1] && objs.indexOf(sub) >= 0 ? [{ m: [sub], g: 0.5 }] : []).concat(pill ? [{ m: [pill, badge], g: 0.7 }] : []);
     units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(function (o) { return o.top || 0; })); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
-    var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.06;
+    var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.08;
     var totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0);
     if (totalH > avail) { var k = Math.max(0.3, (avail - units.reduce(function (s, u) { return s + u.h; }, 0)) / Math.max(1, totalH - units.reduce(function (s, u) { return s + u.h; }, 0))); unitGap *= k; totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0); }
     var y = U + CH * 0.03 + Math.max(0, (avail - totalH) / 2);

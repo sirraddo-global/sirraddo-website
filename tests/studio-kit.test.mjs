@@ -484,6 +484,7 @@ test("sets: one post per AI look, unchanged pictures keep their answer, noise dr
   assert.ok(WK.setNoise({ problem: "The handle lacks the platform's icon" }));
   assert.ok(!WK.setNoise({ problem: "A broken box shows instead of the Instagram icon" }));
   assert.ok(!WK.setNoise({ problem: "The text is cut off at the end" }));
+  assert.ok(WK.setNoise({ problem: "The order says there should be a comma after Saturday", fix: "Add the comma" }));
   const r0 = { findings: [{ key: "ai_p1_0", sev: "must", title: "Post 1: The text is cut off" }, { key: "missing_post-2", sev: "must", title: "Missing: post 2" }], counts: {} };
   const d = WK.applyDismissed(JSON.parse(JSON.stringify(r0)), [WK.dismissKey(r0.findings[0]), WK.dismissKey(r0.findings[1])]);
   assert.equal(d.findings.length, 1, "only AI findings can be dismissed"); assert.equal(d.counts.must, 1);

@@ -6996,6 +6996,7 @@
     if (badge && lines.length === 1 && !/[\n]/.test(words || '')) { var hl = splitHighlight(lines[0]); if (hl) lines = [hl[0], '', hl[1]]; }
     var below = rest.filter(function (o) { return o !== badge && (o.top || 0) > (head.top || 0); }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); });
     var sub = below[0];
+    head.__orig = head.text; head.__fs0 = head.fontSize; if (badge) badge.__fs0 = badge.fontSize;
     fitInto(head, lines[0], head.text);
     if (sub) { if (lines[1]) fitInto(sub, lines[1], sub.text); else objs.splice(objs.indexOf(sub), 1); }
     if (badge) {
@@ -7028,27 +7029,42 @@
     });
     // The footer (business name, phone, handle) stays the same on every post, even on the post that is the phone number:
     // one look for the whole set. Taking a line out of it broke the Instagram icon and made that post look different.
-    // ⚖️ Taking out the badge or the subtitle leaves a hole: like a designer, the headline grows into the space (up to
-    // 1.6×, at most 3 lines) and the headline with its little rule sits in the middle of the space above what comes next.
-    var bottomOf = function (o) { return (o.top || 0) + (isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * (o.lineHeight || 1.16) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1)); };
-    var deco = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && !/photo|image|logo/i.test((o.name || '') + (o.type || '')) && (o.top || 0) >= (head.top || 0) && (o.top || 0) < bottomOf(head) + 70 && (o.height || 0) * (o.scaleY || 1) < 30; });
-    // A kept circle moves with the headline (with the shape behind its words), so the pair sits centred together.
-    if (badge && lines[2] && objs.indexOf(badge) >= 0) { var bcx = (badge.left || 0) + (badge.width || 0) * (badge.scaleX || 1) / 2, bcy = (badge.top || 0) + (badge.height || (badge.fontSize || 20) * 1.2) * (badge.scaleY || 1) / 2;
-      deco = deco.concat([badge], objs.filter(function (o) { return !isText(o) && deco.indexOf(o) < 0 && o !== bg0(objs) && !o.slot && !/photo|image|logo|background/i.test((o.name || '') + (o.type || '')) && (o.left || 0) <= bcx && bcx <= (o.left || 0) + (o.width || 0) * (o.scaleX || 1) && (o.top || 0) <= bcy && bcy <= (o.top || 0) + (o.height || 0) * (o.scaleY || 1) && (o.width || 0) * (o.scaleX || 1) < CW * 0.9; })); }
-    var group = [head].concat(deco), gTop = head.top || 0, gBot = function () { return Math.max.apply(null, group.map(bottomOf)); };
-    var nextObj = objs.filter(function (o) { return o !== bg0(objs) && group.indexOf(o) < 0 && (o.top || 0) >= gBot() - 2 && (o.width || 0) * (o.scaleX || 1) * (o.height || 1) * (o.scaleY || 1) > 400; }).sort(function (a, b) { return (a.top || 0) - (b.top || 0); })[0];
-    var spaceEnd = nextObj ? nextObj.top || 0 : CH * 0.85, hole = spaceEnd - gBot();
-    if (hole > CH * 0.08) {
-      var fs1 = head.fontSize || 40, maxFs = fs1 * 1.6, room = (spaceEnd - gTop) * 0.62, oldH = bottomOf(head) - gTop;
-      var widest = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(head.text || '').split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
-      measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
-      var f = fs1; while (f * 1.05 <= maxFs) { var nf = Math.round(f * 1.05 * 10) / 10, nl = linesOf(head.text, head, nf); if (nl > 3 || nl * nf * (head.lineHeight || 1.16) > room || widest(nf) > (head.width || 300)) break; f = nf; }
-      head.fontSize = f;
-      var grew = bottomOf(head) - gTop - oldH + (f - fs1) * 0.35; deco.forEach(function (o) { o.top = (o.top || 0) + grew; });
-      var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < gTop; }).map(bottomOf))), gh = gBot() - gTop;
-      var shift = Math.max(0, U + (spaceEnd - U - gh) / 2 - gTop);
-      group.forEach(function (o) { o.top = (o.top || 0) + shift; });
-    }
+    // ⚖️ Lay the post out like its chosen design: each text keeps the style and size of its place (the headline is not
+    // blown up), the kept pieces (headline + its little rule, subtitle, circle) keep their order and are stacked with
+    // even spacing, centred between the business name and the photos, never touching the photos or the corner dots.
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    var lh = function (o) { return o.lineHeight || 1.16; };
+    var hOf = function (o) { return isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * lh(o) * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1); };
+    var wOf = function (o) { return (o.width || 0) * (o.scaleX || 1); };
+    var bottomOf = function (o) { return (o.top || 0) + hOf(o); };
+    var widestAt = function (o, txt, f) { measureCtx.font = (o.fontWeight || 400) + ' ' + f + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; var w = 0, line = '', mw = (o.width || 300);
+      String(txt || '').split('\n').forEach(function (para) { line = ''; para.split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > mw && line) { w = Math.max(w, measureCtx.measureText(line).width); line = wd; } else line = t2; }); w = Math.max(w, measureCtx.measureText(line).width); }); return w; };
+    var center = function (o) { return { x: (o.left || 0) + wOf(o) / 2, y: (o.top || 0) + hOf(o) / 2 }; };
+    var inside = function (s, pt) { return (s.left || 0) <= pt.x && pt.x <= (s.left || 0) + wOf(s) && (s.top || 0) <= pt.y && pt.y <= (s.top || 0) + hOf(s); };
+    var shapeOf = function (t) { var c = center(t); return objs.filter(function (s) { return !isText(s) && s !== bg0(objs) && !s.slot && !/photo|image|logo|background/i.test((s.name || '') + (s.type || '')) && inside(s, c) && wOf(s) < CW * 0.9; }); };
+    // The headline: its own size or smaller; it may grow a little (≤ 1.15×) only if it stays on as many lines and no wider
+    // than the chosen design's headline, and it never ends with one word alone on a line.
+    var headLines0 = Math.max(1, linesOf(head.__orig || '', head, head.__fs0 || head.fontSize || 40)), headW0 = head.__orig ? widestAt(head, head.__orig, head.__fs0) : wOf(head);
+    var fsH = head.fontSize || 40; for (var g = 0; g < 4; g++) { var nf = Math.round(fsH * 1.035 * 10) / 10; if (nf > (head.__fs0 || fsH) * 1.15 || linesOf(head.text, head, nf) > headLines0 || widestAt(head, head.text, nf) > headW0 * 1.02) break; fsH = nf; }
+    var widow = function (f) { var n = linesOf(head.text, head, f); if (n < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var words = String(head.text).split(/\s+/), line = '', last = ''; words.forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
+    if (widow(fsH)) { var fw = fsH; while (fw > fsH * 0.8 && widow(fw)) fw = Math.round(fw * 0.96 * 10) / 10; if (!widow(fw)) fsH = fw; else { var w0 = head.width; head.width = w0 * 0.78; head.left = (head.left || 0) + (w0 - head.width) * (head.scaleX || 1) / 2; if (widow(fsH)) { head.left -= (w0 - head.width) * (head.scaleX || 1) / 2; head.width = w0; } } }
+    head.fontSize = fsH;
+    // The circle's words fill the circle like in the chosen design (bigger, at most 2 lines), centred in it.
+    var pill = badge && lines[2] && objs.indexOf(badge) >= 0 ? shapeOf(badge).sort(function (a, b) { return wOf(a) * hOf(a) - wOf(b) * hOf(b); })[0] : null;
+    if (pill) { var bf = badge.fontSize || 20, bmax = (badge.__fs0 || bf) * 1.6; while (true) { var nb = Math.round(bf * 1.04 * 10) / 10; if (nb > bmax) break; var o2 = { width: Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)), fontFamily: badge.fontFamily, fontWeight: badge.fontWeight }; var nl = linesOf(badge.text, o2, nb); if (nl > 2 || nl * nb * lh(badge) > hOf(pill) * 0.74 || widestAt(o2, badge.text, nb) > o2.width) break; bf = nb; }
+      badge.fontSize = bf; badge.width = Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)); badge.textAlign = 'center'; badge.originX = 'left'; badge.originY = 'top';
+      badge.left = (pill.left || 0) + (wOf(pill) - wOf(badge)) / 2; badge.top = (pill.top || 0) + (hOf(pill) - hOf(badge)) / 2; }
+    // The pieces to stack, top to bottom; the corner dots and the photos stay where they are.
+    var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < (head.top || 0) && keep.test(o.name || '') || (isText(o) && (o.top || 0) + hOf(o) < (head.top || 0) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
+    var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && (o.top || 0) > (head.top || 0) && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(function (o) { return o.top || 0; })));
+    var rule = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && hOf(o) < 30 && wOf(o) < CW * 0.5 && Math.abs(center(o).x - CW / 2) < CW * 0.2 && (o.top || 0) >= (head.top || 0) && (o.top || 0) < photoTop && !/photo|image|logo/i.test((o.name || '') + (o.type || '')); });
+    var units = [{ m: [head], g: 0 }].concat(rule.length ? [{ m: rule, g: 0.5 }] : []).concat(sub && lines[1] && objs.indexOf(sub) >= 0 ? [{ m: [sub], g: 0.5 }] : []).concat(pill ? [{ m: [pill, badge], g: 0.7 }] : []);
+    units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(function (o) { return o.top || 0; })); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
+    var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.06;
+    var totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0);
+    if (totalH > avail) { var k = Math.max(0.3, (avail - units.reduce(function (s, u) { return s + u.h; }, 0)) / Math.max(1, totalH - units.reduce(function (s, u) { return s + u.h; }, 0))); unitGap *= k; totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0); }
+    var y = U + CH * 0.03 + Math.max(0, (avail - totalH) / 2);
+    units.forEach(function (u, i) { if (i) y += unitGap * (u.g || 0.5) * 2; var dy = y - u.top; u.m.forEach(function (o) { o.top = (o.top || 0) + dy; }); y += u.h; });
     // Nothing runs off the edge: a box wider than the page is brought inside it, and a word too long for its box shrinks.
     objs.filter(isText).forEach(function (o) {
       var sx = o.scaleX || 1, w = (o.width || 0) * sx;
@@ -7058,6 +7074,7 @@
       var fs = o.fontSize || 20, longest = function () { measureCtx.font = (o.fontWeight || 400) + ' ' + fs + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(o.text || '').split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
       while (longest() > (o.width || 300) && fs > 8) fs = Math.round(fs * 0.94 * 10) / 10; o.fontSize = fs;
     });
+    objs.forEach(function (o) { delete o.__orig; delete o.__fs0; });
     return dd;
   }
   function bg0(objs) { return objs[0] || {}; }

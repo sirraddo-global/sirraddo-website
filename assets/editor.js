@@ -2038,6 +2038,16 @@
       });
     });
   }
+  /** Measures a design as the editor really draws it: each object's box (canvas units), with its name, slot and role. */
+  function measureDesign(data) {
+    return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
+      var sc = new fabric.StaticCanvas(document.createElement('canvas'), { width: 10, height: 10, renderOnAddRemove: false, enableRetinaScaling: false });
+      return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () {
+        var out = sc.getObjects().map(function (o) { if (o.initDimensions) o.initDimensions(); o.setCoords(); var r = o.getBoundingRect(); return { name: o.name || '', type: o.type || '', slot: o.slot || 0, role: o.sirRole || '', text: !!o.text, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }; });
+        sc.dispose(); return out;
+      });
+    });
+  }
   // 📱 The same design re-laid out for the tall 9:16 screen (WhatsApp status, Stories), the way a designer would:
   // nothing new is added and nothing is cut. The extra height goes to the photos (taller cells, still cropped to fill)
   // and to the space between the text blocks; the contact bar and anything at the bottom stay at the bottom;
@@ -2109,5 +2119,5 @@
       }).then(function () { var out = { data: c.toObject(PROPS), width: st.width, height: st.height }; out.data.width = st.width; out.data.height = st.height; c.dispose(); return out; });
     });
   }
-  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign, shapeDesign: shapeDesign, filledDesign: filledDesign };
+  window.SirEditor = { open: open, SIZES: SIZES, FONTS: FONTS, animLayers: animLayers, renderImage: renderImage, measureDesign: measureDesign, focusOf: focusOf, toStatus: toStatus, statusDesign: statusDesign, shapeDesign: shapeDesign, filledDesign: filledDesign };
 })();

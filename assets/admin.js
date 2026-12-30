@@ -7081,16 +7081,16 @@
     // Room for the headline: the space above the photos less the other pieces, the gaps and a clear margin.
     var others = (pill ? hOf(pill) : 0) + (sub && lines[1] && objs.indexOf(sub) >= 0 ? hOf(sub) : 0) + 20;
     var scriptF = /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '');
-    var fits = function (f, nl) { var l = nl > 1 ? Math.min(lh0, scriptF ? 0.9 : 1.02) : lh0; return nl * f * l * 1.13 + (pill || (sub && lines[1]) ? others + f * 0.45 * 1.4 : 0) <= (photoTop - U) - CH * 0.09; };
+    var fits = function (f, nl) { var l = nl > 1 ? Math.min(lh0, scriptF ? 0.9 : 1.02) : lh0; var sy = head.scaleY || 1; return nl * f * l * 1.13 * sy + (pill || (sub && lines[1]) ? others + f * sy * 0.45 * 1.4 : 0) <= (photoTop - U) - CH * 0.09; }; // a stretched text box (scaleY) is that much taller
     for (var f = head.fontSize || 40; f <= maxF; f = Math.round(f * 1.03 * 10) / 10) {
       if (!fits(f, 1)) break;
       // One line, as wide as the chosen headline at most…
       head.width = w0; if (linesOf(head.text, head, f) <= headLines0 && widestAt(head, head.text, f) <= headW0 * 1.02 && !widow(f)) { if (f > best) { best = f; bestW = w0; } continue; }
       // …or (alone) two balanced lines: the box is narrowed to about half the line, so the words split evenly.
       if (maxL < 2) continue;
-      var bw = Math.max(longestWord(f), oneLine(f) / 2 * 1.08) / (head.scaleX || 1);
-      if (bw * (head.scaleX || 1) > headW0 * 1.02) break; head.width = bw;
-      if (linesOf(head.text, head, f) <= 2 && !widow(f) && fits(f, 2) && f > best) { best = f; bestW = bw; }
+      // The narrowest box (from half the line, widening step by step) that splits the words into 2 even lines.
+      var bw0 = Math.max(longestWord(f), oneLine(f) / 2 * 1.05); if (bw0 > headW0 * 1.02) break;
+      for (var bw = bw0; bw <= headW0 * 1.02; bw *= 1.04) { head.width = bw; if (linesOf(head.text, head, f) <= 2 && !widow(f)) { if (fits(f, 2) && f > best) { best = f; bestW = bw; } break; } }
     }
     head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) * (0.5 - oxk(head)); fsH = best;
     // Two lines of a script font: tighter leading, as a designer would set it.
@@ -7104,7 +7104,7 @@
     var units = [{ m: [head], g: 0 }].concat(rule.length ? [{ m: rule, g: 0.5 }] : []).concat(sub && lines[1] && objs.indexOf(sub) >= 0 ? [{ m: [sub], g: 0.5 }] : []).concat(pill ? [{ m: [pill, badge], g: 0.7 }] : []);
     head.sirRole = 'head'; units.forEach(function (u) { u.m.forEach(function (o) { if (o !== head) o.sirRole = 'stack'; }); });
     units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(topOf)); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
-    var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.08;
+    var unitGap = (head.fontSize || 40) * (head.scaleY || 1) * 0.45, avail = photoTop - U - CH * 0.08;
     var totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0);
     if (totalH > avail) { var k = Math.max(0.3, (avail - units.reduce(function (s, u) { return s + u.h; }, 0)) / Math.max(1, totalH - units.reduce(function (s, u) { return s + u.h; }, 0))); unitGap *= k; totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0); }
     var y = U + CH * 0.03 + Math.max(0, (avail - totalH) / 2);

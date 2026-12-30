@@ -67,7 +67,14 @@ Judge ONLY this one design. Other things in the order (an animated status, other
   // How to judge these pictures (one post of a set…): given in full, never cut short like a picture's label.
   const cardAsk = isCard ? `\n\nTHIS IS A BUSINESS CARD (this overrides everything above about flyers)\nThe pictures are the FRONT and, if there is a second one, the BACK of one printed business card (88.9 × 50.8 mm). Judge it as a professional business-card designer would:\n- Clean and spacious is RIGHT for a card: never call empty space a problem, never ask to fill it, never ask for a photo, an offer, a headline or a call to action. Never use the actions "fill" or "photo".\n- What matters: the business name is the clearest thing; the person's name and role (if given) next; phone, email, handle and address easy to read; a clear hierarchy with at most 2 fonts; everything lined up with even margins; nothing closer than about 4 mm to the edge (it gets cut when printed); the smallest text still readable when printed (about 7 pt, roughly 1/45 of the card height); good contrast; colours that suit the business; the back (logo or monogram, QR code) balanced and matching the front.\n- The QR code on the back and a monogram (initials) instead of a logo are normal for a card.\n- Score: 95+ when it is clean, correct and readable; any "fix" means 85 at most.` : "";
   const notesAsk = notes ? `\n\nHOW TO JUDGE THESE PICTURES (this overrides anything above)\n${clip(notes, 1800)}` : "";
-  const prompt = `${order}${fixAsk}${cardAsk}${strictAsk}${notesAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
+  // 📇 Details written in the order are the customer's own (sample orders use example.com, 0800 000 0000 and the like):
+  // a finding that calls one of them a placeholder is dropped.
+  const orderText = `${r ? `${r.name || ""} ${r.business || ""} ${r.contact || ""} ${r.email || ""} ${src.text || ""} ${JSON.stringify(r.desk?.info || r.info || {})}` : ""} ${fx ? `${fx.business} ${fx.words}` : ""}`.toLowerCase();
+  const squash = (t) => String(t || "").toLowerCase().replace(/[\s·.\-()]/g, "");
+  const ownDetail = (x) => /place ?holder|template|sample|dummy|generic|fake|example|not (?:the |a )?real|actual (?:email|phone|number|handle|address)/i.test(`${x.problem} ${x.fix}`)
+    && [...`${x.problem}`.matchAll(/['"‘’“”]([^'"‘’“”]{3,60})['"‘’“”]/g)].some((m) => squash(m[1]).length >= 3 && squash(orderText).includes(squash(m[1])));
+  const ownAsk = "\n\nCONTACT DETAILS: the phone numbers, emails, handles and addresses written in the order are the customer's real details, even when they look like samples (example.com, 0800 000 0000): never call them placeholders.";
+  const prompt = `${order}${ownAsk}${fixAsk}${cardAsk}${strictAsk}${notesAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt, images: [...src.files, ...pics] }]), `${COMMON}\n\n${KIND[kind]}`, [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model, ...(strict ? { temperature: 0 } : {}) }); // the strict check answers the same way each time
@@ -76,7 +83,7 @@ Judge ONLY this one design. Other things in the order (an animated status, other
     const issues = (Array.isArray(j.issues) ? j.issues : []).slice(0, 30).map((x) => ({
       level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), fix: clip(x?.fix, 300),
       ...(fx ? { action: FIX_ACTIONS.includes(x?.action) ? x.action : "words" } : {}),
-    })).filter((x) => x.problem && !(isCard && /^(fill|photo)$/.test(x.action || "")));
+    })).filter((x) => x.problem && !(isCard && /^(fill|photo)$/.test(x.action || "")) && !ownDetail(x));
     const order2 = { fix: 0, check: 1, tip: 2 }; issues.sort((a, b) => order2[a.level] - order2[b.level]);
     const extra = fx ? {
       purpose: isCard ? { key: "card", label: "Business card", density: "airy", missing: [] } : { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },

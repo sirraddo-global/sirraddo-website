@@ -1397,6 +1397,9 @@
     var d = { name: '', title: '', phones: [], email: '', web: '', socials: [], address: '', tagline: '', business: o.business || '' };
     (words.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) || []).slice(0, 1).forEach(function (e) { d.email = e.toLowerCase(); });
     (words.match(PHONE_RE) || []).forEach(function (p) { p = p.replace(/[\s-]/g, ''); if (d.phones.indexOf(p) === -1 && d.phones.length < 3) d.phones.push(p); });
+    // A labelled slogan ("Slogan for the back: Baked with love in Ibadan") is the tagline, never an address.
+    var sl = /(?:^|\n)\s*(?:slogan|tagline|motto|catch ?phrase)(?:\s+(?:for|on)\s+the\s+(?:back|front))?\s*[:\-–]\s*([^\n]{2,80})/i.exec(words);
+    if (sl) { d.tagline = sl[1].trim(); words = words.replace(sl[0], '\n'); }
     var rest = words.replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, ' ').replace(PHONE_RE, ' ');
     (rest.match(/(?:^|\s)@[A-Za-z0-9_.]{2,}/g) || []).forEach(function (h) { d.socials.push(h.trim()); });
     var web = rest.match(/\b(?:https?:\/\/)?(?:www\.)?[a-z0-9-]+\.(?:com\.ng|com|ng|org|net|co|io|africa)\b(?:\/\S*)?/i); if (web) d.web = web[0].replace(/^https?:\/\//i, '');

@@ -513,3 +513,15 @@ test("sets: each post gets its own AI look with its own words; unchanged posts a
   const k = (await h.action({ action: "procheck", id, part: "pictures", which: "Posts", kind: "posts" })).json.result;
   assert.equal(k.ready, true); delete globalThis.__REVIEW_REPLY__;
 });
+
+test("a business card is checked as a card (front and back): never marked down for white space", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  let prompt = "";
+  globalThis.__REVIEW_REPLY__ = (p) => { prompt = p; return JSON.stringify({ ok: true, summary: "x", score: 80, issues: [{ level: "fix", problem: "Large empty area on the right", action: "fill" }, { level: "fix", problem: "Phone number too small to read", action: "words" }], good: [] }); };
+  const r = await h.action({ action: "review_work", kind: "design", images: ["data:image/png;base64," + png, "data:image/png;base64," + png], fields: { size: "card", business: "Bola's Kitchen", words: "Bola Adeyemi\n0800 000 0000" } });
+  delete globalThis.__REVIEW_REPLY__;
+  assert.equal(r.status, 200, r.text);
+  assert.match(prompt, /THIS IS A BUSINESS CARD/); assert.match(prompt, /never call empty space a problem/);
+  assert.equal(r.json.purpose.key, "card");
+  assert.deepEqual(r.json.issues.map((x) => x.problem), ["Phone number too small to read"], "fill/photo findings are dropped for a card");
+});

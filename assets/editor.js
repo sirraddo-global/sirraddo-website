@@ -391,7 +391,7 @@
       }).catch(function (e) { note.textContent = '⚠ ' + e.message; if (pre.onDone) { var cb = pre.onDone; pre.onDone = null; cb(); } });
       var shown = [], attempt = 0, last = null;
       // What the check is told: the words, and the colours the design really uses (so colours that don't suit are caught).
-      function chkFields(d) { return { business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value, pal: d && d.pal || null, look: d && d.look || '', palette: d && d.palette != null ? String(d.palette) : '' }; }
+      function chkFields(d) { return { size: sizeKey, business: business.value, words: words.value, what: what.value, purpose: purpose.value, colours: colours.value, pal: d && d.pal || null, look: d && d.look || '', palette: d && d.palette != null ? String(d.palette) : '' }; }
       function brief() { return { business: business.value, what: what.value, words: words.value, colours: colours.value, style: style.value, purpose: purpose.value }; }
       // 🔍 AI check of one design: a score, what to fix, the words corrected (one tap to use them and remake),
       // and steps to make it 100.
@@ -401,14 +401,18 @@
         function doCheck() {
           b.disabled = true; box.textContent = '🔍 Checking this design against the order… (up to a minute)';
           return bigPic(ready.data, j.width, j.height).then(function (img) {
-            return api({ action: 'review_work', id: od.id, kind: 'design', images: [img], fields: chkFields(d) });
+            // A business card is checked front AND back.
+            return (ready.back && ready.back.data ? bigPic(ready.back.data, j.width, j.height).catch(function () { return null; }) : Promise.resolve(null)).then(function (bk) {
+              return api({ action: 'review_work', id: od.id, kind: 'design', images: bk ? [img, bk] : [img], fields: chkFields(d) });
+            });
           }).then(function (r) {
             box.textContent = ''; wrap.result = r;
             var tl = wrap.closest('.ed-tpl'); if (tl && r.score != null) { tl.setAttribute('data-score', String(r.score)); sortByScore(); }
             keepChecked(ready, j, d, r, wrap.fixedFrom);
             window.SirReview.show(box, r);
             if (r.score) box.insertBefore(el('p', { class: 'ed-score' }, [el('b', { class: 'ed-pill ' + (r.score >= 90 ? 'is-good' : r.score >= 70 ? 'is-mid' : 'is-bad'), text: r.score + '/100' }), ' ' + (r.score >= 90 ? 'Ready for the customer' : 'Not yet: see what to fix below')]), box.firstChild);
-            if (r.purpose) box.insertBefore(el('p', { class: 'admin-hint', text: '🎯 Judged as a ' + r.purpose.label.toLowerCase() + ' flyer (' + (r.purpose.density === 'full' ? 'should be fully designed' : r.purpose.density === 'airy' ? 'should be clean and spacious' : 'well filled but organised') + ')' + ((r.purpose.missing || []).length ? '. Not on it yet: ' + r.purpose.missing.map(function (m) { return m.label; }).join(', ') + '.' : '.') }), box.children[1] || null);
+            if (r.purpose && r.purpose.key === 'card') box.insertBefore(el('p', { class: 'admin-hint', text: '🎯 Judged as a business card, front and back (clean and spacious is right)' }), box.children[1] || null);
+            else if (r.purpose) box.insertBefore(el('p', { class: 'admin-hint', text: '🎯 Judged as a ' + r.purpose.label.toLowerCase() + ' flyer (' + (r.purpose.density === 'full' ? 'should be fully designed' : r.purpose.density === 'airy' ? 'should be clean and spacious' : 'well filled but organised') + ')' + ((r.purpose.missing || []).length ? '. Not on it yet: ' + r.purpose.missing.map(function (m) { return m.label; }).join(', ') + '.' : '.') }), box.children[1] || null);
             // 🎨 Do the colours suit this kind of flyer? If not: the suggested colours, shown as swatches.
             if (r.colours && !r.colours.fit) {
               var sg = r.colours.suggest;

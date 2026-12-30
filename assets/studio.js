@@ -2758,7 +2758,9 @@
               var dark = sp[0] === 'logo-white', media = !f ? el('div', { class: 'st-pkg-empty', text: 'Made with 📦 Make the files' })
                 : /\.pdf$/i.test(f.name) ? el('a', { class: 'st-pkg-pdf', href: u, target: '_blank', rel: 'noopener', text: '📄 PDF · open' })
                 : el('a', { href: u, target: '_blank', rel: 'noopener', class: dark ? 'st-pkg-dark' : (/\.png$/i.test(f.name) ? 'st-pkg-check' : '') }, [el('img', { src: u, alt: sp[1] })]);
-              return el('div', { class: 'st-pkg-tile' + (f ? ' is-done' : '') }, [media, el('small', { text: (f ? '✅ ' : '⬜ ') + (n + 1) + '. ' + sp[1] })]);
+              // 🕒 When each file was made: after "Make the files again" every tile shows the new time.
+              var made = f && f.at ? new Date(f.at) : null, ago = made && !isNaN(made) ? (Date.now() - made < 864e5 ? made.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : made.toLocaleDateString([], { day: 'numeric', month: 'short' })) : '';
+              return el('div', { class: 'st-pkg-tile' + (f ? ' is-done' : '') }, [media, el('small', { text: (f ? '✅ ' : '⬜ ') + (n + 1) + '. ' + sp[1] }), ago ? el('span', { class: 'st-pkg-time', text: 'made ' + ago }) : null]);
             }));
             pkg.appendChild(grid);
           }

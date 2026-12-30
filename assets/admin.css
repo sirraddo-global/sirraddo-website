@@ -1212,3 +1212,5 @@ a.admin-btn--wa, a.admin-btn--wa:visited, a.admin-btn--wa:hover { color: #fff; t
 
 .admin-update { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 9999; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 14px; background: #D4A21C; color: #13254F; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.35); }
 .admin-update button { flex: none; font: inherit; font-weight: 800; padding: 10px 16px; min-height: 44px; border-radius: 10px; border: 0; background: #13254F; color: #fff; }
+
+.st-pkg-time { display: block; font-size: .78rem; opacity: .7; margin-top: 2px; }

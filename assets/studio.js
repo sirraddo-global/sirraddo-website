@@ -2995,7 +2995,17 @@
             }
             function drawNexts() { nexts.forEach(function (n) { var ok = readyUpTo(n.k); n.b.disabled = !ok; n.why.textContent = ok ? '' : '🔒 ' + whyNot(n.k); }); }
             // 1. Pictures: the flyer and the tall status picture, corrected here until they're right.
-            if (isKit) pages.pictures.append(lockBox, postsBox || '', el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg]), picsBody,
+            // ↺ Start again from the customer's original choice: every remake builds on the design kept with the first file,
+            // and that one may carry earlier fixes (older "Fix all" runs had the AI edit it). This drops them and makes all
+            // the files again from what they chose.
+            var freshBtn = (KIND === 'posts' || KIND === 'season') && o.srcApi ? el('button', { class: 'admin-btn st-fresh', type: 'button', text: '↺ Start again from their original choice', onclick: function (e) {
+              if (mfBtn.disabled) return; var b = e.currentTarget; b.disabled = true; mfMsg.textContent = '↺ Getting their original choice…';
+              o.srcApi(ch.i, ch.url).then(function (or) {
+                latest = { data: or.data, size: or.size || '', back: or.back || null }; state.latestDesign = latest; srcP = Promise.resolve(latest);
+                b.disabled = false; mfBtn.click();
+              }).catch(function (er) { b.disabled = false; mfMsg.textContent = '⚠ ' + (er.message || er); });
+            } }) : null;
+            if (isKit) pages.pictures.append(lockBox, postsBox || '', el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg, freshBtn ? el('p', { class: 'admin-hint', text: 'Files look the same however often you make them? They may be built on an older fixed copy:' }) : '', freshBtn || '']), picsBody,
               el('section', { class: 'st-guide' }, [el('h4', { text: '② Professional check' }), checkBox.pictures]), el('section', { class: 'st-guide' }, [el('h4', { text: '③ Next' }), nextBtn('pictures')]));
             else pages.pictures.append(lockBox, picsBody, checkBox.pictures, nextBtn('pictures') || '');
             // 2. Animation: only the videos, made from the checked pictures.

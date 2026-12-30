@@ -6,6 +6,24 @@
   var STAFF_PAGE = document.body.getAttribute('data-mode') === 'staff';
   var KEY = STAFF_PAGE ? 'sirraddo-staff' : 'sirraddo-admin';
   var $ = function (id) { return document.getElementById(id); };
+  // 🔄 A new version on the server: an Admin page left open keeps running the old code (so "Make the files again" made
+  // the old layout). It checks for a newer build when you come back to it and every few minutes, and offers a reload.
+  (function () {
+    var me = document.querySelector('script[src*="admin.js?v="]'), mine = me ? (/[?&]v=([\w-]+)/.exec(me.src) || [])[1] : '';
+    if (!mine) return; var shown = false, last = 0;
+    function check() {
+      if (shown || Date.now() - last < 60000) return; last = Date.now();
+      fetch(location.pathname, { cache: 'no-store', credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : ''; }).then(function (html) {
+        var now = (/admin\.js\?v=([\w-]+)/.exec(html) || [])[1]; if (!now || now === mine || shown) return; shown = true;
+        var bar = document.createElement('div'); bar.className = 'admin-update'; bar.setAttribute('role', 'status');
+        bar.innerHTML = '<span>🔄 A new version of Admin is ready.</span>';
+        var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Reload now'; b.onclick = function () { location.reload(); };
+        bar.appendChild(b); document.body.appendChild(bar);
+      }).catch(function () {});
+    }
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+    setInterval(check, 180000); setTimeout(check, 5000);
+  })();
 
   var COMPANY = {
     name: 'SIRRADDO GLOBAL LIMITED',

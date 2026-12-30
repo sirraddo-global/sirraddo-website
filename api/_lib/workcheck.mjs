@@ -273,7 +273,9 @@ async function kitCheck(r, which, kind0, budgetMs, prev = null) {
   })) : [];
   if (images.length) {
     checked.push(`${which} (${images.length + extra.length} picture${images.length + extra.length === 1 ? "" : "s"})`);
-    const rv0 = await review(r, "design", { images, labels, strict: true }, budgetMs);
+    // 🪪 A business card's final files are judged with the business-card rules (the QR code, monogram and names stay).
+    const cardNotes = kind === "card" ? `THIS IS A BUSINESS CARD: the pictures are its front and back.\n${(await import("./review.mjs")).CARD_RULES}` : "";
+    const rv0 = await review(r, "design", { images, labels, strict: true, notes: cardNotes }, budgetMs);
     // One result from every group: the issues together (the same problem once), the lowest score.
     const rv = !rv0 || !rv0.ok ? rv0 : more.filter((x) => x && x.ok).reduce((a, x) => ({ ...a, issues: (a.issues || []).concat((x.issues || []).filter((i) => !(a.issues || []).some((y) => y.problem === i.problem))), good: (a.good || []).concat(x.good || []) }), rv0);
     if (!rv || !rv.ok) add("ai_down", "should", "The AI check couldn't run just now", [], (rv && rv.error) || "Try again in a minute.");

@@ -2905,6 +2905,8 @@
                   if (!design.length) return;
                   // Only the design changes go to the AI, short and clear (a long list makes it slow).
                   var txt = design.slice(0, 6).map(function (f) { return f.fix || f.title; }).join('. ');
+                  // 🪪 A card: the fixes never take away what a card must keep.
+                  if (KIND === 'card') txt = 'Keep the QR code, the BK monogram, the person\u2019s name and role and every contact detail exactly as they are; keep each contact detail on one line. Change only this: ' + txt;
                   var ta0 = pages.pictures.querySelector('textarea'), bt0 = ta0 && ta0.nextSibling; if (!ta0 || !bt0) return; ta0.value = txt.slice(0, 590); bt0.click();
                 });
               } }));
@@ -3001,9 +3003,10 @@
             // ↺ Start again from the customer's original choice: every remake builds on the design kept with the first file,
             // and that one may carry earlier fixes (older "Fix all" runs had the AI edit it). This drops them and makes all
             // the files again from what they chose.
-            var freshBtn = (KIND === 'posts' || KIND === 'season') && o.srcApi ? el('button', { class: 'admin-btn st-fresh', type: 'button', text: '↺ Start again from their original choice', onclick: function (e) {
+            var freshBtn = isKit && KIND !== 'logo' && o.srcApi ? el('button', { class: 'admin-btn st-fresh', type: 'button', text: '↺ Start again from their original choice', onclick: function (e) {
               if (mfBtn.disabled) return; var b = e.currentTarget; b.disabled = true; mfMsg.textContent = '↺ Getting their original choice…';
               o.srcApi(ch.i, ch.url).then(function (or) {
+                if (KIND !== 'posts' && KIND !== 'season') { latest = { data: or.data, size: or.size || '', back: or.back || null }; state.latestDesign = latest; srcP = Promise.resolve(latest); b.disabled = false; mfBtn.click(); return; }
                 latest = { data: or.data, size: or.size || '', back: or.back || null }; state.latestDesign = latest; srcP = Promise.resolve(latest);
                 b.disabled = false; mfBtn.click();
               }).catch(function (er) { b.disabled = false; mfMsg.textContent = '⚠ ' + (er.message || er); });

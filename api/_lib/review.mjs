@@ -41,10 +41,13 @@ export async function reviewWork({ r, kind = "design", cv, images = [], link, fi
     : "THE ORDER\n(No order: made in the studio without one. Check spelling, readability and anything that looks wrong.)";
   const work = kind === "cv" ? `THE WORK (CV data)\n${JSON.stringify(cv || {}, null, 1).slice(0, 14000)}` : `THE WORK\n${pics.length} picture(s) attached after the customer's own files${link ? `. The QR code should open: ${clip(link, 200)}` : ""}.${Array.isArray(labels) && labels.length ? `\nWhat each picture is (in order): ${labels.map((l, i) => `${i + 1}) ${clip(l, 300)}`).join("; ")}. Versions of the same design for different screens are the same design, not options to choose between.` : ""}`;
   // The design's own words (editable in the studio): the check also returns them corrected, a score and directions.
-  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12), colours: clip(fields.colours, 200) } : null;
+  const fx = kind === "design" && fields && typeof fields === "object" ? { business: clip(fields.business, 80), words: clip(fields.words, 900), what: clip(fields.what, 200), purpose: clip(fields.purpose, 12), colours: clip(fields.colours, 200), size: clip(fields.size, 12) } : null;
+  // 🪪 A business card is judged as a business card, not as a flyer (a flyer that should be "fully designed" marked every
+  // clean card down for its white space, and Fix everything could never make that right).
+  const isCard = !!fx && /^card/.test(fx.size || "");
   // 🎯 What the flyer is for: the check judges it against that (what it must show, how full it should be).
   const purpose = fx ? purposeOf({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "", purpose: fx.purpose }) : "";
-  const missing = fx ? missingFor({ words: fx.words, business: fx.business }, purpose, 1) : [];
+  const missing = fx && !isCard ? missingFor({ words: fx.words, business: fx.business }, purpose, 1) : [];
   const advice = fx ? colourAdvice({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }) : null;
   const scheme = fx ? colourScheme({ words: fx.words, business: fx.business, what: fx.what || (r && r.interest) || "" }, purpose) : "";
   const fixAsk = fx ? `\n\nWHAT THE FLYER IS FOR\n${purposeBrief(purpose)}${missing.length ? `\nThe words don't show yet: ${missing.map((m) => m.label).join("; ")}. Add any of these to "corrected" ONLY if the order states it; never invent it, and list what's still missing as a "check" issue.` : ""}
@@ -62,8 +65,9 @@ Judge ONLY this one design. Other things in the order (an animated status, other
   // 🔬 The last check before a customer gets it: the strictest level, every small thing a senior designer would mark.
   const strictAsk = strict ? `\n\nSTRICTEST CHECK (the final files a paying customer will get)\nCheck like a senior designer doing the last proof before delivery. Report EVERYTHING you can see, even small things: spelling, capitals, punctuation, spacing between words and lines, uneven margins, items not lined up, text too close to an edge or to another item, anything cut off or cropped badly, small or hard-to-read text, low contrast, icons touching text, inconsistent separators, a blurry or stretched photo, crowded or empty areas, and any difference in words between the pictures. Use "fix" for anything wrong or inconsistent, "check" for anything a professional would improve, and "tip" for small polish. Every item needs a concrete fix. Don't hold back small items; don't invent ones you can't see. Before reporting that two texts differ, read both letter by letter: report it only when they really differ, and quote both exactly. A social icon (Instagram, TikTok…) before a handle is correct, not a problem.` : "";
   // How to judge these pictures (one post of a set…): given in full, never cut short like a picture's label.
+  const cardAsk = isCard ? `\n\nTHIS IS A BUSINESS CARD (this overrides everything above about flyers)\nThe pictures are the FRONT and, if there is a second one, the BACK of one printed business card (88.9 × 50.8 mm). Judge it as a professional business-card designer would:\n- Clean and spacious is RIGHT for a card: never call empty space a problem, never ask to fill it, never ask for a photo, an offer, a headline or a call to action. Never use the actions "fill" or "photo".\n- What matters: the business name is the clearest thing; the person's name and role (if given) next; phone, email, handle and address easy to read; a clear hierarchy with at most 2 fonts; everything lined up with even margins; nothing closer than about 4 mm to the edge (it gets cut when printed); the smallest text still readable when printed (about 7 pt, roughly 1/45 of the card height); good contrast; colours that suit the business; the back (logo or monogram, QR code) balanced and matching the front.\n- The QR code on the back and a monogram (initials) instead of a logo are normal for a card.\n- Score: 95+ when it is clean, correct and readable; any "fix" means 85 at most.` : "";
   const notesAsk = notes ? `\n\nHOW TO JUDGE THESE PICTURES (this overrides anything above)\n${clip(notes, 1800)}` : "";
-  const prompt = `${order}${fixAsk}${strictAsk}${notesAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
+  const prompt = `${order}${fixAsk}${cardAsk}${strictAsk}${notesAsk}\n\n${src.files.length ? `(The first ${src.files.length} attached file(s) are what the customer sent: old CV, job advert or photos.)\n\n` : ""}${work}\n\nCheck it now.`;
   const model = provider.name === "anthropic" ? process.env.ANTHROPIC_DESIGN_MODEL || "claude-haiku-5-5" : undefined;
   try {
     const out = await provider.call(provider.start([{ role: "user", content: prompt, images: [...src.files, ...pics] }]), `${COMMON}\n\n${KIND[kind]}`, [], budgetMs, { maxTokens: 3500, attemptMs: budgetMs - 1500, model, ...(strict ? { temperature: 0 } : {}) }); // the strict check answers the same way each time
@@ -72,10 +76,10 @@ Judge ONLY this one design. Other things in the order (an animated status, other
     const issues = (Array.isArray(j.issues) ? j.issues : []).slice(0, 30).map((x) => ({
       level: ["fix", "check", "tip"].includes(x?.level) ? x.level : "check", where: clip(x?.where, 80), problem: clip(x?.problem, 300), fix: clip(x?.fix, 300),
       ...(fx ? { action: FIX_ACTIONS.includes(x?.action) ? x.action : "words" } : {}),
-    })).filter((x) => x.problem);
+    })).filter((x) => x.problem && !(isCard && /^(fill|photo)$/.test(x.action || "")));
     const order2 = { fix: 0, check: 1, tip: 2 }; issues.sort((a, b) => order2[a.level] - order2[b.level]);
     const extra = fx ? {
-      purpose: { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },
+      purpose: isCard ? { key: "card", label: "Business card", density: "airy", missing: [] } : { key: purpose, label: PURPOSES[purpose].label, density: PURPOSES[purpose].density, missing },
       actions: [...new Set(issues.filter((x) => x.level !== "check").map((x) => x.action))],
       colours: (() => {
         const c = j.colours && typeof j.colours === "object" ? j.colours : {}, H = /^#[0-9a-f]{6}$/i, sg = c.suggest || {};

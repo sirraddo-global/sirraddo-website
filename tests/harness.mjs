@@ -144,7 +144,7 @@ export async function startHarness() {
       const parts0 = body.contents[0].parts;
       const p = parts0[parts0.length - 1].text;
       globalThis.__LAST_AI_PARTS__ = parts0;
-      if (p.includes("HOW TO JUDGE THESE PICTURES") && typeof globalThis.__REVIEW_REPLY__ === "function") return reply([{ text: globalThis.__REVIEW_REPLY__(p) }]);
+      if ((p.includes("HOW TO JUDGE THESE PICTURES") || p.includes("THIS IS A BUSINESS CARD")) && typeof globalThis.__REVIEW_REPLY__ === "function") return reply([{ text: globalThis.__REVIEW_REPLY__(p) }]);
       if (p.includes("short vertical video ad")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"hook":{"title":"Your shop never close","sub":"Sell online any time"},"scenes":[{"type":"points","title":"Your own store","points":["Photos and prices","Pay online","Orders on WhatsApp","x","y"]},{"type":"price","label":"Online Store","price":"from ₦150,000","points":["Live in 7 days"]},{"type":"bogus"}],"end":"Start today","tag":"Shop Never Close!","caption":"Sell any time 🛒 #Ibadan"}\n```' }]); }
       if (p.includes("PRODUCT LISTING FROM A PHOTO")) { globalThis.__LAST_AI_PROMPT__ = p; return reply([{ text: '```json\n{"name":"Red Ankara Gown","category":"Fashion","details":"A flowing red Ankara gown with a fitted waist. Lovely for weddings and Sunday service."}\n```' }]); }
       if (p.includes("TEACH: EXPLANATION CHECK")) return reply([{ text: '```json\n{"simple":"A mini website is one page with your **photos** and prices.","issues":["It costs ₦10,000, not ₦5,000."]}\n```' }]);

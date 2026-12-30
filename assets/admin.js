@@ -7054,19 +7054,22 @@
     var lh = function (o) { return o.lineHeight || 1.16; };
     var hOf = function (o) { return isText(o) ? linesOf(o.text, o, o.fontSize || 20) * (o.fontSize || 20) * lh(o) * 1.13 * (o.scaleY || 1) : (o.height || 0) * (o.scaleY || 1); }; // the editor's line box is 1.13× the font size
     var wOf = function (o) { return (o.width || 0) * (o.scaleX || 1); };
-    var bottomOf = function (o) { return (o.top || 0) + hOf(o); };
+    // Boxes as drawn: a photo is placed from its centre (originX/Y 'center'), text usually from its top-left corner.
+    var oxk = function (o) { return o.originX === 'center' ? 0.5 : o.originX === 'right' ? 1 : 0; }, oyk = function (o) { return o.originY === 'center' ? 0.5 : o.originY === 'bottom' ? 1 : 0; };
+    var topOf = function (o) { return (o.top || 0) - hOf(o) * oyk(o); }, leftOf = function (o) { return (o.left || 0) - wOf(o) * oxk(o); };
+    var bottomOf = function (o) { return topOf(o) + hOf(o); };
     var widestAt = function (o, txt, f) { measureCtx.font = (o.fontWeight || 400) + ' ' + f + 'px "' + (o.fontFamily || 'Poppins') + '", sans-serif'; var w = 0, line = '', mw = (o.width || 300);
       String(txt || '').split('\n').forEach(function (para) { line = ''; para.split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > mw && line) { w = Math.max(w, measureCtx.measureText(line).width); line = wd; } else line = t2; }); w = Math.max(w, measureCtx.measureText(line).width); }); return w; };
-    var center = function (o) { return { x: (o.left || 0) + wOf(o) / 2, y: (o.top || 0) + hOf(o) / 2 }; };
-    var inside = function (s, pt) { return (s.left || 0) <= pt.x && pt.x <= (s.left || 0) + wOf(s) && (s.top || 0) <= pt.y && pt.y <= (s.top || 0) + hOf(s); };
+    var center = function (o) { return { x: leftOf(o) + wOf(o) / 2, y: topOf(o) + hOf(o) / 2 }; };
+    var inside = function (s, pt) { return leftOf(s) <= pt.x && pt.x <= leftOf(s) + wOf(s) && topOf(s) <= pt.y && pt.y <= topOf(s) + hOf(s); };
     var shapeOf = function (t) { var c = center(t); return objs.filter(function (s) { return !isText(s) && s !== bg0(objs) && !s.slot && !/photo|image|logo|background/i.test((s.name || '') + (s.type || '')) && inside(s, c) && wOf(s) < CW * 0.9; }); };
     // The headline: its own size or smaller; it may grow a little (≤ 1.15×) only if it stays on as many lines and no wider
     // than the chosen design's headline, and it never ends with one word alone on a line.
     var headLines0 = Math.max(1, linesOf(head.__orig || '', head, head.__fs0 || head.fontSize || 40)), headW0 = head.__orig ? widestAt(head, head.__orig, head.__fs0) : wOf(head);
     var pill = badge && lines[2] && objs.indexOf(badge) >= 0 ? shapeOf(badge).sort(function (a, b) { return wOf(a) * hOf(a) - wOf(b) * hOf(b); })[0] : null;
     // The pieces to stack, top to bottom; the corner dots and the photos stay where they are.
-    var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && (o.top || 0) < (head.top || 0) && keep.test(o.name || '') || (isText(o) && (o.top || 0) + hOf(o) < (head.top || 0) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
-    var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && (o.top || 0) > (head.top || 0) && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(function (o) { return o.top || 0; })));
+    var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && topOf(o) < topOf(head) && keep.test(o.name || '') || (isText(o) && bottomOf(o) < topOf(head) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
+    var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && topOf(o) > topOf(head) - 2 && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(topOf)));
     var alone = !(badge && lines[2] && objs.indexOf(badge) >= 0) && !(sub && lines[1] && objs.indexOf(sub) >= 0);
     var widow = function (f) { if (linesOf(head.text, head, f) < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var line = ''; String(head.text).split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
     // Alone on the post (no circle, no subtitle) the headline is the hero: up to 1.7× on up to 2 balanced lines.
@@ -7089,18 +7092,18 @@
       if (bw * (head.scaleX || 1) > headW0 * 1.02) break; head.width = bw;
       if (linesOf(head.text, head, f) <= 2 && !widow(f) && fits(f, 2) && f > best) { best = f; bestW = bw; }
     }
-    head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) / 2; fsH = best;
+    head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) * (0.5 - oxk(head)); fsH = best;
     // Two lines of a script font: tighter leading, as a designer would set it.
     if (linesOf(head.text, head, fsH) > 1 && linesOf(head.text, head, fsH) > headLines0) head.lineHeight = Math.min(lh0, /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '') ? 0.9 : 1.02); // (the same leading the room check used)
     head.fontSize = fsH;
     // The circle's words fill the circle like in the chosen design (bigger, at most 2 lines), centred in it.
     if (pill) { var bf = badge.fontSize || 20, bmax = (badge.__fs0 || bf) * 1.6; while (true) { var nb = Math.round(bf * 1.04 * 10) / 10; if (nb > bmax) break; var o2 = { width: Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)), fontFamily: badge.fontFamily, fontWeight: badge.fontWeight }; var nl = linesOf(badge.text, o2, nb); if (nl > 2 || nl * nb * lh(badge) > hOf(pill) * 0.74 || widestAt(o2, badge.text, nb) > o2.width) break; bf = nb; }
       badge.fontSize = bf; badge.width = Math.min(badge.width || 300, wOf(pill) * 0.84 / (badge.scaleX || 1)); badge.textAlign = 'center'; badge.originX = 'left'; badge.originY = 'top';
-      badge.left = (pill.left || 0) + (wOf(pill) - wOf(badge)) / 2; badge.top = (pill.top || 0) + (hOf(pill) - hOf(badge)) / 2; }
-    var rule = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && hOf(o) < 30 && wOf(o) < CW * 0.5 && Math.abs(center(o).x - CW / 2) < CW * 0.2 && (o.top || 0) >= (head.top || 0) && (o.top || 0) < photoTop && !/photo|image|logo/i.test((o.name || '') + (o.type || '')); });
+      badge.left = leftOf(pill) + (wOf(pill) - wOf(badge)) / 2; badge.top = topOf(pill) + (hOf(pill) - hOf(badge)) / 2; }
+    var rule = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && hOf(o) < 30 && wOf(o) < CW * 0.5 && Math.abs(center(o).x - CW / 2) < CW * 0.2 && topOf(o) >= topOf(head) && topOf(o) < photoTop && !/photo|image|logo/i.test((o.name || '') + (o.type || '')); });
     var units = [{ m: [head], g: 0 }].concat(rule.length ? [{ m: rule, g: 0.5 }] : []).concat(sub && lines[1] && objs.indexOf(sub) >= 0 ? [{ m: [sub], g: 0.5 }] : []).concat(pill ? [{ m: [pill, badge], g: 0.7 }] : []);
     head.sirRole = 'head'; units.forEach(function (u) { u.m.forEach(function (o) { if (o !== head) o.sirRole = 'stack'; }); });
-    units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(function (o) { return o.top || 0; })); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
+    units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(topOf)); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
     var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.08;
     var totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0);
     if (totalH > avail) { var k = Math.max(0.3, (avail - units.reduce(function (s, u) { return s + u.h; }, 0)) / Math.max(1, totalH - units.reduce(function (s, u) { return s + u.h; }, 0))); unitGap *= k; totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0); }

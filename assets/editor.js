@@ -2043,7 +2043,10 @@
     return script('/assets/vendor/fabric.min.js').then(fontsReady).then(function () {
       var sc = new fabric.StaticCanvas(document.createElement('canvas'), { width: 10, height: 10, renderOnAddRemove: false, enableRetinaScaling: false });
       return sc.loadFromJSON(JSON.parse(JSON.stringify(data))).then(function () {
-        var out = sc.getObjects().map(function (o) { if (o.initDimensions) o.initDimensions(); o.setCoords(); var r = o.getBoundingRect(); return { name: o.name || '', type: o.type || '', slot: o.slot || 0, role: o.sirRole || '', text: !!o.text, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }; });
+        var out = sc.getObjects().map(function (o) { if (o.initDimensions) o.initDimensions(); o.setCoords(); var r = o.getBoundingRect(), ink = null;
+          // Text: where its letters really are (a centred line is narrower than its box).
+          if (o.text && o._textLines && o.getLineWidth) { var lw = 0; for (var li = 0; li < o._textLines.length; li++) lw = Math.max(lw, o.getLineWidth(li)); lw *= o.scaleX || 1; var al = o.textAlign || 'left', x0 = al === 'center' || al === 'justify-center' ? r.left + (r.width - lw) / 2 : al === 'right' ? r.left + r.width - lw : r.left; ink = { left: x0, right: x0 + lw }; }
+          return { name: o.name || '', type: o.type || '', slot: o.slot || 0, role: o.sirRole || '', text: !!o.text, ink: ink, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }; });
         sc.dispose(); return out;
       });
     });

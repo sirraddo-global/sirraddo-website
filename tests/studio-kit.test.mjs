@@ -526,3 +526,15 @@ test("a business card is checked as a card (front and back): never marked down f
   assert.deepEqual(r.json.issues.map((x) => x.problem), ["Phone number too small to read"], "fill/photo findings and placeholder alarms about the order's own details are dropped");
   assert.match(prompt, /never call them placeholders/);
 });
+
+test("a business card's final files are checked with the card rules", async () => {
+  const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  const id = (await h.action({ action: "create", name: "Card Files", contact: "08000004463", interest: "Business card", details: "ORDER: Business card" })).json.id;
+  await h.action({ action: "desk_file", id, kind: "final", name: "c-front.png", data: png, part: "Business card", pkg: "front" });
+  await h.action({ action: "desk_file", id, kind: "final", name: "c-back.png", data: png, part: "Business card", pkg: "back" });
+  let prompt = ""; globalThis.__REVIEW_REPLY__ = (p) => { prompt = p; return JSON.stringify({ ok: true, summary: "", issues: [], good: [] }); };
+  const a = await h.action({ action: "procheck", id, part: "pictures", which: "Business card", kind: "card", again: true });
+  delete globalThis.__REVIEW_REPLY__;
+  assert.equal(a.status, 200, a.text);
+  assert.match(prompt, /THIS IS A BUSINESS CARD/); assert.match(prompt, /Never ask to remove or replace the QR code/);
+});

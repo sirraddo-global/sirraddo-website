@@ -7070,19 +7070,24 @@
     // The pieces to stack, top to bottom; the corner dots and the photos stay where they are.
     var U = Math.max.apply(null, [0].concat(objs.filter(function (o) { return isText(o) && o !== head && topOf(o) < topOf(head) && keep.test(o.name || '') || (isText(o) && bottomOf(o) < topOf(head) && /business|name|logo/i.test(o.name || '')); }).map(bottomOf)));
     var photoTop = Math.min.apply(null, [CH * 0.86].concat(objs.filter(function (o) { return o !== bg0(objs) && !isText(o) && topOf(o) > topOf(head) - 2 && (o.slot || /image/i.test(o.type || '') || /photo|image|collage|grid|picture/i.test(o.name || '') || (wOf(o) * hOf(o) > CW * CH * 0.04 && !(pill && o === pill))); }).map(topOf)));
+    // ⚫ Corner decorations (dots…) beside the top: the headline keeps clear of them sideways, like in the chosen design,
+    // so it can stay big and close under the business name instead of being pushed down below them.
+    var decoSide = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && !/photo|image|logo|background/i.test((o.name || '') + ' ' + (o.type || '')) && topOf(o) < photoTop && wOf(o) * hOf(o) < CW * CH * 0.03 && Math.abs(center(o).x - CW / 2) > CW * 0.18; });
+    var halfSafe = Math.min.apply(null, [Infinity].concat(decoSide.map(function (o) { return center(o).x > CW / 2 ? leftOf(o) - CW / 2 : CW / 2 - (leftOf(o) + wOf(o)); }))) - CW * 0.025;
+    if (isFinite(halfSafe) && halfSafe > CW * 0.22) headW0 = Math.min(headW0, 2 * halfSafe / (head.scaleX || 1));
     var alone = !(badge && lines[2] && objs.indexOf(badge) >= 0) && !(sub && lines[1] && objs.indexOf(sub) >= 0);
     var widow = function (f) { if (linesOf(head.text, head, f) < 2) return false; measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; var line = ''; String(head.text).split(/\s+/).forEach(function (wd) { var t2 = line ? line + ' ' + wd : wd; if (measureCtx.measureText(t2).width > (head.width || 300) && line) line = wd; else line = t2; }); return line.split(/\s+/).length === 1; };
     // Alone on the post (no circle, no subtitle) the headline is the hero: up to 1.7× on up to 2 balanced lines.
     // With a circle: up to 1.45×, same lines as the chosen design. Never wider than the chosen design's headline (the dots).
     var maxL = alone ? Math.max(headLines0, 2) : headLines0, maxF = (head.__fs0 || head.fontSize || 40) * (alone ? 1.7 : 1.45);
-    var fsH = head.fontSize || 40, w0 = head.width, best = fsH, bestW = w0, lh0 = head.lineHeight || 1.16;
+    var fsH = head.fontSize || 40, w0 = head.width, best = 0, bestW = w0, lh0 = head.lineHeight || 1.16;
     var oneLine = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return measureCtx.measureText(String(head.text).replace(/\s+/g, ' ')).width; };
     var longestWord = function (f) { measureCtx.font = (head.fontWeight || 400) + ' ' + f + 'px "' + (head.fontFamily || 'Poppins') + '", sans-serif'; return Math.max.apply(null, String(head.text).split(/\s+/).map(function (x) { return measureCtx.measureText(x).width; })); };
     // Room for the headline: the space above the photos less the other pieces, the gaps and a clear margin.
     var others = (pill ? hOf(pill) : 0) + (sub && lines[1] && objs.indexOf(sub) >= 0 ? hOf(sub) : 0) + 20;
     var scriptF = /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '');
     var fits = function (f, nl) { var l = nl > 1 ? Math.min(lh0, scriptF ? 0.9 : 1.02) : lh0; var sy = head.scaleY || 1; return nl * f * l * 1.13 * sy + (pill || (sub && lines[1]) ? others + f * sy * 0.45 * 1.4 : 0) <= (photoTop - U) - CH * 0.09; }; // a stretched text box (scaleY) is that much taller
-    for (var f = head.fontSize || 40; f <= maxF; f = Math.round(f * 1.03 * 10) / 10) {
+    for (var f = Math.round((head.fontSize || 40) * 0.55); f <= maxF; f = Math.round(f * 1.03 * 10) / 10) {
       if (!fits(f, 1)) break;
       // One line, as wide as the chosen headline at most…
       head.width = w0; if (linesOf(head.text, head, f) <= headLines0 && widestAt(head, head.text, f) <= headW0 * 1.02 && !widow(f)) { if (f > best) { best = f; bestW = w0; } continue; }
@@ -7092,6 +7097,7 @@
       var bw0 = Math.max(longestWord(f), oneLine(f) / 2 * 1.05); if (bw0 > headW0 * 1.02) break;
       for (var bw = bw0; bw <= headW0 * 1.02; bw *= 1.04) { head.width = bw; if (linesOf(head.text, head, f) <= 2 && !widow(f)) { if (fits(f, 2) && f > best) { best = f; bestW = bw; } break; } }
     }
+    if (!best) { best = fsH; bestW = w0; }
     head.width = bestW; head.left = (head.left || 0) + (w0 - bestW) * (head.scaleX || 1) * (0.5 - oxk(head)); fsH = best;
     // Two lines of a script font: tighter leading, as a designer would set it.
     if (linesOf(head.text, head, fsH) > 1 && linesOf(head.text, head, fsH) > headLines0) head.lineHeight = Math.min(lh0, /script|vibes|allura|dancing|pinyon|parisienne|sacramento|satisfy|cookie|tangerine/i.test(head.fontFamily || '') ? 0.9 : 1.02); // (the same leading the room check used)
@@ -7187,6 +7193,10 @@
           var pTop = Math.min.apply(null, photos.map(function (m) { return m.rect.top; })), need = CH2 * 0.035;
           // What's above the block (the business name): the block never goes over it.
           var above = ms.filter(function (m) { return m.text && !m.role && m.rect.top + m.rect.height <= sTop + 2; }), U2 = above.length ? Math.max.apply(null, above.map(function (m) { return m.rect.top + m.rect.height; })) : 0;
+          // Corner decorations (dots, stars…) where the words really reach count as "above" too: the block starts under them.
+          var inkL = Math.min.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.left : x.m.rect.left; })), inkR = Math.max.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.right : x.m.rect.left + x.m.rect.width; }));
+          ms.forEach(function (m) { if (m === bgm || m.role || m.text || photos.indexOf(m) >= 0) return; var r2 = m.rect; if (r2.width * r2.height > (bgm ? bgm.rect.width : W) * CH2 * 0.03 || r2.top >= pTop) return;
+            if (r2.left < inkR + 12 && r2.left + r2.width > inkL - 12 && r2.top + r2.height > U2) U2 = Math.max(U2, r2.top + r2.height + 6); });
           var hS = sBot - sTop, room = pTop - U2 - need * 2;
           if (hS <= room) {
             // It fits: the whole block is centred between the business name and the photos (as measured, not guessed).

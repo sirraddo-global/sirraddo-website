@@ -3046,7 +3046,11 @@
             function makeBoth() {
               making = true; mkBtn.disabled = true; mkBtn.textContent = '🎬 Making the videos…'; mkMsg.textContent = '🎬 Getting the checked pictures…';
               state.afterVideos = function () { making = false; drawMake(); mkMsg.textContent = '✅ Both videos are made. 🔍 Checking them…'; window.__stepRecheck('animation').then(function () { drawMake(); }); };
-              src().then(function (j) { animate(j.data, j.size, function () { makeVideo(false); }); }).catch(function (er) { making = false; drawMake(); mkMsg.textContent = '⚠ ' + (er.message || er); });
+              src().then(function (j) {
+                // 📱 A set: the moving post is post 1 exactly as its file (its own words), not the design with every post's words.
+                if ((KIND === 'posts' || KIND === 'season') && SF.layPost && tb.postsWords && tb.postsWords.length) return SF.layPost(j.data, j.size, tb.postsWords, 0).then(function (pd) { state.videoDesign = { data: pd, size: j.size }; return { data: pd, size: j.size }; });
+                state.videoDesign = null; return j;
+              }).then(function (j) { animate(j.data, j.size, function () { makeVideo(false); }); }).catch(function (er) { making = false; drawMake(); mkMsg.textContent = '⚠ ' + (er.message || er); });
             }
             mkBtn.onclick = makeBoth;
             window.__makeVideos = tb.hooks.__makeVideos = makeBoth;
@@ -3354,8 +3358,8 @@
           state.animEng = { name: info.name, look: info.look || '', layers: L, motion: r[1], w: info.width, h: info.height };
           // The video takes the design's own shape (no empty bands); a 9:16 design stays 9:16.
           if (A && A.setDesignShape) { A.setDesignShape(info.width, info.height); var tall = Math.abs(info.height / info.width - 16 / 9) < 0.05; setAnim({ format: tall ? 'story' : 'design' }); if (anFormat) anFormat.value = curAnim().format; }
-          state.plan = r[1] ? window.SirMotion.makePlan(r[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null;
-          resetVersions('Suggested');
+          state.plan = r[1] ? pickPlan(r[1].els) : null;
+          resetVersions('Their preview');
           drawMotionBox();
           animWhat.textContent = '🎬 Animating: ' + info.name + (info.look ? ' (' + info.look + ')' : '') + (r[1] ? ' · every part moves on its own' : '');
           animPreview(); if (animSlot) animSlot.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3540,6 +3544,9 @@
     } });
     var animAll = AN;
     function curAnim() { var k = anFor.value; return k === 'all' ? animAll : (animPer[k] || animAll); }
+    // ⭐ The movement shown to the customer on their approval page (the one suggested for this design and what it's for):
+    // the real videos use exactly that movement, so the video is what they were shown.
+    function pickPlan(els) { var M = window.SirMotion; if (!M) return null; var a = curAnim(); return (M.planFromPick && M.planFromPick(els, a.style, { length: a.length, overlay: motionOverlay() })) || M.makePlan(els, { length: a.length, overlay: motionOverlay(), stagger: 0.35 }); }
     function setAnim(patch) { var k = anFor.value, next = A.clean(Object.assign({}, curAnim(), patch)); if (k === 'all') animAll = next; else animPer[k] = next; syncAnim(); }
     function syncAnim() {
       var a = curAnim(); anSpeed.value = String(a.speed); anFirst.value = a.first; anGap.value = String(a.gap); anFormat.value = a.format; anLen.value = String(a.length); anLoop.checked = a.loop;
@@ -3716,7 +3723,8 @@
         presetCache = list; forMe.disabled = false;
         planPrevs.forEach(function (p) { p.stop(); }); planPrevs = []; plansBox.textContent = '';
         var F = A.FORMATS[curAnim().format];
-        M.suggestPlans(sc.els, briefText(), list, 3, state.animEng.look || '').forEach(function (plan, n) {
+        var mine = o.finish && M.planFromPick ? pickPlan(sc.els) : null; if (mine) { var SL = (A.styles().filter(function (x) { return x.id === curAnim().style; })[0] || {}).label || curAnim().style; mine.label = '⭐ ' + SL; mine.why = 'The movement they were shown on their approval page'; }
+        (mine ? [mine] : M.suggestPlans(sc.els, briefText(), list, 3, state.animEng.look || '')).forEach(function (plan, n) {
           var cv = el('canvas'); cv.width = Math.round(F.w / 8); cv.height = Math.round(F.h / 8);
           var card = el('button', { class: 'mo-plan' + (n === 0 ? ' is-on' : ''), type: 'button' }, [cv, el('b', { text: plan.label }), el('small', { text: plan.why })]);
           card.onclick = function () { use(plan); Array.prototype.forEach.call(plansBox.children, function (x) { x.classList.toggle('is-on', x === card); }); };
@@ -3964,11 +3972,11 @@
         function makeStatusNext() {
           var F1 = o.finish, chs = o.chose && Object.keys(o.chose).map(function (k) { return o.chose[k]; })[0];
           // From the latest fixed version when there is one (not their original choice).
-          (state.latestDesign && window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign(state.latestDesign.data)
+          ((state.videoDesign || state.latestDesign) && window.SirEditor && window.SirEditor.statusDesign ? window.SirEditor.statusDesign((state.videoDesign || state.latestDesign).data)
             : F1 && F1.statusData && chs ? F1.statusData(chs.i, chs.url) : Promise.resolve(null)).then(function (st) {
             if (!st || st.height / st.width < 1.7) return null;
             return Promise.all([window.SirEditor.animLayers(st.data, st.width, st.height, 720), window.SirMotion ? window.SirMotion.build(st.data, st.width, st.height, { res: 1100 }) : null]).then(function (rr) {
-              return { layers: rr[0], motion: rr[1], plan: rr[1] ? window.SirMotion.makePlan(rr[1].els, { length: curAnim().length, overlay: motionOverlay(), stagger: 0.35 }) : null };
+              return { layers: rr[0], motion: rr[1], plan: rr[1] ? pickPlan(rr[1].els) : null };
             });
           }).catch(function () { return null; }).then(function (eng2) { makeVideo(false, 'status', eng2); });
         }

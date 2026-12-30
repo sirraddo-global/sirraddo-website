@@ -67,7 +67,7 @@ test("approval page: moving previews of their own design; the customer's style (
   const s1 = await h.action({ action: "desk_approval", id });
   const t = new URL(s1.json.link).searchParams.get("t");
   const pg = (await h.call("GET", `/approve?t=${t}`)).text;
-  assert.match(pg, /How should your animated video move/); assert.match(pg, /Only design 2/); assert.match(pg, /\/assets\/anim\.js/);
+  assert.match(pg, /How your video will move/); assert.match(pg, /movement that suits your design/); assert.match(pg, /\/assets\/anim\.js/);
   const r = await h.call("POST", "/approve", { t, action: "anim", anim: { all: { style: "fade", format: "square" }, per: { 1: { style: "zoom-in" } } } }, J);
   assert.equal(r.status, 200, r.text);
   const a = (await h.row(id)).desk.anim;
@@ -78,5 +78,17 @@ test("approval page: moving previews of their own design; the customer's style (
   const id2 = Number(o2.json.ref.replace(/\D/g, ""));
   await h.action({ action: "desk_file", id: id2, kind: "design", name: "v1.png", data: PNG });
   const t2 = new URL((await h.action({ action: "desk_approval", id: id2 })).json.link).searchParams.get("t");
-  assert.doesNotMatch((await h.call("GET", `/approve?t=${t2}`)).text, /How should your animated video move/);
+  assert.doesNotMatch((await h.call("GET", `/approve?t=${t2}`)).text, /How your video will move/);
+});
+
+test("the real video moves the way the customer was shown: every picker style maps to the same entrance, within the rules", async () => {
+  const M = (await import("../assets/motion.js")).default;
+  const els = M.classify([{ type: "Rect", name: "Background", left: 0, top: 0, width: 1080, height: 1350 }, { type: "Textbox", name: "Headline", text: "Weekend offer", left: 100, top: 200, width: 880, height: 120, fontSize: 100 }, { type: "Textbox", name: "Phone", text: "0800 000 0000", left: 100, top: 1200, width: 880, height: 50, fontSize: 40 }], 1080, 1350);
+  for (const [pick, want] of Object.entries(M.FROM_PICK)) {
+    const plan = M.planFromPick(els, pick, { length: 8 });
+    assert.ok(plan, pick); const head = els.find((e) => e.type === "headline");
+    assert.equal(plan.parts[head.i].enter, want, pick);
+    const bg = els.find((e) => e.type === "background"); assert.equal(plan.parts[bg.i].enter, "none");
+  }
+  assert.equal(M.planFromPick(els, "none"), null);
 });

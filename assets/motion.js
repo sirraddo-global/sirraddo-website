@@ -139,6 +139,21 @@
     });
     return cleanPlan(plan, els);
   }
+  /** ⭐ The style the customer picked on their approval page (assets/anim.js ids), as a plan for the real video: every
+   *  part enters with that same movement, one after another (like the preview), within the rules (protected words only
+   *  fade/slide, typewriter only on headlines, backgrounds stay). */
+  var FROM_PICK = { fade: 'fade', 'slide-left': 'slide-right', 'slide-right': 'slide-left', 'slide-bottom': 'slide-up', 'zoom-in': 'zoom', bounce: 'drop', 'pop-in': 'pop', typewriter: 'typewriter', wipe: 'reveal' };
+  function planFromPick(els, styleId, opts) {
+    var want = FROM_PICK[styleId]; if (!want) return null;
+    var plan = makePlan(els, Object.assign({ stagger: 0.35 }, opts || {}));
+    (els || []).forEach(function (el) {
+      var p = plan.parts[el.i]; if (!p || el.type === 'background' || el.type === 'qr' || p.enter === 'none' && el.type === 'shape') return;
+      var ok = choices(el).enter, e = want === 'typewriter' ? (el.type === 'headline' && ok.indexOf('typewriter') >= 0 ? 'typewriter' : 'fade') : want;
+      if (ok.indexOf(e) < 0) e = ok.indexOf('fade') >= 0 ? 'fade' : p.enter;
+      p.enter = e; p.dur = e === 'typewriter' ? 1.4 : e === 'none' ? 0 : (want === 'drop' ? 1 : 0.8); p.ease = ENTER[e] && ENTER[e].ease || 'out'; p.loop = 'none';
+    });
+    plan = cleanPlan(plan, els); plan.pick = styleId; return plan;
+  }
   function rank(el) { return { background: 0, shape: 1, photo: 2, logo: 3, badge: 5, headline: 4, text: 6, protected: 7, qr: 8 }[el.type] || 6; }
   function isWord(el) { return el.type === 'headline' || el.type === 'text' || el.type === 'protected'; }
   function num(v, lo, hi, d) { v = Number(v); return isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d; }
@@ -427,7 +442,7 @@
     return { plan: cleanPlan(P, els), done: done };
   }
 
-  var core = { styleFor: styleFor, styleIssues: styleIssues, styleFix: styleFix, STYLES: STYLES, applyChanges: applyChanges, chat: chat, checkPlan: checkPlan, describe: describe, ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
+  var core = { planFromPick: planFromPick, FROM_PICK: FROM_PICK, styleFor: styleFor, styleIssues: styleIssues, styleFix: styleFix, STYLES: STYLES, applyChanges: applyChanges, chat: chat, checkPlan: checkPlan, describe: describe, ENTER: ENTER, PRESETS: PRESETS, GENERAL: GENERAL, KINDS: KINDS, cleanPreset: cleanPreset, presetPlan: presetPlan, suggestPlans: suggestPlans, LOOP: LOOP, OVERLAY: OVERLAY, EASE: EASE, SUGGEST: SUGGEST, classify: classify, choices: choices, makePlan: makePlan, cleanPlan: cleanPlan, state: state, boxOf: boxOf };
   if (typeof module !== 'undefined' && module.exports) { module.exports = core; return; }
 
   // ===================== browser: drawing =====================

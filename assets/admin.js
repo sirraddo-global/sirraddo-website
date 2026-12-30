@@ -1078,6 +1078,7 @@
         biz: r.business || r.name || '',
         postsWords: function (part, words) { return api('POST', { action: 'posts_words', id: r.id, part: part, words: words }).catch(function () {}); },
         postsPlan: function (b) { return api('POST', Object.assign({ action: 'posts_plan', id: r.id }, b || {})); },
+        layPost: function (data, size, list, i) { return layPost(data, size, list, i || 0); },
         makePackage: function (kind, part, d, onStep) { return makePackage(this, kind, part, d, onStep || function () {}); },
         statusData: function (i, url) {
           if (!window.SirEditor || !window.SirEditor.statusDesign) return Promise.resolve(null);
@@ -7128,6 +7129,46 @@
     return dd;
   }
   function bg0(objs) { return objs[0] || {}; }
+  function settlePost(dd2, W, H, tries) {
+        var E = window.SirEditor;
+        tries = tries || 0; if (!E.measureDesign) return Promise.resolve(dd2);
+        return E.measureDesign(dd2).then(function (ms) {
+          var bgm = ms.filter(function (m) { return m.name === 'Background'; })[0] || ms[0], CH2 = bgm ? bgm.rect.height : H;
+          var stack = ms.map(function (m, k) { return { m: m, k: k }; }).filter(function (x) { return x.m.role === 'head' || x.m.role === 'stack'; }); if (!stack.length) return dd2;
+          var sTop = Math.min.apply(null, stack.map(function (x) { return x.m.rect.top; })), sBot = Math.max.apply(null, stack.map(function (x) { return x.m.rect.top + x.m.rect.height; }));
+          var photos = ms.filter(function (m) { return m !== bgm && !m.role && !m.text && m.rect.top > sTop && (m.slot || /image/i.test(m.type) || /photo|image|collage|grid|picture/i.test(m.name) || m.rect.width * m.rect.height > (bgm ? bgm.rect.width : W) * CH2 * 0.04); });
+          if (!photos.length) return dd2;
+          var pTop = Math.min.apply(null, photos.map(function (m) { return m.rect.top; })), need = CH2 * 0.035;
+          // What's above the block (the business name): the block never goes over it.
+          var above = ms.filter(function (m) { return m.text && !m.role && m.rect.top + m.rect.height <= sTop + 2; }), U2 = above.length ? Math.max.apply(null, above.map(function (m) { return m.rect.top + m.rect.height; })) : 0;
+          // Corner decorations (dots, stars…) where the words really reach count as "above" too: the block starts under them.
+          var inkL = Math.min.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.left : x.m.rect.left; })), inkR = Math.max.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.right : x.m.rect.left + x.m.rect.width; }));
+          ms.forEach(function (m) { if (m === bgm || m.role || m.text || photos.indexOf(m) >= 0) return; var r2 = m.rect; if (r2.width * r2.height > (bgm ? bgm.rect.width : W) * CH2 * 0.03 || r2.top >= pTop) return;
+            if (r2.left < inkR + 12 && r2.left + r2.width > inkL - 12 && r2.top + r2.height > U2) U2 = Math.max(U2, r2.top + r2.height + 6); });
+          var hS = sBot - sTop, room = pTop - U2 - need * 2;
+          if (hS <= room) {
+            // It fits: the whole block is centred between the business name and the photos (as measured, not guessed).
+            var dy = U2 + need + (room - hS) / 2 - sTop;
+            if (Math.abs(dy) > 1) stack.forEach(function (x) { dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) + dy; });
+            return dd2;
+          }
+          if (tries > 6) return dd2;
+          // It doesn't fit: the headline gets smaller by what's missing, and what's under it moves up with it.
+          var hk = stack.filter(function (x) { return x.m.role === 'head'; })[0]; if (!hk) return dd2;
+          var ho = dd2.objects[hk.k], hh = hk.m.rect.height, f = Math.max(0.75, (hh - (hS - room) * 1.1) / hh);
+          ho.fontSize = Math.round((ho.fontSize || 40) * f * 10) / 10;
+          var lift = hh * (1 - f); stack.forEach(function (x) { if (x.k !== hk.k && x.m.rect.top >= hk.m.rect.top + hh * 0.5) dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) - lift; });
+          return settlePost(dd2, W, H, tries + 1);
+        });
+      }
+  function cleanRoles(dd2) { (dd2.objects || []).forEach(function (o) { delete o.sirRole; }); return dd2; }
+  /** 📱 One post of a set laid out exactly as its file is made (its words, the designer rules, measured), for the videos. */
+  function layPost(data, size, list, i) {
+    var E = window.SirEditor, Z = E.SIZES[size] || {}, bg = (data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
+    var words = (list || [])[i]; if (!words) return Promise.resolve(data);
+    var pd = swapWords(data, words, list.filter(function (x, k) { return k !== i; }));
+    return settlePost(pd, W, H).then(function () { return cleanRoles(pd); });
+  }
   function makePackage(F, kind, part, d, step) {
     var E = window.SirEditor, Z = E.SIZES[d.size] || {}, bg = (d.data.objects || [])[0] || {}, W = Z.w || Math.round((bg.width || 1080) * (bg.scaleX || 1)), H = Z.h || Math.round((bg.height || 1080) * (bg.scaleY || 1));
     var put = function (pkg, b64, ext, keep) { step('📦 ' + pkg.replace(/-/g, ' ') + '…'); return F.addPkg(part, pkg, b64, ext, keep ? d.data : null, keep ? d.size : '', keep ? d.back : null); };
@@ -7182,37 +7223,7 @@
       // 📏 The real check: the design is drawn and measured as the editor draws it. If the headline, circle and the rest
       // come closer than a clear margin to the photos, the headline gets smaller (and what's under it moves up) until
       // they don't. Estimates of text size can be off; this can't.
-      var settle = function (dd2, tries) {
-        tries = tries || 0; if (!E.measureDesign) return Promise.resolve(dd2);
-        return E.measureDesign(dd2).then(function (ms) {
-          var bgm = ms.filter(function (m) { return m.name === 'Background'; })[0] || ms[0], CH2 = bgm ? bgm.rect.height : H;
-          var stack = ms.map(function (m, k) { return { m: m, k: k }; }).filter(function (x) { return x.m.role === 'head' || x.m.role === 'stack'; }); if (!stack.length) return dd2;
-          var sTop = Math.min.apply(null, stack.map(function (x) { return x.m.rect.top; })), sBot = Math.max.apply(null, stack.map(function (x) { return x.m.rect.top + x.m.rect.height; }));
-          var photos = ms.filter(function (m) { return m !== bgm && !m.role && !m.text && m.rect.top > sTop && (m.slot || /image/i.test(m.type) || /photo|image|collage|grid|picture/i.test(m.name) || m.rect.width * m.rect.height > (bgm ? bgm.rect.width : W) * CH2 * 0.04); });
-          if (!photos.length) return dd2;
-          var pTop = Math.min.apply(null, photos.map(function (m) { return m.rect.top; })), need = CH2 * 0.035;
-          // What's above the block (the business name): the block never goes over it.
-          var above = ms.filter(function (m) { return m.text && !m.role && m.rect.top + m.rect.height <= sTop + 2; }), U2 = above.length ? Math.max.apply(null, above.map(function (m) { return m.rect.top + m.rect.height; })) : 0;
-          // Corner decorations (dots, stars…) where the words really reach count as "above" too: the block starts under them.
-          var inkL = Math.min.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.left : x.m.rect.left; })), inkR = Math.max.apply(null, stack.map(function (x) { return x.m.ink ? x.m.ink.right : x.m.rect.left + x.m.rect.width; }));
-          ms.forEach(function (m) { if (m === bgm || m.role || m.text || photos.indexOf(m) >= 0) return; var r2 = m.rect; if (r2.width * r2.height > (bgm ? bgm.rect.width : W) * CH2 * 0.03 || r2.top >= pTop) return;
-            if (r2.left < inkR + 12 && r2.left + r2.width > inkL - 12 && r2.top + r2.height > U2) U2 = Math.max(U2, r2.top + r2.height + 6); });
-          var hS = sBot - sTop, room = pTop - U2 - need * 2;
-          if (hS <= room) {
-            // It fits: the whole block is centred between the business name and the photos (as measured, not guessed).
-            var dy = U2 + need + (room - hS) / 2 - sTop;
-            if (Math.abs(dy) > 1) stack.forEach(function (x) { dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) + dy; });
-            return dd2;
-          }
-          if (tries > 6) return dd2;
-          // It doesn't fit: the headline gets smaller by what's missing, and what's under it moves up with it.
-          var hk = stack.filter(function (x) { return x.m.role === 'head'; })[0]; if (!hk) return dd2;
-          var ho = dd2.objects[hk.k], hh = hk.m.rect.height, f = Math.max(0.75, (hh - (hS - room) * 1.1) / hh);
-          ho.fontSize = Math.round((ho.fontSize || 40) * f * 10) / 10;
-          var lift = hh * (1 - f); stack.forEach(function (x) { if (x.k !== hk.k && x.m.rect.top >= hk.m.rect.top + hh * 0.5) dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) - lift; });
-          return settle(dd2, tries + 1);
-        });
-      };
+      var settle = function (dd2) { return settlePost(dd2, W, H); };
       var clean = function (dd2) { (dd2.objects || []).forEach(function (o) { delete o.sirRole; }); };
       // ✨ Fix all can ask for only the posts that have a problem: the others (and their status versions) are left as they are.
       var only = Array.isArray(d.only) && d.only.length ? d.only : null;

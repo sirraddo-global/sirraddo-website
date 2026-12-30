@@ -113,7 +113,7 @@ test("🎬 the choose page shows the moving preview and the movement picker (ani
   const t = new URL((await h.action({ action: "desk_approval", id })).json.link).searchParams.get("t");
   const html = (await h.call("GET", `/approve?t=${t}`)).text;
   assert.match(html, /pick your favourites/); assert.match(html, /<video class="pic"/); assert.match(html, /The moving version/);
-  assert.match(html, /How should your animated video move/);
+  assert.match(html, /How your video will move/);
 });
 
 test("🛡 until paid, approval pictures are watermarked proofs (never the clean file)", async () => {

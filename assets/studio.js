@@ -3005,7 +3005,16 @@
                 b.disabled = false; mfBtn.click();
               }).catch(function (er) { b.disabled = false; mfMsg.textContent = '⚠ ' + (er.message || er); });
             } }) : null;
-            if (isKit) pages.pictures.append(lockBox, postsBox || '', el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg, freshBtn ? el('p', { class: 'admin-hint', text: 'Files look the same however often you make them? They may be built on an older fixed copy:' }) : '', freshBtn || '']), picsBody,
+            // ⬇ The chosen design's layout as a file (positions, sizes, fonts, words; photos only as links) so a layout
+            // problem can be looked at exactly as it is.
+            var dataBtn = (KIND === 'posts' || KIND === 'season') && o.srcApi ? el('button', { class: 'admin-btn admin-btn--small', type: 'button', text: '⬇ Download the design file (for checking a layout)', onclick: function (e) {
+              var b = e.currentTarget; b.disabled = true;
+              Promise.all([o.srcApi(ch.i, ch.url), src().catch(function () { return null; })]).then(function (v) {
+                var blob = new Blob([JSON.stringify({ kind: KIND, words: tb.postsWords || null, choice: v[0] && { size: v[0].size, data: v[0].data }, base: v[1] && { size: v[1].size, data: v[1].data } })], { type: 'application/json' });
+                var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'design-layout-' + KIND + '.json'; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000); b.disabled = false;
+              }).catch(function (er) { b.disabled = false; b.textContent = '⚠ ' + (er.message || er); });
+            } }) : null;
+            if (isKit) pages.pictures.append(lockBox, postsBox || '', el('section', { class: 'st-guide' }, [el('h4', { text: '① Make the files' }), mfBtn, mfMsg, freshBtn ? el('p', { class: 'admin-hint', text: 'Files look the same however often you make them? They may be built on an older fixed copy:' }) : '', freshBtn || '', dataBtn || '']), picsBody,
               el('section', { class: 'st-guide' }, [el('h4', { text: '② Professional check' }), checkBox.pictures]), el('section', { class: 'st-guide' }, [el('h4', { text: '③ Next' }), nextBtn('pictures')]));
             else pages.pictures.append(lockBox, picsBody, checkBox.pictures, nextBtn('pictures') || '');
             // 2. Animation: only the videos, made from the checked pictures.

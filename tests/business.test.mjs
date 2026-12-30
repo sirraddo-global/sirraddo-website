@@ -955,7 +955,8 @@ test("festive greetings: banner during the festival, optional emails in batches,
   await h.action({ action: "greetings_save", changes: { eid_fitr: { year: 2027, date: "2027-03-11" } } });
   assert.equal(occurrences(await getConfig(), new Date("2027-01-05T09:00:00Z")).find((o) => o.id === "eid_fitr").date, "2027-03-11", "moon date can be corrected");
 
-  const key = r.json.festivals.find((f) => f.id === "christmas").key;
+  // The 2026 Christmas: the rest of this test runs on 2026 dates (reading the key on the real date broke it after Christmas).
+  const key = "christmas:2026";
   const n = h.sent.length;
   // Queue on 1 Dec, so the test passes on any real date (it failed when run on Christmas Day).
   const { mock } = await import("node:test");
@@ -974,7 +975,9 @@ test("festive greetings: banner during the festival, optional emails in batches,
   assert.equal((await h.call("GET", `/api/site?nogreet=${stop}`)).status, 200);
   assert.equal((await h.call("GET", `/api/site?nogreet=${stop}x`)).status, 404, "forged opt-out link refused");
   await sendBatch(60, new Date("2026-12-26T07:00:00Z"));
-  const again = await h.action({ action: "greetings_email", key });
+  mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-26T09:00:00Z") });
+  let again;
+  try { again = await h.action({ action: "greetings_email", key }); } finally { mock.timers.reset(); }
   const st = again.json.festivals.find((f) => f.key === key).email;
   assert.equal(st.pending, 0);
   const aud = (await h.action({ action: "greetings" })).json.audience;

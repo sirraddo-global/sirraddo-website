@@ -7081,6 +7081,7 @@
       badge.left = (pill.left || 0) + (wOf(pill) - wOf(badge)) / 2; badge.top = (pill.top || 0) + (hOf(pill) - hOf(badge)) / 2; }
     var rule = objs.filter(function (o) { return !isText(o) && o !== bg0(objs) && !o.slot && hOf(o) < 30 && wOf(o) < CW * 0.5 && Math.abs(center(o).x - CW / 2) < CW * 0.2 && (o.top || 0) >= (head.top || 0) && (o.top || 0) < photoTop && !/photo|image|logo/i.test((o.name || '') + (o.type || '')); });
     var units = [{ m: [head], g: 0 }].concat(rule.length ? [{ m: rule, g: 0.5 }] : []).concat(sub && lines[1] && objs.indexOf(sub) >= 0 ? [{ m: [sub], g: 0.5 }] : []).concat(pill ? [{ m: [pill, badge], g: 0.7 }] : []);
+    head.sirRole = 'head'; units.forEach(function (u) { u.m.forEach(function (o) { if (o !== head) o.sirRole = 'stack'; }); });
     units.forEach(function (u) { u.top = Math.min.apply(null, u.m.map(function (o) { return o.top || 0; })); u.h = Math.max.apply(null, u.m.map(bottomOf)) - u.top; });
     var unitGap = (head.fontSize || 40) * 0.45, avail = photoTop - U - CH * 0.08;
     var totalH = units.reduce(function (s, u, i) { return s + u.h + (i ? unitGap * (u.g || 0.5) * 2 : 0); }, 0);
@@ -7151,6 +7152,37 @@
         var want = {}; (d.data.objects || []).forEach(function (o) { if (/text/i.test(o.type || '') && o.fontFamily) want[(o.fontStyle || 'normal') + ' ' + (o.fontWeight || 400) + ' 60px "' + o.fontFamily + '"'] = String(o.text || 'Aa'); });
         return Promise.race([Promise.all(Object.keys(want).map(function (f) { return document.fonts.load(f, want[f] + list.join(' ')).catch(function () {}); })), new Promise(function (ok) { setTimeout(ok, 6000); })]);
       })();
+      // 📏 The real check: the design is drawn and measured as the editor draws it. If the headline, circle and the rest
+      // come closer than a clear margin to the photos, the headline gets smaller (and what's under it moves up) until
+      // they don't. Estimates of text size can be off; this can't.
+      var settle = function (dd2, tries) {
+        tries = tries || 0; if (!E.measureDesign) return Promise.resolve(dd2);
+        return E.measureDesign(dd2).then(function (ms) {
+          var bgm = ms.filter(function (m) { return m.name === 'Background'; })[0] || ms[0], CH2 = bgm ? bgm.rect.height : H;
+          var stack = ms.map(function (m, k) { return { m: m, k: k }; }).filter(function (x) { return x.m.role === 'head' || x.m.role === 'stack'; }); if (!stack.length) return dd2;
+          var sTop = Math.min.apply(null, stack.map(function (x) { return x.m.rect.top; })), sBot = Math.max.apply(null, stack.map(function (x) { return x.m.rect.top + x.m.rect.height; }));
+          var photos = ms.filter(function (m) { return m !== bgm && !m.role && !m.text && m.rect.top > sTop && (m.slot || /image/i.test(m.type) || /photo|image|collage|grid|picture/i.test(m.name) || m.rect.width * m.rect.height > (bgm ? bgm.rect.width : W) * CH2 * 0.04); });
+          if (!photos.length) return dd2;
+          var pTop = Math.min.apply(null, photos.map(function (m) { return m.rect.top; })), need = CH2 * 0.035;
+          // What's above the block (the business name): the block never goes over it.
+          var above = ms.filter(function (m) { return m.text && !m.role && m.rect.top + m.rect.height <= sTop + 2; }), U2 = above.length ? Math.max.apply(null, above.map(function (m) { return m.rect.top + m.rect.height; })) : 0;
+          var hS = sBot - sTop, room = pTop - U2 - need * 2;
+          if (hS <= room) {
+            // It fits: the whole block is centred between the business name and the photos (as measured, not guessed).
+            var dy = U2 + need + (room - hS) / 2 - sTop;
+            if (Math.abs(dy) > 1) stack.forEach(function (x) { dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) + dy; });
+            return dd2;
+          }
+          if (tries > 6) return dd2;
+          // It doesn't fit: the headline gets smaller by what's missing, and what's under it moves up with it.
+          var hk = stack.filter(function (x) { return x.m.role === 'head'; })[0]; if (!hk) return dd2;
+          var ho = dd2.objects[hk.k], hh = hk.m.rect.height, f = Math.max(0.75, (hh - (hS - room) * 1.1) / hh);
+          ho.fontSize = Math.round((ho.fontSize || 40) * f * 10) / 10;
+          var lift = hh * (1 - f); stack.forEach(function (x) { if (x.k !== hk.k && x.m.rect.top >= hk.m.rect.top + hh * 0.5) dd2.objects[x.k].top = (dd2.objects[x.k].top || 0) - lift; });
+          return settle(dd2, tries + 1);
+        });
+      };
+      var clean = function (dd2) { (dd2.objects || []).forEach(function (o) { delete o.sirRole; }); };
       // ✨ Fix all can ask for only the posts that have a problem: the others (and their status versions) are left as they are.
       var only = Array.isArray(d.only) && d.only.length ? d.only : null;
       return list.slice(0, many).reduce(function (p, words, i) {
@@ -7160,8 +7192,10 @@
           return { data: swapWords(d.data, words, list.slice(0, many).filter(function (x, k) { return k !== i; })) };
         }).then(function (rr) {
           var pd = rr && rr.data ? rr.data : d.data;
-          return E.renderImage(pd, W, H, 1600).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? d.data : null, i === 0 ? d.size : ''); }) // the chosen design is kept as the base: every remake starts from it
+          return settle(pd).then(function () { return E.renderImage(pd, W, H, 1600); }).then(function (b) { return F.addPkg(part, key + (i + 1), b, 'jpg', i === 0 ? d.data : null, i === 0 ? d.size : ''); }) // the chosen design is kept as the base: every remake starts from it
             .then(function () { step('📱 Design ' + (i + 1) + ': status version…'); return E.statusDesign(pd); })
+            .then(function (st) { return st ? settle(st.data).then(function () { return st; }) : st; })
+            .then(function (st) { if (st) clean(st.data); clean(pd); return st; })
             .then(function (st) { return st && st.height / st.width > 1.7 ? E.renderImage(st.data, st.width, st.height, 1920) : E.renderImage(pd, W, H, 1600).then(function (b) { return canvasOf(b).then(function (c) { return b64of(padTo(c, 1080, 1920, typeof bg.fill === 'string' ? bg.fill : '#FFFFFF', 0.94)); }); }); })
             .then(function (sb) { return F.addPkg(part, 'status-' + (i + 1), sb, 'jpg'); });
         });

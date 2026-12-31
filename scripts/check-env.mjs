@@ -35,10 +35,6 @@ for (const k of ["PAYSTACK_SECRET_KEY", "RESEND_API_KEY", "GEMINI_API_KEY", "ANT
 }
 await check("CRON_SECRET", async (v) => (v.length >= 16 ? ok("CRON_SECRET", "set") : bad("CRON_SECRET", "needs 16+ characters: node scripts/set-env.mjs CRON_SECRET")));
 await check("FILES_DIR", async (v) => { await access(v, constants.W_OK); ok("FILES_DIR", "folder is writable"); });
-await check("BG_KEY", async () => {
-  const r = await fetch(`http://127.0.0.1:${E.BG_PORT || 4105}/health`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-  r?.ok ? ok("BG_KEY", "background remover answering") : bad("BG_KEY", "background remover not answering: pm2 restart bg-remover");
-});
 
 results.unshift(vault.locked ? ["FIX ", "Saved keys", "locked with an older ADMIN_PASSWORD: unlock in Admin → Settings → Keys"] : ["OK  ", "Saved keys", vault.error ? "not loaded: " + vault.error : `${vault.loaded ?? 0} loaded from Admin → Settings → Keys`]);
 const w = Math.max(...results.map((r) => r[1].length));

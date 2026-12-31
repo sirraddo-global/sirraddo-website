@@ -1394,7 +1394,7 @@
       if (B.fonts && !/Fonts:/.test(details)) details += '\nFonts: ' + B.fonts;
     }
     window.SirStudio.open({ chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(r, x); } : null, title: r.interest + ' for ' + r.name, photos: files, samples: samples, picks: PV.designs || [], anim: (r.desk && r.desk.anim) || null, music: (r.desk && r.desk.music) || null, videoApi: canDo('build') ? function (blob, meta, msg, out) { videoExport(r, blob, meta, msg, out); } : null, musicApi: canDo('build') ? function (m) { return api('POST', Object.assign({ action: 'video_music', id: r.id }, m)); } : null, sound: (r.desk && r.desk.sound && r.desk.sound.pack) || '', beat: (r.desk && r.desk.sound && r.desk.sound.beat) || '', soundApi: canDo('build') ? function (pk, bt) { return api('POST', { action: 'video_sound', id: r.id, pack: pk, beat: bt || '' }).then(function (j) { r.desk = r.desk || {}; if (j.sound) r.desk.sound = j.sound; else delete r.desk.sound; return j; }); } : null, animated: ((r.desk && r.desk.addons) || []).indexOf('animated') >= 0, animApi: canDo('build') ? function (a) { return api('POST', { action: 'anim_save', id: r.id, anim: a }).then(function (j) { r.desk = r.desk || {}; r.desk.anim = j.anim; return j; }); } : null, labels: (PV.pictures || []).reduce(function (m, p) { if (p.label) m[p.url] = p.label; return m; }, {}), words: words, business: orderField(details, 'Business name') || r.business || '', contact: r.contact || '',
-      colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
+      colours: orderField(details, 'Colours'), fonts: (B && B.fonts) || '', style: orderField(details, 'Style / ideas'), logoApi: logoApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi, openLogos: /Logo|Brand kit|Launch pack/.test(r.interest), logoOnly: /^Logo design/i.test(r.interest || ''),
       prefer: orderField(details, 'Look they picked in the preview'),
       orderId: r.id, chose: r.desk && r.desk.picks ? currentPicks(r.desk) : null, reply: (r.desk && r.desk.reply) || null,
       logoPlanApi: canDo('build') ? function (b) { return api('POST', Object.assign({ action: 'logo_plan', id: r.id }, b)); } : null,
@@ -1635,7 +1635,6 @@
   }
   function ideasApi(brief) { return api('POST', { action: 'headline_ideas', brief: brief }); }
   function logoApi(brief) { return api('POST', { action: 'logo_ideas', brief: brief }); }
-  function bgApi(image) { return api('POST', { action: 'remove_bg', image: image }); }
   function captionApi(images, items) { return api('POST', { action: 'photo_labels', images: images, items: items }); }
 
   // Mockup maker: drop a design in, get it on a phone, a wall poster and a printed card, ready to send as options.
@@ -2025,7 +2024,7 @@
     if (window.SirStudio) view.appendChild(el('div', { class: 'admin-card' }, [
       el('h2', { text: '🎨 Design studio' }),
       el('p', { class: 'admin-hint', text: 'Make a flyer from scratch: add photos from your phone, type the words, pick colours, download. For an order, use “Instant draft” on the request instead: it fills everything in from what the customer sent.' }),
-      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', sellApi: isOwner() ? function (x) { state.tplDraft = x; state.mkTab = 'templates'; setTab('marketing'); } : null, chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(null, x); } : null, logoApi: logoApi, bgApi: bgApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
+      el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn admin-btn--primary', type: 'button', text: 'Open design studio', onclick: function () { window.SirStudio.open({ title: 'New design', sellApi: isOwner() ? function (x) { state.tplDraft = x; state.mkTab = 'templates'; setTab('marketing'); } : null, chatApi: canDo('build') ? function (body) { return api('POST', body); } : null, editApi: canDo('build') ? function (x) { openEditor(null, x); } : null, logoApi: logoApi, captionApi: captionApi, ideasApi: ideasApi, mockupApi: mockupApi, galleryApi: galleryApi }); } }),
         el('button', { class: 'admin-btn', type: 'button', text: '🖌️ Design editor (any design, by hand)', onclick: function () { openEditor(null); } })])
     ]));
     view.appendChild(mockupMaker());

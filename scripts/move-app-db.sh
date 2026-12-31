@@ -7,7 +7,7 @@
 #   bash scripts/move-app-db.sh sirraddo-website schedule → only turns on the hourly + twice-daily backups (for an app
 #                                                   already on this server's database, e.g. the website)
 # Installed by "copy" (run automatically): hourly copy on this server (24 hourly + 14 daily), and a copy into Neon twice a day.
-# The app must live in /opt/apps/<name> with its settings in .env, and run in PM2 as <name>.
+# The app must live in /opt/apps/<name> with its settings in .env (or in its vps-app.sh subfolder), and run in PM2 as <name>.
 # Passwords and addresses are never printed.
 set -uo pipefail
 NAME="${1:-}"; CMD="${2:-}"
@@ -15,6 +15,8 @@ NAME="${1:-}"; CMD="${2:-}"
 DB=$(printf '%s' "$NAME" | tr '-' '_')
 APP=/opt/apps/$NAME
 ENVF=$APP/.env
+# An app added with a subfolder (vps-app.sh add … SUBFOLDER, e.g. Oreh's "server") keeps its settings there.
+if [ ! -f "$ENVF" ] && [ -f "$APP/.vps-app" ]; then SUB=$(sed -n 's/^SUB=//p' "$APP/.vps-app"); [ -n "$SUB" ] && ENVF=$APP/$SUB/.env; fi
 STATE=/root/.$NAME-db
 PM2_NAME=$NAME
 BK=/var/backups/$NAME

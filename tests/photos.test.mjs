@@ -1,7 +1,6 @@
 // 🖼 Phase 16 (c): any number of photos, labelled photos, and cut-outs one at a time.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import http from "node:http";
 import { startHarness } from "./harness.mjs";
 import { buildPool } from "../api/_lib/engine/index.mjs";
 import { collage, MAX_PHOTOS } from "../api/_lib/engine/compose.mjs";
@@ -36,18 +35,3 @@ test("designs take every photo (1, 2, 3, 6, 12; more are capped at 12), each spo
   }
 });
 
-test("cut-outs go to the background remover one at a time; a long queue says busy", async () => {
-  let now = 0, most = 0;
-  const srv = http.createServer((req, res) => { now++; most = Math.max(most, now); req.resume(); req.on("end", () => setTimeout(() => { now--; res.writeHead(200, { "content-type": "image/png" }); res.end(Buffer.from("png")); }, 60)); });
-  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  const old = [process.env.BG_KEY, process.env.BG_PORT]; process.env.BG_KEY = "k"; process.env.BG_PORT = String(srv.address().port);
-  try {
-    const img = "data:image/jpeg;base64," + Buffer.from("x".repeat(50)).toString("base64");
-    const rs = await Promise.all(Array.from({ length: 3 }, () => h.action({ action: "remove_bg", image: img })));
-    assert.ok(rs.every((r) => r.status === 200 && /^data:image\/png;base64,/.test(r.json.image)));
-    assert.equal(most, 1, "never two at once");
-    const many = await Promise.all(Array.from({ length: 9 }, () => h.action({ action: "remove_bg", image: img })));
-    assert.ok(many.some((r) => r.status === 400 && /busy/.test(r.json.error)), "too many waiting → busy");
-    assert.equal(most, 1);
-  } finally { [process.env.BG_KEY, process.env.BG_PORT] = old; if (old[0] == null) delete process.env.BG_KEY; if (old[1] == null) delete process.env.BG_PORT; srv.close(); }
-});

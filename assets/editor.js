@@ -1277,29 +1277,6 @@
     // ----- Undo / redo: the whole design after each change (pictures are links, so this stays small) -----
     function json() { return canvas.toObject(PROPS); }
     function snapshot(reset) { var j = JSON.stringify(json()); if (reset) { hist = [j]; redo = []; return; } if (hist[hist.length - 1] === j) return; hist.push(j); if (hist.length > 60) hist.shift(); redo = []; }
-    // ✂ Cut-outs: one photo at a time (our own background remover on the server), each saved as a see-through picture
-    // in the same place and size; the frame shape is dropped so the person or product stands free with a soft shadow.
-    var cutBusy = Promise.resolve(), cutWaiting = 0;
-    function cutOut(list) {
-      list.forEach(function (img) {
-        cutWaiting++; status('✂ Cutting out… ' + (cutWaiting > 1 ? cutWaiting + ' photos waiting (one at a time)' : ''));
-        cutBusy = cutBusy.then(function () {
-          var el0 = img.getElement(), W0 = el0.naturalWidth || el0.width, H0 = el0.naturalHeight || el0.height, k = Math.min(1, 1600 / Math.max(W0, H0));
-          var cv = document.createElement('canvas'); cv.width = Math.round(W0 * k); cv.height = Math.round(H0 * k); cv.getContext('2d').drawImage(el0, 0, 0, cv.width, cv.height);
-          return api({ action: 'remove_bg', image: cv.toDataURL('image/jpeg', 0.92) })
-            .then(function (j) { return api({ action: 'editor_upload', name: 'cutout.png', type: 'image/png', data: j.image.split(',')[1] }); })
-            .then(function (up) { return fabric.FabricImage.fromURL(local(up.url), { crossOrigin: 'anonymous' }); })
-            .then(function (cut) {
-              var b = img.getBoundingRect(), kk = Math.min(b.width / cut.width, b.height / cut.height);
-              cut.set({ originX: 'center', originY: 'center', left: b.left + b.width / 2, top: b.top + b.height / 2, scaleX: kk, scaleY: kk, name: (img.name || 'Photo') + ' (cut out)', cutout: true, subject: img.subject || '',
-                shadow: new fabric.Shadow({ color: 'rgba(0,0,0,.28)', blur: 30, offsetX: 0, offsetY: 14 }) });
-              var i = canvas.getObjects().indexOf(img); if (i < 0) return; canvas.remove(img); canvas.insertAt(i, cut); cut.setCoords(); canvas.requestRenderAll(); changed();
-            })
-            .catch(function (e) { status((e && e.message) || 'Couldn’t cut out that photo.', true); })
-            .then(function () { cutWaiting--; status(cutWaiting ? '✂ ' + cutWaiting + ' more to cut out…' : '✓ Cut out. Undo puts the photo back.'); props(); });
-        });
-      });
-    }
     function changed() { if (quiet) return; touch(); clearTimeout(saveTimer); saveTimer = setTimeout(function () { snapshot(); }, 200); }
     function load(data) {
       quiet = true;
@@ -1862,11 +1839,7 @@
           btn('Fill the page', function () { var k = Math.max(S.W / a.width, S.H / a.height); a.set({ scaleX: k, scaleY: k, angle: 0, originX: 'center', originY: 'center', left: S.W / 2, top: S.H / 2 }); a.setCoords(); changed(); canvas.requestRenderAll(); }),
           btn('Rounded corners', function () { var r = Math.min(a.width, a.height) * 0.08; a.set('clipPath', a.clipPath ? null : new fabric.Rect({ width: a.width, height: a.height, rx: r, ry: r, originX: 'center', originY: 'center' })); changed(); canvas.requestRenderAll(); props(); })
         ]));
-        if (!/^(logo|qr)/i.test(a.name || '') && !a.cutout) {
-          var photosAll = canvas.getObjects().filter(function (x) { return x instanceof fabric.FabricImage && !/^(logo|qr)/i.test(x.name || '') && !x.cutout; });
-          panel.appendChild(el('div', { class: 'admin-actions' }, [btn('✂ Cut out (remove background)', function () { cutOut([a]); }),
-            photosAll.length > 1 ? btn('✂ Cut out all ' + photosAll.length + ' photos', function () { cutOut(photosAll); }) : null].filter(Boolean)));
-        }
+        if (!/^(logo|qr)/i.test(a.name || '') && !a.cutout) panel.appendChild(el('p', { class: 'admin-hint', text: '✂ To use it without its background, cut it out first (iPhone: hold the item → Copy; newer Samsung: Gallery → Edit → Remove background; or a free online background remover), then add the PNG.' }));
         panel.appendChild(field('Shadow', el('div', { class: 'admin-actions' }, [btn(a.shadow ? 'Remove' : 'Add', function () { set('shadow', a.shadow ? null : new fabric.Shadow({ color: 'rgba(0,0,0,.35)', blur: 40, offsetX: 0, offsetY: 18 })); changed(); props(); canvas.requestRenderAll(); })])));
       } else if (K === 'group') {
         panel.appendChild(el('div', { class: 'admin-actions' }, [btn('Ungroup (edit each part)', function () { ungroup(a); changed(); props(); })]));

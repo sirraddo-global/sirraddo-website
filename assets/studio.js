@@ -2323,36 +2323,9 @@
       })),
       el('small', { text: 'Its colours are the dashed swatch (used automatically if they gave no colours). Pick the layout closest to it below. Use only the customer\u2019s own words, logo and photos.' }),
     ]) : null;
-    // Remove the main photo's background (runs on our VPS). The original is kept so it can be put back.
-    var bgMsg = el('small', { class: 'st-bgmsg' });
-    var bgBtn = el('button', { class: 'admin-btn', type: 'button', text: '\u2702\uFE0F Remove background', onclick: function () { cutMain(); } });
-    var bgUndo = el('button', { class: 'admin-btn', type: 'button', text: 'Put background back', hidden: '', onclick: function () {
-      var i = state.photoIdx; if (state.orig && state.orig[i]) { state.raw[i] = state.orig[i]; state.orig[i] = null; process(); draw(); } bgUndo.hidden = true; bgMsg.textContent = '';
-    } });
-    var autoCut = el('input', { type: 'checkbox' }); try { autoCut.checked = localStorage.getItem('sir-autocut') !== '0'; } catch (e) { autoCut.checked = true; }
-    autoCut.addEventListener('change', function () { try { localStorage.setItem('sir-autocut', autoCut.checked ? '1' : '0'); } catch (e) {} });
-    var bgRow = el('div', { class: 'st-bgrow' }, [bgBtn, bgUndo, bgMsg, el('label', { class: 'st-check' }, [autoCut, ' Cut out the main product automatically'])]);
-    function cutMain() {
-      var i = state.photoIdx, img = state.raw[i];
-      if (!img) { bgMsg.textContent = 'Choose a photo first.'; return; }
-      if (!o.bgApi) { bgMsg.textContent = 'Works from the admin page.'; return; }
-      var k = Math.min(1, 2000 / Math.max(img.width, img.height)), cv = document.createElement('canvas');
-      cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
-      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-      bgBtn.disabled = true; bgMsg.textContent = 'Removing the background… (about 5–10 seconds)';
-      o.bgApi(cv.toDataURL('image/jpeg', 0.92)).then(function (j) {
-        return new Promise(function (ok, bad) { var im = new Image(); im.onload = function () { ok(im); }; im.onerror = bad; im.src = j.image; });
-      }).then(function (im) {
-        // Trim the empty space where the background was, so the product fills its spot.
-        var full = document.createElement('canvas'); full.width = im.width; full.height = im.height; full.getContext('2d').drawImage(im, 0, 0);
-        var cut = trim(full);
-        cut.__cut = true;
-        state.orig = state.orig || []; state.orig[i] = state.orig[i] || state.raw[i];
-        state.raw[i] = cut; process(); draw();
-        bgUndo.hidden = false; bgMsg.textContent = 'Done. The product now sits on your colours.';
-      }).catch(function (e) { bgMsg.textContent = (e && e.message) || 'Could not remove the background.'; })
-        .then(function () { bgBtn.disabled = false; });
-    }
+    // ✂ Background removal is done outside (customers send photos on a plain background, or the photo is cut out on a
+    // phone or a free web tool first); a cut-out PNG is used as it is.
+    var bgRow = el('p', { class: 'admin-hint st-bgrow' }, ['✂ Need a product without its background? Cut it out first (iPhone: hold the item → Copy; newer Samsung: Gallery → Edit → Remove background; or a free online background remover), then add the PNG here.']);
     var cf = {
       name: el('input', { value: cd.name, maxlength: '40', placeholder: 'e.g. Adeyemo Ridwan' }),
       title: el('input', { value: cd.title, maxlength: '50', placeholder: 'e.g. Managing Director' }),
@@ -4139,7 +4112,6 @@
       if (state.photoTheme) themeRow.insertBefore(el('button', { type: 'button', class: 'st-swatch', title: 'From their photos', style: 'background:linear-gradient(135deg,' + state.photoTheme.bg + ' 60%,' + state.photoTheme.accent + ' 60%);outline:2px dotted #D9A21B', onclick: function () { state.theme = state.photoTheme; state.themePicked = true; c1.value = state.theme.bg; c2.value = state.theme.accent; draw(); } }), themeRow.firstChild);
       setMode(state.mode);
       // Products look premium cut out with a soft glow: done once for the main photo when the box is ticked.
-      if (autoCut.checked && o.bgApi && state.mode === 'promo' && state.raw[state.photoIdx] && !state.raw[state.photoIdx].__cut) cutMain();
     });
     return { draw: draw, render: render, state: state };
   }

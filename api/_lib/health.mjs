@@ -5,12 +5,12 @@ import os from "node:os";
 import { q, ensureSchema, getMeta, setMeta } from "./store.mjs";
 import { storedFileStats, filesRoot, deleteStoredKey, onNetlify, keyOfUrl, deletePrivateFile } from "./platform.mjs";
 
-export const HEALTH_DEFAULTS = { warnPct: 70, tempDays: 7, keepTestRuns: 10, previewDays: 7, videoDays: 90 };
+export const HEALTH_DEFAULTS = { warnPct: 70, memWarnPct: 85, tempDays: 7, keepTestRuns: 10, previewDays: 7, videoDays: 90 };
 export async function healthSettings() {
   const m = await getMeta(["health_settings"]).catch(() => ({}));
   let s = {}; try { s = JSON.parse(m.health_settings || "{}") || {}; } catch { s = {}; }
   const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, Math.round(x))) : d; };
-  return { warnPct: n(s.warnPct, 30, 95, 70), tempDays: n(s.tempDays, 1, 365, 7), keepTestRuns: n(s.keepTestRuns, 1, 50, 10), previewDays: n(s.previewDays, 1, 60, 7), videoDays: n(s.videoDays, 14, 730, 90) };
+  return { warnPct: n(s.warnPct, 30, 95, 70), memWarnPct: n(s.memWarnPct, 50, 98, 85), tempDays: n(s.tempDays, 1, 365, 7), keepTestRuns: n(s.keepTestRuns, 1, 50, 10), previewDays: n(s.previewDays, 1, 60, 7), videoDays: n(s.videoDays, 14, 730, 90) };
 }
 export async function saveHealthSettings(input = {}) { const cur = { ...(await healthSettings()), ...input }; await setMeta("health_settings", JSON.stringify(cur)); return healthSettings(); }
 
@@ -27,9 +27,12 @@ export async function serverHealth() {
   } catch { disk = null; }
   if (disk && disk.pct > set.warnPct) warnings.push(`Disk is ${disk.pct}% full (limit ${set.warnPct}%): approve the clean-up list below, or move files to Cloudflare R2.`);
   // Memory: the whole server, and this app.
-  const total = os.totalmem(), free = os.freemem();
+  // "Available" is what programs can really still get (Linux hands back its file cache when needed), so it's read from
+  // /proc/meminfo; memory has its own limit (85% by default): a server running several apps sits higher than a disk should.
+  let total = os.totalmem(), free = os.freemem();
+  try { const mi = (await import("node:fs")).readFileSync("/proc/meminfo", "utf8"), kb = (k) => Number((new RegExp(`^${k}:\\s+(\\d+)`, "m").exec(mi) || [])[1]) * 1024; if (kb("MemTotal") > 0 && kb("MemAvailable") >= 0) { total = kb("MemTotal"); free = kb("MemAvailable"); } } catch { /* not Linux */ }
   const memory = { total, used: total - free, pct: pct(total - free, total), app: process.memoryUsage().rss, load: os.loadavg().map((x) => Math.round(x * 100) / 100), cpus: os.cpus().length, uptimeHours: Math.round(os.uptime() / 360) / 10 };
-  if (memory.pct > set.warnPct) warnings.push(`Memory is ${memory.pct}% used (limit ${set.warnPct}%).`);
+  if (memory.pct > set.memWarnPct) warnings.push(`Memory is ${memory.pct}% used (limit ${set.memWarnPct}%; this app uses ${Math.round(memory.app / 1048576)} MB). If it stays high, restart the apps or move to a bigger plan.`);
   // Stored files: the biggest folders (two levels deep).
   let folders = null, filesTotal = null;
   const stats = await storedFileStats("").catch(() => null);

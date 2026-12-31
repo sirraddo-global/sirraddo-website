@@ -3175,9 +3175,9 @@
       api('POST', { action: 'server_health' }).then(function (j) {
         out.textContent = '';
         j.warnings.forEach(function (w) { out.appendChild(el('p', { class: 'admin-error', text: '⚠ ' + w })); });
-        if (!j.warnings.length) out.appendChild(el('p', { class: 'admin-meta', text: '✅ All within limits (warning above ' + j.settings.warnPct + '%). Checked ' + new Date(j.at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' }) + '.' }));
+        if (!j.warnings.length) out.appendChild(el('p', { class: 'admin-meta', text: '✅ All within limits (disk warning above ' + j.settings.warnPct + '%, memory above ' + (j.settings.memWarnPct || 85) + '%). Checked ' + new Date(j.at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' }) + '.' }));
         if (j.disk) out.appendChild(bar('💽 Disk', j.disk.pct, j.settings.warnPct, sizeText(j.disk.used) + ' of ' + sizeText(j.disk.total) + ' used'));
-        out.appendChild(bar('🧠 Memory', j.memory.pct, j.settings.warnPct, sizeText(j.memory.used) + ' of ' + sizeText(j.memory.total) + ' · this app ' + sizeText(j.memory.app)));
+        out.appendChild(bar('🧠 Memory', j.memory.pct, j.settings.memWarnPct || 85, sizeText(j.memory.used) + ' of ' + sizeText(j.memory.total) + ' · this app ' + sizeText(j.memory.app)));
         out.appendChild(el('p', { class: 'admin-meta', text: 'Load ' + j.memory.load.join(' / ') + ' (' + j.memory.cpus + ' CPU) · up ' + j.memory.uptimeHours + ' h · database ' + sizeText(j.database) + ' · videos queued ' + j.queues.videoQueued + ', making ' + j.queues.videoRunning + (j.queues.testsRunning ? ' · engine test running' : '') }));
         // 🗄️ Where the database is, and the daily copy kept at Neon.
         if (j.db) { var mi = j.db.mirror; out.appendChild(el('p', { class: 'admin-meta', text: '🗄️ Database: ' + (j.db.where === 'This server' ? 'on this server' : j.db.where) + (j.db.where === 'This server' ? (j.db.backupSet ? (j.db.scheduled ? ' · ✅ hourly copies here + copy to Neon twice a day' : mi ? (mi.ok ? ' · ✅ daily copy at Neon: ' + new Date(mi.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : mi.paused ? ' · ⏸ copy to Neon paused: ' + mi.error : ' · ⚠ last copy to Neon failed: ' + mi.error) : ' · copy to Neon: after the first daily run') : ' · ⚠ no copy at Neon (BACKUP_DATABASE_URL not set)') : '') })); }
@@ -3186,10 +3186,10 @@
         if (j.animation) out.appendChild(animBox(j.animation, j.settings));
         if (j.r2) out.appendChild(r2Box(j.r2));
         // Settings
-        var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
+        var w = el('input', { type: 'number', min: '30', max: '95', value: String(j.settings.warnPct) }), mw = el('input', { type: 'number', min: '50', max: '98', value: String(j.settings.memWarnPct || 85) }), d = el('input', { type: 'number', min: '1', max: '365', value: String(j.settings.tempDays) }), k = el('input', { type: 'number', min: '1', max: '50', value: String(j.settings.keepTestRuns) });
         var pd = el('input', { type: 'number', min: '1', max: '60', value: String(j.settings.previewDays) }), vd = el('input', { type: 'number', min: '14', max: '730', value: String(j.settings.videoDays) });
-        out.appendChild(el('div', { class: 'eng-grid' }, [field('Warn above (%)', w), field('Old editor pictures after (days)', d), field('Keep engine test runs', k), field('Delete watermarked previews after (days)', pd), field('List customer videos for clean-up after (days)', vd)]));
-        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'health_settings_save', settings: { warnPct: +w.value, tempDays: +d.value, keepTestRuns: +k.value, previewDays: +pd.value, videoDays: +vd.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } }),
+        out.appendChild(el('div', { class: 'eng-grid' }, [field('Disk: warn above (%)', w), field('Memory: warn above (%)', mw), field('Old editor pictures after (days)', d), field('Keep engine test runs', k), field('Delete watermarked previews after (days)', pd), field('List customer videos for clean-up after (days)', vd)]));
+        out.appendChild(el('div', { class: 'admin-actions' }, [el('button', { class: 'admin-btn', type: 'button', text: 'Save', onclick: function () { api('POST', { action: 'health_settings_save', settings: { warnPct: +w.value, memWarnPct: +mw.value, tempDays: +d.value, keepTestRuns: +k.value, previewDays: +pd.value, videoDays: +vd.value } }).then(function () { flash('Saved'); load(); }).catch(fail); } }),
           el('button', { class: 'admin-btn', type: 'button', text: '↻ Check again', onclick: load })]));
       }).catch(function (e) { out.textContent = e.message; });
       cleanList();

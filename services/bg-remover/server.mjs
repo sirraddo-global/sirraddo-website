@@ -18,7 +18,12 @@ let session = null, idleTimer = null, queue = Promise.resolve();
 async function getSession() {
   if (!session) session = await ort.InferenceSession.create(MODEL, { intraOpNumThreads: 2, interOpNumThreads: 1, graphOptimizationLevel: "all", enableCpuMemArena: false, enableMemPattern: false, executionMode: "sequential" });
   clearTimeout(idleTimer);
-  idleTimer = setTimeout(async () => { const s = session; session = null; try { await s?.release(); } catch {} if (global.gc) global.gc(); }, IDLE_MS);
+  idleTimer = setTimeout(async () => {
+    const s = session; session = null; try { await s?.release(); } catch {} if (global.gc) global.gc();
+    // The model's memory isn't handed back to the server after release (it stayed at ~370 MB): when idle and still big,
+    // the helper exits and pm2 starts it fresh (~70 MB). The next background removal loads the model again as usual.
+    setTimeout(() => { if (!session && process.memoryUsage().rss > 200 * 1048576) { console.log("bg-remover: idle, restarting to free memory"); process.exit(0); } }, 2000);
+  }, IDLE_MS);
   return session;
 }
 

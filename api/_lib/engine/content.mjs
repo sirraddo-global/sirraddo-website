@@ -27,7 +27,7 @@ export function priceLine(line) {
 export const SOCIAL_ICONS = { ig: "\uf16d", tiktok: "\ue07b", fb: "\uf39e", x: "\ue61b", snap: "\uf2ab", yt: "\uf167", threads: "\ue618", li: "\uf0e1", wa: "\uf232" };
 const SOCIAL_WORDS = [[/\b(ig|insta|instagram)\b/i, "ig"], [/\b(tiktok|tik tok|tt)\b/i, "tiktok"], [/\b(fb|facebook)\b/i, "fb"], [/\b(x|twitter)\b/i, "x"], [/\b(snap|snapchat)\b/i, "snap"], [/\b(yt|youtube)\b/i, "yt"], [/\bthreads\b/i, "threads"], [/\blinkedin\b/i, "li"], [/\b(wa|whatsapp)\b/i, "wa"]];
 export function withIcons(text) {
-  const out = [], re = /@[A-Za-z0-9._]{2,}/g; let m, last = 0;
+  const out = [], re = /(?<![\w.+-])@[A-Za-z0-9._]{2,}/g; let m, last = 0;
   while ((m = re.exec(text))) { const before = text.slice(last, m.index); last = m.index + m[0].length;
     // A handle with no platform named ("@bolaskitchen") is shown as Instagram, the platform most handles here are for.
     const hit = SOCIAL_WORDS.find(([r]) => r.test(before)); out.push((hit ? SOCIAL_ICONS[hit[1]] : SOCIAL_ICONS.ig) + "\u00a0" + m[0]); }
@@ -63,13 +63,13 @@ export function readContent(brief = {}) {
     const lm = line.match(LABEL_RE);
     if (lm) { label = lm[1].toLowerCase(); line = line.slice(lm[0].length).trim(); if (!line) continue; }
     const phones = line.match(PHONE_RE) || [];
-    const handle = line.match(/@[A-Za-z0-9._]{2,}/g) || [];
+    const handle = line.match(/(?<![\w.+-])@[A-Za-z0-9._]{2,}/g) || [];
     if (phones.length || ["contact", "call", "phone", "whatsapp", "tel"].includes(label)) {
       out.phones.push(...phones.map((p) => p.trim()));
       if (!out.contact) out.contact = line; else out.contact += "  ·  " + line;
       continue;
     }
-    if (handle.length && line.replace(/@[A-Za-z0-9._]{2,}/g, "").replace(/\b(ig|instagram|tiktok|tik tok|tt|facebook|fb|x|twitter|snapchat|snap|youtube|yt|threads|linkedin|whatsapp|wa|follow( us)?( on)?)\b[:\s]*/gi, "").trim().length < 3) { out.handles.push(...withIcons(line)); continue; }
+    if (handle.length && line.replace(/(?<![\w.+-])@[A-Za-z0-9._]{2,}/g, "").replace(/\b(ig|instagram|tiktok|tik tok|tt|facebook|fb|x|twitter|snapchat|snap|youtube|yt|threads|linkedin|whatsapp|wa|follow( us)?( on)?)\b[:\s]*/gi, "").trim().length < 3) { out.handles.push(...withIcons(line)); continue; }
     if (label === "headline" || label === "title" || label === "heading") { out.headline = line; continue; }
     if (label === "business" || label === "name") { if (!out.business) out.business = line; continue; }
     if (label === "venue" || label === "address" || VENUE_RE.test(line)) { out.venue = out.venue ? out.venue + "\n" + line : line; continue; }

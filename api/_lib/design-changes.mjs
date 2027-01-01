@@ -57,7 +57,7 @@ export function applyEdits(data, j, request) {
 }
 
 const PHONE_RE = /(\+?234|0)[789][01]\d[\s-]?\d{3}[\s-]?\d{4}/;
-const bareOf = (h) => (String(h).match(/@[\w.]{2,}/) || [""])[0].toLowerCase();
+const bareOf = (h) => (String(h).match(/(?<![\w.+-])@[\w.]{2,}/) || [""])[0].toLowerCase();
 /** The handles to put on: ones written in the request ("IG @x"), or, when the request is about social handles/icons,
  * the order's Social handles box. Each with its platform icon. */
 export function wantedHandles(request, order) {
@@ -93,7 +93,7 @@ export function normalizeHandles(D, hint = []) {
   const objs = D.objects || [], texts = objs.filter(isText), done = [];
   const phone = objs.find((o) => isText(o) && o.visible !== false && /phone|contact/i.test(o.name || "")) || [...texts].reverse().find((o) => PHONE_RE.test(o.text || ""));
   if (!phone) return done;
-  const TOK = /(?:[\ue000-\uf8ff][\s\u00a0]*)?@[A-Za-z0-9._]{2,}/g, byBare = new Map(hint.map((h) => [bareOf(h), h]));
+  const TOK = /(?:[\ue000-\uf8ff][\s\u00a0]*)?(?<![\w.+-])@[A-Za-z0-9._]{2,}/g, byBare = new Map(hint.map((h) => [bareOf(h), h]));
   const found = [];
   for (const o of texts) for (const m of String(o.text || "").matchAll(TOK)) {
     const b = bareOf(m[0]); if (!b || found.some((x) => bareOf(x) === b)) continue;

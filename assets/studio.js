@@ -610,9 +610,9 @@
       if (/^contact\s*(info|information|us|details)?\s*:?$/i.test(l)) { mode = 'contact'; return; }
       var phones = l.match(PHONE_RE) || [];
       phones.forEach(function (p) { var n = p.replace(/[\s-]/g, ''); if (m.phones.indexOf(n) === -1) m.phones.push(n); });
-      var handles = l.match(/@[A-Za-z0-9_.]{2,}/g) || [];
+      var handles = l.match(/(?<![\w.+-])@[A-Za-z0-9_.]{2,}/g) || [];
       handles.forEach(function (h) { if (m.socials.indexOf(h) === -1) m.socials.push(h); });
-      var rest = l.replace(PHONE_RE, '').replace(/@[A-Za-z0-9_.]{2,}/g, '').replace((phones.length || handles.length) ? /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]?/i : /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]\s*/i, '').replace(/^[\s,;:/|]+|[\s,;:/|]+$/g, '');
+      var rest = l.replace(PHONE_RE, '').replace(/(?<![\w.+-])@[A-Za-z0-9_.]{2,}/g, '').replace((phones.length || handles.length) ? /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]?/i : /^(tel|phone|call|whatsapp|ig|instagram|tiktok|facebook)\s*[:\-]\s*/i, '').replace(/^[\s,;:/|]+|[\s,;:/|]+$/g, '');
       if (!rest) return;
       if (/\b(ibadan|lagos|abuja|nationwide|located|address|street|road|avenue|state)\b/i.test(rest) && rest.length < 70 && (mode === 'contact' || !/^we /i.test(rest))) { m.place = m.place ? m.place + ' · ' + rest : rest; return; }
       // "We wash: shirts, trousers, duvets…" → list title + items.

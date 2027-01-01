@@ -239,7 +239,7 @@ test("invoices: unbroken numbers, company details, lines with add-ons and discou
   const tx = (await h.action({ action: "acc_tx", who: "inv one" })).json.rows;
   assert.deepEqual(tx.map((x) => x.type).sort(), ["Credit note", "Invoice", "Payment", "Refund"]);
   assert.equal((await h.action({ action: "acc_tx", who: "08000001001", from: "2026-12-10", to: "2026-12-10" })).json.rows.map((x) => x.type).filter((t) => t !== "Invoice").sort().join(), "Credit note,Refund"); // the invoice is dated today, so on 10 Dec it's in range too
-  const csv = (await h.action({ action: "acc_csv", year: 2026 })).json.csv;
+  const csv = (await h.action({ action: "acc_csv", year: Number(nums[0].slice(8, 12)) })).json.csv; // the invoices are dated the day the test runs
   assert.match(csv.split("\n")[0], /^Date,Type,Number,Order,Customer/); assert.match(csv, new RegExp(nums[0]));
   const sum = (await h.action({ action: "acc_summary", year: 2026 })).json;
   assert.equal(sum.months[11].received >= 7000, true); assert.equal(sum.months[11].refunds >= 2000, true);

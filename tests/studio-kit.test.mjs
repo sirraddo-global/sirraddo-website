@@ -538,3 +538,10 @@ test("a business card's final files are checked with the card rules", async () =
   assert.equal(a.status, 200, a.text);
   assert.match(prompt, /THIS IS A BUSINESS CARD/); assert.match(prompt, /Never ask to remove or replace the QR code/);
 });
+
+test("an email is never read as a social handle", async () => {
+  const C = await import("../api/_lib/engine/content.mjs");
+  assert.deepEqual(C.withIcons("hello@example.com IG @bolaskitchen").map((x) => x.replace(/[^@\w.]/g, "")), ["@bolaskitchen"]);
+  assert.match(C.iconize("hello@example.com IG @bolaskitchen"), /hello@example\.com/);
+  assert.doesNotMatch(C.iconize("Email: hello@example.com"), /[\ue000-\uf8ff]/);
+});

@@ -5,7 +5,7 @@ import { getRequest, reference, listRequests, getSettings } from "./store.mjs";
 import { handoverChecklist, checklistText, wantedEmails, emailAllowance } from "./handover-check.mjs";
 import { setupStatus } from "./setup.mjs";
 import { balance } from "./docs.mjs";
-import { todayLagos } from "./automation.mjs";
+import { todayLagos, SITE } from "./automation.mjs";
 import { ideasText } from "./ideas.mjs";
 import { maskContact } from "./policies.mjs";
 import { GUIDE } from "./guide.mjs";
@@ -165,6 +165,20 @@ export function jobFacts(r, settings = {}) {
   return lines.filter(Boolean).join("\n");
 }
 
+// 🔗 Order links for messages to businesses: each switched-on service's own spot on the website, where the
+// business sees the details and price and orders (the order form asks for everything we need).
+export async function orderLinks(settings) {
+  const G = await import("./graphics.mjs");
+  const on = new Set(G.visibleKeys(settings || {}));
+  const rows = G.QUICK_SERVICES.filter((x) => on.has(x.key)).map((x) => `- ${x.interest}: ${SITE}/${x.page}#${x.page === "design" ? "ds" : "sv"}-${x.key}`);
+  return `\n\nORDER LINKS (use in WhatsApp/email messages the owner asks you to write to a business):
+- When a message offers one of these services, put its link in the message and invite them to open it, see the details and order there. Don't list everything they must send: the order form asks for it. List it only if the owner asks.
+- Price: only mention it when the owner asks for it (use the price list). If he says it's free or not to mention money, leave the price out, still add the link if he wants one, and tell him in one line OUTSIDE the ready-to-send message that the page shows the price and takes payment, so a free job is better done by him sending the details himself.
+- Only these are switched on now. If he asks about a service that isn't listed, tell him it's switched off (Admin → Packages → Side services) and give no link for it.
+- Websites (business, school, church, store and more): ${SITE}/websites . Demo websites to show what one looks like: ${SITE}/demo/<kind> with kind = ${Object.keys((await import("./demos.mjs")).DEMOS).join(", ")}.
+${rows.join("\n") || "- (no side services switched on right now)"}`;
+}
+
 export async function assistantSystem(id, me = { role: "owner" }) {
   if (me && me.role === "staff") return staffSystem(id, me);
   const setup = await setupStatus().catch(() => []);
@@ -188,7 +202,8 @@ export async function assistantSystem(id, me = { role: "owner" }) {
   const faq = `\n\n${G.FAQ_WRITING}\n\n${await G.faqContext().catch(() => "(couldn't read the FAQ right now)")}`;
   const saved = await import("./msgtemplates.mjs").then((m) => m.templatesForAi()).catch(() => "");
   const taught = await import("./teach.mjs").then((m) => m.teachForAi()).catch(() => "");
-  return `${SYSTEM}${income}${faq}${saved}${taught}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
+  const links = await orderLinks(await getSettings().catch(() => ({}))).catch(() => "");
+  return `${SYSTEM}${income}${faq}${saved}${taught}${links}\n\n${playbookText()}\nWhen the owner describes one of these situations, give the steps and offer the ready reply (Admin → Playbook has it with a Copy button).\n\nSETUP STATUS NOW:\n${setupLines}${job}`;
 }
 
 // The same assistant for a staff member: knows what their account can and can't do, never shows money they can't

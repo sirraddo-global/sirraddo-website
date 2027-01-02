@@ -6,6 +6,9 @@
 // Start: npm start  (builds public/ first, reads settings from .env). Uploaded files go to FILES_DIR.
 import { printService } from "../site.config.mjs";
 import http from "node:http";
+import dns from "node:dns";
+// This server has no working IPv6 internet route, so outgoing requests (uptime checks, emails, AI) use IPv4 first.
+dns.setDefaultResultOrder("ipv4first");
 import { readdir, readFile, stat } from "node:fs/promises";
 import { currentPhone, swapPhone, DEFAULT_PHONE } from "../api/_lib/bizphone.mjs";
 import { currentMode, cspHeader } from "../api/_lib/csp.mjs";

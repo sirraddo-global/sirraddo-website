@@ -113,11 +113,17 @@ EOF
   chmod 644 "$CRON"
 }
 
+# Backups run gently so the websites on this server keep answering:
+# lowest CPU and disk priority, light compression, and each app at its own time
+# (all apps used to dump at :35 together, which froze the server for a minute).
+LOW="nice -n 19"; command -v ionice >/dev/null && LOW="$LOW ionice -c3"
+spread() { local n; n=$((16#$(printf %s "$NAME" | md5sum | cut -c1-6))); sleep $(( (n % 22) * 60 + n % 50 )); }
+
 cmd_hourly() {
   local U; U=$(envget DATABASE_URL); isneon "$U" && return 0
   mkdir -p "$BK"; chmod 700 "$BK"
   local f="$BK/hour-$(date -u +%H).dump"
-  if pg_dump -Fc --no-owner --no-acl -f "$f.tmp" "$U" 2>/tmp/mad-h.err; then
+  if $LOW pg_dump -Fc -Z 1 --no-owner --no-acl -f "$f.tmp" "$U" 2>/tmp/mad-h.err; then
     mv "$f.tmp" "$f"; chmod 600 "$f"; cp -f "$f" "$BK/day-$(date -u +%Y%m%d).dump"; find "$BK" -name 'day-*.dump' -mtime +14 -delete
     echo "$(date -u '+%F %T') hourly ok $(du -h "$f" | cut -f1)"
   else rm -f "$f.tmp"; echo "$(date -u '+%F %T') hourly FAILED: $(tail -1 /tmp/mad-h.err | hide)"; return 1; fi
@@ -126,7 +132,7 @@ cmd_hourly() {
 cmd_neon() {
   local U B; U=$(envget DATABASE_URL); B=$(envget BACKUP_DATABASE_URL)
   isneon "$U" && return 0; [ -n "$B" ] || return 0
-  if pg_dump --no-owner --no-acl --clean --if-exists --schema=public "$U" 2>/tmp/mad-n.err | psql -X -q "$(direct "$B")" >/dev/null 2>>/tmp/mad-n.err && ! grep -v -E 'unrecognized configuration parameter|does not exist, skipping|transaction_timeout' /tmp/mad-n.err | grep -q ERROR; then
+  if $LOW pg_dump --no-owner --no-acl --clean --if-exists --schema=public "$U" 2>/tmp/mad-n.err | $LOW psql -X -q "$(direct "$B")" >/dev/null 2>>/tmp/mad-n.err && ! grep -v -E 'unrecognized configuration parameter|does not exist, skipping|transaction_timeout' /tmp/mad-n.err | grep -q ERROR; then
     echo "$(date -u '+%F %T') neon ok"
   elif grep -qi 'quota' /tmp/mad-n.err; then echo "$(date -u '+%F %T') neon paused (Neon's monthly allowance used up; resumes after the reset)"
   else echo "$(date -u '+%F %T') neon FAILED: $(grep -m1 ERROR /tmp/mad-n.err | hide)"; return 1; fi
@@ -154,6 +160,6 @@ cmd_back() {
 
 case "$CMD" in
   schedule) { isneon "$(envget DATABASE_URL)" && die "$NAME still uses Neon: move it first (copy)"; install_cron; cmd_hourly; say "✅ $NAME: hourly copies on this server (24 + 14 daily) and a copy to Neon at 02:40 and 14:40 Lagos are on."; } ;;
-  install) cmd_install ;; copy) cmd_copy ;; hourly) cmd_hourly ;; neon) cmd_neon ;; status) cmd_status ;; back) cmd_back ;;
+  install) cmd_install ;; copy) cmd_copy ;; hourly) spread; cmd_hourly ;; neon) spread; cmd_neon ;; status) cmd_status ;; back) cmd_back ;;
   *) say "Usage: bash scripts/move-app-db.sh $NAME install|copy|schedule|status|back" ;;
 esac

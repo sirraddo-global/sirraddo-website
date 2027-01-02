@@ -54,18 +54,26 @@ export async function listTestOrders() {
 
 /** Remove every test order and every file it made (designs, final files, videos, editable files, checks). */
 export async function removeTestOrders() {
-  const rows = await listTestOrders(), P = await import("./platform.mjs");
+  const rows = await listTestOrders();
   let files = 0;
-  for (const r0 of rows) {
-    const r = await getRequest(r0.id); if (!r) continue;
-    const all = [...(r.desk?.files?.design || []), ...(r.desk?.files?.final || [])];
-    files += all.length;
-    for (const f of all) for (const k of [f.src, f.src_back]) if (k) { try { await P.deletePrivateFile(k); } catch { /* already gone */ } }
-    try { await P.deleteFiles(`orders/${r.id}/`); } catch { /* nothing stored */ }
-    // Its checks (kept as settings "_procheck_<id>…").
-    await q(`DELETE FROM settings WHERE key = $1 OR key LIKE $2`, [`_procheck_${r.id}`, `\\_procheck\\_${r.id}\\_%`]).catch(() => {});
-    await q(`DELETE FROM video_jobs WHERE request_id = $1`, [r.id]).catch(() => {});
-    await q(`DELETE FROM customer_requests WHERE id = $1`, [r.id]);
-  }
+  for (const r0 of rows) files += (await removeOrderCompletely(r0.id)) || 0;
   return { removed: rows.length, files, names: rows.map((x) => x.name) };
+}
+
+/** Removes one order with everything it made: files, checks, videos, invoice numbers and payments.
+ * Only for the owner's own tests (🧪 test orders, or an order the owner confirms was a test): a real paid order
+ * keeps its money records instead (Delete request). Returns how many design files went, or null if not found. */
+export async function removeOrderCompletely(id) {
+  const r = await getRequest(id); if (!r) return null;
+  const P = await import("./platform.mjs");
+  const all = [...(r.desk?.files?.design || []), ...(r.desk?.files?.final || [])];
+  for (const f of all) for (const k of [f.src, f.src_back]) if (k) { try { await P.deletePrivateFile(k); } catch { /* already gone */ } }
+  for (const dir of [`orders/${id}/`, `briefs/${id}/`, `design-refs/${id}/`, `changes/${id}/`]) { try { await P.deleteFiles(dir); } catch { /* nothing stored */ } }
+  // Its checks (kept as settings "_procheck_<id>…").
+  await q(`DELETE FROM settings WHERE key = $1 OR key LIKE $2`, [`_procheck_${id}`, `\\_procheck\\_${id}\\_%`]).catch(() => {});
+  for (const t of ["video_jobs", "ai_motion_jobs", "invoice_records", "code_uses", "tickets", "uptime_checks", "uptime_sites"])
+    await q(`DELETE FROM ${t} WHERE request_id = $1`, [id]).catch(() => {});
+  const { deleteRequest } = await import("./store.mjs");
+  await deleteRequest(id);
+  return all.length;
 }

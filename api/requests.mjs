@@ -1202,6 +1202,19 @@ export default async function handler(req, res) {
         if (body.remove) { const out = await T.removeTestOrders(); await logStaff(me, `Removed ${out.removed} test orders`); return res.status(200).json(out); }
         return res.status(200).json({ kinds: Object.entries(T.TEST_ORDERS).map(([k, v]) => ({ key: k, label: v.label })), orders: await T.listTestOrders() });
       }
+      // 🧪 "This was a test": the owner removes one order completely, payments and invoice numbers included,
+      // so test money never counts in Accounts. Typing the order number confirms it (it can't be undone).
+      if (body.action === "delete_test_order") {
+        if (me.role !== "owner") return res.status(403).json({ error: NOT_ALLOWED });
+        const id = Number(body.id), r0 = Number.isInteger(id) ? await getRequest(id) : null;
+        if (!r0) return res.status(404).json({ error: "Not found" });
+        const ref = "SGL-" + String(id).padStart(4, "0");
+        if (String(body.confirm || "").trim().toUpperCase().replace(/\s+/g, "") !== ref) return res.status(400).json({ error: `Type ${ref} to confirm.` });
+        const paid = (r0.payments || []).reduce((t, p) => t + (Number(p.amount) || 0), 0);
+        await (await import("./_lib/testorders.mjs")).removeOrderCompletely(id);
+        await logStaff(me, `Removed test order ${ref} completely${paid ? ` (₦${paid.toLocaleString("en-NG")} test payments taken out of Accounts)` : ""}`);
+        return res.status(200).json({ ok: true, removed: ref });
+      }
       if (body.action === "logo_plan") {
         const LP = await import("./_lib/engine/logoplan.mjs");
         const brief = { business: String(body.business || "").slice(0, 120), what: String(body.what || "").slice(0, 400), words: String(body.words || "").slice(0, 1500) };

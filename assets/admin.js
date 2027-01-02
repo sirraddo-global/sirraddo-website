@@ -5615,6 +5615,21 @@
         flash('Deleted'); render();
       }).catch(fail);
     } }));
+    // 🧪 Paid tests: Delete keeps money records, so this removes a test order completely, payments included.
+    if (isOwner() && (r.payments || []).length) {
+      var ref = 'SGL-' + String(r.id).padStart(4, '0');
+      var paidSum = (r.payments || []).reduce(function (t, p) { return t + (Number(p.amount) || 0); }, 0);
+      var viaPaystack = (r.payments || []).some(function (p) { return /paystack/i.test(String(p.note || '')); });
+      wrap.appendChild(el('p', { class: 'admin-hint', text: 'Delete request keeps the payments and invoice (money records). If this order was only your own test, remove it completely so the ' + '\u20a6' + paidSum.toLocaleString('en-NG') + ' doesn\u2019t count in Accounts.' }));
+      wrap.appendChild(el('button', { class: 'admin-btn admin-btn--danger', type: 'button', text: '\ud83e\uddea This was a test \u2014 remove it completely', onclick: function () {
+        var typed = window.prompt('This removes ' + ref + ', its payments (' + '\u20a6' + paidSum.toLocaleString('en-NG') + ') and its invoice for good.' + (viaPaystack ? ' Some of it came through Paystack: only do this if it was your own test payment.' : '') + '\n\nType ' + ref + ' to confirm:');
+        if (typed == null) return;
+        api('POST', { action: 'delete_test_order', id: r.id, confirm: typed }).then(function () {
+          state.requests = state.requests.filter(function (x) { return x.id !== r.id; });
+          flash(ref + ' removed'); render();
+        }).catch(fail);
+      } }));
+    }
     // Without Customers: the details are read-only (the server refuses changes anyway).
     if (!canDo('customers')) {
       Array.prototype.forEach.call(wrap.querySelectorAll('input, select, textarea'), function (x) { x.disabled = true; });

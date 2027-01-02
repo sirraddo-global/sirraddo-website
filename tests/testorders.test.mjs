@@ -32,3 +32,16 @@ test("test orders: one of each kind like a real order, no email, ₦0; remove ta
   assert.equal((await h.sql("SELECT key FROM settings WHERE key LIKE $1", [`_procheck_${ids[0]}%`])).length, 0, "its checks are gone");
   assert.ok(await h.row(real), "the real order stays");
 });
+
+test("a paid order the owner confirms was a test is removed completely, payments included; typing the number is required", async () => {
+  const id = (await h.action({ action: "create", name: "My Test", contact: "08000004461", interest: "Brand kit", details: "testing" })).json.id;
+  await h.admin("PATCH", "/api/requests", { id, payments: [{ date: "2026-12-09", amount: 45000, kind: "project" }] });
+  const ref = "SGL-" + String(id).padStart(4, "0");
+  assert.equal((await h.action({ action: "delete_test_order", id, confirm: "yes" })).status, 400, "wrong confirmation refused");
+  assert.ok(await h.row(id), "still there");
+  const ok = await h.action({ action: "delete_test_order", id, confirm: ref.toLowerCase() });
+  assert.equal(ok.status, 200, ok.text);
+  assert.ok(!(await h.row(id)), "gone completely");
+  const tx = (await h.action({ action: "acc_tx", who: "08000004461" })).json.rows || [];
+  assert.equal(tx.length, 0, "no payments left in Accounts");
+});

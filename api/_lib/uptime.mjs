@@ -16,8 +16,15 @@ async function schema() {
   ready = true;
 }
 
-/** One quick check: GET with a 10 s limit. */
-export async function quickCheck(url) {
+/** One check: GET with a 10 s limit. If it can't connect, try again after a short wait, because this server's
+ * own internet link sometimes drops for a few seconds while the site itself is fine (those caused false alerts). */
+export async function quickCheck(url, { retryAfter = 15000 } = {}) {
+  const first = await onceCheck(url);
+  if (first.up || /^HTTP/.test(first.status) || !retryAfter) return first;
+  await new Promise((r) => setTimeout(r, retryAfter));
+  return onceCheck(url);
+}
+async function onceCheck(url) {
   const t0 = Date.now();
   try {
     const ctrl = new AbortController(); const timer = setTimeout(() => ctrl.abort(), 10000);
